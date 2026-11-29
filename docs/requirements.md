@@ -65,11 +65,15 @@ hour and minute hands. Every view is a camera position on this scene:
 
 ## Open questions (not settled)
 - Indicator form: carved into the stone with a glow inside, or light shone onto it.
-- Workspace count: 6 or 9 (to suit the three-way symmetry).
+- Workspace count: 6 or 9 (to suit the three-way symmetry). Default 6, configurable.
 - Camera moves: pre-rendered clips first, live 3D later. Whether video plays on a
   background-layer window and on the lock surface (see architecture, API notes).
-- Whether the lock surface can play the zoom before unlocking, and how the rotation lines
-  up with the compositor's own workspace animation.
+- Whether the lock surface can play the zoom before unlocking.
+- Workspace rotation vs the compositor's own workspace animation: Hyprland exposes no
+  animation start or end hook (none found). The leading option is to disable or simplify
+  the compositor's workspace animation so the background owns the rotation.
+- How the workspace card shows several active MangoWC tags. The model exposes the set;
+  the presentation is undecided.
 - Skin mechanism: currently tokens and assets as data, with presentation as QML under the
   contract. Where the boundary sits is open.
 - Notification, OSD, tray menu and launcher designs in this direction.

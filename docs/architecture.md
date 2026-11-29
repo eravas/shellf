@@ -38,6 +38,7 @@ model/
     HyprlandAdapter.qml       Quickshell.Hyprland
     ExtWorkspaceAdapter.qml   Quickshell.WindowManager (ext-workspace-v1): MangoWC, Sway
     NullAdapter.qml           status "unavailable"
+  normalize.js                pure: raw service values → normalized model values
   lib/Deadline.qml            single-shot bounded-wait helper (Timer, no polling)
 contract/
   Contract.qml                base type: level, state, label, detail, actions, invoke()
@@ -49,6 +50,7 @@ presentation/
   real/                       empty until visuals are in scope
 tests/
   contract/*.test.mjs         node tests for each derive()
+  model/normalize.test.mjs    node tests for normalize.js
   headless/run.sh             headless Sway + dbus-run-session harness, grim screenshot
 ```
 One generic `DebugItem` satisfies "every component keeps a debug presentation". A component
@@ -57,20 +59,44 @@ gets its own debug file only if the generic view hides something it needs to sho
 ## Contract shape (common)
 | field | type | meaning |
 |---|---|---|
-| `state` | string | component-specific; every component also has `loading`, `unavailable`, `error` |
+| `state` | string | component-specific, plus the shared states `loading`, `absent`, `unavailable`, `error` (below) |
 | `level` | `normal` \| `notice` \| `warning` \| `critical` | how loudly the presentation may speak |
 | `label` | string | shortest glanceable text (what the debug bar prints) |
-| `detail` | object | named fields below; always has `error` (string, empty unless `state == "error"` or `"unavailable"`) |
-| `actions` | list of `{id, label, enabled}` | invoked via `contract.invoke(id, arg)` |
+| `detail` | object | named fields below; always has `error` (string, empty unless `state` is `error` or `unavailable`) |
+| `actions` | list of `{id, label, enabled}` | invoked via `contract.invoke(id, arg)`; empty for every Stage 1 component |
 
-`unavailable` means the service is absent or did not answer within its deadline. `error`
-means it answered with something unusable, or an IPC call failed. Both carry text in
-`detail.error`. A model starts in `loading`. If it isn't ready when the deadline fires,
-it moves to `unavailable`. It never stays blank.
+Shared states, which never overlap:
+- **`loading`**: started, with no usable answer yet. This includes startup emptiness: the
+  Hyprland singleton is null before its first IPC round trip, UPower `ready` is false
+  before `GetAll`, and NM devices are empty before NM answers. It is bounded by
+  `deadlines.serviceReadyMs`.
+- **`error`**: the deadline passed while the model was still `loading` (`"<service> did not
+  become ready within N ms"`), or the service answered with something unusable, or an IPC
+  call failed. If real data arrives later, the model recovers to it.
+- **`unavailable`**: the back end positively reports that it isn't there. Examples: NM
+  backend `None`, or no supported compositor detected. *Limitation:* Quickshell's UPower
+  module can't tell "UPower missing" from "UPower slow", so a missing UPower shows as `error`
+  after the deadline.
+- **`absent`**: the back end works, but the thing isn't there. Examples: no laptop battery,
+  or no Wi-Fi or wired device.
+
+A component never shows blank. Each of these states has its own `label`.
+
+## Normalization (model layer)
+The model hands the contract clean, unit-consistent values. `derive()` never sees raw
+service quirks. The normalizing code is a pure JS module, `model/normalize.js`, so it's
+unit-tested like `derive()`.
+- **UPower:** `percent = round(percentage * 100)`. Quickshell reports 0–1.
+- **UPower:** `minutesToEmpty` is null unless the state is `Discharging` and the value is > 0.
+  `minutesToFull` is null unless the state is `Charging` and the value is > 0. This throws
+  away the bogus `timeToEmpty` seen while full on AC.
+- **Networking:** `signal = round(signalStrength * 100)`.
+- **Hyprland:** `index = id` when `id > 0`, otherwise null (named or special workspace).
+  **ext-workspace:** the index rule under "Compositor adapter".
 
 ### Clock
-- **States:** `ok`. (`loading` lasts only until the first binding; in practice there is no
-  `unavailable` or `error`.)
+- **States:** `ok`. (`loading` lasts only until the first binding. `absent`, `unavailable`
+  and `error` don't occur.)
 - **Fields:** `hours`, `minutes`, `isoDate`, `weekday`, `timeText` (per `clock.format`), `dateText`.
 - **Label:** `timeText`. Minutes take priority over the date.
 - **Level:** always `normal`.
@@ -78,43 +104,48 @@ it moves to `unavailable`. It never stays blank.
 - **Trigger:** `SystemClock { precision: SystemClock.Minutes }`. Verified minute-aligned; see API notes.
 
 ### Battery
-- **States:** `loading`, `absent` (no laptop battery), `charging`, `discharging`, `full`,
-  `notCharging` (plugged in, `PendingCharge`), `unknown`, `unavailable` (UPower is not on the
-  bus or never became ready), `error`.
-- **Fields:** `percent` (integer 0–100, converted from UPower's 0–1), `onAC`,
-  `minutesToEmpty` and `minutesToFull` (null unless the state makes them meaningful),
-  `upowerState` (raw name).
+- **States:** `loading`, `absent` (UPower is ready but there's no laptop battery),
+  `charging`, `discharging`, `full`, `notCharging` (plugged in, `PendingCharge`),
+  `unknown`, `error` (not ready by the deadline, or bad data). There's no `unavailable`:
+  see the limitation above.
+- **Fields** (already normalized by the model): `percent` (integer 0–100), `onAC`,
+  `minutesToEmpty`, `minutesToFull` (nullable), `upowerState` (raw name).
 - **Label:** `"87%"`, or `"—"` with `state` saying why.
 - **Level:** `critical` when discharging at ≤ `battery.criticalPercent`, `warning` at ≤
-  `battery.warnPercent`, `notice` for `unavailable` or `unknown`, otherwise `normal`.
+  `battery.warnPercent`, `notice` for `error` or `unknown`, otherwise `normal`.
 - **Actions:** none in Stage 1. Power profiles are a later candidate.
 - **Trigger:** UPower D-Bus property changes, delivered by Quickshell. No polling.
 
 ### Connectivity
 - **States:** `loading`, `online`, `limited` (NM connectivity Limited), `portal` (captive),
   `connecting`, `offline` (no device connected), `radioOff` (Wi-Fi disabled and no wired
-  link), `unavailable` (backend `None`, or the deadline passed), `error`.
-- **Fields:** `kind` (`wired`/`wifi`/`none`), `interface`, `ssid`, `signal` (0–100),
+  link), `absent` (NM has no Wi-Fi or wired device), `unavailable` (backend `None`),
+  `error` (not ready by the deadline).
+- **Fields:** `kind` (`wired`/`wifi`/`none`), `interface`, `ssid`, `signal` (0–100, normalized),
   `connectivity` (raw NM value), `connectivityChecked` (from `canCheckConnectivity`).
 - **Label:** the SSID, `"wired"`, or `"offline"`.
 - **Level:** `normal` when online, `warning` for limited, portal or offline, `notice` for
-  radioOff or unavailable.
-- **Actions:** `toggleWifi` (`Networking.wifiEnabled` is writable).
+  radioOff, absent, unavailable or error.
+- **Actions:** none in Stage 1. `toggleWifi` is a later candidate (`Networking.wifiEnabled`
+  is writable).
 - **Trigger:** NM D-Bus events via `Quickshell.Networking`. No polling.
 - **Choosing the device:** a connected wired device beats Wi-Fi. If nothing is connected, a
   device that is `Connecting` gives `connecting`.
 
 ### Current workspace
 - **States:** `loading`, `ok`, `unmapped` (the focused workspace isn't one of the configured
-  slots, e.g. a named or special workspace), `unavailable` (no adapter, or the adapter
-  isn't ready by its deadline), `error`.
-- **Fields:** `slot` (1..N or null), `name`, `output`, `activeSlots` (list; MangoWC can view
-  several tags at once), `urgentSlots`, `slotCount`, `compositor`.
+  slots, e.g. a named or special workspace), `unavailable` (no supported compositor
+  detected), `error` (an adapter was chosen but wasn't ready by the deadline, or IPC failed).
+- **Fields:** `slot` (the focused one, 1..N or null), `name`, `output`, `activeSlots`
+  (the set of active slots on the focused output; can hold more than one on MangoWC,
+  because the model exposes every active tag), `urgentSlots`, `slotCount`, `compositor`.
+  How a presentation shows several active slots is deferred.
 - **Label:** `slot` as a numeral, used in the debug bar only. The real presentation draws the
   slot's symbol.
 - **Level:** `notice` when any other slot is urgent, otherwise `normal`.
-- **Actions:** `activate(slot)`, `next`, `prev`, enabled only if `adapter.canActivate` (see
-  the Hyprland notes).
+- **Actions:** none. Stage 1 is **read-only** on every compositor. Later candidates are
+  `activate(slot)`, `next` and `prev`, gated on `adapter.canActivate`, and on Hyprland on
+  the dispatcher-syntax check.
 - **Trigger:** compositor events through the adapter. No polling.
 
 ## Compositor adapter
@@ -124,16 +155,16 @@ kind:          "hyprland" | "ext-workspace" | "none"
 status:        "loading" | "ready" | "unavailable" | "error";  error: string
 focusedOutput: string
 workspaces:    [{ key, index /* int|null */, name, output, active, focused, urgent }]
-canActivate:   bool
-activate(key)
+canActivate:   bool        // reported, not used in Stage 1
+activate(key)              // not called in Stage 1
 ```
 - **Selection** (`compositor` in config, default `auto`): if `HYPRLAND_INSTANCE_SIGNATURE`
   is set, use `hyprland`. Otherwise, if `WindowManager.windowsets` turns non-empty before
-  the deadline, use `ext-workspace` (MangoWC, Sway). Otherwise use `none`. `Compositor.qml`
+  the deadline, use `ext-workspace` (MangoWC, Sway). Otherwise use `none`, which gives the
+  contract state `unavailable`. That's a detection result, not a hung wait. `Compositor.qml`
   loads only the chosen adapter via `Loader`, so MangoWC never touches the Hyprland singleton.
-- **Hyprland:** `Hyprland.workspaces`, `focusedWorkspace` and `focusedMonitor`.
-  `index = id` when `id > 0`. Named and special workspaces get `index = null` and map to
-  the `unmapped` state.
+- **Hyprland:** `Hyprland.workspaces`, `focusedWorkspace` and `focusedMonitor`. Index
+  rules are under "Normalization". Named and special workspaces map to the `unmapped` state.
 - **ext-workspace:** `index` comes from `coordinates[0]` when present. Otherwise it is the
   position of a name match in `workspaces.names`, or the order in the list. *Inference:*
   MangoWC doesn't seem to set coordinates (see notes).
@@ -169,7 +200,7 @@ shows. Nothing fails silently.
 
 ## Bounded waits
 - **Service readiness:** each model starts a single-shot `Deadline` when it first touches
-  its singleton. If the model isn't ready by then, it goes to `unavailable` with
+  its singleton. If the model is still `loading` by then, it goes to `error` with
   `"<service> did not become ready within N ms"`. If readiness arrives late, the model
   recovers to the real state.
 - **`Process` fallback:** Process has no timeout property. The pattern is a single-shot
@@ -216,8 +247,8 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    6.12.0 but the system has updated to Qt 6.12.1… likely to cause crashes". It needs a
    package rebuild by the owner. Until then, a crash may be the package rather than our code.
 2. **Hyprland switching:** ext-workspace refuses activation on Hyprland
-   (`canActivate: false`), and the Lua-mode dispatcher syntax is unverified. Workspace
-   actions on Hyprland stay disabled until a manual check confirms the syntax.
+   (`canActivate: false`), and the Lua-mode dispatcher syntax is unverified. Stage 1 is
+   read-only on every compositor. Hyprland switching waits for a manual syntax check.
 3. **MangoWC is untested.** It isn't installed here, and Codex's cloud can't run it. The
    ext-workspace path is exercised on Sway, which only stands in for it.
 4. **Session-bus singletons collide with the running shell.** Notifications, the SNI
@@ -229,18 +260,20 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    replaces the current locker.
 6. **Video cost on weak hardware.** Decoding works, but CPU/GPU cost on HD 620 + HDD is
    unmeasured. Clips must stop after playing, and a paused `MediaPlayer` must leave no
-   timers. Measure on the primary target.
+   timers. A first measurement on the Inspiron is a manual check (validation, Tier B). The
+   real numbers come from the primary target.
 7. **Suspend/resume staleness** of the minute clock (inference, above).
 8. **Hyprland only lists workspaces that exist.** Fixed slots must come from config, and
    an empty slot can't be "seen" until it exists.
 
 ## Brief vs findings
 - **Rotation synced to the compositor's workspace animation:** no start or end event was
-  found. Only the configured duration is known. Realistic options: disable Hyprland's
-  workspace animation and let the background clip carry the motion, or accept loose
-  sync driven by `workspacev2`.
+  found. Only the configured duration is known. Now an open question in requirements.
+  The leading option is to disable or simplify the compositor's workspace animation so the
+  background owns the rotation.
 - **"The current workspace is a separate card":** on MangoWC several tags can be active at
-  once. A single card needs a rule (lowest active slot, or show several).
+  once. Decided: the model exposes the set of active slots (`activeSlots`). The
+  presentation rule is deferred.
 - **Workspace switching on Hyprland via the generic protocol:** not possible
   (`canActivate: false`). It has to be Hyprland-specific.
 - **Video on the background layer and the lock surface:** possible in principle (shown on

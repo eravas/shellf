@@ -16,9 +16,12 @@ Always:
   `Quickshell.Networking`, `Quickshell.Hyprland`, `Quickshell.WindowManager` (grep, fail on hit).
 - **No rest animation:** grep for `running: true` Timers with `repeat: true`, and for
   `Animation`s with `loops: Animation.Infinite`. Each hit needs a justification comment.
-- `node --test tests/contract`: every `derive()` against table-driven inputs, including
-  `loading`, `unavailable`, `error`, edge values (0 %, warn/critical thresholds,
-  UPower `percentage` 0–1 scaling, a nonsense `timeToEmpty` while full).
+- `node --test tests/model`: `normalize.js`, covering UPower `percentage` 0–1 → 0–100,
+  `timeToEmpty`/`timeToFull` nulled unless discharging/charging (including the bogus
+  value seen while full on AC), and Wi-Fi signal scaling and workspace index rules.
+- `node --test tests/contract`: every `derive()` against table-driven *normalized* inputs,
+  covering each of `loading`, `absent`, `unavailable`, `error` and edge values (0 %,
+  warn/critical thresholds).
 - The shell starts and loads its config with no QML errors in the log.
 
 Stage 1 specifics:
@@ -27,7 +30,7 @@ Stage 1 specifics:
   `left`, and the config contract shows `error`.
 - **Workspace:** the ext-workspace adapter is chosen under Sway. `swaymsg workspace 3`
   changes the contract's `slot` to 3. A named workspace gives `unmapped`.
-  `activate(slot)` works (Sway allows activation).
+  The contract has no actions (Stage 1 is read-only).
 - **Clock:** the contract changes exactly once across a minute boundary. Log timestamps
   must be within 1 s of `:00`, and there are no other updates in between.
 - **Battery:** UPower is on the *system* bus, so `dbus-run-session` doesn't hide it. The
@@ -36,8 +39,9 @@ Stage 1 specifics:
   covered by the `derive()` tests.
 - **Connectivity:** whatever the host NM reports. The real check is "a non-blank state".
   The `unavailable` path is covered by `derive()` tests.
-- **Deadline:** an adapter forced to `"hyprland"` under Sway reaches `unavailable` within
-  `serviceReadyMs`.
+- **Deadline:** an adapter forced to `"hyprland"` under Sway goes `loading` → `error`
+  within `serviceReadyMs`, with the deadline text in `detail.error`. Under `auto` with no
+  supported compositor, the result is `unavailable`.
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
@@ -50,9 +54,8 @@ Stage 1:
 - The Hyprland adapter is selected and `usingLua` is true. The workspace slot follows
   keyboard workspace switching, including right after startup (the null-until-IPC window).
 - A special or named workspace gives `unmapped`.
-- **Hyprland Lua dispatcher syntax:** the owner runs a candidate `dispatch` string once
-  and records the result in architecture "API notes". Workspace actions stay disabled
-  until this is done.
+- Startup: the workspace contract shows `loading` (not blank) until Hyprland's first IPC
+  round trip, then `ok`.
 - Unplug and replug AC: battery `charging`, `discharging` and `notCharging`, and the
   thresholds by eye at low charge.
 - Turn Wi-Fi off and on, and roam: `radioOff`, `offline`, `connecting`, `online`.
@@ -60,12 +63,22 @@ Stage 1:
 - With the bar's exclusive zone, tiled windows don't overlap it on either edge.
 - Cold start from the HDD: note the time to first content, but don't treat it as a regression.
 
+Video feasibility (open question; not tied to a stage; scratch QML, never the live bar):
+- Video on a **Background-layer** window under Hyprland: it plays, it sits behind windows,
+  and the bar's exclusive zone is unaffected.
+- Video on a **lock surface** under Hyprland (`WlSessionLock`): it plays, and unlocking
+  works. Run this with a timer-based auto-unlock *and* a known way back (TTY or the
+  current locker) before trying it.
+- **Decode cost on this Inspiron:** CPU% of the `qs` process (`top -p`) and GPU load
+  (`intel_gpu_top`, if installed; otherwise say so), for a 1366×768 and a 2560×1440 test
+  clip, during playback and for 30 s after it stops. After playback it must fall back to
+  idle. These numbers rank as second-class. They flag problems but don't set the budget.
+
 Later stages (listed now so they aren't forgotten):
+- Hyprland Lua dispatcher syntax: the owner runs a candidate `dispatch` string once and
+  records the result in architecture "API notes". This comes before any workspace action.
 - Notifications, tray and polkit ownership: needs the owner to swap shells for a session.
-- Lock: `WlSessionLock` on Hyprland. Video on the lock surface. **What happens if `qs` is
-  killed while locked.**
-- Video on a Background layer under Hyprland, with CPU/GPU use during and after playback
-  (it must drop back to idle).
+- Lock: **what happens if `qs` is killed while locked** on Hyprland.
 - MangoWC: install, run the same Stage 1 checklist with the ext-workspace adapter, and
   check multi-tag view.
 
