@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(qs *)",
+      "Bash(quickshell *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git switch *)",
+      "Bash(git checkout -b *)",
+      "Bash(hyprctl -j *)",
+      "Bash(grim *)",
+      "Bash(busctl --user *)",
+      "Bash(upower *)",
+      "Bash(nmcli -t *)",
+      "Bash(wpctl status *)",
+      "WebFetch(domain:quickshell.org)",
+      "WebFetch(domain:git.outfoxxed.me)",
+      "WebFetch(domain:wiki.hypr.land)",
+      "WebFetch(domain:github.com)"
+    ],
+    "deny": [
+      "Bash(sudo *)",
+      "Bash(pacman *)",
+      "Bash(paru *)",
+      "Bash(yay *)",
+      "Bash(git push *)",
+      "Bash(hyprctl reload *)",
+      "Bash(hyprctl keyword *)",
+      "Bash(hyprctl dispatch *)",
+      "Bash(systemctl *)",
+      "Bash(loginctl *)",
+      "Bash(pkill *)",
+      "Bash(killall *)",
+      "Edit(~/.config/hypr/**)",
+      "Write(~/.config/hypr/**)"
+    ]
+  }
+}
