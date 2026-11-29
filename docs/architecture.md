@@ -1,0 +1,252 @@
+# Architecture
+
+Status: **proposal (Stage 0)**. Nothing below is built yet. Stage 1 implements the clock,
+battery, connectivity and current-workspace components with the debug presentation.
+
+## Layers
+```
+services (UPower, NM, PipeWire, compositor IPC, ...)  ← wrapped, never reimplemented
+   │  Quickshell service modules / Process fallback
+model/        state machines, bounded waits, no visual types
+   │  plain values
+contract/     per component: level, state, label, detail, actions (pure derive())
+   │  Contract objects only
+presentation/ debug/ (plain text, always present) and real/ (later)
+```
+Rules:
+- `presentation/` imports nothing from `Quickshell.Services.*`, `Quickshell.Networking`,
+  `Quickshell.Hyprland` or `Quickshell.WindowManager`. This is checked mechanically
+  (see validation).
+- The logic that maps a model to a contract is a pure JS `derive(input, cfg)` function
+  taking plain values, so it can be unit-tested without services or a compositor.
+- `model/` holds no `Item`s or windows. `Timer`, `Process` and service singletons are fine.
+
+## Proposed directory layout
+```
+shell.qml                     root: Config, compositor adapter, Variants(screens) → Bar
+config/
+  Config.qml                  singleton: FileView + JsonAdapter, validation, defaults
+  defaults.json               every key with its default
+  config.example.json
+model/
+  ClockModel.qml              SystemClock (minute precision)
+  BatteryModel.qml            UPower.displayDevice
+  NetworkModel.qml            Networking singleton
+  WorkspaceModel.qml          reads only the adapter interface below
+  compositor/
+    Compositor.qml            picks an adapter (Loader) and re-exposes its interface
+    HyprlandAdapter.qml       Quickshell.Hyprland
+    ExtWorkspaceAdapter.qml   Quickshell.WindowManager (ext-workspace-v1): MangoWC, Sway
+    NullAdapter.qml           status "unavailable"
+  lib/Deadline.qml            single-shot bounded-wait helper (Timer, no polling)
+contract/
+  Contract.qml                base type: level, state, label, detail, actions, invoke()
+  clock.js battery.js network.js workspace.js     pure derive() functions
+  ClockContract.qml BatteryContract.qml NetworkContract.qml WorkspaceContract.qml
+presentation/
+  Bar.qml                     PanelWindow per screen; edge from Config; one slot per component
+  debug/DebugItem.qml         generic: renders any Contract as text (state, level, label, detail)
+  real/                       empty until visuals are in scope
+tests/
+  contract/*.test.mjs         node tests for each derive()
+  headless/run.sh             headless Sway + dbus-run-session harness, grim screenshot
+```
+One generic `DebugItem` satisfies "every component keeps a debug presentation". A component
+gets its own debug file only if the generic view hides something it needs to show.
+
+## Contract shape (common)
+| field | type | meaning |
+|---|---|---|
+| `state` | string | component-specific; every component also has `loading`, `unavailable`, `error` |
+| `level` | `normal` \| `notice` \| `warning` \| `critical` | how loudly the presentation may speak |
+| `label` | string | shortest glanceable text (what the debug bar prints) |
+| `detail` | object | named fields below; always has `error` (string, empty unless `state == "error"` or `"unavailable"`) |
+| `actions` | list of `{id, label, enabled}` | invoked via `contract.invoke(id, arg)` |
+
+`unavailable` means the service is absent or did not answer within its deadline. `error`
+means it answered with something unusable, or an IPC call failed. Both carry text in
+`detail.error`. A model starts in `loading`. If it isn't ready when the deadline fires,
+it moves to `unavailable`. It never stays blank.
+
+### Clock
+- **States:** `ok`. (`loading` lasts only until the first binding; in practice there is no
+  `unavailable` or `error`.)
+- **Fields:** `hours`, `minutes`, `isoDate`, `weekday`, `timeText` (per `clock.format`), `dateText`.
+- **Label:** `timeText`. Minutes take priority over the date.
+- **Level:** always `normal`.
+- **Actions:** none in Stage 1. The almanac comes later.
+- **Trigger:** `SystemClock { precision: SystemClock.Minutes }`. Verified minute-aligned; see API notes.
+
+### Battery
+- **States:** `loading`, `absent` (no laptop battery), `charging`, `discharging`, `full`,
+  `notCharging` (plugged in, `PendingCharge`), `unknown`, `unavailable` (UPower is not on the
+  bus or never became ready), `error`.
+- **Fields:** `percent` (integer 0–100, converted from UPower's 0–1), `onAC`,
+  `minutesToEmpty` and `minutesToFull` (null unless the state makes them meaningful),
+  `upowerState` (raw name).
+- **Label:** `"87%"`, or `"—"` with `state` saying why.
+- **Level:** `critical` when discharging at ≤ `battery.criticalPercent`, `warning` at ≤
+  `battery.warnPercent`, `notice` for `unavailable` or `unknown`, otherwise `normal`.
+- **Actions:** none in Stage 1. Power profiles are a later candidate.
+- **Trigger:** UPower D-Bus property changes, delivered by Quickshell. No polling.
+
+### Connectivity
+- **States:** `loading`, `online`, `limited` (NM connectivity Limited), `portal` (captive),
+  `connecting`, `offline` (no device connected), `radioOff` (Wi-Fi disabled and no wired
+  link), `unavailable` (backend `None`, or the deadline passed), `error`.
+- **Fields:** `kind` (`wired`/`wifi`/`none`), `interface`, `ssid`, `signal` (0–100),
+  `connectivity` (raw NM value), `connectivityChecked` (from `canCheckConnectivity`).
+- **Label:** the SSID, `"wired"`, or `"offline"`.
+- **Level:** `normal` when online, `warning` for limited, portal or offline, `notice` for
+  radioOff or unavailable.
+- **Actions:** `toggleWifi` (`Networking.wifiEnabled` is writable).
+- **Trigger:** NM D-Bus events via `Quickshell.Networking`. No polling.
+- **Choosing the device:** a connected wired device beats Wi-Fi. If nothing is connected, a
+  device that is `Connecting` gives `connecting`.
+
+### Current workspace
+- **States:** `loading`, `ok`, `unmapped` (the focused workspace isn't one of the configured
+  slots, e.g. a named or special workspace), `unavailable` (no adapter, or the adapter
+  isn't ready by its deadline), `error`.
+- **Fields:** `slot` (1..N or null), `name`, `output`, `activeSlots` (list; MangoWC can view
+  several tags at once), `urgentSlots`, `slotCount`, `compositor`.
+- **Label:** `slot` as a numeral, used in the debug bar only. The real presentation draws the
+  slot's symbol.
+- **Level:** `notice` when any other slot is urgent, otherwise `normal`.
+- **Actions:** `activate(slot)`, `next`, `prev`, enabled only if `adapter.canActivate` (see
+  the Hyprland notes).
+- **Trigger:** compositor events through the adapter. No polling.
+
+## Compositor adapter
+`WorkspaceModel` only ever sees this interface:
+```
+kind:          "hyprland" | "ext-workspace" | "none"
+status:        "loading" | "ready" | "unavailable" | "error";  error: string
+focusedOutput: string
+workspaces:    [{ key, index /* int|null */, name, output, active, focused, urgent }]
+canActivate:   bool
+activate(key)
+```
+- **Selection** (`compositor` in config, default `auto`): if `HYPRLAND_INSTANCE_SIGNATURE`
+  is set, use `hyprland`. Otherwise, if `WindowManager.windowsets` turns non-empty before
+  the deadline, use `ext-workspace` (MangoWC, Sway). Otherwise use `none`. `Compositor.qml`
+  loads only the chosen adapter via `Loader`, so MangoWC never touches the Hyprland singleton.
+- **Hyprland:** `Hyprland.workspaces`, `focusedWorkspace` and `focusedMonitor`.
+  `index = id` when `id > 0`. Named and special workspaces get `index = null` and map to
+  the `unmapped` state.
+- **ext-workspace:** `index` comes from `coordinates[0]` when present. Otherwise it is the
+  position of a name match in `workspaces.names`, or the order in the list. *Inference:*
+  MangoWC doesn't seem to set coordinates (see notes).
+- **Slots:** the workspace model maps `index` to slots `1..workspaces.count` from config.
+  Hyprland only lists workspaces that exist, so slots come from config, not from the
+  compositor list. Workspaces outside the slot range are `unmapped`.
+
+## Config file
+One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`. It is read with
+`FileView { watchChanges: true; JsonAdapter {...} }`. Missing keys take the values in
+`defaults.json`. An invalid value falls back to its default, and the error is surfaced
+through a `config` contract (state `error`, detail naming the key) that the debug bar
+shows. Nothing fails silently.
+```json
+{
+  "bar":        { "edge": "left", "thickness": 40 },
+  "presentation": { "default": "debug", "overrides": { "clock": "debug" } },
+  "compositor": "auto",
+  "workspaces": { "count": 6, "names": [] },
+  "clock":      { "format": "HH:mm", "dateFormat": "ddd d MMM" },
+  "battery":    { "warnPercent": 20, "criticalPercent": 10 },
+  "deadlines":  { "serviceReadyMs": 8000, "processMs": 3000 }
+}
+```
+- **Edge:** `Bar.qml` sets `anchors { left: edge === "left"; right: edge === "right"; top: true; bottom: true }`
+  and `exclusiveZone: thickness`. Any value other than `left` or `right` is a config error,
+  and the bar falls back to `left`.
+- **Presentation:** each bar slot is a `Loader` with `source:
+  presentation/<mode>/<Component>.qml`. If a `real` file is missing, the slot loads the
+  debug one and logs it. Stage 1 ships only `debug`.
+- **Deadlines:** `serviceReadyMs` defaults to 8 s because the Inspiron's HDD makes cold
+  starts slow. Tune it on the primary target.
+
+## Bounded waits
+- **Service readiness:** each model starts a single-shot `Deadline` when it first touches
+  its singleton. If the model isn't ready by then, it goes to `unavailable` with
+  `"<service> did not become ready within N ms"`. If readiness arrives late, the model
+  recovers to the real state.
+- **`Process` fallback:** Process has no timeout property. The pattern is a single-shot
+  `Timer`: on expiry, set `running = false` (SIGTERM), then `signal(9)` if it's still
+  running after a grace period. The model goes to `error` with the command and the elapsed
+  time.
+- **Socket and D-Bus waits that Quickshell does internally** (Hyprland IPC, D-Bus
+  `GetAll`) are not exposed with timeouts. The readiness deadline above is the bound on them.
+
+## API notes
+Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config, `configProvider: lua`),
+**Sway 1.12**, Qt 6.12.1. MangoWC is **not installed** on this machine.
+"Types file" means the installed `/usr/lib/qt6/qml/Quickshell/**/*.qmltypes`.
+"Probe" means a throwaway QML run in this session (headless Sway, or read-only on live Hyprland).
+
+| Area | Status | Notes |
+|---|---|---|
+| `PanelWindow` anchors / `exclusiveZone` / `exclusionMode` / `margins` / `aboveWindows` / `focusable` | **verified** (types file, probe) | Left-anchored 48 px bar with exclusive zone rendered correctly under headless Sway. |
+| `WlrLayershell.layer` (`Background`/`Bottom`/`Top`/`Overlay`), `namespace`, `keyboardFocus` (`None`/`Exclusive`/`OnDemand`) | **verified** (types file, probe) | |
+| `Variants { model: Quickshell.screens }` | **verified** (types file, probe) | `ShellScreen` has `name`, geometry and DPR. |
+| `SystemClock` precision `Minutes` | **verified** ([clock.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/clock.cpp)) | Fires on the minute boundary and re-aligns every tick. *Inference:* QTimer runs on the monotonic clock, so after resume from suspend the clock may show a stale minute for up to 60 s. Manual check. |
+| `Quickshell.Hyprland` `Hyprland` singleton | **verified** (types file, probe on live Hyprland) | `focusedMonitor`, `focusedWorkspace`, `workspaces`, `monitors`, `toplevels`, `rawEvent(event)`, `dispatch(str)`, `usingLua`. **Null until the first IPC round trip**, so a deadline is needed. Workspace: `id`, `name`, `active`, `focused`, `urgent`, `hasFullscreen`, `monitor`, `toplevels`. No `refresh*` methods are exposed in the types file. |
+| Hyprland `usingLua` / `dispatch` | **verified** ([connection.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/connection.cpp), [qml.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/qml.hpp)) | `usingLua` comes from `j/status` `configProvider == "lua"`. The doc says "Dispatcher syntax changes when using lua", but `dispatch()` sends `dispatch <str>` raw either way. **The Lua-mode dispatcher syntax is unverified.** |
+| Hyprland socket2 parsing | **verified** (same source) | Not Lua-specific. Workspace state updates on `workspacev2`, `focusedmon`, `createworkspacev2`, `destroyworkspacev2`, `moveworkspacev2`, `renameworkspace`, `configreloaded`. |
+| Hyprland workspace-animation start/end events | **not found** | Neither the wiki summary nor Quickshell's parser mentions one. Only the configured duration is known (`speed` in deciseconds). Not confirmed absent. |
+| `Quickshell.WindowManager` (`Windowset`, `WindowsetProjection`, `screenProjection(screen)`) | **verified** (types file, [module.md](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/windowmanager/module.md), probes) | Backed **only by ext-workspace-v1**. On Hyprland 0.57.2 it returned 1 set: name `"2"`, `id` empty, `coordinates [2]`, **`canActivate: false`**. On Sway 1.12 it returned 1 set: `canActivate: true`, `coordinates []`. |
+| UPower (`UPower.displayDevice`, `devices`, `onBattery`; `PowerProfiles`) | **verified** (types file, probe) | **`percentage` is 0–1** (the probe read `1` at 100 %). `timeToEmpty` read `1522799` while fully charged on AC, so it is ignored unless discharging. `ready` is false until `GetAll` returns. |
+| Networking (`Networking.devices`, `backend`, `wifiEnabled` (rw), `connectivity`, `canCheckConnectivity`; `WifiDevice`, `WiredDevice`, `WifiNetwork.signalStrength`) | **verified** (types file, probe) | NM backend only (`NetworkBackendType`: `None`, `NetworkManager`). Lazy: devices are empty until NM answers. |
+| PipeWire (`Pipewire.defaultAudioSink`, `PwNodeAudio.volume`/`muted`, `PwObjectTracker`) | **verified** (types file, probe) | Node audio properties need a `PwObjectTracker` binding. |
+| SystemTray (`SystemTray.items`, `SystemTrayItem`, `menu` via DBusMenu, `QsMenuAnchor`) | **verified** (types file, probe saw 1 item) | |
+| `NotificationServer` | **verified** (types file only) | Not instantiated: the running Illuminated shell owns `org.freedesktop.Notifications`. |
+| `PolkitAgent` / `AuthFlow` | **verified** (types file only) | Not instantiated; registering one would compete with the live session's agent. |
+| `WlSessionLock` / `WlSessionLockSurface`, `PamContext` | **verified** (types file, probe on Sway) | `secure` turns true once the compositor confirms the lock. Lock and unlock by property work. |
+| `Greetd` module | **verified exists** (types file) | Relevant only if "logging in" means a real greeter. |
+| Video on a Background-layer window | **verified on headless Sway** (probe) | `MediaPlayer` + `VideoOutput`, FFmpeg backend (`libffmpegmediaplugin.so`); it reached `BufferedMedia` and rendered. **Not tested on Hyprland, and not for cost on HD 620.** |
+| Video on the lock surface | **verified on headless Sway** (probe) | Same pipeline inside `WlSessionLockSurface`; frames visible in the screenshot. Not tested on Hyprland. |
+| Generic D-Bus from QML | **not found** | No `Quickshell.DBus` module in the installed qmldirs. The source tree has an internal `dbus/` directory that isn't exposed. Fallback: `Process` running `gdbus`/`busctl`. |
+| UDisks2 | **not found** in Quickshell | `org.freedesktop.UDisks2` is activatable on the system bus. Plan: `Process` running `gdbus call ... GetManagedObjects` plus `gdbus monitor --system --dest org.freedesktop.UDisks2` (long-running, `SplitParser`), behind a deadline. LUKS is detected from the `org.freedesktop.UDisks2.Encrypted` interface (*inference*, check in that stage). |
+| `Process`, `StdioCollector`, `SplitParser`, `Socket`, `FileView`/`JsonAdapter`, `IpcHandler` | **verified** (types file; [process.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.hpp)) | No timeout property. `running = false` sends SIGTERM; `signal(n)`; `startDetached()`. |
+| MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
+
+## Risks
+1. **The Qt ABI mismatch is live.** Quickshell 0.3.2 warns on every start: "built against Qt
+   6.12.0 but the system has updated to Qt 6.12.1… likely to cause crashes". It needs a
+   package rebuild by the owner. Until then, a crash may be the package rather than our code.
+2. **Hyprland switching:** ext-workspace refuses activation on Hyprland
+   (`canActivate: false`), and the Lua-mode dispatcher syntax is unverified. Workspace
+   actions on Hyprland stay disabled until a manual check confirms the syntax.
+3. **MangoWC is untested.** It isn't installed here, and Codex's cloud can't run it. The
+   ext-workspace path is exercised on Sway, which only stands in for it.
+4. **Session-bus singletons collide with the running shell.** Notifications, the SNI
+   watcher/host and the polkit agent are owned by the Illuminated shell (pid 555). Testing
+   these needs `dbus-run-session` under headless Sway. Polkit is per logind session, so a
+   real test means swapping shells: a manual, owner-run check.
+5. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides
+   what happens. Hyprland's behaviour is unverified here; check it before the lock
+   replaces the current locker.
+6. **Video cost on weak hardware.** Decoding works, but CPU/GPU cost on HD 620 + HDD is
+   unmeasured. Clips must stop after playing, and a paused `MediaPlayer` must leave no
+   timers. Measure on the primary target.
+7. **Suspend/resume staleness** of the minute clock (inference, above).
+8. **Hyprland only lists workspaces that exist.** Fixed slots must come from config, and
+   an empty slot can't be "seen" until it exists.
+
+## Brief vs findings
+- **Rotation synced to the compositor's workspace animation:** no start or end event was
+  found. Only the configured duration is known. Realistic options: disable Hyprland's
+  workspace animation and let the background clip carry the motion, or accept loose
+  sync driven by `workspacev2`.
+- **"The current workspace is a separate card":** on MangoWC several tags can be active at
+  once. A single card needs a rule (lowest active slot, or show several).
+- **Workspace switching on Hyprland via the generic protocol:** not possible
+  (`canActivate: false`). It has to be Hyprland-specific.
+- **Video on the background layer and the lock surface:** possible in principle (shown on
+  Sway). Not yet shown on Hyprland or at acceptable cost. The open question narrows; it
+  doesn't close.
+- **"Logging in zooms from the environment view":** a real login is the greeter's job
+  (`Quickshell.Services.Greetd` exists), not the lock screen's. Unlock-zoom is feasible
+  on the lock surface (inference: play the clip after PAM success, then set
+  `locked = false`).
