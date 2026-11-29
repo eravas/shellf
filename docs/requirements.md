@@ -1,0 +1,88 @@
+# Requirements
+
+A from-scratch personal Wayland desktop shell on Arch, built on Quickshell (QML/JS). It
+replaces the Illuminated Desktop shell, whose visuals were hard-coded and had skins added
+afterward. This rebuild puts structure and behaviour first and keeps aesthetics swappable.
+
+## Platform
+- Quickshell only. The Rust rewrite (Iced, Rune) is shelved. Reopen it only if the owner
+  does, or if a concrete Quickshell limitation forces it.
+- Compositors: Hyprland (Lua config) is primary, and MangoWC must also work. The
+  compositor owns window management.
+- Back ends are standard services: NetworkManager, PipeWire/wpctl, UPower, logind,
+  UDisks2 and compositor IPC. The shell wraps them and reimplements none of them.
+- It installs and removes cleanly, touches no unrelated packages, and works on both
+  compositors.
+
+## Structure (settled)
+- One bar plus a keyboard launcher you summon. There is no taskbar and no Alt+Tab
+  switcher: tiling shows the windows, and workspaces switch between fullscreen windows.
+- The bar sits on the **left or right** edge only.
+- Usage is mostly tiled, sometimes scrolling, with a few Electron apps floating by
+  default. Keyboard comes first and the mouse second.
+- At a glance, without interaction: time (minutes take priority over the date), battery,
+  connectivity.
+- The shell owns `org.freedesktop.Notifications`, the SNI tray host and the polkit agent.
+- The lock screen is in scope and is part of the core concept.
+- Storage devices are small type-specific objects on the bar, and LUKS devices look
+  visibly different.
+- One central user config file drives behaviour.
+- Layers: **model** (services and state machines, no visual types) → **contract**
+  (`level`, `state`, `label`, `detail`, `actions` per component) → **presentation**.
+  Every component keeps a plain debug presentation alongside the real one.
+
+## Behaviour constraints
+- Nothing animates at rest. No per-frame timers or noise. Prefer static or precomputed
+  art and effects that settle.
+- The clock updates once a minute, aligned to the minute boundary. Scene shadows update
+  once a minute, and only in the environment view.
+- An unavailable service or an error is an explicit state with detail, never a blank.
+  Every wait (IPC, D-Bus, process) is bounded.
+- Each stage is useful on its own and runs with the debug presentation only.
+
+## Hardware
+- **Primary target:** the owner's main machine, Intel iGPU, 1440p at 60 Hz. This drives
+  design and performance judgements.
+- **Second-class target:** Dell Inspiron 15 3567 (i5-7200U, 8 GB, HDD, HD 620). It must
+  work there, on the debug presentation if necessary. Development currently happens here.
+
+## Design direction (set; details flexible, out of scope for stage work until asked)
+The tetrapod room: a single tetrapod in a plain off-white or warm-black room, standing on
+a circle of meadow. A false sun and a false moon orbit it, and their two shadows are the
+hour and minute hands. Every view is a camera position on this scene:
+- **Environment view** (high angle): the lock screen and the almanac.
+- **Workspace view** (zoomed, level): the vertical stem fills one screen edge and *is* the
+  bar. The stem is wider than the reserved strip and continues behind windows as
+  background. A paper strip pegged into the stem holds time and date, tray and devices,
+  and is only as long as its contents. The current workspace is a cardstock card
+  paper-clipped to the strip, identified by a cut-out gradient symbol, not a numeral.
+  Battery and connectivity are drawn onto the stone.
+- **Switcher view** (straight down): workspace cards or flowers laid out radially.
+- Logging in zooms from the environment view to a workspace. A workspace switch rotates
+  around the tetrapod, and each workspace has a fixed position.
+- Style: stippled luminous gradients. Art is baked from Blender as stills and short
+  clips. The shell never loads a 3D model. The owner makes the final art.
+
+## Open questions (not settled)
+- Indicator form: carved into the stone with a glow inside, or light shone onto it.
+- Workspace count: 6 or 9 (to suit the three-way symmetry).
+- Camera moves: pre-rendered clips first, live 3D later. Whether video plays on a
+  background-layer window and on the lock surface (see architecture, API notes).
+- Whether the lock surface can play the zoom before unlocking, and how the rotation lines
+  up with the compositor's own workspace animation.
+- Skin mechanism: currently tokens and assets as data, with presentation as QML under the
+  contract. Where the boundary sits is open.
+- Notification, OSD, tray menu and launcher designs in this direction.
+- Typography, palette tokens, motion curves.
+- Switching between dwindle, scrolling and floating modes, and Windows-like
+  drag-to-float and resize.
+
+## Not doing
+- Top and bottom bar edges, and four-edge placement.
+- Taskbar, window list, Alt+Tab switcher.
+- Rust/Iced/Rune (shelved).
+- Loading 3D models in the shell.
+- Superseded visual directions: the ice bar and stone slab; the outdoor fjord and forest
+  setting; the high-angle meadow as workspace ground; life-size devices; vellum
+  surfaces, playing-card controls, the Herbarium palette, blackletter, and the
+  Observatory/logbook direction.
