@@ -22,5 +22,13 @@ export const DEFAULTS = {
   // Hand-offs. terminal: an argv prefix that runs the rest as a command (["kitty"],
   // ["foot"], ["alacritty", "-e"]); nmtui, bluetoothctl and LUKS unlock run in it.
   apps: { terminal: ["kitty"], launcher: ["fuzzel"] },
+  // The notification server (org.freedesktop.Notifications). dnd: start in do-not-disturb
+  // (the bar toggles it at runtime; critical notifications still pop up). timeoutMs: popup
+  // time when the sender leaves it to the server. historyMax: older ones are expired.
+  // SHELLF_NOTIFICATIONS=off in the environment turns the server off (dev instances).
+  notifications: { enabled: true, dnd: false, timeoutMs: 5000, historyMax: 50, popupsMax: 4 },
+  // The polkit authentication agent. timeoutMs bounds one password prompt; then the request
+  // is cancelled. SHELLF_POLKIT=off turns it off (the test harness, dev instances).
+  polkit: { enabled: true, timeoutMs: 120000 },
   deadlines: { serviceReadyMs: 8000, processMs: 3000 },
 };

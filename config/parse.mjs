@@ -37,6 +37,13 @@ const SCHEMA = {
   "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => /^[a-z]+$/.test(s))
     ? null : "must be a list of layout names (lowercase letters)",
   "apps.launcher": argv,
+  "notifications.enabled": bool,
+  "notifications.dnd": bool,
+  "notifications.timeoutMs": intIn(1000, 600000),
+  "notifications.historyMax": intIn(1, 500),
+  "notifications.popupsMax": intIn(1, 10),
+  "polkit.enabled": bool,
+  "polkit.timeoutMs": intIn(10000, 600000),
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),
 };

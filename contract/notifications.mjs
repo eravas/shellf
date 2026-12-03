@@ -1,0 +1,57 @@
+import { make, action, loading, errorState, unavailable } from "./shape.mjs";
+
+// input (NotificationModel.value):
+//   { status: "off" | "loading" | "ready" | "standby" | "error", error, owner, dnd,
+//     items: [{ id, app, summary, bodyRich, bodyText, urgency: "low"|"normal"|"critical",
+//               icon, image, actions: [{ id, label }], resident, time, popup }] }
+// cfg: { popupsMax }
+//
+// History is every notification the server still tracks (newest first); popups are the ids
+// currently shown as popups, at most popupsMax, newest first. Every per-item action is
+// listed with its exact argument, so the generic shape.validate() checks them, and grouped
+// by `section` (one per notification) for the generic popovers.
+export function derive(input, cfg = {}) {
+  const max = cfg.popupsMax ?? 4;
+  if (!input || input.status === "loading") return loading(empty());
+  if (input.status === "off") return make("off", "normal", "off", empty({ error: "" }));
+  if (input.status === "standby") {
+    return unavailable(`org.freedesktop.Notifications is owned by ${input.owner || "another program"}; shellf takes it over when that exits`,
+      empty({ owner: input.owner ?? "" }));
+  }
+  if (input.status === "error") return errorState(input.error, empty());
+
+  const items = [...(input.items ?? [])].sort((a, b) => b.time - a.time || b.id - a.id);
+  const critical = items.filter((n) => n.urgency === "critical").length;
+  const dnd = !!input.dnd;
+  const popups = items.filter((n) => n.popup).slice(0, max).map((n) => n.id);
+  const count = items.length;
+  const label = dnd ? (count ? `dnd ${count}` : "dnd") : String(count);
+  const c = make(dnd ? "dnd" : "ok", critical > 0 ? "critical" : "normal", label, {
+    dnd, count, critical, owner: "shellf", items, popups,
+    sections: items.map((n) => ({
+      key: `n${n.id}`,
+      title: [n.app, n.summary].filter((s) => s).join(" · ") || "(no summary)",
+      body: n.bodyText.length > 240 ? n.bodyText.slice(0, 239) + "…" : n.bodyText,
+      level: n.urgency === "critical" ? "critical" : "normal",
+    })),
+  });
+  c.actions = [
+    action("dnd", dnd ? "allow popups" : "do not disturb", true, { arg: { on: !dnd } }),
+    action("clear", "clear all", count > 0, count > 0 ? {} : { reason: "no notifications" }),
+  ];
+  for (const n of items) {
+    const section = `n${n.id}`;
+    for (const a of n.actions ?? []) {
+      c.actions.push(action("invoke", a.label || (a.id === "default" ? "open" : a.id), true,
+        { arg: { id: n.id, action: a.id }, section, closes: true }));
+    }
+    c.actions.push(action("dismiss", "dismiss", true, { arg: { id: n.id }, section }));
+    // A popup's own close-to-history; no button in a list (only popups run it).
+    if (n.popup) c.actions.push(action("hide", "hide", true, { arg: { id: n.id }, section, hidden: true }));
+  }
+  return c;
+}
+
+function empty(extra = {}) {
+  return Object.assign({ dnd: false, count: 0, critical: 0, owner: "", items: [], popups: [], sections: [] }, extra);
+}
