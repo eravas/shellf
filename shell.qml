@@ -109,16 +109,20 @@ ShellRoot {
     // Stage 5: the session services the shell owns. SHELLF_POLKIT=off / SHELLF_NOTIFICATIONS=off
     // turn them off whatever the config says: the test harness and dev instances next to the
     // live shell use that, so they never compete for the session's agent or bus name.
+    // Both wait for the config to be read (config.ready): until then `cfg` is the defaults,
+    // and Quickshell's notification server, once created, lives as long as the process and
+    // takes the bus name whenever it is free, so `notifications.enabled: false` would not
+    // keep it off (seen live after notify-undo's restart).
     PolkitModel {
         id: polkitModel
-        enabled: shell.cfg.polkit.enabled && Quickshell.env("SHELLF_POLKIT") !== "off"
+        enabled: config.ready && shell.cfg.polkit.enabled && Quickshell.env("SHELLF_POLKIT") !== "off"
         readyMs: shell.cfg.deadlines.serviceReadyMs
         timeoutMs: shell.cfg.polkit.timeoutMs
     }
     PolkitContract { id: polkitC; input: polkitModel.value; handler: polkitModel }
     NotificationModel {
         id: notificationModel
-        enabled: shell.cfg.notifications.enabled && Quickshell.env("SHELLF_NOTIFICATIONS") !== "off"
+        enabled: config.ready && shell.cfg.notifications.enabled && Quickshell.env("SHELLF_NOTIFICATIONS") !== "off"
         dndDefault: shell.cfg.notifications.dnd
         timeoutMs: shell.cfg.notifications.timeoutMs
         historyMax: shell.cfg.notifications.historyMax

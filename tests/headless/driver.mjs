@@ -1038,6 +1038,20 @@ async function notifications() {
 // that never answers. PATH holds only sh (and the slow stub), so dbus-monitor is missing
 // too: the contract says the owner isn't being followed (live false).
 async function notificationsProbe() {
+  // notifications.enabled false in the file from the first moment: the server must never be
+  // created, so the (free) name stays unowned. Before Stage 5x's config gate the defaults
+  // were in force until the file was read, and the server took the name.
+  const off = new Shell("notify-disabled", { notifications: { enabled: false } },
+    { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
+  let r0 = await off.until((d) => d.notifications.state === "off", 6000);
+  await sleep(2000);
+  let owner0 = "";
+  try { owner0 = sh("busctl", ["--user", "status", "org.freedesktop.Notifications"]); } catch { /* no owner: expected */ }
+  check("notify-disabled: enabled false in the config → never registers the name, not even at startup",
+    r0.ms !== null && !/^PID=/m.test(owner0) && !/Registered notification server|Could not register notification server/.test(off.logText),
+    `${r0.d?.notifications.state}; owner ${(/^PID=(\d+)/m.exec(owner0) ?? [])[1] ?? "none"} (instance ${off.proc.pid})`);
+  await off.quit();
+
   const mk = (name, withSlow) => {
     const dir = join(OUT, name);
     mkdirSync(dir, { recursive: true });
