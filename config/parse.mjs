@@ -1,0 +1,84 @@
+// Pure: config file text → { ok, config, errors } or { ok: false, parseError }.
+// Plain JSON only (no comments). Invalid values fall back to their default, one key at a time.
+import { DEFAULTS } from "./defaults.mjs";
+
+const MODES = ["debug", "real"];
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const intIn = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi
+  ? null : `must be an integer from ${lo} to ${hi}`;
+const oneOf = (...xs) => (v) => xs.includes(v) ? null : `must be one of ${xs.map((x) => `"${x}"`).join(", ")}`;
+const str = (v) => typeof v === "string" ? null : "must be a string";
+
+// Leaf keys and their validators. A validator returns null when the value is fine.
+const SCHEMA = {
+  "bar.edge": oneOf("left", "right"),
+  "bar.thickness": intIn(8, 400),
+  "presentation.default": oneOf(...MODES),
+  "presentation.overrides": (v) => isObj(v) && Object.values(v).every((m) => MODES.includes(m))
+    ? null : `must map component names to "debug" or "real"`,
+  "compositor": oneOf("auto", "hyprland", "ext-workspace"),
+  "workspaces.count": intIn(1, 20),
+  "workspaces.names": (v) => Array.isArray(v) && v.every((s) => typeof s === "string")
+    ? null : "must be a list of strings",
+  "clock.format": str,
+  "clock.dateFormat": str,
+  "battery.warnPercent": intIn(0, 100),
+  "battery.criticalPercent": intIn(0, 100),
+  "deadlines.serviceReadyMs": intIn(100, 120000),
+  "deadlines.processMs": intIn(100, 120000),
+};
+
+function clone(v) {
+  return JSON.parse(JSON.stringify(v));
+}
+
+export function parseConfig(text) {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    return { ok: false, parseError: String(e.message ?? e) };
+  }
+  if (!isObj(raw)) return { ok: false, parseError: "top level must be a JSON object" };
+
+  const config = clone(DEFAULTS);
+  const errors = [];
+
+  // Unknown keys are reported, so a typo never silently does nothing.
+  for (const [section, value] of Object.entries(raw)) {
+    if (!(section in DEFAULTS)) {
+      errors.push({ key: section, message: "unknown key (ignored)" });
+    } else if (isObj(DEFAULTS[section])) {
+      if (!isObj(value)) {
+        errors.push({ key: section, message: "must be an object (using defaults)" });
+        continue;
+      }
+      for (const k of Object.keys(value)) {
+        if (!(`${section}.${k}` in SCHEMA)) errors.push({ key: `${section}.${k}`, message: "unknown key (ignored)" });
+      }
+    }
+  }
+
+  for (const [path, check] of Object.entries(SCHEMA)) {
+    const [a, b] = path.split(".");
+    const parent = b === undefined ? raw : raw[a];
+    if (!isObj(parent)) continue;
+    const key = b ?? a;
+    if (!(key in parent)) continue;
+    const problem = check(parent[key]);
+    if (problem) {
+      errors.push({ key: path, message: `${problem} (using default)` });
+    } else if (b === undefined) {
+      config[a] = clone(parent[key]);
+    } else {
+      config[a][b] = clone(parent[key]);
+    }
+  }
+
+  if (config.battery.criticalPercent > config.battery.warnPercent) {
+    errors.push({ key: "battery.criticalPercent", message: "must not exceed warnPercent (using defaults for both)" });
+    config.battery = clone(DEFAULTS.battery);
+  }
+
+  return { ok: true, config, errors };
+}
