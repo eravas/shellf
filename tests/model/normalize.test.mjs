@@ -78,3 +78,35 @@ test("ext-workspace index: leading integer, then config names, then coordinates"
   assert.equal(extWorkspaceIndex("foo", [], []), null);
   assert.equal(extWorkspaceIndex("0", [], []), null);
 });
+
+// ---- Stage 3a
+import { stepPercent, parseWpctlVolume, parseWpctlDescription, parseBrightnessctl, isBacklightChange } from "../../model/normalize.mjs";
+
+test("stepPercent: clamps, keeps a level above max on a step up, floors at min", () => {
+  assert.equal(stepPercent(47, 5), 52);
+  assert.equal(stepPercent(98, 5), 100);
+  assert.equal(stepPercent(3, -5), 0);
+  assert.equal(stepPercent(3, -5, 1), 1);           // brightness floor
+  assert.equal(stepPercent(130, 5), 130);           // PipeWire volume over 100 % isn't cut by a step up
+  assert.equal(stepPercent(130, -5), 100);          // a step down brings it into range
+  assert.equal(stepPercent(47.4, 0), 47);
+});
+
+test("wpctl output", () => {
+  assert.deepEqual(parseWpctlVolume("Volume: 0.47\n"), { percent: 47, muted: false });
+  assert.deepEqual(parseWpctlVolume("Volume: 0.40 [MUTED]\n"), { percent: 40, muted: true });
+  assert.deepEqual(parseWpctlVolume("Volume: 1.50"), { percent: 150, muted: false });
+  assert.equal(parseWpctlVolume("Translate ID error"), null);
+  assert.equal(parseWpctlDescription('id 42, type PipeWire:Interface:Node\n  * node.description = "Built-in Audio Analog Stereo"\n'), "Built-in Audio Analog Stereo");
+  assert.equal(parseWpctlDescription("nothing"), "");
+});
+
+test("brightnessctl -m output (seen on the Inspiron) and uevent lines", () => {
+  assert.deepEqual(parseBrightnessctl("intel_backlight,backlight,1725,23%,7500\n"), { device: "intel_backlight", percent: 23 });
+  assert.deepEqual(parseBrightnessctl("stub,backlight,1,1%,100"), { device: "stub", percent: 1 });
+  assert.equal(parseBrightnessctl(""), null);
+  assert.equal(parseBrightnessctl("input0::capslock,leds,0,0%,1"), null);
+  assert.equal(isBacklightChange("KERNEL[5123.456789] change   /devices/pci0000:00/0000:00:02.0/drm/card1/card1-eDP-1/intel_backlight (backlight)"), true);
+  assert.equal(isBacklightChange("monitor will print the received events for:"), false);
+  assert.equal(isBacklightChange("KERNEL[1.0] add      /devices/x (backlight)"), false);
+});

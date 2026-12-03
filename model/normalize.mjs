@@ -79,3 +79,46 @@ export function extWorkspaceIndex(name, coordinates, names) {
   if (Array.isArray(coordinates) && coordinates.length > 0 && coordinates[0] > 0) return coordinates[0];
   return null;
 }
+
+// ---- Stage 3a: controls
+
+// power-profiles-daemon, as Quickshell's PowerProfile enum (powerprofiles.hpp, 0.3.2).
+export const POWER_PROFILES = ["power-saver", "balanced", "performance"];
+
+// A level step in whole percent, for volume and brightness. Clamped to [min, max], except
+// that a step up never lowers a level already above max (PipeWire volume can exceed 100 %).
+export function stepPercent(current, delta, min = 0, max = 100) {
+  const cur = Math.round(current);
+  if (delta > 0 && cur >= max) return cur;
+  return Math.min(max, Math.max(min, cur + delta));
+}
+
+// `wpctl get-volume <node>` → "Volume: 0.47" or "Volume: 0.47 [MUTED]".
+export function parseWpctlVolume(text) {
+  const m = /Volume:\s*([0-9.]+)(\s*\[MUTED\])?/.exec(text ?? "");
+  if (!m) return null;
+  return { percent: Math.round(parseFloat(m[1]) * 100), muted: !!m[2] };
+}
+
+// `wpctl inspect <node>` lists properties as `  * node.description = "Name"`.
+export function parseWpctlDescription(text) {
+  const m = /node\.description\s*=\s*"([^"]*)"/.exec(text ?? "");
+  return m ? m[1] : "";
+}
+
+// `brightnessctl -m --class=backlight info` → "intel_backlight,backlight,1725,23%,7500".
+// The percent is recomputed from raw/max (brightnessctl rounds its own).
+export function parseBrightnessctl(text) {
+  const line = (text ?? "").split("\n").find((l) => l.split(",").length >= 5);
+  if (!line) return null;
+  const [device, cls, raw, , max] = line.split(",");
+  const r = parseInt(raw, 10), m = parseInt(max, 10);
+  if (!device || cls !== "backlight" || !(m > 0) || !(r >= 0)) return null;
+  return { device, percent: Math.round((r / m) * 100) };
+}
+
+// `udevadm monitor --kernel --subsystem-match=backlight`: one line per uevent, e.g.
+// "KERNEL[1234.567890] change   /devices/.../backlight/intel_backlight (backlight)".
+export function isBacklightChange(line) {
+  return /^KERNEL\[[^\]]*\]\s+change\s+\S+\s+\(backlight\)/.test(line ?? "");
+}
