@@ -1,0 +1,64 @@
+#!/bin/sh
+# Tests the installed layout (dist/install-tree.sh), the /usr/bin/shellf wrapper, lock-cmd
+# finding its own tree, and a real makepkg build of the committed HEAD (scripts/build-package)
+# whose package must hold exactly the layout's files. Root is never needed; nothing is installed.
+#   tests/scripts/package.sh      Exit 0 = pass, 1 = a check failed, 2 = setup error.
+set -u
+SRC=$(cd "$(dirname "$0")/../.." && pwd)
+T=$(mktemp -d "${TMPDIR:-/tmp}/shellf-package-test.XXXXXX") || exit 2
+trap 'rm -rf "$T"' EXIT
+fail=0; n=0
+ok()  { n=$((n + 1)); printf 'ok   %s\n' "$1"; }
+bad() { n=$((n + 1)); fail=1; printf 'FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '     %s\n' "$2"; }
+check() { if eval "$2"; then ok "$1"; else bad "$1" "condition: $2"; fi; }
+
+# ---- the layout, from the working tree
+D=$T/dest
+sh "$SRC/dist/install-tree.sh" "$SRC" "$D" || { echo "install-tree failed"; exit 2; }
+(cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$T/layout.txt"
+check "layout: everything under usr/ (nothing in /etc, nothing in a home)" '! grep -qv "^usr/" "$T/layout.txt"'
+check "layout: the QML tree, the wrapper, the unit, lock-cmd" 'for f in usr/share/shellf/shell.qml usr/bin/shellf usr/lib/systemd/user/shellf.service usr/share/shellf/scripts/lock-cmd usr/share/shellf/model/lib/scoped-launch.sh usr/share/shellf/skins/plain/tokens-dark.json; do grep -qx "$f" "$T/layout.txt" || exit 1; done'
+check "layout: docs (README, config reference, example, architecture)" 'for f in README.md config.md config.example.json architecture.md; do grep -qx "usr/share/doc/shellf/$f" "$T/layout.txt" || exit 1; done'
+check "layout: no tests, no dev scripts, no agent notes" '! grep -qE "^usr/share/shellf/(tests|docs|dist)/|/(promote|rollback|check-live|cutover|notify-handover|lock-handover)$|CLAUDE.md" "$T/layout.txt"'
+check "layout: every QML/JS file of the tree is installed" '[ "$(cd "$SRC" && find config contract model presentation skins -type f | wc -l)" = "$(grep -cE "^usr/share/shellf/(config|contract|model|presentation|skins)/" "$T/layout.txt")" ]'
+check "layout: executables 755 (wrapper, lock-cmd, lib scripts), the rest 644" '[ "$(stat -c %a "$D/usr/bin/shellf")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/scripts/lock-cmd")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/model/lib/desktop-keys.sh")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/shell.qml")" = 644 ]'
+check "unit: runs /usr/bin/shellf, no worktree path" 'grep -qx "ExecStart=/usr/bin/shellf" "$D/usr/lib/systemd/user/shellf.service" && ! grep -q "shellf-live" "$D/usr/lib/systemd/user/shellf.service"'
+
+# ---- the wrapper and lock-cmd, with a recording qs
+mkdir -p "$T/bin"
+printf '#!/bin/sh\necho "qs $*" >> %s/qs.log\ncase "$*" in *"call shellf lock"*) echo locking ;; esac\n' "$T" > "$T/bin/qs"; chmod +x "$T/bin/qs"
+PATH="$T/bin:$PATH" sh "$D/usr/bin/shellf"
+check "wrapper: no argument → qs -n --no-color -p /usr/share/shellf" 'grep -qx "qs -n --no-color -p /usr/share/shellf" "$T/qs.log"'
+PATH="$T/bin:$PATH" sh "$D/usr/bin/shellf" ipc call shellf launcher
+check "wrapper: ipc → qs ipc -p /usr/share/shellf …" 'grep -qx "qs ipc -p /usr/share/shellf call shellf launcher" "$T/qs.log"'
+PATH="$T/bin:$PATH" SHELLF_ROOT=/x/checkout sh "$D/usr/bin/shellf" ipc call shellf dump
+check "wrapper: SHELLF_ROOT points it at another tree" 'grep -qx "qs ipc -p /x/checkout call shellf dump" "$T/qs.log"'
+check "wrapper: --help, and an unknown argument → 2" 'sh "$D/usr/bin/shellf" --help | grep -q "shellf ipc" && { sh "$D/usr/bin/shellf" bogus 2>/dev/null; [ $? = 2 ]; }'
+PATH="$T/bin:$PATH" sh "$D/usr/share/shellf/scripts/lock-cmd"; rc=$?
+check "lock-cmd (installed): asks the tree it lives in, exit 0 on locking" '[ $rc = 0 ] && grep -qx "qs ipc -p $D/usr/share/shellf call shellf lock" "$T/qs.log"'
+
+# ---- a real build of the committed HEAD
+if command -v makepkg >/dev/null 2>&1; then
+    before=$(git -C "$SRC" status --porcelain)
+    pkg=$(TMPDIR=$T sh "$SRC/scripts/build-package" "$T/out" 2>"$T/build.err")
+    check "build: makepkg made a package" '[ -f "$pkg" ]' || cat "$T/build.err"
+    check "build: the repository is untouched (pkgver line, no src/ or pkg/)" '[ "$(git -C "$SRC" status --porcelain)" = "$before" ]'
+    if [ -f "$pkg" ]; then
+        # The package is HEAD's; compare it with HEAD's layout, not the working tree's.
+        H=$T/head; mkdir -p "$H"; git -C "$SRC" archive HEAD | tar -x -C "$H"
+        if [ -f "$H/dist/install-tree.sh" ]; then
+            sh "$H/dist/install-tree.sh" "$H" "$T/headdest" && (cd "$T/headdest" && find . -type f | sed 's|^\./||' | sort) > "$T/headlayout.txt"
+            tar -tf "$pkg" | grep -vE '^\.(PKGINFO|BUILDINFO|MTREE|INSTALL)$' | grep -v '/$' | sort > "$T/pkg.txt"
+            check "build: the package holds exactly install-tree's files (+ metadata)" 'cmp -s "$T/pkg.txt" "$T/headlayout.txt"' || diff "$T/pkg.txt" "$T/headlayout.txt" | head
+        else
+            ok "build: HEAD predates install-tree.sh (layout compared after the commit)"
+        fi
+        check "build: .INSTALL carries the messages, the version is r<count>.<hash>" 'tar -tf "$pkg" | grep -qx ".INSTALL" && tar -xOf "$pkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-1$"'
+        check "build: depends on quickshell, udisks2, glib2, pam; swaylock only optional" 'tar -xOf "$pkg" .PKGINFO | grep -qx "depend = quickshell" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = udisks2" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = pam" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = swaylock" && ! tar -xOf "$pkg" .PKGINFO | grep -qx "depend = swaylock"'
+    fi
+else
+    ok "build: makepkg not installed (skipped)"
+fi
+
+printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"
+exit $fail

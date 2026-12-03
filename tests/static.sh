@@ -68,6 +68,17 @@ else
 fi
 rm -f /tmp/shellf-lock-test.$$
 
+# The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
+if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
+
+# The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.
+if sh tests/scripts/package.sh >/tmp/shellf-package-test.$$ 2>&1; then
+    say "ok   package ($(tail -1 /tmp/shellf-package-test.$$))"
+else
+    say "FAIL package:"; grep -A3 '^FAIL' /tmp/shellf-package-test.$$; fail=1
+fi
+rm -f /tmp/shellf-package-test.$$
+
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then

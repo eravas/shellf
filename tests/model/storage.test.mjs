@@ -44,7 +44,7 @@ const fs = (mounts = []) => ({ [U + "Filesystem"]: { MountPoints: mounts } });
 const D = "/org/freedesktop/UDisks2/drives/", B = "/org/freedesktop/UDisks2/block_devices/";
 
 const OBJS = {
-  [D + "Internal"]: drive({ Model: "ST2000" }),
+  [D + "Internal"]: drive({ Model: "Internal HDD" }),
   [B + "sda4"]: block("/dev/sda4", D + "Internal", { HintSystem: true, HintAuto: false }, fs(["/home"])),
   [D + "Stick"]: drive({ Removable: true, MediaRemovable: true, ConnectionBus: "usb", Vendor: "Kingston", Model: "DataTraveler", CanPowerOff: true }),
   [B + "sdb1"]: block("/dev/sdb1", D + "Stick", { IdLabel: "PHOTOS" }, fs([])),

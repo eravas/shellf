@@ -610,6 +610,59 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 | Cards, keyboard | Up/Down select, Return activate, Right/Left flip, PgUp/PgDn page, Esc back/close | popover: Tab/Shift+Tab, Return/Space, Up/Down (level or move), Esc |
 | Binds it owned | SUPER+SPACE launcher, SUPER+A Levels, SUPER+N history, SUPER+SHIFT+Q Power; XF86 volume/brightness/mic keys | XF86 keys: hyprland.lua (wpctl, brightnessctl); popovers: IPC `popover <name>`, for binds the owner adds |
 
+## MangoWC checklist (owner, after installing it)
+
+MangoWC is in Arch's extra repository as `mangowm` (0.19.6 at Stage 9). shellf has never run
+on it. What it rests on is from MangoWC's source (API notes: ext-workspace with one
+workspace per tag, ext-session-lock from wlroots) and from headless Sway, another wlroots
+compositor. Anything marked **verify** is an inference until this list is run.
+
+**Tier A, already automatic (headless Sway, `tests/headless/run.sh`):** the ext-workspace
+adapter (compositor `auto` without `HYPRLAND_INSTANCE_SIGNATURE`), layer-shell bars and
+popovers, the session lock (lock, kill, takeover, reload), outside clicks, the launcher,
+storage and notifications. Nothing here is MangoWC-specific; if a Tier B step fails, the
+first question is what MangoWC does differently from Sway.
+
+**Tier B, manual on the Inspiron under MangoWC.** Keep Hyprland as the session to go back to;
+swaylock installed.
+1. Session and unit. Log in to MangoWC. `systemctl --user is-active graphical-session.target`
+   and `systemctl --user show-environment | grep WAYLAND_DISPLAY`. **verify**: MangoWC may not
+   start graphical-session.target or import WAYLAND_DISPLAY. If it doesn't, the user unit
+   won't start (Requisite=); run shellf from MangoWC's autostart instead
+   (`exec-once=shellf` in `~/.config/mango/config.conf`, **verify** the key name), and note
+   which.
+2. Bar: one per output, on the configured edge, `exclusiveZone` respected (windows tile beside
+   it). `shellf ipc call shellf dump | jq .compositor` → `ext-workspace`.
+3. Workspaces: the indicator shows MangoWC's tags; switching a tag moves the highlight; a click
+   on a slot activates it. Several active tags at once: note what the indicator shows (the
+   model has the set; the presentation is undecided: requirements, open questions).
+4. Layout button: unavailable, says "Hyprland-only" (expected).
+5. Launcher: bind it (**verify** MangoWC's syntax, e.g.
+   `bind=SUPER,space,spawn,timeout 1 shellf ipc call shellf launcher || fuzzel`). Opens on the
+   focused output, takes the keyboard, Esc closes, an outside click closes and isn't passed
+   through, an app launched survives `systemctl --user restart shellf` (or a shellf restart).
+6. Popovers: keyboard focus inside them (Tab, Enter, Esc); outside click closes.
+7. Notifications: `notify-send` pops up beside the bar; history opens by bind.
+8. Tray: an SNI app (e.g. a network applet) shows and its menu opens.
+9. Storage: a USB stick appears; mount, open, safely remove.
+10. Lock: `shellf ipc call shellf lock` → the lock screen on every output, the password field on
+    the focused one; wrong password, then right. Then kill shellf while locked (from a TTY):
+    **verify** MangoWC keeps the session locked and lets a new client take over (swaylock or a
+    restarted shellf). If it unlocks, or refuses the takeover, stop: shellf must not be the
+    locker on MangoWC until that is solved; write down what happened.
+11. Idle and suspend: with hypridle (or MangoWC's own idle tool) and lock_cmd pointing at
+    lock-cmd, idle locks, suspend locks first.
+12. Polkit (external agent) and the volume/brightness keys behave as on Hyprland.
+13. Exit MangoWC: shellf stops with the session (the unit is PartOf graphical-session.target),
+    or, if it ran from autostart, exits with the compositor; nothing is left running
+    (`pgrep -a qs`).
+
+Record the outcome per step in this file (date, MangoWC version), and move anything that
+failed into requirements' open questions or a fix.
+
+**Tier C:** nothing MangoWC-specific; the primary-target timing checks below apply to whichever
+compositor is in use.
+
 ## Tier C: primary target only (Intel iGPU, 1440p/60)
 - Every performance judgement: idle CPU/GPU use (the target is effectively zero at rest),
   memory, frame pacing during transitions, video clip cost, startup time.

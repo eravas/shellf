@@ -10,7 +10,7 @@ test("faillock.conf: defaults, overrides, comments, never", () => {
   assert.deepEqual(parseConf("deny = lots\n"), { deny: 3, failInterval: 900, unlockTime: 600 });
 });
 
-const TALLY = `harsh:
+const TALLY = `alice:
 When                Type  Source                                           Valid
 2026-12-03 13:00:00 TTY   /dev/tty3                                            V
 2026-12-03 13:20:00 SVC   login                                                V
@@ -23,7 +23,7 @@ test("faillock tally: parsed as local times, valid flag", () => {
   assert.equal(r.length, 3);
   assert.equal(r[0].time, T("13:00:00"));
   assert.deepEqual(r.map((x) => x.valid), [true, true, false]);
-  assert.deepEqual(parseTally("harsh:\nWhen Type Source Valid\n"), []);
+  assert.deepEqual(parseTally("alice:\nWhen Type Source Valid\n"), []);
 });
 
 test("faillock state: failures inside fail_interval, attempts left, lockout end", () => {

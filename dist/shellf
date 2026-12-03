@@ -1,0 +1,16 @@
+#!/bin/sh
+# shellf: start the shell, or talk to the running one (installed as /usr/bin/shellf).
+#   shellf                  start (what the user unit runs); exits at once if already running
+#   shellf ipc <args…>      `qs ipc` for this install, e.g.
+#                             shellf ipc call shellf launcher        (a SUPER+SPACE bind)
+#                             shellf ipc call shellf popover notifications ""
+#                             shellf ipc call shellf dump
+#   shellf --help
+# SHELLF_ROOT points at another copy of the QML tree (a git checkout, for development).
+ROOT=${SHELLF_ROOT:-/usr/share/shellf}
+case "${1:-}" in
+    "") exec qs -n --no-color -p "$ROOT" ;;
+    ipc) shift; exec qs ipc -p "$ROOT" "$@" ;;
+    -h|--help) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) echo "shellf: unknown argument '$1' (shellf --help)" >&2; exit 2 ;;
+esac

@@ -1,0 +1,27 @@
+post_install() {
+  cat <<'MSG'
+shellf: enable it for your user (needs a session that starts graphical-session.target):
+    systemctl --user enable --now shellf.service
+  Config: ~/.config/shellf/config.json (all optional; commented example with every key:
+  /usr/share/doc/shellf/config.example.json). Binds and recovery: /usr/share/doc/shellf/README.md
+MSG
+}
+
+post_upgrade() {
+  echo "shellf: restart it to run the new version:  systemctl --user restart shellf"
+}
+
+pre_remove() {
+  cat <<'MSG'
+shellf: each user who enabled it should run  systemctl --user disable --now shellf
+  (the enable link lives in their home; pacman can't remove it).
+MSG
+}
+
+post_remove() {
+  cat <<'MSG'
+shellf: your config and state are kept: ~/.config/shellf, ~/.local/state/shellf.
+  To remove them too:  rm -rf ~/.config/shellf ~/.local/state/shellf
+  If you switched lock_cmd to shellf (hypridle.conf), switch it back to swaylock.
+MSG
+}

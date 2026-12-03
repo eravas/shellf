@@ -1,0 +1,52 @@
+# Builds shellf from this repository's committed HEAD (never the working tree's uncommitted
+# files): `scripts/build-package` as your user (makepkg in a temporary copy, so the pkgver
+# line here never changes), then `sudo pacman -U shellf-*.pkg.tar.zst`.
+# The layout is dist/install-tree.sh's. When published, replace prepare()'s `git archive`
+# with a source=() URL and a tag.
+pkgname=shellf
+pkgver=r0
+pkgrel=1
+pkgdesc="A desktop shell (bar, launcher, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
+arch=('any')
+url="https://example.invalid/shellf"   # set when published
+license=('LicenseRef-TBD')             # the owner chooses (README, "Licence")
+depends=(quickshell qt6-declarative glib2 dbus systemd pam udisks2 sh coreutils findutils gawk)
+optdepends=(
+  'hyprland: the primary compositor'
+  'pipewire: audio'
+  'wireplumber: volume and microphone (wpctl)'
+  'brightnessctl: screen brightness'
+  'networkmanager: network status, Wi-Fi, the nmtui hand-off'
+  'bluez: Bluetooth'
+  'bluez-utils: the bluetoothctl hand-off'
+  'upower: battery'
+  'power-profiles-daemon: the power profile'
+  'hypridle: idle and lock_cmd (the lock screen)'
+  'swaylock: the lock fallback (keep it installed)'
+  'hyprpolkitagent: the polkit agent (shellf'"'"'s own is off by default)'
+  'xdg-utils: open removable volumes (xdg-open)'
+  'kitty: the default terminal (apps.terminal)'
+  'fuzzel: the default external launcher (apps.launcher)'
+  'pavucontrol: the mixer hand-off'
+  'blueman: the pairing hand-off'
+  'adwaita-icon-theme: icons for the plain skin'
+)
+makedepends=(git)
+install=shellf.install
+source=()
+
+# The repository to package: SHELLF_SRC (scripts/build-package sets it), else two levels up.
+_root() { cd "${SHELLF_SRC:-$startdir/../..}" && pwd; }
+
+pkgver() {
+  printf "r%s.%s" "$(git -C "$(_root)" rev-list --count HEAD)" "$(git -C "$(_root)" rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  rm -rf "$srcdir/shellf" && mkdir -p "$srcdir/shellf"
+  git -C "$(_root)" archive HEAD | tar -x -C "$srcdir/shellf"
+}
+
+package() {
+  sh "$srcdir/shellf/dist/install-tree.sh" "$srcdir/shellf" "$pkgdir"
+}

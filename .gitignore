@@ -2,3 +2,5 @@
 
 # Promotion log, kept in the live worktree (scripts/promote, scripts/rollback).
 /.promote.log
+# Packages built by scripts/build-package
+shellf-*.pkg.tar.*

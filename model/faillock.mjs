@@ -20,7 +20,7 @@ export function parseConf(text) {
 
 // parseTally(text): `faillock --user <u>` output →
 //   [{ time (ms, local time as printed), type, source, valid }]
-//   harsh:
+//   alice:
 //   When                Type  Source                                           Valid
 //   2026-12-03 13:29:01 TTY   /dev/tty3                                            V
 export function parseTally(text) {

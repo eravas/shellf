@@ -124,6 +124,33 @@ the whole contract on any change. Changes are event-driven and rare, so this is 
 One generic `DebugItem` satisfies "every component keeps a debug presentation". A component
 gets its own debug file only if the generic view hides something it needs to show.
 
+## Packaging (Stage 9)
+- **An Arch package (PKGBUILD), not an install script:** pacman owns every installed file, so
+  removal is exact and never touches anything unrelated; it never writes to a home directory,
+  so config and state survive an uninstall; every dependency is in the official repositories.
+  An install script would have to keep its own manifest to uninstall cleanly.
+- `dist/install-tree.sh <src> <destdir>` is the one place that decides the layout:
+  `/usr/share/shellf/` (the QML tree and `scripts/lock-cmd`), `/usr/bin/shellf` (`dist/shellf`:
+  start, or `shellf ipc …` for this install), `/usr/lib/systemd/user/shellf.service`
+  (`dist/arch/shellf.service`: ExecStart=/usr/bin/shellf), `/usr/share/doc/shellf/`.
+- `dist/arch/PKGBUILD` packages the committed HEAD (`git archive`), never uncommitted files;
+  version `r<count>.<hash>`. `scripts/build-package` runs makepkg on a temporary copy (makepkg
+  rewrites the pkgver line). `dist/arch/shellf.install` prints the per-user steps: enable
+  the unit; before removal disable it (the enable link is in the user's home); after removal,
+  where config and state remain.
+- The dogfooding unit (`dist/shellf.service`, installed in `~/.config/systemd/user`) has the
+  same name and takes precedence over the packaged one (user search path, checked with
+  `systemd-analyze --user unit-paths`), so a package installed on the development machine
+  doesn't change what runs.
+- `scripts/lock-cmd` asks the tree it lives in (`$(dirname $0)/..`): the live worktree or
+  `/usr/share/shellf`.
+- Config docs: `config/doc.mjs` describes every key; `scripts/gen-config.mjs` writes
+  `docs/config.md` and the commented `dist/config.example.json` from it and `defaults.mjs`;
+  static.sh fails when either is stale, and a unit test fails when a key has no
+  description (or a description has no key). The config parser accepts `//` comments.
+- `tests/scripts/package.sh`: the layout (nothing outside /usr, no tests or dev scripts,
+  modes), the wrapper, lock-cmd, and a real makepkg build whose files equal the layout.
+
 ## Contract shape (common)
 | field | type | meaning |
 |---|---|---|
