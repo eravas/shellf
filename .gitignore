@@ -1,1 +1,4 @@
 .claude/settings.local.json
+
+# Promotion log, kept in the live worktree (scripts/promote, scripts/rollback).
+/.promote.log

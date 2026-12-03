@@ -1,0 +1,42 @@
+#!/bin/sh
+# Move `live` back by one promotion.
+#   scripts/rollback           (the owner runs this; agents never do)
+# The log in the live worktree (.promote.log, never committed) holds lines like
+#   promote  <time> <from> <to>
+#   rollback <time> <from> <to>
+# It is read as a stack: each promote pushes, each rollback pops. So repeated rollbacks
+# walk back through earlier promotions. A rollback doesn't run tests: it returns to a commit
+# that already passed them when it was promoted.
+# Exit: 0 rolled back, 2 refused (nothing to undo, live isn't where the log says, dirty
+# worktree), 3 setup error.
+set -u
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+LIVE=${SHELLF_LIVE:-$HOME/.local/share/shellf-live}
+LOG=$LIVE/.promote.log
+die() { echo "rollback: $2" >&2; exit "$1"; }
+
+[ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
+    die 3 "$LIVE is not a worktree on branch 'live'."
+[ "$(git -C "$LIVE" rev-parse --git-common-dir)" -ef "$(git -C "$REPO" rev-parse --git-common-dir)" ] ||
+    die 3 "$LIVE belongs to a different repository."
+[ -z "$(git -C "$LIVE" status --porcelain --untracked-files=no)" ] ||
+    die 2 "the live worktree has local changes; refusing to touch it."
+[ -f "$LOG" ] || die 2 "no promotion log at $LOG; nothing to roll back."
+
+# The top of the stack: the newest promotion that hasn't been rolled back.
+top=$(awk '$1 == "promote" { s[++n] = $3 " " $4 } $1 == "rollback" && n > 0 { n-- }
+           END { if (n > 0) print s[n] }' "$LOG")
+[ -n "$top" ] || die 2 "every logged promotion has already been rolled back."
+from=${top% *}   # live before that promotion
+to=${top#* }     # what that promotion moved live to
+
+cur=$(git -C "$LIVE" rev-parse HEAD)
+[ "$cur" = "$to" ] ||
+    die 2 "live is at $(git -C "$LIVE" rev-parse --short "$cur"), but the last promotion moved it to $(git -C "$LIVE" rev-parse --short "$to"). Someone moved live by hand; fix the log or live first."
+git -C "$LIVE" cat-file -e "$from:shell.qml" 2>/dev/null ||
+    die 2 "$(git -C "$LIVE" rev-parse --short "$from") has no shell.qml (the pre-shell bootstrap commit); refusing to roll back to it."
+
+# --keep moves the branch and the files, and refuses if that would lose local changes.
+git -C "$LIVE" reset -q --keep "$from" || die 2 "reset failed; live unchanged."
+printf 'rollback %s %s %s\n' "$(date -Is)" "$to" "$from" >> "$LOG"
+echo "rollback: live $(git -C "$LIVE" rev-parse --short "$to") -> $(git -C "$LIVE" log -1 --format='%h %s' "$from"). The running shell reloads itself."

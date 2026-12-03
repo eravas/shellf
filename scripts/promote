@@ -1,0 +1,54 @@
+#!/bin/sh
+# Promote main to the live shell: test main's committed tree, then fast-forward `live`.
+#   scripts/promote            (the owner runs this; agents never do)
+# Steps:
+#   1. Resolve main to a commit once, so a main that moves during the tests isn't promoted.
+#   2. Check out that commit into a throwaway worktree and run tests/static.sh and
+#      tests/headless/run.sh there. Tests never see ~/src/shellf's working tree, which
+#      may be dirty or on another branch.
+#   3. Only if both pass: `git merge --ff-only <commit>` inside the live worktree.
+#      Quickshell's live reload in the running shell picks the new files up.
+#   4. Append "promote <time> <old> <new>" to the log in the live worktree.
+# Exit: 0 promoted (or already current), 1 tests failed, 2 refused (not a fast-forward,
+# dirty or missing live worktree), 3 setup error.
+set -u
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+LIVE=${SHELLF_LIVE:-$HOME/.local/share/shellf-live}
+LOG=$LIVE/.promote.log
+die() { echo "promote: $2" >&2; exit "$1"; }
+
+git -C "$REPO" rev-parse --verify -q refs/heads/live >/dev/null ||
+    die 3 "no 'live' branch. First-time setup is in docs/validation.md (Dogfooding)."
+[ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
+    die 3 "$LIVE is not a worktree on branch 'live'."
+# The live worktree must belong to this repo, not to some other clone.
+[ "$(git -C "$LIVE" rev-parse --git-common-dir)" -ef "$(git -C "$REPO" rev-parse --git-common-dir)" ] ||
+    die 3 "$LIVE belongs to a different repository."
+# Untracked files are ignored on purpose (the log lives there; .gitignore lists it).
+[ -z "$(git -C "$LIVE" status --porcelain --untracked-files=no)" ] ||
+    die 2 "the live worktree has local changes; refusing to touch it."
+
+new=$(git -C "$REPO" rev-parse --verify -q 'main^{commit}') || die 3 "no 'main' branch."
+old=$(git -C "$REPO" rev-parse live)
+[ "$old" = "$new" ] && { echo "promote: live is already at main ($(git -C "$REPO" log -1 --format='%h %s' "$new"))."; exit 0; }
+git -C "$REPO" merge-base --is-ancestor "$old" "$new" ||
+    die 2 "live ($(git -C "$REPO" rev-parse --short "$old")) is not an ancestor of main; not a fast-forward. Refusing."
+
+echo "promote: testing $(git -C "$REPO" log -1 --format='%h %s' "$new")"
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/shellf-promote.XXXXXX") || die 3 "mktemp failed"
+# The test worktree always goes; headless artifacts stay if the suite failed.
+keep=0
+cleanup() { git -C "$REPO" worktree remove --force "$TMP/tree" >/dev/null 2>&1; [ "$keep" = 1 ] || rm -rf "$TMP"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+git -C "$REPO" worktree add --detach -q "$TMP/tree" "$new" || die 3 "could not create the test worktree."
+
+"$TMP/tree/tests/static.sh" || die 1 "static checks failed; live unchanged."
+"$TMP/tree/tests/headless/run.sh" "$TMP/headless" ||
+    { rc=$?; keep=1; die 1 "headless suite failed (exit $rc); live unchanged. Artifacts: $TMP/headless"; }
+
+# Re-check: the live worktree may have changed while the tests ran (several minutes).
+[ "$(git -C "$REPO" rev-parse live)" = "$old" ] || die 2 "live moved while testing; run promote again."
+git -C "$LIVE" merge --ff-only -q "$new" || die 2 "fast-forward failed; live unchanged."
+printf 'promote %s %s %s\n' "$(date -Is)" "$old" "$new" >> "$LOG"
+echo "promote: live $(git -C "$REPO" rev-parse --short "$old") -> $(git -C "$REPO" rev-parse --short "$new"). The running shell reloads itself."
