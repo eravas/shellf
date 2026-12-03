@@ -30,6 +30,7 @@ function battery(input, cfg) {
     timeText: input.minutesToEmpty != null ? `${duration(input.minutesToEmpty)} left`
       : input.minutesToFull != null ? `${duration(input.minutesToFull)} to full` : "",
     upowerState: input.upowerState,
+    chargeLimit: input.chargeLimit ?? null, // percent the firmware stops charging at, or null
   };
   let level = "normal";
   if (state === "discharging" && input.percent <= cfg.criticalPercent) level = "critical";

@@ -1,10 +1,50 @@
-import { make, loading, errorState, unavailable } from "./shape.mjs";
+import { make, loading, errorState, unavailable, action } from "./shape.mjs";
 
 // Connectivity of a connected device, from NM's global Connectivity value.
 const ONLINE = { Full: "online", Limited: "limited", Portal: "portal", None: "offline", Unknown: "online" };
 
-// input: { status: "loading" | "ready" | "error", error, ...normalizeNetwork() fields }
+const MAX_LISTED = 10;
+
+// input: { status: "loading" | "ready" | "error", error, ...normalizeNetwork() fields,
+//          terminal: "loading" | "ok" | "absent" (for the nmtui hand-off), lastError, last }
 export function derive(input) {
+  const c = status(input);
+  if (!input || input.status !== "ready" || input.backend !== "NetworkManager") return c;
+  return withWifi(c, input);
+}
+
+// The Wi-Fi part (Stage 3b). Known networks connect directly (NetworkManager's saved
+// settings); new ones hand off to nmtui in a terminal, which asks for the password.
+function withWifi(c, input) {
+  const wifi = input.devices.some((d) => d.kind === "wifi");
+  const nets = input.networks ?? [];
+  const term = input.terminal === "ok";
+  const termWhy = input.terminal === "absent" ? "no terminal (apps.terminal) found" : input.terminal === "loading" ? "checking for a terminal" : "";
+  c.detail = Object.assign({}, c.detail, {
+    wifiEnabled: input.wifiEnabled, networks: nets, lastError: input.lastError ?? "", last: input.last ?? null,
+  });
+  if (input.lastError && c.level === "normal") c.level = "notice";
+  const acts = [];
+  if (wifi) {
+    acts.push(action("toggleWifi", input.wifiEnabled ? "Wi-Fi off" : "Wi-Fi on", true));
+    if (input.wifiEnabled) {
+      // Scan while a popover shows the list; hidden from buttons (roles open/dismiss).
+      acts.push(action("scan", "scan", true, { arg: { on: true }, role: "open", hidden: true }));
+      acts.push(action("scan", "stop scan", true, { arg: { on: false }, role: "dismiss", hidden: true }));
+      for (const n of nets.slice(0, MAX_LISTED)) {
+        const sig = n.signal == null ? "" : ` ${n.signal}%`;
+        if (n.connected) acts.push(action("disconnect", `disconnect ${n.name}`, true, { arg: { name: n.name } }));
+        else if (n.known) acts.push(action("connect", `${n.name}${sig}`, n.state !== "Connecting", { arg: { name: n.name }, reason: n.state === "Connecting" ? "connecting" : "" }));
+        else acts.push(action("setup", `${n.name}${sig}${n.secure ? " (new)" : " (new, open)"}`, term, { arg: { name: n.name }, closes: true, reason: termWhy }));
+      }
+    }
+  }
+  acts.push(action("nmtui", "nmtui", term, { closes: true, reason: termWhy }));
+  c.actions = acts;
+  return c;
+}
+
+function status(input) {
   if (!input || input.status === "loading") return loading();
   if (input.status === "error") return errorState(input.error);
   if (input.backend !== "NetworkManager") return unavailable("no NetworkManager backend");

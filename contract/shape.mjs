@@ -14,8 +14,8 @@ export function make(state, level, label, detail = {}) {
 // One action. `arg` is the exact argument a plain press sends (a list may hold the same id
 // several times with different args: step ±5, activate slot 1..N). Optional hints for any
 // presentation: `role` ("primary": a click on the bar item; "up"/"down": wheel and arrow
-// keys; "dismiss": closing a popover), `closes` (a popover closes after it), `reason` (why
-// it is disabled).
+// keys; "open"/"dismiss": a popover opening/closing), `closes` (a popover closes after it),
+// `hidden` (no button; only its role runs it), `reason` (why it is disabled).
 export function action(id, label, enabled = true, extra = {}) {
   return Object.assign({ id, label, enabled: !!enabled }, extra);
 }
