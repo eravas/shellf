@@ -256,7 +256,7 @@ own private `dbus-daemon`. The plain instance checks both read `off`.
 - Screenshots: `notifications-popup.ppm`, `notifications-history.ppm`, `polkit-dialog.ppm`,
   `polkit-retry.ppm`, `polkit-debug.ppm`.
 
-Last full run (stage-5-services, this machine): 211/211, exit 0 (clock flip +215 ms).
+Last full run (stage-5x-polkit-external, this machine): 219/219, exit 0 (clock flip +199 ms).
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
