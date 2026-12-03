@@ -330,9 +330,17 @@ hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd(menu))
 1. Back it up: `cp ~/.config/hypr/hyprland.lua ~/.config/hypr/hyprland.lua.pre-launcher-$(date +%Y%m%d-%H%M%S)`
 2. Replace that line with:
    ```lua
-   -- shellf Stage 6: the shell's launcher; fuzzel if shellf isn't running (qs ipc exits 255).
-   hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("qs ipc -p ~/.local/share/shellf-live call shellf launcher || " .. menu))
+   -- shellf Stage 6: the shell's launcher; fuzzel if shellf is down or doesn't answer in 1 s.
+   hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("timeout 1 qs ipc -p ~/.local/share/shellf-live call shellf launcher || " .. menu))
    ```
+   **Why `timeout 1`:** `qs ipc` exits 255 when no shellf runs, so `||` alone covers a stopped
+   shell. A shell that runs but hangs (a stuck main thread) would leave `qs ipc` waiting
+   for an answer that never comes, and the key would do nothing. `timeout` kills it after
+   1 s and exits 124, so fuzzel opens instead. Normally the call takes 44–69 ms (181 ms
+   the first time after a start, measured on this Inspiron), so 1 s leaves plenty of room.
+   The cost: if the call is merely slow, not hung (a cold `qs` start from the HDD after
+   heavy swapping), you can get fuzzel *and*, a moment later, shellf's launcher. Press Esc
+   in the one you don't want. If that happens often, raise it to 2.
    Hyprland normally reloads its config on save (*inference* for the Lua config: if the bind
    doesn't change, `hyprctl reload`). `hyprctl configerrors` should print nothing.
 3. Press SUPER+SPACE: shellf's launcher opens on the focused screen with the cursor in the
@@ -352,9 +360,8 @@ Put the old line back (or copy the backup over the file):
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd(menu))
 ```
 That's all: nothing else was changed, and shellf's launcher just stays closed. If shellf is
-down or broken, the `||` already gives you fuzzel without undoing anything. One case it
-doesn't cover: a shellf that runs but hangs would make the IPC call hang too (not seen;
-SUPER+R still works).
+down, or hung for more than a second, the bind already gives you fuzzel without undoing
+anything; SUPER+R is fuzzel too.
 
 ### Still unverified (Stage 6)
 - The launcher on Hyprland: focus, typing, outside click with a real mouse, the GPU path's
