@@ -20,12 +20,13 @@ Scope {
         if (Networking.backend === NetworkBackendType.None) {
             return { status: "ready", backend: "None", devices: [] };
         }
-        const devices = Networking.devices.values;
-        // Devices arrive asynchronously once NM answers.
-        if (devices.length === 0) {
-            if (deadline.expired) return { status: "error", error: `NetworkManager reported no devices within ${deadline.ms} ms` };
-            return { status: "loading" };
-        }
+        // Quickshell 0.3.2 only creates Wi-Fi and Ethernet devices (NM's loopback, wifi-p2p
+        // etc. never appear), but filter anyway so loopback can't count as a device.
+        const devices = Array.from(Networking.devices.values)
+            .filter(d => d.type === DeviceType.Wifi || d.type === DeviceType.Wired);
+        // Devices arrive asynchronously once NM answers. "None yet" and "none at all" look
+        // the same, so wait for the deadline, then call it absent (recovers if one appears).
+        if (devices.length === 0 && !deadline.expired) return { status: "loading" };
         return Object.assign({ status: "ready" }, N.normalizeNetwork({
             backend: Networking.backend,
             wifiEnabled: Networking.wifiEnabled,

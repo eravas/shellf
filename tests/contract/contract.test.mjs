@@ -89,6 +89,8 @@ test("network: shared states", () => {
   assert.equal(shape(network.derive({ status: "error", error: "x" })).state, "error");
   assert.equal(shape(network.derive(net({ backend: "None" }))).state, "unavailable");
   assert.equal(shape(network.derive(net({ devices: [dev({ kind: "other" })] }))).state, "absent");
+  // The model reports an empty list once the readiness deadline passes: absent, not error.
+  assert.equal(shape(network.derive(net({ devices: [] }))).state, "absent");
 });
 
 test("network: every NM connectivity value while connected", () => {
