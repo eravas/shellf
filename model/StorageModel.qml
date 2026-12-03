@@ -4,94 +4,229 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "lib"
-import "normalize.mjs" as N
+import "gvariant.mjs" as G
+import "udisks.mjs" as U
 
-// Removable storage. UDisks2 does the work (udisksctl, bounded); the list comes from lsblk.
-// No polling: re-read on block uevents (`udevadm monitor --udev`: plug, unplug, unlock) and
-// on mount-table changes (`findmnt --poll`, which waits on /proc/self/mountinfo), plus after
-// each action. LUKS unlock hands off to the terminal, because udisksctl asks for the
-// passphrase there; mount, unmount, lock and eject don't need one.
+// Removable storage, from UDisks2 (Stage 7). It wraps the service and reimplements none of it:
+// - Reading: one bounded `gdbus call … GetManagedObjects` (gvariant.mjs parses it, udisks.mjs
+//   picks the external volumes), at start and whenever the monitor reports a UDisks2 signal.
+//   Reads coalesce: one in flight, at most one more queued.
+// - Monitor: `gdbus monitor --system --dest org.freedesktop.UDisks2`, long-lived, a plain
+//   signal subscription (busctl monitor needs root on the system bus). If it exits it is
+//   restarted after 1, 2, 4 … 60 s, and `monitor` says so (contract level notice) meanwhile.
+//   Single-shot timers only: nothing runs at rest.
+// - Actions: bounded `gdbus call`s on UDisks2 (mount, unmount, lock, power off, eject). An
+//   authorization UDisks2 asks for goes to the session's polkit agent (hyprpolkitagent).
+//   Unlock uses `udisksctl unlock --key-file /dev/stdin`: the passphrase is written to its
+//   stdin (Command), never on a command line. Then the cleartext filesystem is mounted.
+//   Safely remove: unmount and lock everything on the drive, then power it off (or eject).
+// - Automount (storage.automount, off by default): a volume that appears while running, is
+//   not encrypted, not mounted, and has UDisks2's HintAuto, is mounted once.
+// - SHELLF_STORAGE_BUS (an address) replaces the system bus for all of this: the tests' fake
+//   UDisks2. Unset in daily use.
 Scope {
     id: root
     required property int processMs
-    required property var terminal   // config apps.terminal
+    required property bool automount
+    property string bus: Quickshell.env("SHELLF_STORAGE_BUS") || ""
+    readonly property int actionMs: 120000   // an authentication prompt may wait on the user
 
     property var reading: ({ status: "loading" })
-    property string busy: ""
-    property string lastError: ""
-    property bool again: false
+    property string busy: ""          // key of the volume an action runs on
+    property string busyAction: ""
+    property var lastError: null      // { key, action, reason }
+    property var unlock: null         // { key, state: "prompt" | "checking" | "retry", error }
+    property string monitor: "starting"   // starting | ok | restarting | absent
+    property string monitorError: ""
+    property int backoffMs: 1000
+    property bool readAgain: false
+    property var known: null          // keys seen by the previous read (null: none yet)
+    property double monStarted: 0
 
-    readonly property var value: Object.assign({}, reading, { terminal: term.status, busy, lastError })
+    readonly property var busArgs: bus ? ["--address", bus] : ["--system"]
+    readonly property var value: Object.assign({}, reading, {
+        busy, busyAction, lastError, unlock, monitor, monitorError, automount, opener: opener.status,
+    })
 
-    function read() {
-        if (cmd.busy) { again = true; return; }
-        cmd.run(["lsblk", "-J", "-o", "NAME,PATH,LABEL,SIZE,RM,HOTPLUG,TYPE,FSTYPE,MOUNTPOINTS,MODEL"], r => {
-            const devs = r.code === 0 && !r.timedOut ? N.parseLsblk(r.out) : null;
-            root.reading = devs ? { status: "ready", devices: devs }
-                : r.code === 127 ? { status: "unavailable", error: "lsblk is not installed" }
-                : { status: "error", error: r.timedOut ? `lsblk: no answer within ${cmd.ms} ms` : `lsblk: ${r.err || "unreadable output"}` };
-            if (root.again) { root.again = false; root.read(); }
+    function volumeByKey(k) { return (reading.volumes ?? []).find(v => v.key === k) ?? null; }
+    function gdbus(args) { return ["gdbus"].concat(args.slice(0, 1), busArgs, args.slice(1)); }
+
+    // ---- Reading
+    function read(then) {
+        if (reader.busy) { readAgain = true; if (then) pendingThen.push(then); return; }
+        reader.run(gdbus(["call", "--dest", "org.freedesktop.UDisks2", "--object-path", "/org/freedesktop/UDisks2",
+                "--method", "org.freedesktop.DBus.ObjectManager.GetManagedObjects", "--timeout", "3"]), r => {
+            if (r.code === 127) root.reading = { status: "unavailable", error: "gdbus is not installed (glib2)" };
+            else if (r.timedOut || r.code !== 0) {
+                const e = r.timedOut ? `no answer within ${reader.ms} ms` : r.err;
+                root.reading = { status: "error", error: /ServiceUnknown|not provided by any \.service|NameHasNoOwner|does not have an owner/i.test(e)
+                    ? "UDisks2 is not running (udisks2.service)" : `UDisks2: ${U.reason(e)}` };
+            } else {
+                try {
+                    const vols = U.volumes(G.parse(r.out)[0]);
+                    root.reading = { status: "ready", volumes: vols };
+                    // The volume of an open unlock prompt is gone (pulled out): close the prompt.
+                    if (root.unlock && !vols.some(v => v.key === root.unlock.key)) root.unlock = null;
+                    root.maybeAutomount(vols);
+                } catch (e) {
+                    root.reading = { status: "error", error: `UDisks2: unreadable reply (${e.message})` };
+                }
+            }
+            const thens = root.pendingThen.concat(then ? [then] : []);
+            root.pendingThen = [];
+            if (root.readAgain) { root.readAgain = false; root.read(); }
+            for (const t of thens) t();
         });
+    }
+    property var pendingThen: []
+
+    function maybeAutomount(vols) {
+        const keys = vols.map(v => v.key);
+        const before = known;
+        known = keys;
+        if (!automount || before === null) return;   // never on the first read: only new arrivals
+        for (const v of vols) {
+            if (before.includes(v.key) || v.encrypted || !v.auto || v.mountpoints.length > 0 || !v.fsObject) continue;
+            if (busy) return;   // one at a time; the next read picks up the rest
+            console.info(`shellf storage: automount ${v.device}`);
+            runAction(v, "mount", [call(v.fsObject, "Filesystem.Mount")], null);
+        }
+    }
+
+    // ---- Actions (the contract has already checked id and argument)
+    function call(object, method) {
+        return gdbus(["call", "--dest", "org.freedesktop.UDisks2", "--object-path", object,
+            "--method", `org.freedesktop.UDisks2.${method}`, "@a{sv} {}", "--timeout", String(actionMs / 1000)]);
     }
 
     function act(id, arg) {
-        lastError = "";
-        const d = (reading.devices ?? []).find(x => x.path === arg.path || x.disk === arg.path);
-        if (!d) return `no removable device ${arg.path}`;
-        if (id === "open") return opener.launch([d.mountpoint]);
-        if (id === "unlock") return term.launch(["udisksctl", "unlock", "-b", d.path]);
-        const argv = id === "mount" ? ["udisksctl", "mount", "-b", d.fsPath]
-            : id === "unmount" ? ["udisksctl", "unmount", "-b", d.fsPath]
-            : id === "lock" ? ["udisksctl", "lock", "-b", d.path]
-            : id === "eject" ? ["udisksctl", "power-off", "-b", d.disk]
-            : null;
-        if (!argv) return `unknown storage action ${id}`;
-        if (run.busy) return "udisksctl is busy";
-        busy = arg.path;
-        // --no-user-interaction: never block on a polkit prompt (there is no agent yet).
-        run.run(argv.concat(["--no-user-interaction"]), r => {
+        if (id === "unlockCancel") { unlock = null; return ""; }
+        const v = volumeByKey(arg.key);
+        if (!v) return `no removable volume ${arg.key}`;
+        if (id === "open") return opener.launch([v.mountpoints[0]]);
+        if (busy) return `${busy} is busy`;
+        if (id === "unlock") { lastError = null; unlock = { key: v.key, state: "prompt", error: "" }; return ""; }
+        if (id === "unlockSubmit") return submitUnlock(v, arg.passphrase);
+        lastError = null;
+        if (id === "mount") return runAction(v, id, [call(v.fsObject, "Filesystem.Mount")], null);
+        if (id === "unmount") return runAction(v, id, [call(v.fsObject, "Filesystem.Unmount")], null);
+        if (id === "lock") {
+            const steps = (v.mountpoints.length ? [call(v.fsObject, "Filesystem.Unmount")] : []).concat([call(v.object, "Encrypted.Lock")]);
+            return runAction(v, id, steps, null);
+        }
+        if (id === "remove") {
+            // Everything on the same drive: unmount, lock, then power off (or eject).
+            const same = (reading.volumes ?? []).filter(x => x.drive === v.drive);
+            const steps = [];
+            for (const x of same) if (x.mountpoints.length) steps.push(call(x.fsObject, "Filesystem.Unmount"));
+            for (const x of same) if (x.encrypted && x.unlocked) steps.push(call(x.object, "Encrypted.Lock"));
+            steps.push(call(v.drive, v.canPowerOff ? "Drive.PowerOff" : "Drive.Eject"));
+            return runAction(v, id, steps, null);
+        }
+        return `unknown storage action ${id}`;
+    }
+
+    // Runs argv lists in order; stops at the first failure, whose reason lands in lastError.
+    function runAction(v, id, steps, done) {
+        if (actor.busy) return "UDisks2 is busy with the previous action";
+        busy = v.key;
+        busyAction = id;
+        const next = (i) => {
+            if (i >= steps.length) { finishAction(v, id, ""); if (done) done(""); return; }
+            actor.run(steps[i], r => {
+                const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err) || `exit ${r.code}` : "";
+                if (e) { finishAction(v, id, e); if (done) done(e); return; }
+                next(i + 1);
+            });
+        };
+        next(0);
+        return "";
+    }
+    function finishAction(v, id, e) {
+        busy = "";
+        busyAction = "";
+        if (e) {
+            lastError = { key: v.key, action: id, reason: e };
+            console.warn(`shellf storage: ${id} ${v.device}: ${e}`);
+        }
+        read();
+    }
+
+    function submitUnlock(v, passphrase) {
+        if (!unlock || unlock.key !== v.key || unlock.state === "checking") return "no unlock prompt open for this volume";
+        if (actor.busy) return "UDisks2 is busy with the previous action";
+        unlock = { key: v.key, state: "checking", error: "" };
+        busy = v.key;
+        busyAction = "unlock";
+        const env = bus ? ["env", `DBUS_SYSTEM_BUS_ADDRESS=${bus}`] : [];
+        actor.run(env.concat(["udisksctl", "unlock", "--object-path", v.object.replace(/^\/org\/freedesktop\/UDisks2\//, ""), "--key-file", "/dev/stdin"]), r => {
             root.busy = "";
-            if (r.code !== 0 || r.timedOut) root.lastError = r.timedOut ? `udisksctl ${id}: no answer within ${run.ms} ms` : `udisksctl ${id}: ${r.err || "exit " + r.code}`;
-            root.read();
-        });
+            root.busyAction = "";
+            const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err) || `exit ${r.code}` : "";
+            if (e) {
+                // A wrong passphrase: the dialog stays, says so, and clears the field.
+                root.unlock = { key: v.key, state: "retry", error: e };
+                console.warn(`shellf storage: unlock ${v.device}: ${e}`);
+                return;
+            }
+            root.unlock = null;
+            // Then mount what it opened (the reason to unlock it).
+            root.read(() => {
+                const u = root.volumeByKey(v.key);
+                if (u && u.fsObject && u.mountpoints.length === 0) root.runAction(u, "mount", [root.call(u.fsObject, "Filesystem.Mount")], null);
+            });
+        }, passphrase);
         return "";
     }
 
-    Component.onCompleted: read()
-
     Command {
-        id: cmd
+        id: reader
         ms: root.processMs
     }
     Command {
-        id: run
-        // Mounting a slow stick or powering off a disk can take a while.
-        ms: Math.max(root.processMs, 15000)
-    }
-    Tool {
-        id: term
-        onFailed: (m) => { root.lastError = m; }
-        argv: root.terminal
-        ms: root.processMs
+        id: actor
+        ms: root.actionMs + 5000   // gdbus's own --timeout first, this as the backstop
     }
     Tool {
         id: opener
-        onFailed: (m) => { root.lastError = m; }
         argv: ["xdg-open"]
         ms: root.processMs
+        onFailed: (m) => { root.lastError = { key: "", action: "open", reason: m }; }
     }
+
+    // ---- Monitor
     Process {
-        command: ["sh", "-c", 'command -v udevadm >/dev/null 2>&1 || exit 127; exec udevadm monitor --udev --subsystem-match=block']
+        id: mon
         running: true
+        command: ["sh", "-c", 'command -v gdbus >/dev/null 2>&1 || exit 127; exec gdbus monitor "$@" --dest org.freedesktop.UDisks2', "sh"].concat(root.busArgs)
         stdout: SplitParser {
-            onRead: line => { if (/^UDEV\s*\[/.test(line)) root.read(); }
+            onRead: (line) => {
+                if (/^Monitoring signals/.test(line)) { root.monitor = "ok"; root.monitorError = ""; return; }
+                // A signal, or the name changing owner (udisksd restarted): read again.
+                root.read();
+            }
+        }
+        stderr: StdioCollector { id: monErr }
+        onStarted: { root.monStarted = Date.now(); root.read(); }   // read: anything before the subscription
+        onExited: (code) => {
+            if (code === 127) {
+                root.monitor = "absent";
+                root.monitorError = "gdbus is not installed: changes aren't followed";
+                return;
+            }
+            // The backoff starts over only after a stable run (30 s): a monitor that dies at
+            // once keeps backing off instead of restarting every second.
+            if (Date.now() - root.monStarted > 30000) root.backoffMs = 1000;
+            root.monitor = "restarting";
+            root.monitorError = `gdbus monitor exited (${code}${monErr.text.trim() ? ": " + monErr.text.trim().split("\n")[0] : ""}); restarting in ${root.backoffMs / 1000} s`;
+            console.warn(`shellf storage: ${root.monitorError}`);
+            restart.interval = root.backoffMs;
+            restart.restart();
+            root.backoffMs = Math.min(60000, root.backoffMs * 2);
         }
     }
-    Process {
-        command: ["sh", "-c", 'command -v findmnt >/dev/null 2>&1 || exit 127; exec findmnt --poll -n -o ACTION,TARGET']
-        running: true
-        stdout: SplitParser {
-            onRead: line => root.read()
-        }
+    Timer {
+        id: restart
+        onTriggered: mon.running = true
     }
 }

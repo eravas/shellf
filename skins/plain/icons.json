@@ -94,7 +94,7 @@
   "storage": {
     "rules": [{ "icon": "drive-removable-media-symbolic", "text": "label" }],
     "hide": [{ "state": "empty" }],
-    "popover": { "lines": [{ "field": "lastError", "title": "Last error" }] }
+    "popover": { "lines": [{ "field": "lastError", "title": "Last error" }, { "field": "monitorError", "title": "Changes" }] }
   },
   "power": {
     "rules": [

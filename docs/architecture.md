@@ -51,7 +51,9 @@ model/
   ProfileModel.qml            power-profiles-daemon: busctl probe, then PowerProfiles; act()
   PowerModel.qml              session actions via loginctl/systemctl, confirm step, dry run; act()
   BluetoothModel.qml          BlueZ: busctl probe, then Quickshell.Bluetooth; act()
-  StorageModel.qml            lsblk + udisksctl; udevadm (block) and findmnt --poll for changes; act()
+  StorageModel.qml            UDisks2 via gdbus call + gdbus monitor (backoff); actions; unlock via udisksctl stdin
+  gvariant.mjs                pure: GVariant text (gdbus output) → JS values
+  udisks.mjs                  pure: managed objects → removable volumes; error text → reason
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
   LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
   apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
@@ -108,7 +110,8 @@ tests/
   scripts/notify-handover.sh  notify-handover / notify-undo in a sandbox HOME
   live/scoped-launch-survives.sh  live only: a scoped launch survives a restart of its parent unit
   headless/stubs-handoff/systemd-run  records the scope request, runs the program (no real scopes)
-  headless/stubs/             wpctl, brightnessctl, lsblk, udisksctl (fake state); loginctl, systemctl (refuse)
+  headless/stubs/             wpctl, brightnessctl (fake state); loginctl, systemctl (refuse)
+  headless/udisks-fake.py     a fake UDisks2 on a private bus (every instance's storage back end)
   headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
   headless/run.sh driver.mjs  Tier A under headless Sway (see validation)
@@ -173,10 +176,11 @@ should close after it; `hidden` means no button (only its role runs it: network 
   (`detail.last`), never done: session actions, power profile, Wi-Fi on/off and
   connect/disconnect, Bluetooth power and connect/disconnect, layout. The power label reads
   `dry`, so the mode shows on the bar. The harness forces it for every instance. Tools that
-  can be stubbed by `PATH` (wpctl, brightnessctl, udisksctl, hand-offs) aren't dry-run.
+  can be stubbed by `PATH` (wpctl, brightnessctl, hand-offs) aren't dry-run; storage acts
+  on the fake UDisks2 in tests.
 - **Hand-offs** (`lib/Tool.qml`): a program probed once with `command -v`, enabled only if
   found, started through `ScopedLaunch` (Stage 6, below). `apps.terminal` (default `["kitty"]`) is
-  an argv prefix for terminal programs: nmtui, bluetoothctl, `udisksctl unlock`.
+  an argv prefix for terminal programs: nmtui, bluetoothctl.
 
 ### Volume (Stage 3a)
 - **Back end:** `Pipewire.defaultAudioSink` with a `PwObjectTracker`; `audio.volume` (0–1,
@@ -282,20 +286,71 @@ checked by reading back ("layout is still X" otherwise). Names come from `layout
 out of the Lua string. A click goes to the next. Other compositors: `unavailable`.
 *Unverified:* the `eval` on 0.57.2 (Tier B).
 
-### Storage (Stage 3b)
-- **List:** `lsblk -J -o NAME,PATH,LABEL,SIZE,RM,HOTPLUG,TYPE,FSTYPE,MOUNTPOINTS,MODEL`,
-  filesystems on removable or hot-plugged disks only (never internal ones). A LUKS
-  partition is one entry, `encrypted`, `unlocked` when it has a crypt child (whose mapper
-  path is mounted). Label `N`, with 🔒 when one is locked.
-- **No polling:** `udevadm monitor --udev --subsystem-match=block` (plug, unplug, unlock)
-  and `findmnt --poll` (waits on mountinfo; mounts make no block uevent) each trigger a
-  re-read, as does every action.
-- **Actions:** `mount`/`unmount` (`udisksctl … -b <fs> --no-user-interaction`: written
-  before the Stage 5 agent existed, so it never asks; removable media need no password for
-  an active session anyway. Unchanged in Stage 5), `open` (xdg-open the mountpoint), `lock`,
-  `eject` (`power-off` of the disk; offered only when nothing on it is mounted), `unlock`
-  → `udisksctl unlock -b <dev>` in the terminal (passphrase). Real devices untested here:
-  nothing removable was plugged in (Tier B).
+### Storage (Stage 7; UDisks2)
+- **Back end:** UDisks2, wrapped, not reimplemented; our own mount policy (udiskie was
+  evaluated and declined: it would open its own LUKS dialog on plug-in, send duplicate
+  notifications, and launch the file manager from its own process; see requirements).
+- **Reading:** `gdbus call … org.freedesktop.DBus.ObjectManager.GetManagedObjects` (gdbus's
+  `--timeout 3`, Command's `processMs`), parsed by `model/gvariant.mjs` (GVariant text: tuples,
+  dicts, arrays, variants, typed scalars, `b'…'` bytestrings; throws on anything else, which
+  becomes an `error` state). `model/udisks.mjs` `volumes()` keeps a block that has a
+  filesystem or is a LUKS container, on a drive that is removable, has removable media, is
+  ejectable or sits on usb/sdio/ieee1394, and has neither `HintIgnore` nor `HintSystem`. A
+  cleartext device is never its own entry: it shows through the container it opens.
+  Partition tables, swap and loop devices (no drive) are left out. Kind, for the icon: usb
+  (stick), sd, disk (external, not removable media), optical, other (phone icon). Reads
+  coalesce (one in flight, one queued). This laptop: 9 objects, parsed in 4 ms; no
+  volume shown (the internal disk's partitions carry HintSystem; the DVD drive is empty).
+- **Monitor:** `gdbus monitor --system --dest org.freedesktop.UDisks2`, long-lived. Any line
+  after its header (a signal, or the name changing owner when udisksd restarts) triggers a
+  read; the start triggers one too, for anything between the last read and the
+  subscription. If it exits it is restarted after 1, 2, 4 … 60 s (the backoff starts over
+  only after a 30 s run), `detail.monitor` is `restarting` with the exit code and stderr
+  (level notice) until it is back; without gdbus it is `absent` and the whole contract
+  `unavailable`. Single-shot timers only. `busctl monitor` can't be used: BecomeMonitor on
+  the system bus needs root (seen: "Access denied").
+- **Actions** (each `gdbus call … --timeout 120`, Command at 125 s: an authentication prompt
+  waits on you): `mount`/`unmount` (Filesystem, on the cleartext device for LUKS), `lock`
+  (unmount first if mounted, then Encrypted.Lock), `remove` = safely remove: unmount every
+  mounted filesystem on the same drive, lock every unlocked container, then Drive.PowerOff
+  (or Drive.Eject if the drive can't power off), stopping at the first failure; `open`:
+  xdg-open on the mountpoint through ScopedLaunch. One action at a time; while it runs the
+  others are disabled with "busy: <action> <volume>". A failure's reason
+  (`udisks.mjs` `reason()`: "busy: a program still has files open on it", "not authorized
+  …", "wrong passphrase", else UDisks2's own message) goes into `lastError` and that
+  volume's section (level notice) until the next action. Authorization, when UDisks2's
+  polkit rules ask for it, is the session agent's (hyprpolkitagent): the calls don't set
+  `auth.no_user_interaction` (*inference*: udisksd then lets polkit prompt; Tier B).
+- **Unlock:** our dialog (`StorageUnlock.qml` → `debug/StorageUnlockDebug.qml`,
+  `plain/StorageUnlockPlain.qml`; Overlay, keyboard Exclusive; Enter unlocks, Esc cancels,
+  Tab moves; a wrong passphrase clears the field and says so; the field is cleared only
+  when the prompt's state changes, not on every re-derive). The passphrase goes to
+  `udisksctl unlock --object-path … --key-file /dev/stdin` on its **stdin** (Command's new
+  `input`: written once the process has started, then stdin closed), never on a command line
+  (`/proc/<pid>/cmdline` is readable by your other processes). `storage.mjs` `validate()`
+  checks it without echoing it. On success the cleartext filesystem is mounted. A prompt
+  whose volume disappears closes. LUKS is never unlocked automatically.
+- **Automount** (`storage.automount`, default false): a volume that appears while running
+  (never on the first read), unencrypted, not mounted, with UDisks2's `HintAuto`, is
+  mounted once.
+- **Contract `storage`:** `loading | unavailable | error | empty | ok`. `detail.volumes`
+  (with `sizeText`, `status`, `busy`, `error`), `detail.sections` (one per volume:
+  "label · size (LUKS)", its status, what's running, its error), `detail.unlock`,
+  `detail.monitor`/`monitorError`, `lastError`, `automount`. Actions carry
+  `{key}` and their section; `unlockSubmit {key, passphrase}` / `unlockCancel` are hidden.
+- **Bar objects:** `plain/StoragePlain.qml` / `debug/StorageDebug.qml` (registered like the
+  tray's): one object per volume, icon by kind (media-removable, media-flash,
+  drive-harddisk-usb, media-optical, phone), LUKS framed with a padlock badge (closed,
+  notice color: locked; open: unlocked); unmounted ones dimmed, a busy one faded, one
+  whose last action failed in a warning frame. Click opens the storage popover. With none,
+  or on error, the generic item (hidden when empty).
+- **SHELLF_STORAGE_BUS** (a D-Bus address) replaces the system bus for all of the above
+  (and `DBUS_SYSTEM_BUS_ADDRESS` for udisksctl): the tests' fake UDisks2.
+- **Cost** (Inspiron, headless Sway, a dev instance reading the real UDisks2, settled 45 s):
+  shellf RSS 275.0 MB / PSS 117.4 MB (within noise of Stage 6x's 279.0 / 121.4). The one
+  `gdbus monitor` child: RSS 8.4 MB, PSS 0.75 MB (nearly all shared GLib libraries), 0 CPU
+  ticks over a further 60 s idle. It replaces two children (udevadm monitor, findmnt
+  --poll). The fake's plug-to-contract latency: 73 ms.
 
 ### Launcher (Stage 6)
 - **Data:** Quickshell's `DesktopEntries.applications` (chosen over Elephant; see
@@ -904,7 +959,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Video on a Background-layer window | **verified on headless Sway** (probe) | `MediaPlayer` + `VideoOutput`, FFmpeg backend (`libffmpegmediaplugin.so`); it reached `BufferedMedia` and rendered. **Not tested on Hyprland, and not for cost on HD 620.** |
 | Video on the lock surface | **verified on headless Sway** (probe) | Same pipeline inside `WlSessionLockSurface`; frames visible in the screenshot. Not tested on Hyprland. |
 | Generic D-Bus from QML | **not found** | No `Quickshell.DBus` module in the installed qmldirs. The source tree has an internal `dbus/` directory that isn't exposed. Fallback: `Process` running `gdbus`/`busctl`. |
-| UDisks2 | **not found** in Quickshell | `org.freedesktop.UDisks2` is activatable on the system bus. Plan: `Process` running `gdbus call ... GetManagedObjects` plus `gdbus monitor --system --dest org.freedesktop.UDisks2` (long-running, `SplitParser`), behind a deadline. LUKS is detected from the `org.freedesktop.UDisks2.Encrypted` interface (*inference*, check in that stage). |
+| UDisks2 | **not in Quickshell; used through gdbus** (udisks2 2.12.0, glib2's gdbus; read live, read-only) | `gdbus call --system … GetManagedObjects` works unprivileged (15 kB here, parsed in 4 ms). `gdbus monitor --system --dest org.freedesktop.UDisks2` works unprivileged (a signal match); `busctl monitor` does not ("BecomeMonitor failed: Access denied"). gdbus prints "Monitoring signals…" and "The name … is owned by …" first, then one line per signal. LUKS: the `Encrypted` interface, `CleartextDevice` "/" when locked; the cleartext block has `CryptoBackingDevice`. `udisksctl unlock --object-path block_devices/X --key-file /dev/stdin` sends `keyfile_contents` (seen on the fake) and reads a pipe to EOF. |
+| `Process.stdinEnabled` / `write()` | **verified** ([process.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp)) | `write` sends UTF-8 to the running process; `stdinEnabled = false` calls `closeWriteChannel()` (EOF); false at start closes stdin before the program runs. Used by Command's `input`. |
+| QML JS regex flags | **observed** (0.3.2 / Qt 6.12.1) | The `s` (dotAll) flag is rejected ("Invalid regular expression flag 's'", the module fails to load); node accepts it, so unit tests don't catch it. Use `[\s\S]`. |
 | `Process`, `StdioCollector`, `SplitParser`, `Socket`, `FileView`/`JsonAdapter`, `IpcHandler` | **verified** (types file; [process.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.hpp)) | No timeout property. `running = false` sends SIGTERM; `startDetached()`. |
 | `Process.signal(int)` | **verified** ([process.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp)) | `kill(pid, signal)` with any number; does nothing if not running. |
 | `JsonAdapter` parse failure | **verified** ([jsonadapter.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/jsonadapter.cpp)) | `QJsonDocument::fromJson`; on error it logs `qmlWarning` and returns, keeping old values. No QML-visible error, and empty data is skipped silently. Comments are rejected. So the config uses `FileView.text()` + `JSON.parse`. |

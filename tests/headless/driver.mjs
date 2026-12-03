@@ -53,6 +53,8 @@ class Shell {
       SHELLF_CONFIG: this.cfgPath, SHELLF_STUB_DIR: this.stubDir, PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
       // Saved notification history: always inside the run's artifacts, never the real ~/.local/state.
       SHELLF_STATE_DIR: join(this.stubDir, "state"),
+      // Storage reads and acts on the fake UDisks2 (udisks-fake.py), never the host's disks.
+      SHELLF_STORAGE_BUS: STORAGE.bus ?? "unix:path=/nonexistent/shellf-test-no-udisks",
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
     }, env, {
       SHELLF_DRY_RUN: "1",
@@ -681,29 +683,7 @@ async function stage3b() {
     check("bluetooth: pair hands off (blueman-manager stub)", await waitFor(() => /^blueman-manager/m.test(calls()), 3000) !== null);
   }
 
-  // Storage (stubs): mount, open, refused eject while mounted, unmount, LUKS unlock hand-off, eject.
-  r = await c.until((d) => d.storage.state === "ok", 3000);
-  check("storage: two removable devices, LUKS one marked", r.ms !== null && r.d.storage.label === "2🔒", r.d?.storage.label);
-  inv(c, "storage", "mount", { path: "/dev/sdx1" });
-  r = await c.until((d) => d.storage.detail.devices.find((x) => x.path === "/dev/sdx1")?.mountpoint !== "", 3000);
-  check("storage: mount (udisksctl mount -b, no user interaction)", r.ms !== null && /udisksctl mount -b \/dev\/sdx1 --no-user-interaction/.test(calls()));
-  inv(c, "storage", "open", { path: "/dev/sdx1" });
-  check("storage: open the mountpoint (xdg-open)", await waitFor(() => calls().includes("xdg-open /run/media/test/STICK"), 3000) !== null);
-  check("storage: no eject while mounted (not offered)", inv(c, "storage", "eject", { path: "/dev/sdx" }) === "refused");
-  writeFileSync(join(c.stubDir, "udisksctl.fail"), "");
-  inv(c, "storage", "unmount", { path: "/dev/sdx1" });
-  r = await c.until((d) => /failing on purpose/.test(d.storage.detail.lastError), 3000);
-  check("storage: a failing udisksctl → its message, level notice", r.ms !== null && r.d.storage.level === "notice", r.d?.storage.detail.lastError);
-  execFileSync("rm", ["-f", join(c.stubDir, "udisksctl.fail")]);
-  inv(c, "storage", "unmount", { path: "/dev/sdx1" });
-  r = await c.until((d) => d.storage.detail.devices.find((x) => x.path === "/dev/sdx1")?.mountpoint === "", 3000);
-  check("storage: unmount", r.ms !== null);
-  inv(c, "storage", "unlock", { path: "/dev/sdy1" });
-  check("storage: LUKS unlock hands off to the terminal", await waitFor(() => calls().includes("kitty udisksctl unlock -b /dev/sdy1"), 3000) !== null);
-  check("storage: no mount for a locked LUKS device", inv(c, "storage", "mount", { path: "/dev/sdy1" }) === "refused");
-  inv(c, "storage", "eject", { path: "/dev/sdx" });
-  r = await c.until((d) => d.storage.detail.lastError === "" && d.storage.detail.busy === "", 3000);
-  check("storage: eject when unmounted", r.ms !== null && /udisksctl power-off -b \/dev\/sdx/.test(calls()));
+  // Storage moved to UDisks2 in Stage 7: its own section, storage(), against the fake.
 
   // Microphone (wpctl fallback, its own state), launcher, layout.
   const m = c.dump().microphone;
@@ -1235,7 +1215,7 @@ async function missingTools() {
   check("missing: openMixer disabled, reason given", mix && !mix.enabled && /pavucontrol is not installed/.test(mix.reason), JSON.stringify(mix));
   const ext = d?.launcher.actions.find((a) => a.id === "external");
   check("missing: no fuzzel → the launcher's external action disabled, reason given", ext && !ext.enabled && /fuzzel is not installed/.test(ext.reason), JSON.stringify(ext));
-  check("missing: no lsblk → storage unavailable", d?.storage.state === "unavailable" && /lsblk/.test(d.storage.detail.error), d?.storage.detail.error);
+  check("missing: no gdbus → storage unavailable, says so", d?.storage.state === "unavailable" && /gdbus is not installed/.test(d.storage.detail.error), d?.storage.detail.error);
   const nmtui = d?.network.actions.find((a) => a.id === "nmtui");
   check("missing: no terminal → nmtui hand-off disabled, reason given", nmtui && !nmtui.enabled && /no terminal/.test(nmtui.reason), JSON.stringify(nmtui));
   const bad = m.badLogLines();
@@ -1486,6 +1466,164 @@ async function launcher() {
   await g.quit();
 }
 
+// ---- Stage 7: removable storage against a fake UDisks2 (udisks-fake.py) on a private bus,
+// started before any instance: every instance reads it (SHELLF_STORAGE_BUS), so no test ever
+// touches the host's disks. udisksctl (real) reaches it through DBUS_SYSTEM_BUS_ADDRESS.
+const STORAGE = { bus: null, pid: 0, fake: null, evFile: "" };
+function startStorageBus() {
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  STORAGE.bus = bus[0];
+  STORAGE.pid = Number(bus[1]);
+  STORAGE.evFile = join(OUT, "udisks-fake.log");
+  writeFileSync(STORAGE.evFile, "");
+  STORAGE.fake = spawn("python3", [join(REPO, "tests/headless/udisks-fake.py"), STORAGE.evFile],
+    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: STORAGE.bus }) });
+  STORAGE.fake.err = "";
+  STORAGE.fake.stderr.on("data", (x) => { STORAGE.fake.err += x; });
+  return waitFor(() => jsonLines(STORAGE.evFile).some((e) => e.ev === "started"), 5000);
+}
+function stopStorageBus() {
+  try { STORAGE.fake.stdin.write("quit\n"); } catch { /* gone */ }
+  try { process.kill(STORAGE.pid); } catch { /* gone */ }
+}
+const fake = (cmd) => STORAGE.fake.stdin.write(cmd + "\n");
+const fakeEv = () => jsonLines(STORAGE.evFile);
+const descendants = (pid) => { let kids = []; try { kids = sh("pgrep", ["-P", String(pid)]).trim().split("\n").filter(Boolean); } catch { /* none */ }
+  return kids.flatMap((k) => [k, ...descendants(k)]); };
+const cmdline = (pid) => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").join(" "); } catch { return ""; } };
+
+async function storage() {
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
+  const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined };
+  fake("add sda internal HOME");
+  fake("add sdb stick PHOTOS");
+  fake("add sdc ignored HIDDEN");
+  fake("add sdd luks");
+  const st = new Shell("storage", cfg, env);
+  const keys = (d) => (d?.storage.detail.volumes ?? []).map((v) => v.key).sort();
+  const vol = (d, k) => (d?.storage.detail.volumes ?? []).find((v) => v.key === k);
+  let r = await st.until((d) => d.storage.state === "ok" && d.storage.detail.monitor === "ok", 8000);
+  check("storage: reads the fake UDisks2; internal (HintSystem) and HintIgnore left out; monitor running",
+    r.ms !== null && JSON.stringify(keys(r.d)) === '["sdb1","sdd1"]', r.d ? `${r.d.storage.state} ${JSON.stringify(keys(r.d))} monitor ${r.d.storage.detail.monitor} ${r.d.storage.detail.error ?? ""}` : "no dump");
+  if (r.ms === null) { await st.quit(); return; }
+  check("storage: kinds and LUKS state", vol(r.d, "sdb1")?.kind === "usb" && vol(r.d, "sdd1")?.encrypted === true && vol(r.d, "sdd1")?.unlocked === false);
+
+  // Add and remove while running (the monitor, no polling).
+  let t0 = Date.now();
+  fake("add sde card CAM");
+  r = await st.until((d) => keys(d).includes("sde1"), 4000);
+  check("storage: a card plugged in while running appears (monitor)", r.ms !== null && vol(r.d, "sde1")?.kind === "sd", `${Date.now() - t0} ms`);
+  log(`     storage: plug → contract ${Date.now() - t0} ms`);
+  fake("remove sde");
+  r = await st.until((d) => !keys(d).includes("sde1"), 4000);
+  check("storage: pulled out → gone", r.ms !== null);
+
+  // A look at the bar: a USB stick and a locked LUKS one (plain).
+  await sleep(300);
+  shot("storage-bar", "HEADLESS-1");
+
+  // Mount, open (scoped xdg-open), busy unmount with its reason, unmount.
+  check("storage: mount", inv(st, "storage", "mount", { key: "sdb1" }) === "ok");
+  r = await st.until((d) => vol(d, "sdb1")?.mountpoints[0] === "/run/media/test/PHOTOS" && d.storage.detail.busy === "", 4000);
+  check("storage: …mounted at its path, not busy any more", r.ms !== null, JSON.stringify(vol(r.d, "sdb1")));
+  check("storage: open → xdg-open on the mountpoint, in its own scope", inv(st, "storage", "open", { key: "sdb1" }) === "ok"
+    && await waitFor(() => /^xdg-open \/run\/media\/test\/PHOTOS$/m.test(stubText(st, "calls.log")), 3000) !== null
+    && /^systemd-run .*--unit=app-shellf-xdg-open-/m.test(stubText(st, "calls.log")));
+  fake("busy sdb on");
+  inv(st, "storage", "unmount", { key: "sdb1" });
+  r = await st.until((d) => /busy: a program still has files open/.test(d.storage.detail.lastError), 4000);
+  const sec = r.d?.storage.detail.sections.find((x) => x.key === "sdb1");
+  check("storage: busy unmount → the reason in the contract (level notice, on its volume), still mounted", r.ms !== null
+    && r.d.storage.level === "notice" && /unmount: busy/.test(sec?.body ?? "") && vol(r.d, "sdb1").mountpoints.length === 1, r.d?.storage.detail.lastError);
+  fake("busy sdb off");
+  inv(st, "storage", "unmount", { key: "sdb1" });
+  r = await st.until((d) => vol(d, "sdb1")?.mountpoints.length === 0 && d.storage.detail.lastError === "", 4000);
+  check("storage: unmount once free; the error clears", r.ms !== null);
+
+  // LUKS: our dialog, a wrong passphrase, then the right one (keyboard), mounted after.
+  check("storage: unlock opens the passphrase dialog", inv(st, "storage", "unlock", { key: "sdd1" }) === "ok"
+    && (await st.until((d) => d.storage.detail.unlock?.state === "prompt", 2000)).ms !== null);
+  await sleep(500);
+  shot("storage-unlock", "HEADLESS-1");
+  sh("wtype", ["-s", "300", "wrong-pass-xyz", "-k", "Return"]);
+  r = await st.until((d) => d.storage.detail.unlock?.state === "retry", 6000);
+  check("storage: a wrong passphrase → retry, says so", r.ms !== null && /wrong passphrase/.test(r.d.storage.detail.unlock.error), JSON.stringify(r.d?.storage.detail.unlock));
+  await sleep(300);
+  sh("wtype", ["-s", "300", "correct horse", "-k", "Return"]);
+  r = await st.until((d) => vol(d, "sdd1")?.unlocked === true && vol(d, "sdd1")?.mountpoints.length === 1 && !d.storage.detail.unlock, 8000);
+  check("storage: the right passphrase unlocks, the dialog closes, the volume is mounted", r.ms !== null, JSON.stringify(vol(r.d, "sdd1")));
+  check("storage: unlock went through udisksctl --key-file (stdin), as the fake saw it",
+    fakeEv().filter((e) => e.method === "Encrypted.Unlock").map((e) => `${e.right}/${e.via}`).join(",") === "false/keyfile,true/keyfile");
+  check("storage: no passphrase in the shell's log", !st.logText.includes("correct horse") && !st.logText.includes("wrong-pass-xyz"));
+  check("storage: lock (unmount, then lock)", inv(st, "storage", "lock", { key: "sdd1" }) === "ok"
+    && (await st.until((d) => vol(d, "sdd1")?.unlocked === false, 4000)).ms !== null);
+  inv(st, "storage", "unlock", { key: "sdd1" });
+  await st.until((d) => d.storage.detail.unlock?.state === "prompt", 2000);
+  await sleep(500);
+  key("Escape");
+  r = await st.until((d) => !d.storage.detail.unlock, 3000);
+  check("storage: Esc cancels the dialog, still locked", r.ms !== null && vol(r.d, "sdd1")?.unlocked === false);
+
+  // Monitor crash: the contract says so, it comes back, and changes are seen again.
+  const monPid = descendants(st.proc.pid).find((p) => /gdbus monitor/.test(cmdline(p)));
+  check("storage: the monitor is one gdbus process", !!monPid);
+  if (monPid) {
+    process.kill(Number(monPid), "SIGKILL");
+    r = await st.until((d) => d.storage.detail.monitor === "restarting", 3000);
+    check("storage: monitor killed → 'restarting' with the reason, level notice", r.ms !== null && r.d.storage.level === "notice"
+      && /gdbus monitor exited .*restarting in 1 s/.test(r.d.storage.detail.monitorError), r.d?.storage.detail.monitorError);
+    r = await st.until((d) => d.storage.detail.monitor === "ok", 5000);
+    check("storage: …restarted after its backoff (ok again)", r.ms !== null);
+    fake("add sdf stick LATE");
+    r = await st.until((d) => keys(d).includes("sdf1"), 4000);
+    check("storage: the new monitor sees changes", r.ms !== null);
+  }
+
+  // Safely remove: unmount + power off; it's gone.
+  inv(st, "storage", "mount", { key: "sdb1" });
+  await st.until((d) => vol(d, "sdb1")?.mountpoints.length === 1 && d.storage.detail.busy === "", 4000);
+  inv(st, "storage", "remove", { key: "sdb1" });
+  r = await st.until((d) => !keys(d).includes("sdb1"), 5000);
+  const calls = fakeEv().filter((e) => e.path?.includes("sdb")).map((e) => e.method).slice(-2).join(",");
+  check("storage: safely remove → unmount, power off, gone", r.ms !== null && calls === "Filesystem.Unmount,Drive.PowerOff", calls);
+  const badS = st.badLogLines([/shellf storage: (unmount .*busy|unlock .*wrong passphrase|gdbus monitor exited)/, /Ignoring unexpected wl_keyboard\.leave/]);
+  check("storage: no unexpected warnings", badS.length === 0, badS.slice(0, 5).join(" | "));
+  await st.quit();
+
+  // Automount on: a new plain stick is mounted, a LUKS one is not unlocked; what was there
+  // at start isn't touched.
+  const am = new Shell("storage-automount", Object.assign({}, cfg, { storage: { automount: true } }), env);
+  r = await am.until((d) => d.storage.state !== "loading" && d.storage.detail.monitor === "ok", 8000);
+  const before = vol(r.d, "sdf1")?.mountpoints.length;
+  fake("add sdg stick AUTO");
+  fake("add sdh luks");
+  r = await am.until((d) => vol(d, "sdg1")?.mountpoints.length === 1 && keys(d).includes("sdh1"), 5000);
+  await sleep(500);
+  const d2 = am.dump();
+  check("storage automount: a new stick is mounted; a new LUKS one isn't unlocked; one present at start isn't mounted",
+    r.ms !== null && vol(d2, "sdh1")?.unlocked === false && !d2.storage.detail.unlock && before === 0 && vol(d2, "sdf1")?.mountpoints.length === 0,
+    JSON.stringify([vol(d2, "sdg1")?.mountpoints, vol(d2, "sdh1")?.unlocked, before]));
+  await am.quit();
+  for (const n of ["sda", "sdc", "sdd", "sdf", "sdg", "sdh"]) fake(`remove ${n}`);
+
+  // The debug presentation of the bar objects (a look), and UDisks2 not running at all.
+  fake("add sdb stick PHOTOS");
+  fake("add sdd luks");
+  const dbg = new Shell("storage-debug", Object.assign({}, cfg, { presentation: { default: "debug", overrides: {} } }), env);
+  await dbg.until((d) => d.storage.detail.count === 2, 8000);
+  await sleep(500);
+  shot("storage-bar-debug", "HEADLESS-1");
+  await dbg.quit();
+  fake("remove sdb");
+  fake("remove sdd");
+  const nobus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  const none = new Shell("storage-no-udisks", cfg, Object.assign({ SHELLF_STORAGE_BUS: nobus[0] }, env));
+  r = await none.until((d) => d.storage.state === "error", 8000);
+  check("storage: UDisks2 not running → error, says so", r.ms !== null && /UDisks2 is not running/.test(r.d.storage.detail.error), r.d?.storage.detail.error);
+  await none.quit();
+  try { process.kill(Number(nobus[1])); } catch { /* gone */ }
+}
+
 // Guards over the whole run: no power command reached a stub, no udevadm left behind.
 async function guards(udevBefore) {
   const hits = readdirSync(OUT).filter((f) => f.startsWith("stub-")).filter((f) => existsSync(join(OUT, f, "power-calls.log")));
@@ -1495,9 +1633,10 @@ async function guards(udevBefore) {
 }
 
 let UDEV_BEFORE = "0";
-const ONLY = { launcher, notificationsSaved }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
+const ONLY = { launcher, notificationsSaved, storage }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
 Promise.resolve()
   .then(() => { UDEV_BEFORE = udevadmMonitors(); })
+  .then(startStorageBus)
   .then(() => ONLY ? ONLY().then(() => { throw "only"; }) : null)
   .then(main)
   .then(tray)
@@ -1510,9 +1649,11 @@ Promise.resolve()
   .then(notificationsSaved)
   .then(polkit)
   .then(launcher)
+  .then(storage)
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {
+    stopStorageBus();
     const failed = results.filter((x) => !x.ok);
     writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 1));
     log(`\n${results.length - failed.length}/${results.length} checks passed`);

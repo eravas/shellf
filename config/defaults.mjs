@@ -36,5 +36,8 @@ export const DEFAULTS = {
   // prompt; then the request is cancelled. SHELLF_POLKIT=off forces it off whatever the
   // config says (the test harness, dev instances).
   polkit: { enabled: false, timeoutMs: 120000 },
+  // Removable storage (UDisks2). automount: mount a new, unencrypted volume that UDisks2
+  // marks HintAuto when it appears. LUKS volumes are never unlocked on their own.
+  storage: { automount: false },
   deadlines: { serviceReadyMs: 8000, processMs: 3000 },
 };

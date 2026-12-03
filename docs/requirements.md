@@ -83,6 +83,10 @@ hour and minute hands. Every view is a camera position on this scene:
   contract. Where the boundary sits is open (Stage 4's plain skin findings: architecture,
   "The skin boundary").
 - Notification, OSD, tray menu and launcher designs in this direction.
+- Storage mount policy: our own (Stage 7), not udiskie. udiskie (extra, Python/GTK3) would
+  open its own LUKS dialog on plug-in, send its own notifications, and launch the file
+  manager from its own process. `storage.automount` is off by default; LUKS is never
+  unlocked automatically.
 - Launcher back end: Quickshell's `DesktopEntries` plus our own reading of OnlyShowIn,
   NotShowIn and TryExec (Stage 6). Elephant (Walker's back end; AUR only, a binary socket
   protocol that changed in a minor release) is deferred: an option again if clipboard

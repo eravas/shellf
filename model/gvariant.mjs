@@ -1,0 +1,129 @@
+// Pure: GVariant text, as `gdbus call` and `gdbus monitor` print it (g_variant_print with
+// type annotations), → plain JS values. No Qt; node tests load the same file.
+//
+// tuple (a, b,)  → array      dict {k: v, ...} → object (keys as strings)
+// array [a, b]   → array      variant <v>      → v
+// 'str' / "str"  → string     objectpath 'p' / signature 's' → string
+// b'bytes'       → string (the bytes as Latin-1 text, a trailing NUL dropped: device paths)
+// [byte 0x2f, …] → array of numbers (bytesToString() turns it into text)
+// true / false   → boolean    typed numbers (uint64 12, int32 -1, 0x2f, 1.5) → number
+// @type value    → value      nothing → null
+// Throws on text it doesn't understand; the caller reports that, never guesses.
+
+const TYPE_WORDS = new Set(["byte", "int16", "uint16", "int32", "uint32", "int64", "uint64", "handle", "double",
+  "boolean", "string", "objectpath", "signature"]);
+
+export function parse(text) {
+  const p = { s: String(text ?? ""), i: 0 };
+  const v = value(p);
+  ws(p);
+  if (p.i < p.s.length) throw new Error(`gvariant: trailing text at ${p.i}: ${p.s.slice(p.i, p.i + 20)}`);
+  return v;
+}
+
+function ws(p) { while (p.i < p.s.length && /\s/.test(p.s[p.i])) p.i++; }
+function fail(p, what) { throw new Error(`gvariant: ${what} at ${p.i}: ${JSON.stringify(p.s.slice(p.i, p.i + 20))}`); }
+function eat(p, c) { ws(p); if (p.s[p.i] !== c) fail(p, `expected ${c}`); p.i++; }
+
+function value(p) {
+  ws(p);
+  const c = p.s[p.i];
+  if (c === undefined) fail(p, "unexpected end");
+  if (c === "(") return seq(p, "(", ")");
+  if (c === "[") return seq(p, "[", "]");
+  if (c === "{") return dict(p);
+  if (c === "<") { p.i++; const v = value(p); eat(p, ">"); return v; }
+  if (c === "'" || c === '"') return str(p);
+  if (c === "@") {            // @a{sv} {} : a type annotation, skipped
+    p.i++;
+    while (p.i < p.s.length && !/\s/.test(p.s[p.i])) p.i++;
+    return value(p);
+  }
+  if (c === "b" && (p.s[p.i + 1] === "'" || p.s[p.i + 1] === '"')) {
+    p.i++;
+    return str(p).replace(/\0+$/, "");
+  }
+  const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(p.s.slice(p.i));
+  if (m) {
+    const w = m[0];
+    if (w === "true" || w === "false") { p.i += w.length; return w === "true"; }
+    if (w === "nothing") { p.i += w.length; return null; }
+    if (w === "just") { p.i += w.length; return value(p); }
+    if (TYPE_WORDS.has(w)) { p.i += w.length; return value(p); }
+  }
+  return number(p);
+}
+
+function seq(p, open, close) {
+  eat(p, open);
+  const out = [];
+  ws(p);
+  if (p.s[p.i] === close) { p.i++; return out; }
+  for (;;) {
+    out.push(value(p));
+    ws(p);
+    if (p.s[p.i] === ",") { p.i++; ws(p); if (p.s[p.i] === close) { p.i++; return out; } continue; }
+    if (p.s[p.i] === close) { p.i++; return out; }
+    fail(p, `expected , or ${close}`);
+  }
+}
+
+function dict(p) {
+  eat(p, "{");
+  const out = {};
+  ws(p);
+  if (p.s[p.i] === "}") { p.i++; return out; }
+  for (;;) {
+    const k = value(p);
+    eat(p, ":");
+    out[String(k)] = value(p);
+    ws(p);
+    if (p.s[p.i] === ",") { p.i++; continue; }
+    if (p.s[p.i] === "}") { p.i++; return out; }
+    fail(p, "expected , or }");
+  }
+}
+
+const ESC = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v", "\\": "\\", "'": "'", '"': '"' };
+
+function str(p) {
+  const q = p.s[p.i++];
+  let out = "";
+  while (p.i < p.s.length) {
+    const c = p.s[p.i++];
+    if (c === q) return out;
+    if (c !== "\\") { out += c; continue; }
+    const e = p.s[p.i++];
+    if (e in ESC) out += ESC[e];
+    else if (e === "u" || e === "U") {
+      const n = e === "u" ? 4 : 8;
+      out += String.fromCodePoint(parseInt(p.s.slice(p.i, p.i + n), 16));
+      p.i += n;
+    } else if (e === "x") {
+      const m = /^[0-9a-fA-F]{1,2}/.exec(p.s.slice(p.i));
+      out += String.fromCharCode(parseInt(m[0], 16));
+      p.i += m[0].length;
+    } else if (/[0-7]/.test(e)) {
+      const m = /^[0-7]{1,3}/.exec(p.s.slice(p.i - 1));
+      out += String.fromCharCode(parseInt(m[0], 8));
+      p.i += m[0].length - 1;
+    } else out += e;
+  }
+  fail(p, "unterminated string");
+}
+
+function number(p) {
+  const m = /^[-+]?(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|inf|nan)/.exec(p.s.slice(p.i));
+  if (!m) fail(p, "unexpected text");
+  p.i += m[0].length;
+  return m[1].startsWith("0x") ? parseInt(m[0], 16) : Number(m[0]);
+}
+
+// [47, 100, …, 0] or "…" → "/dev/…" (a trailing NUL dropped).
+export function bytesToString(v) {
+  if (typeof v === "string") return v.replace(/\0+$/, "");
+  if (!Array.isArray(v)) return "";
+  let out = "";
+  for (const b of v) if (b) out += String.fromCharCode(b);
+  return out;
+}

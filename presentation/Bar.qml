@@ -33,8 +33,8 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
     // Components whose view isn't the generic item of their mode. Each gets `barWindow` too.
-    readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml" })
-    readonly property var plainFiles: ({ tray: "plain/TrayPlain.qml" })
+    readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml", storage: "debug/StorageDebug.qml" })
+    readonly property var plainFiles: ({ tray: "plain/TrayPlain.qml", storage: "plain/StoragePlain.qml" })
 
     // The open popover (one per bar): a contract name, or "". Presentation state only.
     property string popoverName: ""

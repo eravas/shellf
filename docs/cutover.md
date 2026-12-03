@@ -314,7 +314,7 @@ locked due to 3 failed logins" and "(N minutes left to unlock)".
 
 ### What promoting Stage 6 changes on its own
 - **Every app shellf starts now gets its own systemd scope** (`app-shellf-<name>-<hex>.scope`
-  in app.slice): pavucontrol, the nmtui/bluetoothctl/LUKS terminals, blueman, xdg-open, and
+  in app.slice): pavucontrol, the nmtui/bluetoothctl terminals, blueman, xdg-open, and
   the launcher's apps. Apps started this way survive `scripts/promote` (it restarts
   shellf). Apps started *before* this promotion are still in shellf's cgroup, so the
   promote's own restart closes them: close or save them first. If `systemd-run` ever
@@ -379,3 +379,30 @@ anything; SUPER+R is fuzzel too.
 - Icon lookup for your real apps on Hyprland (Adwaita/hicolor); an absolute `Icon=` path.
 - An app started from shellf surviving the real `scripts/promote` (the mechanism is
   checked live with a throwaway unit: `tests/live/scoped-launch-survives.sh`).
+
+## Stage 7: removable storage
+
+### What promoting Stage 7 changes on its own
+- Storage reads UDisks2 directly (gdbus) and follows it with one long-lived
+  `gdbus monitor` process (instead of udevadm + findmnt). Each removable volume is its own
+  small icon on the bar; LUKS ones are framed with a padlock.
+- LUKS unlock is our own passphrase dialog (no more kitty window); the passphrase goes to
+  udisksctl on stdin. After unlocking, the volume is mounted.
+- "safely remove" replaces "eject": it unmounts and locks everything on the drive, then
+  powers it off.
+- Nothing mounts on its own: `"storage": { "automount": true }` turns that on, for plain
+  (unencrypted) volumes only.
+- No package to install and no handover: nothing else on this system automounts (no
+  udiskie, gvfs or thunar-volman).
+
+### Undo
+`scripts/rollback` (the previous storage code comes back with it). There is no state to
+restore.
+
+### Still unverified (Stage 7)
+- A real USB stick and a real LUKS stick (only the fake UDisks2 so far): the manual checks
+  in validation.md, "Stage 7".
+- Whether UDisks2 ever asks for authentication for your sticks, and that hyprpolkitagent's
+  dialog then appears (an inference from udisks2's defaults).
+- Optical media and SD cards on real hardware (kinds come from UDisks2's Drive properties;
+  only the fake's values are checked).

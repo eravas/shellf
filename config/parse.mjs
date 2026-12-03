@@ -45,6 +45,7 @@ const SCHEMA = {
   "notifications.savedMax": intIn(0, 500),
   "notifications.savedDays": intIn(1, 365),
   "polkit.enabled": bool,
+  "storage.automount": bool,
   "polkit.timeoutMs": intIn(2000, 600000),
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),

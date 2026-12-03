@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { validate } from "../../contract/shape.mjs";
 import * as network from "../../contract/network.mjs";
 import * as bluetooth from "../../contract/bluetooth.mjs";
-import * as storage from "../../contract/storage.mjs";
 import * as layout from "../../contract/layout.mjs";
-import { normalizeNetwork, parseLsblk, parseHyprLayout } from "../../model/normalize.mjs";
+import { normalizeNetwork, parseHyprLayout } from "../../model/normalize.mjs";
 
 const ids = (c) => c.actions.map((a) => a.id + (a.arg ? JSON.stringify(a.arg) : "") + (a.enabled ? "" : "-"));
 
@@ -101,42 +100,7 @@ test("bluetooth: power, paired connect/disconnect, pairing hands off", () => {
   assert.equal(bluetooth.derive(bt({ pairTool: "absent" })).actions.at(-1).enabled, false);
 });
 
-// ---- storage
-const lsblk = JSON.stringify({ blockdevices: [
-  { name: "sda", path: "/dev/sda", type: "disk", rm: false, hotplug: false, children: [
-    { name: "sda1", path: "/dev/sda1", type: "part", fstype: "vfat", mountpoints: ["/boot"] }] },
-  { name: "sdb", path: "/dev/sdb", type: "disk", rm: true, hotplug: true, model: "Stick", size: "14.9G", children: [
-    { name: "sdb1", path: "/dev/sdb1", type: "part", fstype: "vfat", label: "PHOTOS", size: "14.9G", mountpoints: [null] }] },
-  { name: "sdc", path: "/dev/sdc", type: "disk", rm: false, hotplug: true, model: "Safe", size: "1T", children: [
-    { name: "sdc1", path: "/dev/sdc1", type: "part", fstype: "crypto_LUKS", size: "1T", mountpoints: [null], children: [
-      { name: "luks-1", path: "/dev/mapper/luks-1", type: "crypt", fstype: "ext4", mountpoints: ["/run/media/me/Safe"] }] }] },
-  { name: "sdd", path: "/dev/sdd", type: "disk", rm: true, hotplug: true, model: "Locked", size: "32G", children: [
-    { name: "sdd1", path: "/dev/sdd1", type: "part", fstype: "crypto_LUKS", size: "32G", mountpoints: [null] }] },
-] });
-
-test("storage: lsblk → removable filesystems only; LUKS locked/unlocked", () => {
-  const d = parseLsblk(lsblk);
-  assert.deepEqual(d.map((x) => x.path), ["/dev/sdb1", "/dev/sdc1", "/dev/sdd1"]); // never the internal sda
-  assert.equal(d[0].label, "PHOTOS");
-  assert.equal(d[0].mountpoint, "");
-  assert.deepEqual([d[1].encrypted, d[1].unlocked, d[1].fsPath, d[1].mountpoint], [true, true, "/dev/mapper/luks-1", "/run/media/me/Safe"]);
-  assert.deepEqual([d[2].encrypted, d[2].unlocked, d[2].fsPath], [true, false, null]);
-  assert.equal(parseLsblk("not json"), null);
-  assert.deepEqual(parseLsblk('{"blockdevices": []}'), []);
-});
-
-test("storage: actions per device; LUKS look different; one eject per disk", () => {
-  const c = storage.derive({ status: "ready", devices: parseLsblk(lsblk), terminal: "ok", busy: "", lastError: "" });
-  assert.equal(c.label, "3🔒");
-  assert.deepEqual(ids(c), ['mount{"path":"/dev/sdb1"}', 'eject{"path":"/dev/sdb"}', 'open{"path":"/dev/sdc1"}', 'unmount{"path":"/dev/sdc1"}',
-    'unlock{"path":"/dev/sdd1"}', 'eject{"path":"/dev/sdd"}']);
-  assert.match(c.actions[2].label, /\(LUKS\)/);
-  assert.match(c.actions[4].label, /unlock… .*\(LUKS\)/);
-  const busy = storage.derive({ status: "ready", devices: parseLsblk(lsblk), terminal: "ok", busy: "/dev/sdb1", lastError: "" });
-  assert.equal(busy.actions[0].enabled, false);
-  assert.equal(storage.derive({ status: "ready", devices: [], terminal: "ok", busy: "", lastError: "" }).state, "empty");
-  assert.equal(storage.derive({ status: "unavailable", error: "lsblk is not installed" }).state, "unavailable");
-});
+// Storage moved to UDisks2 in Stage 7: tests/model/storage.test.mjs.
 
 // ---- layout
 test("layout: click switches to the next in the cycle; Hyprland-only", () => {

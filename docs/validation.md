@@ -185,8 +185,7 @@ a click or key uses:
   a bare layer surface logs it too). Every instance may log the PipeWire connect ERROR.
 
 Stage 3b specifics (instance `stage3b`; NM and BlueZ are the host's, so their changing
-actions are dry-run and checked unchanged; `lsblk`/`udisksctl` stubs give a fake vfat
-stick `/dev/sdx1` and a locked LUKS `/dev/sdy1`):
+actions are dry-run and checked unchanged; storage moved to Stage 7's section):
 - **Network:** `toggleWifi` recorded, Wi-Fi still on; if a known network is listed,
   `connect` recorded; if a new one is, `setup` launches `kitty nmtui connect <ssid>`;
   `nmtui` launches; the popover opens (hidden scan runs) and closes. Screenshot
@@ -194,13 +193,9 @@ stick `/dev/sdx1` and a locked LUKS `/dev/sdy1`):
 - **Bluetooth:** blocked here → power toggle refused with the rfkill reason (on a host with
   a free adapter: toggle recorded, power unchanged); unavailable/absent say why; `pair`
   launches the blueman stub.
-- **Storage:** `2🔒`; mount → mountpoint shown; open → `xdg-open` with it; eject refused
-  while mounted; a failing udisksctl → its message, level `notice`; unmount; LUKS unlock →
-  `kitty udisksctl unlock -b /dev/sdy1`; mount of a locked LUKS refused; eject when
-  unmounted.
 - **Microphone:** reads 70 % "Stub Mic" through the wpctl fallback; mute leaves volume alone.
 - **Launcher:** click runs the fuzzel stub. **Layout:** `unavailable` under Sway, says why.
-- **Missing tools** adds: launcher `unavailable`, storage `unavailable` (lsblk), nmtui
+- **Missing tools** adds: launcher `unavailable`, storage `unavailable` (no gdbus), nmtui
   hand-off disabled "no terminal".
 
 Stage 4 specifics (instance `plain`, defaults, so plain; pixel checks use the token file's
@@ -217,6 +212,31 @@ own colors):
 - Screenshots: `plain-left.ppm`, `plain-left-volume.ppm`, `plain-volume-debug.ppm`,
   `plain-right-battery.ppm`, `plain-noicons.ppm`.
 - The bar-geometry checks count "not the black background", so they hold for both modes.
+
+Stage 7 specifics (storage; instances `storage`, `storage-automount`, `storage-debug`,
+`storage-no-udisks`). One fake UDisks2 (`udisks-fake.py`) on a private bus for the whole run;
+every instance's `SHELLF_STORAGE_BUS` points at it (or at nothing), so no test reaches the
+host's disks. udisksctl is the real one, pointed at the fake:
+- An internal disk (HintSystem) and a HintIgnore stick are left out; a USB stick and a
+  locked LUKS stick are listed with their kinds; the monitor runs.
+- Add and remove while running: a card appears (73 ms from the fake's signal to the
+  contract on the Inspiron) and goes.
+- Mount → mountpoint; open → xdg-open on it through systemd-run; a busy unmount → "busy: a
+  program still has files open on it" on that volume, level notice, still mounted; unmount
+  once free clears it.
+- LUKS by keyboard (wtype into our dialog): a wrong passphrase → retry "wrong passphrase";
+  the right one → unlocked, dialog closed, mounted; the fake saw both through
+  `--key-file` (stdin); neither passphrase in the shell's log. Lock (unmount, lock). Esc
+  cancels a prompt.
+- Monitor crash (SIGKILL to its gdbus): `restarting` with the reason and "restarting in
+  1 s", level notice; back to ok; the new monitor sees a new device.
+- Safely remove: Filesystem.Unmount then Drive.PowerOff, and the volume is gone.
+- Automount on: a new stick is mounted, a new LUKS one is not unlocked (no prompt), one
+  present at start isn't touched.
+- No UDisks2 on the bus → `error` "UDisks2 is not running (udisks2.service)".
+- Screenshots: `storage-bar.ppm` (plain), `storage-bar-debug.ppm`, `storage-unlock.ppm`.
+- Unit tests: `tests/model/storage.test.mjs` (GVariant parsing, volume selection, kinds,
+  reasons, contract actions, the passphrase never echoed).
 
 Stage 6x specifics (saved notification history; instances `saved-1` … `saved-3`, one shared
 state dir; every other instance gets its own `stub-<tag>/state`, never the real home):
@@ -425,8 +445,7 @@ Stage 3b (dev instance, or after promotion):
   if it reports one.
 - **Layout:** click `dwindle` → `scrolling` and back (`hyprctl eval`, unverified on 0.57.2).
   A Hyprland config reload puts the configured one back and the bar follows.
-- **Storage:** plug in a USB stick: it appears without clicking. Mount, open, unmount,
-  eject. With a LUKS stick: 🔒, unlock in kitty, then mount.
+- **Storage:** Stage 7 manual checks below.
 - **Microphone, output choice:** mute the mic; with a second output (headphones, HDMI),
   choose it as default in the volume popover.
 - **Launcher button:** click `run`: fuzzel opens.
@@ -450,6 +469,27 @@ Stage 6 (launching; live, by the agent):
   shellf`: the window stays.
 - Launcher latency and memory: architecture, "Launcher (Stage 6)" (headless Sway on the
   Inspiron).
+
+Stage 7 (storage; manual, owner, with a real USB stick and a LUKS stick):
+- Plug in the USB stick: a stick icon appears on the bar within a second, dimmed
+  (unmounted). Click it: the popover lists it with "mount" and "safely remove". Mount →
+  bright icon, "mounted at /run/media/harsh/…". Open → your file manager (it survives a
+  `systemctl --user restart shellf`).
+- With a file on the stick open in an editor, unmount → the popover says "unmount: busy: a
+  program still has files open on it", the icon has a warning frame. Close the editor,
+  unmount again: fine.
+- Safely remove: the icon goes; the stick's LED goes off (powered off); pull it out.
+- Plug in the LUKS stick: a framed icon with a closed padlock, no dialog of its own. Click
+  → unlock…: our dialog, cursor in the field. A wrong passphrase: "Wrong passphrase. Try
+  again.", field cleared. The right one: dialog closes, padlock opens, it's mounted.
+  Lock, then safely remove.
+- If UDisks2 asks for authentication (it shouldn't for removable media in an active
+  session), hyprpolkitagent's dialog appears, not ours.
+- `ps -ef | grep udisksctl` during an unlock never shows the passphrase (it's on stdin).
+- `pkill -f "gdbus monitor --system --dest org.freedesktop.UDisks2"` (only shellf runs one):
+  the popover says the monitor is restarting; a second later plugging a stick works again.
+- With `"storage": { "automount": true }`: a new plain stick is mounted on its own; the
+  LUKS stick still waits for you.
 
 Stage 6 (launcher; manual, owner, after the handover in cutover.md):
 - SUPER+SPACE opens it on the focused output with the cursor in the field; type, Enter
@@ -520,7 +560,7 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 | Network icon, left | Connections cards: Wi-Fi toggle, network list, Bluetooth toggle and devices | network popover: Wi-Fi toggle, list, connect known, disconnect, new → nmtui; `bluetooth` item: power, paired connect/disconnect, pair → blueman/bluetoothctl (3b) |
 | Battery icon, left | Battery cards: Charge (status, profile, remaining, charge limit from `charge_control_end_threshold`); Profile card: click cycles power-saver → balanced → performance | popover: state, percent, estimate, profile, a button per profile, charge limit (3b) |
 | Power icon, left | Power cards: Sleep (back: Lock, Log Out; Log Out asks inline), Shut Down and Reboot (confirm after a 400 ms arm delay); commands `systemctl suspend`, `reboot`, `poweroff`, lock `illuminated lock`, logout `hyprctl dispatch hl.dsp.exit()` | popover: lock, suspend (at once), logout, reboot, poweroff (confirm, cancel first, 10 s expiry) via loginctl/systemctl. Suspend's lock comes from hypridle's `before_sleep_cmd`, not the shell |
-| Removable media (rail) | click mounts/opens, right-click device sheet, wheel cycles devices (UDisks2) | `storage` item: popover with mount, open, unmount, eject, LUKS lock and unlock (terminal) per device (3b). The type-specific bar objects of the brief stay with the real presentation |
+| Removable media (rail) | click mounts/opens, right-click device sheet, wheel cycles devices (UDisks2) | Stage 7: one object per volume on the bar (icon by kind, LUKS framed with a padlock); click → popover with mount, open, unmount, lock, unlock (our dialog), safely remove per volume |
 | Clipboard icon, left | clipboard history sheet | **deferred:** no history back end here (cliphist not installed; Illuminated kept its own) |
 | Bell icon / clock, left | Correspondence cards (history, quiet-hours toggle) | **deferred to the notifications stage:** mako is interim and has no config (no do-not-disturb mode to switch); clock opens a status popover |
 | Dock | click focuses a window, Shift/middle brings it here, wheel scrolls | dropped by design (no taskbar) |

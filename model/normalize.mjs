@@ -158,35 +158,3 @@ export function parseHyprLayout(text) {
 export function isBacklightChange(line) {
   return /^KERNEL\[[^\]]*\]\s+change\s+\S+\s+\(backlight\)/.test(line ?? "");
 }
-
-// ---- Stage 3b: removable storage
-// `lsblk -J -o NAME,PATH,LABEL,SIZE,RM,HOTPLUG,TYPE,FSTYPE,MOUNTPOINTS,MODEL` → the
-// filesystems on removable or hot-plugged disks (USB sticks, SD cards), never internal ones.
-// A LUKS partition is one entry with encrypted: true; unlocked when it has a crypt child,
-// whose filesystem and mountpoint are reported (the mapper path is what gets mounted).
-export function parseLsblk(text) {
-  let tree;
-  try {
-    tree = JSON.parse(text).blockdevices ?? [];
-  } catch (e) {
-    return null;
-  }
-  const mp = (d) => (d.mountpoints ?? []).find((m) => m) ?? "";
-  const out = [];
-  for (const disk of tree) {
-    if (disk.type !== "disk" || !(disk.rm || disk.hotplug)) continue;
-    const parts = (disk.children ?? []).filter((p) => p.type === "part");
-    for (const p of parts.length ? parts : [disk]) {
-      const encrypted = p.fstype === "crypto_LUKS";
-      const inner = encrypted ? (p.children ?? []).find((c) => c.type === "crypt") ?? null : null;
-      const fs = encrypted ? inner : p;
-      if (!encrypted && !p.fstype) continue; // no filesystem: nothing to mount
-      out.push({
-        path: p.path, disk: disk.path, label: p.label || disk.model || p.name, size: p.size ?? "",
-        encrypted, unlocked: encrypted ? inner !== null : null,
-        fsPath: fs ? fs.path : null, fstype: fs ? fs.fstype ?? "" : "", mountpoint: fs ? mp(fs) : "",
-      });
-    }
-  }
-  return out;
-}

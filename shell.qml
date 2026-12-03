@@ -45,7 +45,7 @@ ShellRoot {
         dryRun: shell.dryRun
         terminal: shell.cfg.apps.terminal
     }
-    StorageModel { id: storageModel; processMs: shell.cfg.deadlines.processMs; terminal: shell.cfg.apps.terminal }
+    StorageModel { id: storageModel; processMs: shell.cfg.deadlines.processMs; automount: shell.cfg.storage.automount }
     LauncherModel {
         id: launcherModel
         processMs: shell.cfg.deadlines.processMs
@@ -159,6 +159,12 @@ ShellRoot {
         edge: shell.cfg.bar.edge
         screen: shell.focusScreen
         suppressed: bars.instances.some(i => i.bar.popoverName === "notifications")
+    }
+    StorageUnlock {
+        contract: storageC
+        modes: shell.cfg.presentation
+        skin: plainSkin
+        screen: shell.focusScreen
     }
     LauncherWindow {
         contract: launcherC
