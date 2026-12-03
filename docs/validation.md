@@ -23,8 +23,21 @@ error, `124` hang (the outer `timeout`). `qs` itself exits 255 if the config fai
 Artifacts (per-instance logs, screenshots, `results.json`) go to the out-dir.
 
 Always:
-- `qmllint` on all QML (expect Quickshell types to be partly unknown to the linter; track
-  new warnings, not zero).
+- `qmllint` on all QML. Reported, not failing; any warning beyond these 6 needs a look.
+  The 6 accepted ones (Stage 1) are linter limitations, all checked at runtime:
+  - `NetworkModel.qml` `values` not found on `UntypedObjectModel`: the core types file
+    does declare `values`. The linter doesn't resolve that type across modules.
+  - `Compositor.qml` `value` not found on `QObject`: `LazyLoader.item` is typed `QObject`
+    by design; the loaded adapter has `value`.
+  - `HyprlandAdapter.qml` ×3 unqualified `Hyprland`: the singleton reaches us through the
+    module's qmldir re-export (`import Quickshell.Hyprland._Ipc`), which the linter
+    doesn't follow. It works on live Hyprland.
+  - `Bar.qml` `PanelWindow` not creatable: the types file registers only the abstract
+    `Quickshell._Window/PanelWindow`, and Quickshell supplies the Wayland or X11
+    implementation at runtime.
+  The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
+  `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
+  `Array.from(...)`.
 - **Layer check:** `presentation/` imports none of `Quickshell.Services`,
   `Quickshell.Networking`, `Quickshell.Hyprland`, `Quickshell.WindowManager`, and nothing
   from `model/` (any `import` whose path contains `model/`) (grep, fail on hit).
@@ -65,9 +78,10 @@ Stage 1 specifics:
   message, and the previous edge and thickness stay in force. Restore valid JSON: `error`
   clears. Write valid JSON with `bar.edge: "top"`, by temp-file-and-rename as editors do:
   only `edge` falls back to `left`, and the watch survives the rename. A missing config file
-  gives `absent` and defaults.
-- **Clock:** the contract changes exactly once across a minute boundary, within 1 s of
-  `:00` on either side. `SystemClock` may flip up to 0.5 s early by design; seen at :59.95.
+  gives `absent` and defaults. Creating the file while running is picked up, both when the
+  directory exists and when only its parent does (the `~/.config` case).
+- **Clock:** the contract changes exactly once across a minute boundary, **0–0.5 s after**
+  `:00`, never before. Last run: +55 ms.
 - **Battery:** UPower is on the *system* bus, so `dbus-run-session` doesn't hide it. The
   harness sees the host's battery (on Codex's cloud, probably none, which gives `absent`
   or `unavailable`). Check "a non-blank state". The `unavailable` and `error` paths are
@@ -79,7 +93,7 @@ Stage 1 specifics:
 - **Not testable under Sway:** `auto` with no supported compositor → `unavailable`, since
   Sway always offers ext-workspace. That path is covered by the `derive()` tests only.
 
-Last full run (Stage 1, this machine): 37/37, exit 0.
+Last full run (Stage 1, this machine): 45/45, exit 0.
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".

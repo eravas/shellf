@@ -112,7 +112,11 @@ unit-tested like `derive()`.
 - **Label:** `timeText`. Minutes take priority over the date.
 - **Level:** always `normal`.
 - **Actions:** none in Stage 1. The almanac comes later.
-- **Trigger:** `SystemClock { precision: SystemClock.Minutes }`. Verified minute-aligned; see API notes.
+- **Trigger:** `SystemClock { precision: SystemClock.Minutes }`, then a hold in `ClockModel`.
+  `SystemClock` can report the coming minute up to 0.5 s early, and it has no offset
+  property (see API notes). So when the reported minute hasn't started yet, the model
+  holds it with one single-shot `Timer` until the boundary plus 50 ms, re-checking on
+  expiry. The label flips 0–0.5 s **late, never early**. The headless run measured +55 ms.
 
 ### Battery
 - **States:** `loading`, `absent` (UPower is ready but there's no laptop battery),
@@ -147,9 +151,14 @@ unit-tested like `derive()`.
   `Unknown` → `online` with `connectivityChecked` false (NM's check is off or hasn't run).
 - **Readiness:** the backend is chosen synchronously when `Networking` is created
   (`None` → `unavailable` at once). Devices arrive asynchronously, so "no devices yet" is
-  `loading` until `serviceReadyMs`, then `error`. *Limitation:* an NM that really has no
-  devices at all also ends as `error`, not `absent`. (`absent` means devices exist but
-  none is Wi-Fi or wired.) Whether NM's loopback shows up in `devices` is unverified.
+  `loading` until `serviceReadyMs`. If there are still no Wi-Fi or wired devices then, the
+  contract says `absent`, not `error`, and it recovers if one appears later (e.g. a USB
+  adapter). The trade-off: an NM that is merely very slow also shows `absent` until its
+  devices arrive.
+- **Loopback:** NM lists `lo` here (`nmcli -t -f DEVICE,TYPE device` → `lo:loopback`, plus
+  `p2p-dev-wlp1s0:wifi-p2p`). Quickshell 0.3.2 never shows it: `registerDevice` only creates
+  Wi-Fi and Ethernet devices. The model still keeps only those two types, in case that
+  changes.
 - **Choosing the device:** Quickshell does **not** expose NM's `PrimaryConnection`. The
   model approximates it: a connected wired device beats Wi-Fi. If nothing is connected, a
   device that is `Connecting` gives `connecting`. *Known gap:* with wired and Wi-Fi both
@@ -253,8 +262,15 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
   contract shows `error` with detail naming the key. Missing keys take the defaults
   (`config/defaults.mjs`) silently; that's normal. Unknown keys (typos) are reported as
   errors and ignored. `criticalPercent` above `warnPercent` resets both. A missing file
-  means all defaults, contract state `absent`. *Unverified:* whether creating the file
-  later is noticed without a restart (FileView watches the file, not the directory).
+  means all defaults, contract state `absent`.
+- **Creating the file while running** is picked up (headless test, ~50–100 ms). FileView
+  watches the file *and its parent directory*, so creation in an existing `shellf/` works
+  on its own. If `shellf/` itself is missing, that watch can't be set up, so `Config.qml`
+  watches the directory path with a second FileView, active only while both the file and
+  the directory are missing. That one watches *its* parent (`~/.config`) and fires when
+  `shellf/` appears; the config watcher is then rebuilt (by toggling `watchChanges`) and
+  reloaded. Verified necessary: with it disabled, the test fails. Only one level: if the
+  parent is missing too, a restart is needed.
 - **Watching survives atomic saves** (write temp file, rename over), as editors do:
   verified by the headless harness.
 - `SHELLF_CONFIG` overrides the path (used by tests and the live visual check).
@@ -350,7 +366,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Hyprland mirror | **verified in source** ([Monitor.cpp `setMirror`](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/output/Monitor.cpp), [ProtocolManager.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/managers/ProtocolManager.cpp), [MonitorState.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/state/MonitorState.cpp), [Commands.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/ipc/s1/Commands.cpp)), 0.57.2 | Mirror's `wl_output` global is removed ("mirrored outputs should have their global removed"); `monitors()` skips mirrors, and `j/monitors` uses it unless `all` is passed. Workspaces on the mirror move to another monitor. Lua syntax: `mirror` string field of `HL.MonitorSpec` (`/usr/share/hypr/stubs/hl.meta.lua`, parsed in `LuaBindingsConfigRules.cpp`). **Not run** (no second display here). |
 | Workspace ↔ output ownership | **verified in source** | Hyprland 0.57.2: `CWorkspace` has one `m_monitor` (`src/workspace/HLWorkspace.hpp`). Sway 1.12: `struct sway_workspace` has one `output` (`include/sway/tree/workspace.h`); no mirroring code. MangoWC 0.19.9 (main @ 7489df1, newer than the 0.19.4 read in Stage 0): a client has one `mon`, each monitor has its own `tagset`, and `VISIBLEON` requires `c->mon == m`, so tags are per output; no output mirroring. `isglobal` clients show on every tag of their own monitor. |
 | Object spread in `.mjs` | **verified** (load error under Quickshell 0.3.2 / Qt 6.12.1) | `{ ...x }` → "Unexpected token `...'" and the whole config fails to load (`qs` exit 255). Array spread and `??` work. Node accepts object spread, so only a QML load catches it; `tests/static.sh` greps for it. |
-| `SystemClock` early fire | **verified** ([clock.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/clock.cpp); headless run) | If the timer fires within ±500 ms of the target minute, it reports the target time. Observed flips at :59.991 and :59.949, so a label can change up to 0.5 s *before* :00. Within the 1 s requirement. |
+| `SystemClock` early fire | **verified** ([clock.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/clock.cpp); headless runs) | It is a plain `QTimer` with the default coarse timer type, which Qt lets fire early or late. `setTime()` snaps to the *target* minute when the timer fires within ±500 ms, so an early fire shows a minute that hasn't started (seen at :59.991 and :59.949). There's no offset property (only `enabled`, `precision`, `date`, `hours`, `minutes`, `seconds`), so this can't be fixed in SystemClock. `ClockModel` holds early ticks instead (see Clock). |
+| `FileView` directory watch | **verified** ([fileview.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/fileview.cpp) `updateWatchedFiles`; headless runs) | Watches the target *and its parent directory*. When the target appears, it emits `fileChanged`. The watcher is rebuilt only when `path` or `watchChanges` changes, so a directory created later isn't picked up by an existing watcher. Loading a directory path fails with `NotAFile`; a missing path fails with `FileNotFound`. |
+| `pragma ComponentBehavior: Bound` | **used** | Used in files whose nested components (delegates, LazyLoader contents) use outer IDs. It makes the scoping explicit and clears qmllint's `unqualified` warnings. |
 | `WindowManager.windowsets` | **verified** (types file; headless run) | Bindable property with **no notify signal**: `Connections { onWindowsetsChanged }` never fires, but a QML binding does follow it. |
 | `Socket` failure timing | **verified** (headless run) | ServerNotFound is emitted **synchronously** inside `connected = true`. |
 | `Networking.backend` | **verified** ([qml.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/qml.cpp)) | Chosen synchronously at construction (`nm->isAvailable()`); devices arrive later. |

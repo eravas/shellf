@@ -27,9 +27,9 @@ function check(name, ok, msg = "") {
 }
 
 class Shell {
-  constructor(tag, config, env = {}) {
+  constructor(tag, config, env = {}, cfgPath = null) {
     this.tag = tag;
-    this.cfgPath = join(OUT, `${tag}.config.json`);
+    this.cfgPath = cfgPath ?? join(OUT, `${tag}.config.json`);
     this.logPath = join(OUT, `${tag}.qs.log`);
     if (config !== null) writeFileSync(this.cfgPath, JSON.stringify(config));
     const childEnv = Object.assign({}, process.env, { SHELLF_CONFIG: this.cfgPath }, env);
@@ -216,12 +216,12 @@ async function main() {
       if (c !== prev) { changes.push({ at: new Date(), label: c }); prev = c; }
       await sleep(100);
     }
-    // SystemClock reports the target minute if its timer fires within ±500 ms of it
-    // (clock.cpp), so measure distance from the nearest boundary, either side.
-    const off = (t) => { const m = t.getTime() % 60000; return Math.min(m, 60000 - m); };
-    const ok = changes.length === 1 && off(changes[0].at) < 1000;
-    check("clock: one change across the minute boundary, within 1 s of :00", ok,
-      changes.map((c) => `${c.label} at ${c.at.toISOString()}`).join(", ") || "no change");
+    // ClockModel holds an early SystemClock tick until the boundary, so the change must come
+    // at or after :00 and less than 0.5 s late. `late` is ms after the boundary (negative = early).
+    const late = (t) => { const m = t.getTime() % 60000; return m > 30000 ? m - 60000 : m; };
+    const ok = changes.length === 1 && late(changes[0].at) >= 0 && late(changes[0].at) < 500;
+    check("clock: one change across the minute boundary, 0–0.5 s after :00", ok,
+      changes.map((c) => `${c.label} at ${c.at.toISOString()} (${late(c.at)} ms)`).join(", ") || "no change");
   }
 
   const bad = s.badLogLines([/shellf config:/]);
@@ -254,6 +254,22 @@ async function main() {
   r = await missing.until((d) => d.config.state !== "loading", 10000);
   check("config: missing file → absent, defaults", r.d?.config.state === "absent" && r.d?.edge === "left", r.d?.config.state);
   await missing.quit();
+
+  // ---- 5. Config created while running, in an existing directory and in a new one.
+  for (const [tag, dir] of [["create-config", join(OUT, "cfg-existing-dir")], ["create-config-dir", join(OUT, "cfg-new-dir", "shellf")]]) {
+    // "create-config-dir": the parent exists (like ~/.config) but shellf/ doesn't yet.
+    mkdirSync(tag === "create-config" ? dir : join(dir, ".."), { recursive: true });
+    const c = new Shell(tag, null, { HYPRLAND_INSTANCE_SIGNATURE: undefined }, join(dir, "config.json"));
+    r = await c.until((d) => d.config.state === "absent", 10000);
+    check(`${tag}: starts absent`, r.ms !== null, r.d?.config.state);
+    mkdirSync(dir, { recursive: true });
+    c.writeConfig({ bar: { edge: "right", thickness: 40 } });
+    r = await c.until((d) => d.config.state === "ok" && d.edge === "right", 3000);
+    check(`${tag}: picks up a config created while running`, r.ms !== null,
+      r.ms !== null ? `${r.ms} ms` : `still ${r.d?.config.state}, edge ${r.d?.edge}`);
+    if (r.ms !== null && tag === "create-config") await geometry(c, "right", 40, tag);
+    await c.quit();
+  }
 }
 
 main()
