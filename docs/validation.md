@@ -512,6 +512,9 @@ cutover.md read first):
 - `systemctl --user stop shellf` while locked: the session stays locked; the TTY recovery
   with swaylock works.
 - `scripts/promote` while locked (from a TTY): refused.
+- **Run 2026-12-03** (owner, after the lock handover the same day; live at `a6d712e`): the lock
+  screen tests passed ("lock screen tests work fine"). Not reported separately: idle, lid
+  close, restart or stop while locked, promote while locked.
 
 Stage 7 (storage; manual, owner, with a real USB stick and a LUKS stick):
 - Plug in the USB stick: a stick icon appears on the bar within a second, dimmed
