@@ -396,9 +396,12 @@ unit-tested like `derive()`.
 - **Actions (Stage 3a):** `activate {slot}` for slots 1..count, `closes` set. Enabled when the
   adapter `canActivate`, the slot isn't current, and (ext-workspace) a workspace with that
   index exists in this output's group; Hyprland would create it. `detail.existingSlots` lists
-  this output's. On ext-workspace it calls `Windowset.activate()`. **On Hyprland it is off**
-  (`canActivate: false`, reason "Hyprland switching waits for the Lua dispatch check") until
-  the owner has run the dispatch by hand (validation, Tier B).
+  this output's. On ext-workspace it calls `Windowset.activate()`. On Hyprland it sends
+  `Hyprland.dispatch("hl.dsp.focus({ workspace = N })")` (Lua config; `workspace N`
+  otherwise), the syntax the owner checked by hand. Hyprland reports no error through
+  Quickshell, so a switch that didn't happen shows as an unchanged slot. *Known gap:* a
+  workspace that doesn't exist yet is created on the focused monitor, which with two
+  monitors may not be the clicked bar's.
 - **Trigger:** compositor events through the adapter. No polling.
 
 ### Tray (Stage 2)
@@ -576,7 +579,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `Variants { model: Quickshell.screens }` | **verified** (types file, probe) | `ShellScreen` has `name`, geometry and DPR. |
 | `SystemClock` precision `Minutes` | **verified** ([clock.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/clock.cpp)) | Fires on the minute boundary and re-aligns every tick. *Inference:* QTimer runs on the monotonic clock, so after resume from suspend the clock may show a stale minute for up to 60 s. Manual check. |
 | `Quickshell.Hyprland` `Hyprland` singleton | **verified** (types file, probe on live Hyprland) | `focusedMonitor`, `focusedWorkspace`, `workspaces`, `monitors`, `toplevels`, `rawEvent(event)`, `dispatch(str)`, `usingLua`. **Null until the first IPC round trip**, so a deadline is needed. Workspace: `id`, `name`, `active` (active on its monitor), `focused`, `urgent`, `hasFullscreen`, `monitor`, `toplevels`. *Correction (Stage 1):* `refreshMonitors`, `refreshWorkspaces`, `refreshToplevels` **are** in the types file; Stage 0 missed them. Unused. |
-| Hyprland `usingLua` / `dispatch` | **verified** ([connection.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/connection.cpp), [qml.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/qml.hpp)) | `usingLua` comes from `j/status` `configProvider == "lua"`. The doc says "Dispatcher syntax changes when using lua", but `dispatch()` sends `dispatch <str>` raw either way. **The Lua-mode dispatcher syntax is unverified.** |
+| Hyprland `usingLua` / `dispatch` | **verified** ([connection.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/connection.cpp), [qml.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/qml.hpp)) | `usingLua` comes from `j/status` `configProvider == "lua"`. The doc says "Dispatcher syntax changes when using lua", but `dispatch()` sends `dispatch <str>` raw either way. Lua-mode syntax: see the next-but-one row (`hl.dsp.focus`), checked by the owner. |
 | Hyprland socket2 parsing | **verified** (same source) | Not Lua-specific. Workspace state updates on `workspacev2`, `focusedmon`, `createworkspacev2`, `destroyworkspacev2`, `moveworkspacev2`, `renameworkspace`, `configreloaded`. |
 | Hyprland workspace-animation start/end events | **not found** | Neither the wiki summary nor Quickshell's parser mentions one. Only the configured duration is known (`speed` in deciseconds). Not confirmed absent. |
 | `Quickshell.WindowManager` (`Windowset`, `WindowsetProjection`, `screenProjection(screen)`) | **verified** (types file, [module.md](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/windowmanager/module.md), probes) | Backed **only by ext-workspace-v1**. On Hyprland 0.57.2 it returned 1 set: name `"2"`, `id` empty, `coordinates [2]`, **`canActivate: false`**. On Sway 1.12 it returned 1 set: `canActivate: true`, `coordinates []`. |
@@ -623,7 +626,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `qs ipc --pid <pid> call <target> <fn>` + `IpcHandler` | **verified** (headless runs, live check) | Typed functions (`function dump(): string`) are callable from the CLI. Used by the harness. |
 | FileView watch + atomic rename | **verified** (headless run) | Writing a temp file and renaming it over the config still triggers `fileChanged`. |
 | NM connectivity on the Inspiron | **observed** (`nmcli`, `busctl`, read-only) | `nmcli networking connectivity` → `full`; `nmcli general` → `connected  full`. `ConnectivityCheckEnabled` true, URI `http://ping.archlinux.org/nm-check.txt` (Arch's packaged default). So `limited`/`portal` can be reported here. |
-| `HyprlandWorkspace.activate()` (Lua mode) | **verified in source** ([workspace.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/workspace.cpp)), 0.3.2 | With `usingLua` it dispatches `hl.dsp.focus({ workspace = "<name>" })` (name quoted), else `workspace <name>`. Only for workspaces that exist. The owner's hyprland.lua binds SUPER+N to `hl.dsp.focus({ workspace = N})`. Illuminated's logout used `hyprctl dispatch hl.dsp.exit()` in Lua mode. **Whether `hyprctl dispatch '<lua expression>'` works on 0.57.2 is unverified**: it's the owner's manual check (validation, Tier B). |
+| `HyprlandWorkspace.activate()` (Lua mode) | **verified in source** ([workspace.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/workspace.cpp)), 0.3.2 | With `usingLua` it dispatches `hl.dsp.focus({ workspace = "<name>" })` (name quoted), else `workspace <name>`. Only for workspaces that exist. The owner's hyprland.lua binds SUPER+N to `hl.dsp.focus({ workspace = N})`. Illuminated's logout used `hyprctl dispatch hl.dsp.exit()` in Lua mode. **Owner-checked on 0.57.2 (Lua config):** `hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })'` put them on a new empty workspace (3 didn't exist; Hyprland creates it). Hyprland's log doesn't record workspace switches, so the number wasn't read back; the bar's slot label shows it on the first click. The adapter dispatches the number unquoted, as the owner's binds do. |
 | `Windowset.activate()` | **verified** (types file; headless run, Sway 1.12) | Switched Sway to workspace 2 from the contract. Sway only lists workspaces that exist, and drops an empty one once left. A new window lands on the workspace its launcher was exec'd from (*inference*: the test window spawned from the driver appeared on 1 while 2 was focused). |
 | Pipewire (`defaultAudioSink`, `PwNodeAudio.volume`/`muted`, `description`, `nickname`, `ready`) | **verified** (types file; probe on live Hyprland, read-only; headless) | Live: sink `alsa_output.pci-0000_00_1f.3.analog-stereo`, description "Built-in Audio Analog Stereo", nickname "ALC3246 Analog", volume 0.474, muted. With `PIPEWIRE_REMOTE` pointing nowhere: `ERROR quickshell.service.pipewire.loop: Failed to connect pipewire context. Errno: 112`, `ready` false, no retry seen. Writes not exercised on the live session (they'd change the owner's volume): Tier B. |
 | `PowerProfiles` (`profile` rw, `hasPerformanceProfile`) | **verified in source** ([powerprofiles.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/upower/powerprofiles.cpp)); read on live Hyprland | Talks to `org.freedesktop.UPower.PowerProfiles`; if absent it tries to D-Bus-activate it and only logs on failure. Enum `PowerSaver 0`, `Balanced 1`, `Performance 2`. Setting needs a connected interface (else qCritical). Live read: `balanced`, all three profiles. |
@@ -646,9 +649,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    package rebuild by the owner. Until then, a crash may be the package rather than our code.
    (Stage 2: `qs --version` doesn't print it, but every launch still logs it. The daily
    shell runs under systemd with crash restarts for this reason.)
-2. **Hyprland switching:** ext-workspace refuses activation on Hyprland
-   (`canActivate: false`), and the Lua-mode dispatcher syntax is unverified. Stage 3a
-   switches on ext-workspace only; Hyprland waits for the owner's manual dispatch check.
+2. **Hyprland switching** goes through `Hyprland.dispatch` (ext-workspace refuses activation
+   on Hyprland, `canActivate: false`). Dispatch errors aren't reported back, and a new
+   workspace is created on the focused monitor, not necessarily the clicked bar's.
 3. **MangoWC is untested.** It isn't installed here, and Codex's cloud can't run it. The
    ext-workspace path is exercised on Sway, which only stands in for it.
 4. **Tests and the host's system services.** The harness has a private session bus but shares

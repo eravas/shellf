@@ -23,8 +23,8 @@ error, `124` hang (the outer `timeout`). `qs` itself exits 255 if the config fai
 Artifacts (per-instance logs, screenshots, `results.json`) go to the out-dir.
 
 Always:
-- `qmllint` on all QML. Reported, not failing; any warning beyond these 16 needs a look.
-  The 16 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, then
+- `qmllint` on all QML. Reported, not failing; any warning beyond these 18 needs a look.
+  The 18 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, then
   more of the same kinds in Stages 3a and 3b, listed after these):
   - `NetworkModel.qml` `values` not found on `UntypedObjectModel`: the core types file
     does declare `values`. The linter doesn't resolve that type across modules.
@@ -46,7 +46,8 @@ Always:
     `BatteryModel.qml` (`UPower.devices`); `LayoutModel.qml` "Failed to import
     Quickshell.Hyprland" (2 lines; the same re-export as `HyprlandAdapter.qml`, which
     loads at runtime); `BluetoothModel.qml` `BluetoothAdapter` type of `defaultAdapter`
-    unresolved (the type is in the module's types file; read live).
+    unresolved (the type is in the module's types file; read live). Hyprland switching: 2 more
+    unqualified `Hyprland` in `HyprlandAdapter.qml` (`dispatch`, `usingLua`), as above.
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -272,13 +273,14 @@ Stage 2 (after the cutover; docs/cutover.md has the commands):
   API notes). Tier C judges it.
 
 Stage 3a (controls; a dev instance next to the live bar, or after promotion):
-- **Hyprland dispatch (before workspace switching is enabled):**
-  `hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })'` must switch to workspace 3. Report
-  the output; it goes into architecture "API notes" and decides the adapter's dispatch.
+- **Hyprland dispatch:** *done by the owner:* `hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })'`
+  opened a new empty workspace. Still to check, after promotion: click the workspace item,
+  pick 3 (and an existing one): the bar's slot label shows that number and the popover
+  closes. With a second monitor: which monitor a new workspace appears on (known gap).
 - **Done by the agent (dev instance, `SHELLF_DRY_RUN=1`, read-only):** Hyprland adapter;
   volume via PipeWire (47 %, muted, "Built-in Audio Analog Stereo"); brightness 23 %
   `intel_backlight`, `live: true`; profile `balanced` with all three; power `dry`;
-  workspace actions disabled with the dispatch-check reason; the battery popover opened
+  workspace actions disabled (then) with the dispatch-check reason; the battery popover opened
   beside the dev bar with keyboard focus on its first button (screenshot), closed over IPC.
 - **Mouse on the bar:** left-click volume mutes and unmutes; the wheel over volume and
   brightness steps 5 %; right-click volume opens its popover; a click on battery, power,
@@ -337,7 +339,7 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 |---|---|---|
 | Tray icon, left | deal the Tray sheet (item list) | tray icons on the bar: left activate (or menu), right menu, middle secondary, wheel scroll (Stage 2) |
 | Launcher icon, left | open its launcher | `launcher` item: click runs `apps.launcher` (fuzzel) (3b); the shell's own launcher is a later stage |
-| Workspace numeral, left | `HyprlandWorkspace.activate()` (Quickshell sends `hl.dsp.focus({workspace="N"})` in Lua mode); Mango: Ctrl/Shift-click adds a tag | popover slot buttons, `activate {slot}`: **ext-workspace done; Hyprland waits for the dispatch check**. Multi-tag Ctrl/Shift: **deferred** (MangoWC isn't installed to check) |
+| Workspace numeral, left | `HyprlandWorkspace.activate()` (Quickshell sends `hl.dsp.focus({workspace="N"})` in Lua mode); Mango: Ctrl/Shift-click adds a tag | popover slot buttons, `activate {slot}`: **ext-workspace and Hyprland (`hl.dsp.focus`)**. Multi-tag Ctrl/Shift: **deferred** (MangoWC isn't installed to check) |
 | Layout icon, left | toggle dwindle/scrolling: `hyprctl eval 'hl.config({ general = { layout = … } })'` | `layout` item: click goes to the next of `layout.cycle`, same command (3b, Hyprland only; eval unverified) |
 | Volume icon | left: Levels cards; **middle: mute**; wheel: ±5 % (PipeWire `audio.volume`) | **left: mute** (as asked); right: popover; wheel ±5 % (PipeWire, wpctl fallback) |
 | Levels cards: Sound | Return/click mutes; drag or wheel sets level; back: output list, click sets `preferredDefaultAudioSink`; "Mixer" opens its own audio page (sliders, mic mute/level, output/input choice) | popover shows level and default sink, mute, ±5 %, pavucontrol hand-off; choosing the output; `microphone` item with mute, ±5 %, choosing the input (3b) |

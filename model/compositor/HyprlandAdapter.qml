@@ -9,10 +9,21 @@ Scope {
     id: root
     required property int readyMs
 
-    // Off until the owner has run the Lua-mode dispatch once by hand (validation, Tier B).
-    readonly property bool canActivate: false
-    readonly property string activateNote: "Hyprland switching waits for the Lua dispatch check"
-    function activate(output, slot) { return activateNote; }
+    // Switching: the owner ran `hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })'` on
+    // Hyprland 0.57.2 (Lua config) and landed on a new empty workspace (3 didn't exist yet;
+    // Hyprland creates it). Hyprland.dispatch() sends the same `dispatch <str>` request.
+    // Legacy (non-Lua) configs get `workspace N`. `slot` is an integer 1..count, checked by
+    // the contract, so nothing else can reach the dispatch string. Hyprland returns no
+    // error through Quickshell; a switch that didn't happen shows as an unchanged slot.
+    // *Known gap:* a workspace that doesn't exist yet is created on the focused monitor,
+    // which with two monitors may not be the bar that was clicked.
+    readonly property bool canActivate: true
+    readonly property string activateNote: ""
+    function activate(output, slot) {
+        if (!ready) return "Hyprland isn't ready";
+        Hyprland.dispatch(Hyprland.usingLua ? `hl.dsp.focus({ workspace = ${slot} })` : `workspace ${slot}`);
+        return "";
+    }
 
     Deadline {
         id: deadline
