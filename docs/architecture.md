@@ -1,10 +1,11 @@
 # Architecture
 
-Status: **Stage 3a** (branch `stage-3a-controls`): Stage 2 (clock, battery, connectivity,
-current workspace, SNI tray) plus interactive controls: volume, brightness, power profile,
-session (power) actions and workspace switching, each driven by contract actions, with a
-keyboard-operable debug popover. Network and Bluetooth stay status-only (3b). Debug
-presentation only. shellf is the daily shell (docs/cutover.md).
+Status: **Stage 3b** (branch `stage-3b-network-bt`): Stage 3a (volume, brightness, power
+profile, session actions, workspace switching, keyboard-operable debug popover) plus Wi-Fi
+and Bluetooth controls, microphone, output/input choice, charge limit, Hyprland layout
+toggle, launcher button and removable storage, covering Illuminated's interaction
+checklist (validation.md) except what is deferred there. Debug presentation only. shellf
+is the daily shell (docs/cutover.md).
 
 ## Layers
 ```
@@ -49,6 +50,10 @@ model/
   BrightnessModel.qml         brightnessctl (bounded) + `udevadm monitor` for changes; act()
   ProfileModel.qml            power-profiles-daemon: busctl probe, then PowerProfiles; act()
   PowerModel.qml              session actions via loginctl/systemctl, confirm step, dry run; act()
+  BluetoothModel.qml          BlueZ: busctl probe, then Quickshell.Bluetooth; act()
+  StorageModel.qml            lsblk + udisksctl; udevadm (block) and findmnt --poll for changes; act()
+  LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
+  LauncherModel.qml           apps.launcher hand-off
   compositor/
     Compositor.qml            the workspace model: probes, picks an adapter (LazyLoader),
                               re-exposes its `value`; kind "none" → unavailable
@@ -57,12 +62,14 @@ model/
   normalize.mjs               pure: raw service values → normalized model values
   lib/Deadline.qml            single-shot bounded-wait helper (Timer, no polling)
   lib/Command.qml             one bounded command: run(argv, cb), SIGTERM/SIGKILL on deadline
+  lib/Tool.qml                a hand-off program: one `command -v` probe, launch() detached
 contract/
   Contract.qml                base type: level, state, label, detail, actions, handler,
                               invoke() (shape.validate, then handler.act), snapshot()
   shape.mjs format.mjs        common shape, shared states, action(), validate(); date tokens
   clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs
-  volume.mjs brightness.mjs power.mjs                                   pure derive() (+ tray validate())
+  volume.mjs (volume + microphone) brightness.mjs power.mjs
+  bluetooth.mjs storage.mjs layout.mjs launcher.mjs                     pure derive() (+ tray validate())
   <Name>Contract.qml          one per component; TrayContract keeps its own validate()
 presentation/
   Bar.qml                     PanelWindow per screen; edge from config; one Loader slot per contract
@@ -74,7 +81,8 @@ tests/
   static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
   scripts/promote-rollback.sh promote/rollback in a throwaway repo
   headless/sni-item.py        a test SNI item (PyGObject) for the tray checks
-  headless/stubs/ stubs-mixer/  wpctl, brightnessctl, loginctl, systemctl, pavucontrol stubs
+  headless/stubs/             wpctl, brightnessctl, lsblk, udisksctl (fake state); loginctl, systemctl (refuse)
+  headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
   headless/run.sh driver.mjs  Tier A under headless Sway (see validation)
 ```
@@ -114,8 +122,9 @@ An action is `{ id, label, enabled, arg?, role?, closes?, reason? }`. `arg` is t
 argument a plain press sends, so one id can be listed several times (`step` +5 and −5,
 `activate` for slots 1..N). The hints let any presentation drive a component without
 knowing it: `role` is `primary` (a click on the bar item), `up`/`down` (wheel notches and
-arrow keys) or `dismiss` (run when a popover closes); `closes` says a popover should close
-after it; `reason` says why it is disabled.
+arrow keys), `open`/`dismiss` (run when a popover opens/closes); `closes` says a popover
+should close after it; `hidden` means no button (only its role runs it: network scanning);
+`reason` says why it is disabled.
 - **One path in:** `contract.invoke(id, arg)` runs the pure `shape.validate()` (the call must
   match a listed action, id and argument exactly, and it must be enabled), and only then the
   model's `act(id, arg)`. The tray keeps its own `validate()`: its arguments are per item and
@@ -132,10 +141,15 @@ after it; `reason` says why it is disabled.
   pending", not `Process.running`: Process emits `runningChanged` after `exited`, so a
   binding on `running` still reads true inside the callback and a chained run is refused
   (seen in the smoke run: the wpctl `inspect` after `get-volume` never started).
-- **Dry run:** `SHELLF_DRY_RUN=1` or `power.dryRun: true`. Session actions and power-profile
-  changes are logged and recorded (`detail.last`, `detail.profile` unchanged), never done.
-  The power label reads `dry` so the mode is visible on the bar. The harness forces it for
-  every instance.
+- **Dry run:** `SHELLF_DRY_RUN=1` or `dryRun: true` (top level; Stage 3a had it under
+  `power`). Every action on a system service the tests can't stub is logged and recorded
+  (`detail.last`), never done: session actions, power profile, Wi-Fi on/off and
+  connect/disconnect, Bluetooth power and connect/disconnect, layout. The power label reads
+  `dry`, so the mode shows on the bar. The harness forces it for every instance. Tools that
+  can be stubbed by `PATH` (wpctl, brightnessctl, udisksctl, hand-offs) aren't dry-run.
+- **Hand-offs** (`lib/Tool.qml`): a program probed once with `command -v`, launched with
+  `Quickshell.execDetached`, enabled only if found. `apps.terminal` (default `["kitty"]`) is
+  an argv prefix for terminal programs: nmtui, bluetoothctl, `udisksctl unlock`.
 
 ### Volume (Stage 3a)
 - **Back end:** `Pipewire.defaultAudioSink` with a `PwObjectTracker`; `audio.volume` (0–1,
@@ -190,6 +204,74 @@ after it; `reason` says why it is disabled.
   and closing the popover cancels it. `lock` and `suspend` run at once.
 - **States:** `idle`, `confirm`, `running`, `error` (`detail.error` = the command's stderr;
   actions stay enabled). **Label:** `pwr`, `dry` in dry run, `reboot?` while confirming.
+
+### Network actions (Stage 3b)
+- **Back end:** `Quickshell.Networking`. `Network.connect()` uses NetworkManager's saved
+  settings, so only `known` networks connect directly (network.cpp: `requestConnect`);
+  `connectionFailed(reason)` gives `detail.lastError` (`connect X: NoSecrets`, etc.).
+- **detail.networks:** one entry per SSID (the strongest access point), hidden networks
+  dropped, sorted connected → known → signal: `{name, connected, known, signal, secure, state}`.
+  The connection fields of Stage 1 are unchanged.
+- **Actions:** `toggleWifi` (dry), `disconnect {name}` (current), `connect {name}` (known),
+  `setup {name}` (new: `nmtui connect <ssid>` in the terminal, which asks for the
+  password), `nmtui`, and hidden `scan {on}` with roles `open`/`dismiss`: the Wi-Fi device
+  scans (`scannerEnabled`) only while the popover shows the list. Up to 10 networks listed.
+
+### Bluetooth (Stage 3b)
+- **What 0.3.2 offers** (types file, source): `Bluetooth.defaultAdapter` (`enabled` rw →
+  BlueZ `Powered`; `state` Disabled/Enabled/Enabling/Disabling/Blocked; `discovering`,
+  `pairable`; `devices`), `BluetoothDevice` (`name`, `address`, `paired`, `connected`,
+  `state`, `battery` 0–1 with `batteryAvailable`; `connect()`, `disconnect()`, `pair()`,
+  `cancelPair()`, `forget()`). No pairing agent: pairing that needs a PIN or confirmation
+  has nowhere to ask, so pairing is a hand-off.
+- **Readiness:** Quickshell only logs when BlueZ is missing, so one bounded `busctl --system
+  status org.bluez` goes first; failure → `unavailable` ("bluetooth.service is not
+  running"). With BlueZ but no adapter by `serviceReadyMs` → `absent`.
+- **States:** `off`, `on`, `connected` (label: the device name, or `bt N`), `blocked`
+  (rfkill; power toggle disabled with "rfkill unblock bluetooth"), plus the shared ones.
+- **Actions:** `togglePower` (dry), `connect`/`disconnect {address}` for paired devices
+  (dry), `pair` → `blueman-manager` if installed, else `bluetoothctl` in the terminal.
+  **The Inspiron's adapter is rfkill-blocked** (seen live), so power can't be toggled there.
+
+### Microphone and output choice (Stage 3b)
+- `AudioModel { source: true }` is the default source; it derives through `volume.mjs` as
+  contract `microphone` (mute on click, ±step on the wheel, wpctl fallback on
+  `@DEFAULT_AUDIO_SOURCE@`).
+- Both list hardware nodes in their direction (`Pipewire.nodes`: `audio`, not `isStream`) as
+  `detail.devices`, with `setDevice {name}` writing `Pipewire.preferredDefaultAudioSink` /
+  `…Source`. PipeWire path only: the wpctl fallback has no node list.
+
+### Battery charge limit (Stage 3b)
+`detail.chargeLimit`: `/sys/class/power_supply/<laptop nativePath>/charge_control_end_threshold`
+read once with a FileView (Inspiron: 90), null if the driver has none. Firmware config,
+read-only here.
+
+### Layout (Stage 3b, Hyprland only)
+Read: `hyprctl -j getoption general:layout` (bounded) at start, after a set, and on the
+`configreloaded` event (a reload restores the configured layout). Set: `hyprctl eval
+'hl.config({ general = { layout = "<name>" } })'`, as Illuminated did on this machine;
+checked by reading back ("layout is still X" otherwise). Names come from `layout.cycle`
+(default `["dwindle", "scrolling"]`), validated as lowercase letters, so they can't break
+out of the Lua string. A click goes to the next. Other compositors: `unavailable`.
+*Unverified:* the `eval` on 0.57.2 (Tier B).
+
+### Storage (Stage 3b)
+- **List:** `lsblk -J -o NAME,PATH,LABEL,SIZE,RM,HOTPLUG,TYPE,FSTYPE,MOUNTPOINTS,MODEL`,
+  filesystems on removable or hot-plugged disks only (never internal ones). A LUKS
+  partition is one entry, `encrypted`, `unlocked` when it has a crypt child (whose mapper
+  path is mounted). Label `N`, with 🔒 when one is locked.
+- **No polling:** `udevadm monitor --udev --subsystem-match=block` (plug, unplug, unlock)
+  and `findmnt --poll` (waits on mountinfo; mounts make no block uevent) each trigger a
+  re-read, as does every action.
+- **Actions:** `mount`/`unmount` (`udisksctl … -b <fs> --no-user-interaction`: no polkit
+  agent yet, so never block on a prompt), `open` (xdg-open the mountpoint), `lock`,
+  `eject` (`power-off` of the disk; offered only when nothing on it is mounted), `unlock`
+  → `udisksctl unlock -b <dev>` in the terminal (passphrase). Real devices untested here:
+  nothing removable was plugged in (Tier B).
+
+### Launcher button (Stage 3b)
+Contract `launcher`: a click runs `apps.launcher` (default fuzzel), as Illuminated's
+launcher icon did. The shell's own launcher is a later stage.
 
 ### Popover (debug presentation, Stage 3a)
 - One per bar: `presentation/debug/DebugPopover.qml`, a layer surface (Overlay, exclusive
@@ -550,6 +632,12 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Backlight uevents | **verified in source** ([backlight.c](https://github.com/torvalds/linux/blob/master/drivers/video/backlight/backlight.c), master; Inspiron runs 7.3.6) | `backlight_device_set_brightness()` ends with `backlight_generate_event(…, BACKLIGHT_UPDATE_SYSFS)` → `kobject_uevent_env(KOBJ_CHANGE)` + `sysfs_notify(actual_brightness)`. `udevadm monitor --kernel` runs as the user. That a key press on the Inspiron shows up in the contract: Tier B. |
 | `brightnessctl -m` | **observed** (Inspiron) | `intel_backlight,backlight,1725,23%,7500`. |
 | Layer-shell keyboard with wtype (test only) | **observed** (headless Sway, probe) | Each `wtype` run adds a virtual keyboard; Sway moves keyboard focus away and back (Qt logs "Ignoring unexpected wl_keyboard.leave event", with a bare `PanelWindow` too), and a key sent at once can be lost. `wtype -s 300` delivers reliably. On Hyprland the popover took focus (focus ring on the first button in a screenshot); typing in it on Hyprland: Tier B. |
+| `Quickshell.Networking` actions (`Network.connect/disconnect/forget`, `known`, `connectionFailed(ConnectionFailReason)`, `WifiNetwork.security`, `WifiDevice.scannerEnabled`, `Networking.wifiEnabled` rw) | **verified** (types file; [network.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/network.cpp), [wifi.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/wifi.cpp)); read under headless Sway and live | `connect()` on a connected network only logs (qCritical). `connectWithPsk` exists for WPA/SAE but isn't used (new networks hand off to nmtui). Enums: security `Wpa3SuiteB192 … Open, Unknown`; fail reason `Unknown, NoSecrets, WifiClientDisconnected, WifiClientFailed, WifiAuthTimeout, WifiNetworkLost`. After a scan the headless run listed 11 networks from the host's NM. Connect/toggle not run for real (dry): Tier B. |
+| `var` property holding QObjects | **observed** (0.3.2 / Qt 6.12.1) | A `readonly property var` bound to a one-element JS array of `WifiDevice`s read back as the object itself ("flatMap of object WifiDevice is not a function"). Arrays of QObjects are built inside the expression or a function that uses them. |
+| `Quickshell.Bluetooth` | **verified** (types file; [device.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/bluetooth/device.hpp), adapter.cpp); read live | See Bluetooth. Live: adapter `Blocked` (rfkill). Power/connect not run (blocked, and dry). |
+| `FileView.printErrors` | **verified** (types file) | 0.3.2 has only `__printErrors` (Illuminated used `printErrors`, not in this version). |
+| `hyprctl -j getoption general:layout` | **verified** (live, read-only) | `{"option": "general:layout", "str": "dwindle", "set": true }`. `hyprctl eval` not run (it changes the live compositor). |
+| `findmnt --poll`, `udevadm monitor --udev` | **verified** (run as the user) | Both start and wait. No orphan after any instance quit (Process kills its child). |
 | MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
 
 ## Risks

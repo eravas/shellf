@@ -23,9 +23,9 @@ error, `124` hang (the outer `timeout`). `qs` itself exits 255 if the config fai
 Artifacts (per-instance logs, screenshots, `results.json`) go to the out-dir.
 
 Always:
-- `qmllint` on all QML. Reported, not failing; any warning beyond these 10 needs a look.
-  The 10 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, 4
-  more of the same kinds in Stage 3a, listed after these):
+- `qmllint` on all QML. Reported, not failing; any warning beyond these 16 needs a look.
+  The 16 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, then
+  more of the same kinds in Stages 3a and 3b, listed after these):
   - `NetworkModel.qml` `values` not found on `UntypedObjectModel`: the core types file
     does declare `values`. The linter doesn't resolve that type across modules.
   - `Compositor.qml` `value` not found on `QObject`: `LazyLoader.item` is typed `QObject`
@@ -42,6 +42,11 @@ Always:
     `QuickshellScreenInfo.height`, but the `_Window` module re-declares the two types as
     opaque, so the linter can't see their fields. Both work (the popover sits at its slot's
     height in the screenshots).
+  - Stage 3b: `UntypedObjectModel.values` in `NetworkModel.qml` (two more) and
+    `BatteryModel.qml` (`UPower.devices`); `LayoutModel.qml` "Failed to import
+    Quickshell.Hyprland" (2 lines; the same re-export as `HyprlandAdapter.qml`, which
+    loads at runtime); `BluetoothModel.qml` `BluetoothAdapter` type of `defaultAdapter`
+    unresolved (the type is in the module's types file; read live).
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -125,7 +130,7 @@ Stage 2 specifics (tray; the harness's private session bus, `tests/headless/sni-
 Stage 3a specifics (controls). Every instance runs with `SHELLF_DRY_RUN=1` (set by the
 driver after any per-instance env, so a test can't turn it off), stubs first on `PATH`
 (`tests/headless/stubs/`: `wpctl` and `brightnessctl` keep fake state in the instance's
-`stub-<tag>/`; `loginctl`/`systemctl` refuse and record; `stubs-mixer/pavucontrol`), and
+`stub-<tag>/`; `loginctl`/`systemctl` refuse and record; `stubs-handoff/` records launches), and
 `PIPEWIRE_REMOTE` pointing nowhere. Nothing reaches the host's audio, backlight, power
 profile or session. All actions go through IPC `invoke`, i.e. the same `contract.invoke()`
 a click or key uses:
@@ -158,7 +163,26 @@ a click or key uses:
   "Ignoring unexpected wl_keyboard.leave event" (from wtype's per-run virtual keyboard;
   a bare layer surface logs it too). Every instance may log the PipeWire connect ERROR.
 
-Last full run (stage-3a-controls, this machine): 110/110, exit 0 (clock flip +111 ms).
+Stage 3b specifics (instance `stage3b`; NM and BlueZ are the host's, so their changing
+actions are dry-run and checked unchanged; `lsblk`/`udisksctl` stubs give a fake vfat
+stick `/dev/sdx1` and a locked LUKS `/dev/sdy1`):
+- **Network:** `toggleWifi` recorded, Wi-Fi still on; if a known network is listed,
+  `connect` recorded; if a new one is, `setup` launches `kitty nmtui connect <ssid>`;
+  `nmtui` launches; the popover opens (hidden scan runs) and closes. Screenshot
+  `popover-network.ppm`.
+- **Bluetooth:** blocked here → power toggle refused with the rfkill reason (on a host with
+  a free adapter: toggle recorded, power unchanged); unavailable/absent say why; `pair`
+  launches the blueman stub.
+- **Storage:** `2🔒`; mount → mountpoint shown; open → `xdg-open` with it; eject refused
+  while mounted; a failing udisksctl → its message, level `notice`; unmount; LUKS unlock →
+  `kitty udisksctl unlock -b /dev/sdy1`; mount of a locked LUKS refused; eject when
+  unmounted.
+- **Microphone:** reads 70 % "Stub Mic" through the wpctl fallback; mute leaves volume alone.
+- **Launcher:** click runs the fuzzel stub. **Layout:** `unavailable` under Sway, says why.
+- **Missing tools** adds: launcher `unavailable`, storage `unavailable` (lsblk), nmtui
+  hand-off disabled "no terminal".
+
+Last full run (stage-3b-network-bt, this machine): 136/136, exit 0 (clock flip +69 ms).
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
@@ -268,6 +292,26 @@ Stage 3a (controls; a dev instance next to the live bar, or after promotion):
 - **pavucontrol hand-off:** not installed here, so the button is disabled with the reason.
   If you install it, it should launch.
 
+Stage 3b (dev instance, or after promotion):
+- **Done by the agent (dev instance, dry run, read-only):** Wi-Fi `online` on its network,
+  the list after a scan in the headless run (11 networks); Bluetooth `blocked` (rfkill);
+  storage `empty` (nothing plugged in); microphone 27 % on the built-in source; charge
+  limit 90; layout `dwindle`; launcher `run`. No warnings.
+- **Wi-Fi:** open the network popover: networks appear within a few seconds (scan). Turn
+  Wi-Fi off and on. Disconnect and reconnect your network (known). Pick a new network: a
+  kitty window with `nmtui connect <ssid>` opens. A wrong password → `lastError`.
+- **Bluetooth:** `rfkill unblock bluetooth` (your call), then turn it on from the popover;
+  pair a device through `pair…` (bluetoothctl in kitty: `scan on`, `pair <addr>`,
+  `trust`, `connect`); then disconnect and connect it from the popover; its battery shows
+  if it reports one.
+- **Layout:** click `dwindle` → `scrolling` and back (`hyprctl eval`, unverified on 0.57.2).
+  A Hyprland config reload puts the configured one back and the bar follows.
+- **Storage:** plug in a USB stick: it appears without clicking. Mount, open, unmount,
+  eject. With a LUKS stick: 🔒, unlock in kitty, then mount.
+- **Microphone, output choice:** mute the mic; with a second output (headphones, HDMI),
+  choose it as default in the volume popover.
+- **Launcher button:** click `run`: fuzzel opens.
+
 Later stages (listed now so they aren't forgotten):
 - Notifications, tray and polkit ownership: needs the owner to swap shells for a session.
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.
@@ -282,18 +326,18 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 | Illuminated | what it did, how | shellf |
 |---|---|---|
 | Tray icon, left | deal the Tray sheet (item list) | tray icons on the bar: left activate (or menu), right menu, middle secondary, wheel scroll (Stage 2) |
-| Launcher icon, left | open its launcher | none on the bar; fuzzel on SUPER+R/SPACE (launcher stage) |
-| Workspace numeral, left | `HyprlandWorkspace.activate()` (Quickshell sends `hl.dsp.focus({workspace="N"})` in Lua mode); Mango: Ctrl/Shift-click adds a tag | popover slot buttons, `activate {slot}`: **ext-workspace done; Hyprland waits for the dispatch check**. Multi-tag Ctrl/Shift: not done (MangoWC untested) |
-| Layout icon, left | toggle dwindle/scrolling: `hyprctl eval 'hl.config({ general = { layout = … } })'` | not done (open question in requirements) |
+| Launcher icon, left | open its launcher | `launcher` item: click runs `apps.launcher` (fuzzel) (3b); the shell's own launcher is a later stage |
+| Workspace numeral, left | `HyprlandWorkspace.activate()` (Quickshell sends `hl.dsp.focus({workspace="N"})` in Lua mode); Mango: Ctrl/Shift-click adds a tag | popover slot buttons, `activate {slot}`: **ext-workspace done; Hyprland waits for the dispatch check**. Multi-tag Ctrl/Shift: **deferred** (MangoWC isn't installed to check) |
+| Layout icon, left | toggle dwindle/scrolling: `hyprctl eval 'hl.config({ general = { layout = … } })'` | `layout` item: click goes to the next of `layout.cycle`, same command (3b, Hyprland only; eval unverified) |
 | Volume icon | left: Levels cards; **middle: mute**; wheel: ±5 % (PipeWire `audio.volume`) | **left: mute** (as asked); right: popover; wheel ±5 % (PipeWire, wpctl fallback) |
-| Levels cards: Sound | Return/click mutes; drag or wheel sets level; back: output list, click sets `preferredDefaultAudioSink`; "Mixer" opens its own audio page (sliders, mic mute/level, output/input choice) | popover shows level and default sink, mute, ±5 %, pavucontrol hand-off. **Not done:** choosing the output, microphone |
+| Levels cards: Sound | Return/click mutes; drag or wheel sets level; back: output list, click sets `preferredDefaultAudioSink`; "Mixer" opens its own audio page (sliders, mic mute/level, output/input choice) | popover shows level and default sink, mute, ±5 %, pavucontrol hand-off; choosing the output; `microphone` item with mute, ±5 %, choosing the input (3b) |
 | Levels cards: Light | drag or wheel sets brightness: `brightnessctl --class=backlight --device D --min-value=1 set N%` | wheel ±5 % on the bar and popover, floor 1 % (same tool) |
-| Network icon, left | Connections cards: Wi-Fi toggle, network list, Bluetooth toggle and devices | status only (3b) |
-| Battery icon, left | Battery cards: Charge (status, profile, remaining, charge limit from `charge_control_end_threshold`); Profile card: click cycles power-saver → balanced → performance | popover: state, percent, estimate, profile, a button per profile. **Not shown:** charge limit |
+| Network icon, left | Connections cards: Wi-Fi toggle, network list, Bluetooth toggle and devices | network popover: Wi-Fi toggle, list, connect known, disconnect, new → nmtui; `bluetooth` item: power, paired connect/disconnect, pair → blueman/bluetoothctl (3b) |
+| Battery icon, left | Battery cards: Charge (status, profile, remaining, charge limit from `charge_control_end_threshold`); Profile card: click cycles power-saver → balanced → performance | popover: state, percent, estimate, profile, a button per profile, charge limit (3b) |
 | Power icon, left | Power cards: Sleep (back: Lock, Log Out; Log Out asks inline), Shut Down and Reboot (confirm after a 400 ms arm delay); commands `systemctl suspend`, `reboot`, `poweroff`, lock `illuminated lock`, logout `hyprctl dispatch hl.dsp.exit()` | popover: lock, suspend (at once), logout, reboot, poweroff (confirm, cancel first, 10 s expiry) via loginctl/systemctl. Suspend's lock comes from hypridle's `before_sleep_cmd`, not the shell |
-| Removable media (rail) | click mounts/opens, right-click device sheet, wheel cycles devices (UDisks2) | not done (storage stage) |
-| Clipboard icon, left | clipboard history sheet | not done |
-| Bell icon / clock, left | Correspondence cards (history, quiet-hours toggle) | clock opens a status popover; notifications stage later |
+| Removable media (rail) | click mounts/opens, right-click device sheet, wheel cycles devices (UDisks2) | `storage` item: popover with mount, open, unmount, eject, LUKS lock and unlock (terminal) per device (3b). The type-specific bar objects of the brief stay with the real presentation |
+| Clipboard icon, left | clipboard history sheet | **deferred:** no history back end here (cliphist not installed; Illuminated kept its own) |
+| Bell icon / clock, left | Correspondence cards (history, quiet-hours toggle) | **deferred to the notifications stage:** mako is interim and has no config (no do-not-disturb mode to switch); clock opens a status popover |
 | Dock | click focuses a window, Shift/middle brings it here, wheel scrolls | dropped by design (no taskbar) |
 | Cards, keyboard | Up/Down select, Return activate, Right/Left flip, PgUp/PgDn page, Esc back/close | popover: Tab/Shift+Tab, Return/Space, Up/Down (level or move), Esc |
 | Binds it owned | SUPER+SPACE launcher, SUPER+A Levels, SUPER+N history, SUPER+SHIFT+Q Power; XF86 volume/brightness/mic keys | XF86 keys: hyprland.lua (wpctl, brightnessctl); popovers: IPC `popover <name>`, for binds the owner adds |
