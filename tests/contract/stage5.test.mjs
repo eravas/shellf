@@ -122,6 +122,8 @@ test("polkit: off, loading, error is loud, idle", () => {
   assert.equal(i.state, "idle");
   assert.equal(i.label, "ok");
   assert.equal(i.detail.last, "timeout");
+  assert.equal(i.detail.dropped, 0);
+  assert.equal(polkit.derive({ status: "ready", request: null, dropped: 2 }).detail.dropped, 2);
   assert.deepEqual(i.actions, []);
 });
 

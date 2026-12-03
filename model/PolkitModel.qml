@@ -18,6 +18,14 @@ import "lib"
 //     Quickshell would restart the conversation endlessly, so the request is ended;
 //   - the outcome of the last request (`last`), and whether registration ever succeeded
 //     (Quickshell only logs a failure; a deadline turns it into an explicit error).
+//   - two requests at once: Quickshell 0.3.2 replaces the open flow with the new one and
+//     never answers the first (agentimpl.cpp: initiateAuthentication activates whenever its
+//     queue holds one entry, and the queue is always empty while a flow is open; seen in
+//     the headless run, where the first request hung until the agent exited). The replaced
+//     flow is kept here and cancelled as soon as nothing is open, so its requester gets an
+//     answer (not authorized) within timeoutMs at most. Cancelling it while another flow is
+//     open would make Quickshell finish that other flow instead (finishAuthenticationRequest
+//     acts on whatever is active), so it waits.
 // A crashed shell needs nothing from here: polkitd cancels the sessions of an agent that
 // leaves the bus (verified in its source and against the test authority).
 Scope {
@@ -36,9 +44,12 @@ Scope {
     property string endDetail: ""
     property double startedAt: 0
     property var last: null          // { actionId, outcome, at, detail }
+    property var shown: null         // the flow this model is following
+    property var orphans: []         // flows Quickshell replaced while they were still open
+    property int dropped: 0          // how many of those were cancelled since start
 
     readonly property var value: {
-        const base = { status: "ready", error: "", request: null, last: root.last };
+        const base = { status: "ready", error: "", request: null, last: root.last, dropped: root.dropped };
         if (!root.enabled) return Object.assign(base, { status: "off" });
         if (!root.agent || !root.agent.isRegistered) {
             return Object.assign(base, registration.expired
@@ -87,6 +98,18 @@ Scope {
         Qt.callLater(() => { if (root.flow === f && !f.isCompleted) f.cancelAuthenticationRequest(); });
     }
 
+    // Cancels replaced flows, once nothing is open (see the header).
+    function dropOrphans() {
+        if (flow) return;   // something is open again; retried when it ends
+        for (const o of orphans) {
+            if (!o || o.isCompleted) continue;
+            console.warn(`shellf polkit: ${o.actionId}: cancelled; a second request arrived while it was open, and Quickshell 0.3.2 shows only one`);
+            o.cancelAuthenticationRequest();
+            dropped++;
+        }
+        orphans = [];
+    }
+
     LazyLoader {
         id: loader
         active: root.enabled
@@ -105,7 +128,13 @@ Scope {
 
     Connections {
         target: root.agent
+        function onFlowChanged() {
+            if (!root.agent.flow && root.orphans.length > 0) Qt.callLater(root.dropOrphans);
+        }
         function onAuthenticationRequestStarted() {
+            const f = root.agent.flow;
+            if (root.shown && root.shown !== f && !root.shown.isCompleted) root.orphans = root.orphans.concat([root.shown]);
+            root.shown = f;
             root.failures = 0;
             root.submitted = false;
             root.ending = "";
@@ -133,6 +162,7 @@ Scope {
             deadline.stop();
             // Cancelled without this side asking: the requester went away or polkitd
             // withdrew it (Quickshell's own signal for that arrives after `flow` is null).
+            if (root.shown === f) root.shown = null;
             const outcome = f.isSuccessful ? "authorized" : (root.ending || "withdrawn");
             root.last = { actionId: f.actionId, outcome, at: Date.now(), detail: root.endDetail };
             console.info(`shellf polkit: ${f.actionId}: ${outcome}${root.endDetail ? ` (${root.endDetail})` : ""}`);

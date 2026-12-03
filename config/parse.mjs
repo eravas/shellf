@@ -43,7 +43,7 @@ const SCHEMA = {
   "notifications.historyMax": intIn(1, 500),
   "notifications.popupsMax": intIn(1, 10),
   "polkit.enabled": bool,
-  "polkit.timeoutMs": intIn(10000, 600000),
+  "polkit.timeoutMs": intIn(2000, 600000),
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),
 };

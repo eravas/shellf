@@ -121,7 +121,8 @@
     ],
     "hide": [{ "state": ["idle", "off"] }],
     "popover": { "lines": [{ "field": "actionId", "title": "Action" }, { "field": "message", "title": "Asks" },
-      { "field": "last", "title": "Last request" }, { "field": "lastAction", "title": "Last action" }] }
+      { "field": "last", "title": "Last request" }, { "field": "lastAction", "title": "Last action" },
+      { "field": "dropped", "title": "Dropped (two at once)" }] }
   },
   "tray": {
     "rules": [{ "text": "label" }],

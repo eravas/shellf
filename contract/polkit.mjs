@@ -4,7 +4,8 @@ import { make, action, loading, errorState } from "./shape.mjs";
 //   { status: "off" | "loading" | "ready" | "error", error,
 //     request: null | { actionId, message, iconName, prompt, echo, responseRequired,
 //                       info, infoIsError, failures, checking, startedAt, timeoutMs },
-//     last: null | { actionId, outcome, at, detail } }
+//     last: null | { actionId, outcome, at, detail },
+//     dropped: requests cancelled because a second one arrived while they were open }
 // outcome: authorized | cancelled (by the user) | timeout | withdrawn (by the requester or
 // polkitd) | error (the helper failed before a password was sent)
 //
@@ -14,7 +15,7 @@ export const REQUEST_STATES = ["waiting", "prompt", "retry", "checking"];
 
 export function derive(input) {
   if (!input || input.status === "loading") return loading(empty());
-  const last = lastFields(input.last);
+  const last = Object.assign(lastFields(input.last), { dropped: input.dropped ?? 0 });
   if (input.status === "off") return make("off", "normal", "off", empty(last));
   // Without a registered agent every authorization that needs a password fails, so this is
   // louder than a component that merely can't show something.
@@ -68,5 +69,5 @@ function lastFields(l) {
 
 function empty(extra = {}) {
   return Object.assign({ actionId: "", message: "", iconName: "", prompt: "", echo: false, info: "", infoIsError: false,
-    failures: 0, startedAt: 0, timeoutMs: 0 }, extra);
+    failures: 0, startedAt: 0, timeoutMs: 0, dropped: 0 }, extra);
 }

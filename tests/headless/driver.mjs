@@ -36,6 +36,11 @@ function check(name, ok, msg = "") {
 //     loginctl/systemctl that refuse and record (checked empty at the end: a second guard).
 //   PIPEWIRE_REMOTE pointing nowhere: Quickshell can't reach the host's PipeWire, so no
 //     test can change the real volume; the audio model falls back to the wpctl stub.
+//   SHELLF_POLKIT=off unless the instance's system bus is the harness's private one
+//     (PRIVATE_SYSTEM_BUS): an agent must never register with the host's polkitd.
+//   SHELLF_NOTIFICATIONS=off unless the test asks ("on"): instances share the private
+//     session bus, and only the notification tests want the name.
+let PRIVATE_SYSTEM_BUS = null;
 class Shell {
   constructor(tag, config, env = {}, cfgPath = null) {
     this.tag = tag;
@@ -47,7 +52,11 @@ class Shell {
     const childEnv = Object.assign({}, process.env, {
       SHELLF_CONFIG: this.cfgPath, SHELLF_STUB_DIR: this.stubDir, PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
-    }, env, { SHELLF_DRY_RUN: "1" });
+    }, env, {
+      SHELLF_DRY_RUN: "1",
+      SHELLF_POLKIT: PRIVATE_SYSTEM_BUS && env.DBUS_SYSTEM_BUS_ADDRESS === PRIVATE_SYSTEM_BUS ? "on" : "off",
+      SHELLF_NOTIFICATIONS: env.SHELLF_NOTIFICATIONS === "on" ? "on" : "off",
+    });
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete childEnv[k];
     this.started = Date.now();
     this.proc = spawn(QS, ["-p", REPO], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
@@ -717,6 +726,8 @@ async function plain() {
   const cfg = { bar: { edge: "left", thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
   const p = new Shell("plain", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   let r = await p.until((d) => d.volume.state === "ok" && d.battery.state !== "loading", 8000);
+  check("plain: polkit and notifications are off in ordinary test instances", r.d?.polkit.state === "off" && r.d?.notifications.state === "off",
+    `${r.d?.polkit.state} ${r.d?.notifications.state}`);
   check("plain: default presentation, skin loaded", r.d?.presentation.default === "plain" && r.d.skin.ok === true && r.d.skin.error === "",
     JSON.stringify(r.d?.skin));
   await sleep(500);
@@ -778,6 +789,373 @@ async function plain() {
   await n.quit();
 }
 
+// ---- 11. Stage 5: the notification server (on the harness's private session bus) and the
+// polkit agent (against tests/headless/polkit-authority.py on a private system bus).
+const jsonLines = (file) => { try { return readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+
+// A window that logs every press it gets, to tell a consumed click from one that went through.
+function clickRecorder() {
+  const dir = join(OUT, "click-recorder");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "shell.qml"), "import QtQuick\nimport Quickshell\nFloatingWindow { implicitWidth: 400; implicitHeight: 300\n"
+    + "  MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: console.info('PRESSED') } }\n");
+  const p = spawn(QS, ["-p", dir], { stdio: ["ignore", "pipe", "pipe"], env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
+  p.text = "";
+  p.stdout.on("data", (x) => { p.text += x; });
+  p.stderr.on("data", (x) => { p.text += x; });
+  p.presses = () => (p.text.match(/PRESSED/g) ?? []).length;
+  return p;
+}
+// Real pointer clicks (tests/headless/vpointer.py): click(x, y, button) resolves once sent.
+function virtualPointer() {
+  const p = spawn("python3", [join(REPO, "tests/headless/vpointer.py"), "1280", "720"], { stdio: ["pipe", "pipe", "pipe"] });
+  p.out = "";
+  p.stdout.on("data", (x) => { p.out += x; });
+  p.stderr.on("data", (x) => { p.out += x; });
+  p.click = async (x, y, button = "left") => {
+    const n = (p.out.match(/^ok$/gm) ?? []).length;
+    p.stdin.write(`click ${x} ${y} ${button}\n`);
+    await waitFor(() => (p.out.match(/^ok$/gm) ?? []).length > n, 3000);
+    await sleep(250);
+  };
+  return p;
+}
+
+async function notifications() {
+  const T = 56;
+  const cfg = { bar: { edge: "left", thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 3000 },
+    notifications: { timeoutMs: 1500, historyMax: 6, popupsMax: 3 } };
+  const n = new Shell("notifications", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
+  let r = await n.until((d) => d.notifications.state === "ok", 6000);
+  check("notifications: the shell owns org.freedesktop.Notifications", r.ms !== null && r.d.notifications.detail.owner === "shellf",
+    JSON.stringify(r.d?.notifications.detail.error ?? r.d?.notifications.state));
+  if (r.ms === null) { await n.quit(); return; }
+  const owner = (/^PID=(\d+)/m.exec(sh("busctl", ["--user", "status", "org.freedesktop.Notifications"])) ?? [])[1];
+  check("notifications: busctl agrees (owner pid is this instance)", owner === String(n.proc.pid), `owner ${owner}, instance ${n.proc.pid}`);
+
+  const evFile = join(OUT, "notify-client.log");
+  writeFileSync(evFile, "");
+  const cl = spawn("python3", [join(REPO, "tests/headless/notify-client.py"), evFile], { stdio: ["pipe", "ignore", "pipe"] });
+  const ev = () => jsonLines(evFile);
+  const send = (cmd) => cl.stdin.write(cmd + "\n");
+  const notify = async (o) => {
+    send("notify " + JSON.stringify(o));
+    const ms = await waitFor(() => ev().some((e) => e.ev === "id" && e.tag === o.tag), 3000);
+    return ms === null ? null : ev().find((e) => e.ev === "id" && e.tag === o.tag).id;
+  };
+  const closed = (id, reason) => ev().some((e) => e.ev === "closed" && e.id === id && (reason === undefined || e.reason === reason));
+  const item = (d, id) => d?.notifications.detail.items.find((x) => x.id === id);
+  await waitFor(() => ev().some((e) => e.ev === "started"), 3000);
+
+  send("caps");
+  await waitFor(() => ev().some((e) => e.ev === "caps"), 3000);
+  const caps = ev().find((e) => e.ev === "caps")?.caps ?? [];
+  check("notifications: capabilities: body, body-markup, actions, icon-static, persistence; not hyperlinks or images",
+    ["body", "body-markup", "actions", "icon-static", "persistence"].every((c) => caps.includes(c))
+    && !caps.includes("body-hyperlinks") && !caps.includes("body-images"), caps.join(","));
+
+  // notify-send, the usual client.
+  sh("notify-send", ["-a", "tester", "Hello", "World"]);
+  r = await n.until((d) => d.notifications.detail.items.some((x) => x.summary === "Hello"), 3000);
+  const hello = r.d && r.d.notifications.detail.items.find((x) => x.summary === "Hello");
+  check("notifications: notify-send arrives (app, summary, body) as a popup", hello && hello.app === "tester" && hello.bodyText === "World"
+    && r.d.notifications.detail.popups.includes(hello.id), JSON.stringify(hello));
+  await sleep(500);
+  let img = shot("notifications-popup", "HEADLESS-1");
+  const card = count(img, T, T + TOKENS.popover.cardWidth + 20, (px) => near(px, rgb(TOKENS.colors.popover)));
+  check("notifications: popup drawn beside the bar (plain)", card > 5000, `${card} px`);
+
+  const m = await notify({ tag: "markup", summary: "Markup <b>not</b> here",
+    body: '<b>bold</b> <i>it</i> <a href="https://x">link</a> <script>s()</script> a < b' });
+  r = await n.until((d) => item(d, m), 3000);
+  check("notifications: body markup sanitized (b/i kept, link text, script dropped, literal <); summary plain",
+    item(r.d, m)?.bodyRich === "<b>bold</b> <i>it</i> link s() a &lt; b" && item(r.d, m)?.summary === "Markup <b>not</b> here", item(r.d, m)?.bodyRich);
+
+  r = await n.until((d) => item(d, hello.id) && !item(d, hello.id).popup, 4000);
+  check("notifications: the popup ends after timeoutMs (1.5 s); it stays in history", r.ms !== null, `${r.ms} ms`);
+  check("notifications: no NotificationClosed for an ended popup", !closed(hello.id));
+
+  const sticky = await notify({ tag: "sticky", summary: "sticky", timeout: 0 });
+  const short = await notify({ tag: "short", summary: "short", timeout: 600 });
+  r = await n.until((d) => item(d, short) && !item(d, short).popup, 1400);
+  check("notifications: the sender's expire_timeout (600 ms) is honoured", r.ms !== null, `${r.ms} ms`);
+  await sleep(1500);
+  check("notifications: expire_timeout 0 never times out", item(n.dump(), sticky)?.popup === true);
+
+  const crit = await notify({ tag: "crit", summary: "critical", hints: { urgency: 2 } });
+  await sleep(2000);
+  let d = n.dump();
+  check("notifications: a critical popup doesn't time out; level critical", item(d, crit)?.popup === true && d.notifications.level === "critical",
+    d.notifications.level);
+
+  await n.until((x) => item(x, m) && !item(x, m).popup, 3000);
+  const countBefore = n.dump().notifications.detail.count;
+  const again = await notify({ tag: "replace", replaces: m, summary: "Replaced", body: "v2" });
+  r = await n.until((x) => item(x, m)?.summary === "Replaced", 3000);
+  check("notifications: replaces-id keeps the id and updates in place", again === m && r.ms !== null
+    && r.d.notifications.detail.count === countBefore, `id ${again} vs ${m}, count ${r.d?.notifications.detail.count} vs ${countBefore}`);
+  check("notifications: a replacement shows its popup again", item(r.d, m)?.popup === true);
+
+  const act = await notify({ tag: "act", summary: "act", actions: ["default", "Open", "yes", "Yes"] });
+  r = await n.until((x) => item(x, act), 3000);
+  check("notifications: actions listed in order", JSON.stringify(item(r.d, act)?.actions) === JSON.stringify([{ id: "default", label: "Open" }, { id: "yes", label: "Yes" }]),
+    JSON.stringify(item(r.d, act)?.actions));
+  let ans = inv(n, "notifications", "invoke", { id: act, action: "yes" });
+  await waitFor(() => closed(act), 3000);
+  check("notifications: invoke → ActionInvoked, then closed as dismissed (2)", ans === "ok"
+    && ev().some((e) => e.ev === "action" && e.id === act && e.action === "yes") && closed(act, 2), JSON.stringify(ev().filter((e) => e.id === act)));
+  check("notifications: an unlisted action is refused", inv(n, "notifications", "invoke", { id: sticky, action: "nope" }) === "refused");
+
+  const res = await notify({ tag: "res", summary: "resident", actions: ["go", "Go"], hints: { resident: true } });
+  await n.until((x) => item(x, res), 3000);
+  inv(n, "notifications", "invoke", { id: res, action: "go" });
+  await waitFor(() => ev().some((e) => e.ev === "action" && e.id === res), 3000);
+  await sleep(300);
+  d = n.dump();
+  check("notifications: resident: action sent, kept in history, popup hidden", ev().some((e) => e.ev === "action" && e.id === res)
+    && item(d, res) && !item(d, res).popup && !closed(res));
+
+  send(`close ${sticky}`);
+  await waitFor(() => closed(sticky), 3000);
+  r = await n.until((x) => !item(x, sticky), 2000);
+  check("notifications: CloseNotification from the sender removes it (3)", r.ms !== null && closed(sticky, 3));
+  inv(n, "notifications", "dismiss", { id: crit });
+  await waitFor(() => closed(crit), 3000);
+  check("notifications: dismiss closes it (2)", closed(crit, 2));
+
+  const tr = await notify({ tag: "tr", summary: "transient", hints: { transient: true } });
+  await waitFor(() => closed(tr), 4000);
+  check("notifications: a transient one is expired with its popup (1), not kept", closed(tr, 1) && !item(n.dump(), tr));
+
+  ans = inv(n, "notifications", "dnd", { on: true });
+  r = await n.until((x) => x.notifications.state === "dnd", 2000);
+  check("notifications: dnd on (from the bar's contract)", ans === "ok" && r.ms !== null);
+  const quiet = await notify({ tag: "quiet", summary: "quiet" });
+  const loud = await notify({ tag: "loud", summary: "loud", hints: { urgency: 2 } });
+  r = await n.until((x) => item(x, quiet) && item(x, loud), 3000);
+  check("notifications: under dnd a normal one goes to history only; a critical one still pops up",
+    item(r.d, quiet)?.popup === false && item(r.d, loud)?.popup === true, `${item(r.d, quiet)?.popup} ${item(r.d, loud)?.popup}`);
+  inv(n, "notifications", "dnd", { on: false });
+  n.writeConfig(Object.assign({}, cfg, { notifications: Object.assign({}, cfg.notifications, { dnd: true }) }));
+  r = await n.until((x) => x.notifications.state === "dnd", 3000);
+  check("notifications: dnd from the config", r.ms !== null);
+  n.writeConfig(cfg);
+  await n.until((x) => x.notifications.state === "ok", 3000);
+  inv(n, "notifications", "dismiss", { id: loud });
+
+  const expiredBefore = ev().filter((e) => e.ev === "closed" && e.reason === 1).length;
+  for (let i = 0; i < 8; i++) await notify({ tag: `fill${i}`, summary: `fill ${i}` });
+  r = await n.until((x) => x.notifications.detail.count === 6, 3000);
+  check("notifications: history capped at historyMax (6), the oldest expired (1)", r.ms !== null
+    && ev().filter((e) => e.ev === "closed" && e.reason === 1).length > expiredBefore, `count ${n.dump().notifications.detail.count}`);
+  check("notifications: popups capped at popupsMax (3)", n.dump().notifications.detail.popups.length <= 3);
+
+  // Clicks on a popup (a real pointer): left runs the default action, right hides it.
+  await n.until((x) => x.notifications.detail.popups.length === 0, 4000);
+  const vp = virtualPointer();
+  await waitFor(() => /ready/.test(vp.out), 5000);
+  check("pointer: virtual pointer ready", /ready/.test(vp.out), vp.out.slice(0, 200));
+  const clickMe = await notify({ tag: "click", summary: "click me", actions: ["default", "Open"], timeout: 0 });
+  await n.until((x) => x.notifications.detail.popups[0] === clickMe, 2000);
+  await sleep(500);
+  await vp.click(T + 120, 30);
+  await waitFor(() => closed(clickMe), 2000);
+  check("notifications: left click on a popup runs its default action", ev().some((e) => e.ev === "action" && e.id === clickMe && e.action === "default")
+    && closed(clickMe, 2), JSON.stringify(ev().filter((e) => e.id === clickMe)));
+  const hideMe = await notify({ tag: "hide", summary: "hide me", timeout: 0 });
+  await n.until((x) => x.notifications.detail.popups[0] === hideMe, 2000);
+  await sleep(500);
+  await vp.click(T + 120, 30, "right");
+  r = await n.until((x) => item(x, hideMe) && !item(x, hideMe).popup, 2000);
+  check("notifications: right click hides the popup, keeps it in history", r.ms !== null && !closed(hideMe));
+
+  // The history: SUPER+N's IPC call opens it; keyboard; a click outside closes it and is
+  // consumed (the window under it gets nothing), the next click goes through.
+  const rec = clickRecorder();
+  const mapped = await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${rec.pid},`), 8000);
+  await sleep(500);
+  await vp.click(800, 400);
+  const p0 = rec.presses();
+  check("outside click: the test window gets a click when no popover is open", mapped !== null && p0 === 1, `${p0} presses`);
+  const open = (x) => x.popovers.find((p) => p.output === "HEADLESS-1")?.open ?? "";
+  // A sticky popup is up; the card is wider than the popover, so its right part shows.
+  const under = await notify({ tag: "under", summary: "under the history", timeout: 0 });
+  await n.until((x) => x.notifications.detail.popups.includes(under), 2000);
+  await sleep(400);
+  const cardStrip = (im) => count(im, T + TOKENS.popover.width + 12, T + TOKENS.popover.cardWidth, (px) => near(px, rgb(TOKENS.colors.popover)));
+  const stripBefore = cardStrip(shot("notifications-before-history", "HEADLESS-1"));
+  ans = ipc(n, "popover", "notifications", "");
+  r = await n.until((x) => open(x) === "notifications", 2000);
+  await sleep(500);
+  img = shot("notifications-history", "HEADLESS-1");
+  check("history: opens over IPC (the SUPER+N bind)", ans === "open" && r.ms !== null, ans);
+  const stripDuring = cardStrip(img);
+  check("history: popups are hidden while it is open", stripBefore > 300 && stripDuring < 50, `card strip ${stripBefore} → ${stripDuring} px`);
+  key("Return");   // first button: do not disturb
+  r = await n.until((x) => x.notifications.state === "dnd", 2000);
+  check("history: Return on the first button turns dnd on", r.ms !== null);
+  await vp.click(800, 400);
+  r = await n.until((x) => open(x) === "", 2000);
+  await sleep(300);
+  check("outside click: closes the popover", r.ms !== null);
+  check("outside click: consumed (the window under it got nothing)", rec.presses() === p0, `${rec.presses()} presses`);
+  await vp.click(800, 400);
+  await waitFor(() => rec.presses() > p0, 2000);
+  check("outside click: with the popover closed, clicks reach the window again", rec.presses() === p0 + 1, `${rec.presses()} presses`);
+  ipc(n, "popover", "notifications", "");
+  await n.until((x) => open(x) === "notifications", 2000);
+  await sleep(300);
+  key("Escape");
+  r = await n.until((x) => open(x) === "", 2000);
+  check("history: Esc closes", r.ms !== null);
+  inv(n, "notifications", "dnd", { on: false });
+  rec.kill();
+  vp.stdin.end();
+
+  ans = inv(n, "notifications", "clear");
+  r = await n.until((x) => x.notifications.detail.count === 0, 3000);
+  check("notifications: clear all empties the history", ans === "ok" && r.ms !== null);
+
+  // A second server waits in standby while the name is taken, and takes over when it's free
+  // (the mechanism the mako handover relies on).
+  const second = new Shell("notifications-2", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
+  r = await second.until((x) => x.notifications.state === "unavailable", 6000);
+  check("standby: a second server is unavailable and names the owner", r.ms !== null
+    && r.d.notifications.detail.error.includes(`(pid ${n.proc.pid})`), r.d?.notifications.detail.error);
+
+  const bad = n.badLogLines([/shellf: notifications invoke: .*(does not take|has no action)/, /Ignoring unexpected wl_keyboard\.leave/]);
+  check("notifications: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await n.quit();
+  r = await second.until((x) => x.notifications.state === "ok", 5000);
+  check("standby: takes the name over once the owner exits", r.ms !== null, `${r.ms} ms`);
+  const bad2 = second.badLogLines([/Could not register notification server/, /Registration will be attempted again/]);
+  check("standby: no other warnings", bad2.length === 0, bad2.slice(0, 5).join(" | "));
+  await second.quit();
+  cl.stdin.end();
+}
+
+async function polkit() {
+  // A request's PAM conversation runs in the host's polkit-agent-helper-1 (socket-activated
+  // here), for uid 65534 (nobody): never the owner's account, whose failed-login counter a
+  // cancelled or wrong attempt would raise. Without a helper or `nobody`, the PAM checks skip.
+  let nobody = false;
+  try { nobody = sh("getent", ["passwd", "65534"]).length > 0; } catch { /* none */ }
+  const helper = existsSync("/run/polkit/agent-helper.socket");
+  const pam = nobody && helper;
+  if (!pam) log(`     polkit: PAM checks skipped (helper socket ${helper}, nobody ${nobody})`);
+
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  PRIVATE_SYSTEM_BUS = bus[0];
+  const busPid = Number(bus[1]);
+  const evFile = join(OUT, "polkit-authority.log");
+  writeFileSync(evFile, "");
+  const mock = spawn("python3", [join(REPO, "tests/headless/polkit-authority.py"), evFile],
+    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS }) });
+  const ev = () => jsonLines(evFile);
+  const tell = (cmd) => mock.stdin.write(cmd + "\n");
+  const reply = (cookie) => ev().find((e) => e.ev === "reply" && e.method === "BeginAuthentication" && e.cookie === cookie);
+  await waitFor(() => ev().some((e) => e.ev === "started"), 3000);
+
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 3000, processMs: 3000 }, polkit: { timeoutMs: 60000 } };
+  const p = new Shell("polkit", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS });
+  let r = await p.until((d) => d.polkit.state === "idle", 8000);
+  const reg = ev().find((e) => e.ev === "register");
+  check("polkit: the agent registers (state idle)", r.ms !== null && reg?.path === "/org/quickshell/PolkitAgent" && reg?.subject === "unix-session",
+    `${r.d?.polkit.state} ${JSON.stringify(reg)}`);
+  if (r.ms === null) { await p.quit(); mock.kill(); process.kill(busPid); return; }
+  const begin = (cookie, msg) => tell(`begin ${cookie} 65534 org.shellf.test.${cookie} ${msg}`);
+  const asking = (d) => ["prompt", "retry"].includes(d.polkit.state);
+
+  begin("c1", "Test c1 wants to change something");
+  r = await p.until((d) => pam ? asking(d) : d.polkit.state !== "idle", 8000);
+  check("polkit: a request shows the prompt with action id and message", r.ms !== null && r.d.polkit.detail.actionId === "org.shellf.test.c1"
+    && r.d.polkit.detail.message === "Test c1 wants to change something", `${r.d?.polkit.state} ${r.d?.polkit.detail.actionId}`);
+  await sleep(600);
+  let img = shot("polkit-dialog", "HEADLESS-1");
+  const dlg = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.popover)));
+  check("polkit: the dialog is drawn (plain, centred)", dlg > 20000, `${dlg} px`);
+  if (pam) {
+    sh("wtype", ["-s", "300", "wrong-pass-xyz"]);
+    key("Return");
+    r = await p.until((d) => d.polkit.state === "retry", 10000);
+    check("polkit: a wrong password (typed, Enter) → retry, failures 1", r.ms !== null && r.d.polkit.detail.failures === 1,
+      `${r.d?.polkit.state} ${r.d?.polkit.detail.failures} info "${r.d?.polkit.detail.info}"`);
+    await sleep(500);
+    img = shot("polkit-retry", "HEADLESS-1");
+    const red = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.critical), 30));
+    check("polkit: the retry state is drawn (critical color in the dialog)", red > 200, `${red} px`);
+  }
+  key("Escape");
+  await waitFor(() => reply("c1"), 4000);
+  r = await p.until((d) => d.polkit.state === "idle", 3000);
+  check("polkit: Esc cancels: polkitd gets Cancelled, state idle, last cancelled", reply("c1")?.error === "org.freedesktop.PolicyKit1.Error.Cancelled"
+    && r.d?.polkit.detail.last === "cancelled", `${JSON.stringify(reply("c1"))} last ${r.d?.polkit.detail.last}`);
+  check("polkit: the typed response never reaches the log", !p.logText.includes("wrong-pass-xyz"));
+
+  begin("c2", "Withdrawn");
+  await p.until((d) => d.polkit.state !== "idle", 6000);
+  tell("cancel c2");
+  await waitFor(() => reply("c2"), 4000);
+  r = await p.until((d) => d.polkit.state === "idle", 3000);
+  check("polkit: withdrawn by polkitd/the requester → idle, last withdrawn", r.ms !== null && r.d.polkit.detail.last === "withdrawn"
+    && reply("c2")?.error === "org.freedesktop.PolicyKit1.Error.Cancelled", `last ${r.d?.polkit.detail.last}`);
+
+  p.writeConfig(Object.assign({}, cfg, { polkit: { timeoutMs: 2500 } }));
+  await sleep(500);
+  const t0 = Date.now();
+  begin("c3", "Nobody answers");
+  await waitFor(() => reply("c3"), 7000);
+  r = await p.until((d) => d.polkit.state === "idle", 2000);
+  check("polkit: an unanswered request is cancelled at timeoutMs (2.5 s); polkitd gets Cancelled", reply("c3")?.error === "org.freedesktop.PolicyKit1.Error.Cancelled"
+    && r.d?.polkit.detail.last === "timeout", `${Date.now() - t0} ms, last ${r.d?.polkit.detail.last}`);
+
+  // Two at once. Quickshell 0.3.2 shows the later one and drops the first without an
+  // answer; the model cancels the dropped one once the shown one ends. Debug dialog here.
+  p.writeConfig(Object.assign({}, cfg, { presentation: { default: "plain", overrides: { polkit: "debug" } } }));
+  await sleep(500);
+  begin("c4", "First");
+  await p.until((d) => d.polkit.detail.actionId === "org.shellf.test.c4", 6000);
+  begin("c5", "Second");
+  r = await p.until((d) => d.polkit.detail.actionId === "org.shellf.test.c5", 6000);
+  await sleep(600);
+  img = shot("polkit-debug", "HEADLESS-1");
+  const white = count(img, 400, 880, ([a, b, c]) => a > 245 && b > 245 && c > 245);
+  check("polkit: two at once: the later one is shown; debug dialog drawn", r.ms !== null && white > 20000, `${white} white px`);
+  check("polkit: the first isn't answered while the second is open", reply("c4") === undefined);
+  inv(p, "polkit", "cancel");
+  await waitFor(() => reply("c5") && reply("c4"), 4000);
+  r = await p.until((d) => d.polkit.state === "idle" && d.polkit.detail.dropped === 1, 2000);
+  check("polkit: when the shown one ends, the dropped first one is cancelled too (never left hanging)",
+    reply("c5")?.error === "org.freedesktop.PolicyKit1.Error.Cancelled" && reply("c4")?.error === "org.freedesktop.PolicyKit1.Error.Cancelled"
+    && r.ms !== null, `${JSON.stringify(reply("c4"))} dropped ${r.d?.polkit.detail.dropped}`);
+  check("polkit: submit with no request open is refused (and the response isn't echoed)",
+    inv(p, "polkit", "submit", { response: "secret-xyz" }) === "refused");
+
+  const bad = p.badLogLines([/UPower/, /Network will not work/, /Ignoring unexpected wl_keyboard\.leave/, /shellf: polkit submit: polkit has no action "submit"/,
+    /shellf polkit: org\.shellf\.test\.c4: cancelled; a second request arrived/]);
+  check("polkit: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  check("polkit: no response text in the log at all", !p.logText.includes("secret-xyz") && !p.logText.includes("wrong-pass-xyz"));
+
+  // A crash mid-request: the agent leaves the bus. (The real polkitd then cancels the
+  // request: polkitbackendinteractiveauthority.c; the live check is in validation.)
+  begin("c6", "Crash");
+  await p.until((d) => d.polkit.state !== "idle", 6000);
+  // Its children (udevadm, findmnt, dbus-monitor) outlive a SIGKILL; under systemd the unit's
+  // cgroup is killed with it, here they are reaped by hand.
+  const tree = (pid) => { let kids = []; try { kids = sh("pgrep", ["-P", String(pid)]).trim().split("\n").filter(Boolean); } catch { /* none */ }
+    return kids.flatMap((k) => [k, ...tree(k)]); };
+  const kids = tree(p.proc.pid);
+  p.proc.kill("SIGKILL");
+  for (const k of kids) { try { process.kill(Number(k), "SIGTERM"); } catch { /* gone */ } }
+  await waitFor(() => ev().some((e) => e.ev === "vanished") && reply("c6"), 4000);
+  check("polkit: a crashed agent leaves the bus; the open call fails (no hang)", ev().some((e) => e.ev === "vanished") && reply("c6")?.ok === false,
+    JSON.stringify(reply("c6")));
+  writeFileSync(p.logPath, p.logText);
+  mock.stdin.end();
+  try { process.kill(busPid); } catch { /* gone */ }
+  PRIVATE_SYSTEM_BUS = null;
+}
+
 // ---- 8. Missing tools: no wpctl, brightnessctl, pavucontrol or udevadm on PATH, and no
 // PipeWire. Each says so in its contract.
 async function missingTools() {
@@ -823,6 +1201,8 @@ Promise.resolve()
   .then(stage3b)
   .then(plain)
   .then(missingTools)
+  .then(notifications)
+  .then(polkit)
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {
