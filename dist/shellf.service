@@ -1,0 +1,40 @@
+# Template. The owner installs it; agents never do. Install:
+#   cp dist/shellf.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now shellf.service
+# Logs: journalctl --user -u shellf -f
+#
+# Runs the live worktree only, never ~/src/shellf (see docs/validation.md, Dogfooding).
+
+[Unit]
+Description=shellf desktop shell (live worktree)
+Documentation=file://%h/src/shellf/docs/validation.md
+# Start with the session and stop with it. On this machine start-hyprland activates
+# graphical-session.target and imports WAYLAND_DISPLAY, HYPRLAND_INSTANCE_SIGNATURE and
+# XDG_CURRENT_DESKTOP into the user manager (checked read-only, Stage 1x).
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+# Crash-loop limit: at most 5 starts in 60 s. Then the unit stays failed and no longer
+# restarts by itself; `systemctl --user reset-failed shellf && systemctl --user start shellf`
+# brings it back, and so does the next login (a start more than 60 s later is allowed).
+StartLimitIntervalSec=60
+StartLimitBurst=5
+# Fail loudly (not silently skipped) if the worktree is missing.
+AssertPathExists=%h/.local/share/shellf-live/shell.qml
+
+[Service]
+Type=simple
+# -n: exit at once if this config is already running (no duplicate bars).
+# --no-color: qs writes ANSI colours even when not on a tty; the journal shouldn't get them.
+ExecStart=/usr/bin/qs -n --no-color -p %h/.local/share/shellf-live
+# Restart on crashes and non-zero exits (e.g. 255 when QML fails to load at startup).
+# A clean exit (IPC quit, exit 0) stays stopped: that was deliberate.
+Restart=on-failure
+RestartSec=2
+# stdout/stderr go to the journal (the default for user units); stated for clarity.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=shellf
+
+[Install]
+WantedBy=graphical-session.target
