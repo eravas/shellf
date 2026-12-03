@@ -1,4 +1,4 @@
-import { make, loading, errorState } from "./shape.mjs";
+import { make, loading, errorState, action } from "./shape.mjs";
 
 const STATE = {
   Charging: "charging",
@@ -10,10 +10,16 @@ const STATE = {
   Unknown: "unknown",
 };
 
-// input: { status: "loading" | "ready" | "error", error, ...normalizeBattery() fields }
-// cfg:   config.battery
-export function derive(input, cfg) {
+// input:   { status: "loading" | "ready" | "error", error, ...normalizeBattery() fields }
+// cfg:     config.battery
+// profile: ProfileModel.value { status: "loading" | "ready" | "absent" | "error", profile,
+//          profiles, error, lastError }; absent = power-profiles-daemon isn't there
+export function derive(input, cfg, profile) {
   if (!input || input.status === "loading") return loading();
+  return withProfile(battery(input, cfg), profile);
+}
+
+function battery(input, cfg) {
   if (input.status === "error") return errorState(input.error);
   if (!input.present) return make("absent", "normal", "—");
 
@@ -21,6 +27,8 @@ export function derive(input, cfg) {
   const detail = {
     percent: input.percent, onAC: input.onAC,
     minutesToEmpty: input.minutesToEmpty, minutesToFull: input.minutesToFull,
+    timeText: input.minutesToEmpty != null ? `${duration(input.minutesToEmpty)} left`
+      : input.minutesToFull != null ? `${duration(input.minutesToFull)} to full` : "",
     upowerState: input.upowerState,
   };
   let level = "normal";
@@ -28,4 +36,24 @@ export function derive(input, cfg) {
   else if (state === "discharging" && input.percent <= cfg.warnPercent) level = "warning";
   else if (state === "unknown") level = "notice";
   return make(state, level, `${input.percent}%`, detail);
+}
+
+export function duration(minutes) {
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+}
+
+// The power profile rides on the battery contract: one popover (state, percent, estimate,
+// profile), as in Illuminated's battery card. It is independent of the battery itself.
+function withProfile(c, p) {
+  const st = p ? p.status : "loading";
+  c.detail = Object.assign({}, c.detail, {
+    profileState: st,
+    profile: st === "ready" ? p.profile : null,
+    profiles: st === "ready" ? p.profiles : [],
+    profileError: st === "error" ? p.error : (p && p.lastError) || "",
+  });
+  c.actions = st !== "ready" ? [] : p.profiles.map((name) =>
+    action("setProfile", name, name !== p.profile, { arg: { profile: name }, reason: name === p.profile ? "current" : "" }));
+  return c;
 }

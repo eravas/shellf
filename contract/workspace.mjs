@@ -1,7 +1,8 @@
-import { make, loading, errorState, unavailable } from "./shape.mjs";
+import { make, loading, errorState, unavailable, action } from "./shape.mjs";
 
 // input:  adapter snapshot { status, error, kind, focusedOutput,
-//           workspaces: [{ key, index, name, output, active, focused, urgent }] }
+//           workspaces: [{ key, index, name, output, active, focused, urgent }],
+//           canActivate, activateNote (why not, when it can't) }
 // cfg:    config.workspaces
 // output: this bar's output name (ShellScreen.name)
 export function derive(input, cfg, output) {
@@ -25,7 +26,19 @@ export function derive(input, cfg, output) {
     outputFocused: input.focusedOutput == null ? null : input.focusedOutput === output,
     activeSlots, urgentSlots, slotCount: cfg.count, compositor: input.kind,
   };
+  // Hyprland creates a numbered workspace on demand; ext-workspace can only activate one
+  // that exists, and on MangoWC/Sway it has to be in this output's group.
+  const here = new Set(input.workspaces.filter((w) => w.output === output).map((w) => w.index).filter(inSlots));
+  detail.existingSlots = [...here].sort((a, b) => a - b);
   const level = urgentSlots.some((s) => s !== slot) ? "notice" : "normal";
-  if (slot === null) return make("unmapped", level, current ? current.name : "?", detail);
-  return make("ok", level, String(slot), detail);
+  const c = slot === null ? make("unmapped", level, current ? current.name : "?", detail)
+    : make("ok", level, String(slot), detail);
+  c.actions = Array.from({ length: cfg.count }, (_, i) => {
+    const s = i + 1;
+    const why = !input.canActivate ? (input.activateNote || "this compositor can't switch workspaces from the shell")
+      : s === slot ? "current"
+      : input.kind !== "hyprland" && !here.has(s) ? `no workspace ${s} on ${output}` : "";
+    return action("activate", String(s), why === "", { arg: { slot: s }, closes: true, reason: why });
+  });
+  return c;
 }

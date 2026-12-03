@@ -8,6 +8,7 @@ const intIn = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi
   ? null : `must be an integer from ${lo} to ${hi}`;
 const oneOf = (...xs) => (v) => xs.includes(v) ? null : `must be one of ${xs.map((x) => `"${x}"`).join(", ")}`;
 const str = (v) => typeof v === "string" ? null : "must be a string";
+const bool = (v) => typeof v === "boolean" ? null : "must be true or false";
 
 // Leaf keys and their validators. A validator returns null when the value is fine.
 const SCHEMA = {
@@ -24,6 +25,10 @@ const SCHEMA = {
   "clock.dateFormat": str,
   "battery.warnPercent": intIn(0, 100),
   "battery.criticalPercent": intIn(0, 100),
+  "volume.step": intIn(1, 50),
+  "brightness.step": intIn(1, 50),
+  "power.dryRun": bool,
+  "power.confirmMs": intIn(1000, 120000),
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),
 };

@@ -7,8 +7,35 @@ export function make(state, level, label, detail = {}) {
     level,
     label: label === "" || label == null ? "—" : String(label),
     detail: Object.assign({ error: "" }, detail),
-    actions: [], // Stage 1: no component has actions.
+    actions: [], // set by components that have actions (Stage 2: tray; Stage 3a: controls)
   };
+}
+
+// One action. `arg` is the exact argument a plain press sends (a list may hold the same id
+// several times with different args: step ±5, activate slot 1..N). Optional hints for any
+// presentation: `role` ("primary": a click on the bar item; "up"/"down": wheel and arrow
+// keys; "dismiss": closing a popover), `closes` (a popover closes after it), `reason` (why
+// it is disabled).
+export function action(id, label, enabled = true, extra = {}) {
+  return Object.assign({ id, label, enabled: !!enabled }, extra);
+}
+
+// The generic invoke() check: the call must match a listed action, id and argument, and
+// that action must be enabled. Returns "" when allowed, else the reason. (The tray has its
+// own validate(), because its arguments are per item and per click.)
+export function validate(name, c, id, arg) {
+  const same = (c.actions ?? []).filter((a) => a.id === id);
+  if (same.length === 0) return `${name} has no action "${id}"`;
+  const match = same.find((a) => sameArg(a.arg, arg));
+  if (!match) return `${name} action "${id}" does not take ${JSON.stringify(arg ?? {})}`;
+  if (!match.enabled) return `${name} action "${id}" is disabled${match.reason ? `: ${match.reason}` : ""}`;
+  return "";
+}
+
+function sameArg(a, b) {
+  const x = a ?? {}, y = b ?? {};
+  const kx = Object.keys(x), ky = Object.keys(y);
+  return kx.length === ky.length && kx.every((k) => x[k] === y[k]);
 }
 
 // Shared states. Labels are short because the debug bar is narrow.

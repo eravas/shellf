@@ -15,7 +15,12 @@ function shape(c) {
   assert.ok(LEVELS.includes(c.level), `level ${c.level}`);
   assert.ok(c.label.length > 0, "label is never blank");
   assert.equal(typeof c.detail.error, "string");
-  assert.deepEqual(c.actions, []);
+  assert.ok(Array.isArray(c.actions));
+  for (const a of c.actions) {
+    assert.equal(typeof a.id, "string");
+    assert.equal(typeof a.label, "string");
+    assert.equal(typeof a.enabled, "boolean");
+  }
   return c;
 }
 

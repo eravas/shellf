@@ -1,12 +1,12 @@
 import QtQuick
 import "tray.mjs" as C
 
-// The first contract with actions. invoke() checks the action against the contract (pure,
-// tested in node), then hands it to the model. The presentation never sees the model.
+// invoke() checks the action with the tray's own validate() (its arguments are per item
+// and per click, so the generic one doesn't fit), then hands it to the model.
 Contract {
     name: "tray"
     required property var input   // TrayModel.value
-    required property var handler // TrayModel: act(key, id, arg) → "" or an error
+    // handler: TrayModel, act(key, id, arg) → "" or an error (set in shell.qml)
     out: C.derive(input)
 
     function invoke(id, arg) {

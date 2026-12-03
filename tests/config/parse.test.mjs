@@ -57,3 +57,13 @@ test("the result never aliases DEFAULTS", () => {
   r.config.bar.edge = "right";
   assert.equal(DEFAULTS.bar.edge, "left");
 });
+
+test("Stage 3a keys: steps, dry run, confirm time", () => {
+  const r = parseConfig(JSON.stringify({ volume: { step: 2 }, brightness: { step: 10 }, power: { dryRun: true, confirmMs: 5000 } }));
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.config.volume.step, 2);
+  assert.equal(r.config.power.dryRun, true);
+  const bad = parseConfig(JSON.stringify({ power: { dryRun: "yes", confirmMs: 10 }, volume: { step: 0 } }));
+  assert.deepEqual(bad.errors.map((e) => e.key).sort(), ["power.confirmMs", "power.dryRun", "volume.step"]);
+  assert.equal(bad.config.power.dryRun, false);
+});
