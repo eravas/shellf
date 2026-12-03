@@ -295,7 +295,7 @@ locked due to 3 failed logins" and "(N minutes left to unlock)".
   each try is another failure and the 15-minute window keeps sliding.
 - With root (only if root has a password: `su -` asks for *root's* password, which isn't
   locked by default): from a TTY, log in as root or `su -`, then
-  `faillock --user harsh --reset`. `faillock --user harsh` shows the recorded failures.
+  `faillock --user <you> --reset`. `faillock --user <you>` shows the recorded failures.
 - If the screen is locked meanwhile, swaylock can't unlock either; wait, from any TTY.
 
 ### Still unverified (Stage 5)
@@ -412,7 +412,7 @@ restore.
 ### Recovery from a TTY (read this before the first live lock)
 If the screen shows Hyprland's "lockscreen died" page, or shellf's lock screen doesn't take
 your password and it isn't a faillock lockout:
-1. Ctrl+Alt+F3, log in as harsh.
+1. Ctrl+Alt+F3, log in as yourself.
 2. Let swaylock take the lock over (your config has `misc:allow_session_lock_restore = true`):
    ```sh
    ls /run/user/1000/wayland-*          # the socket name, e.g. wayland-1
@@ -426,7 +426,7 @@ your password and it isn't a faillock lockout:
    `loginctl terminate-session <id>` (`loginctl list-sessions` shows it). Unsaved work in it
    is lost. Hyprland 0.57.2 has no unlock dispatcher.
 - **Faillock lockout** (three wrong passwords within 15 min): the lock screen says until when
-  (10 minutes). Wait, or from a TTY as root: `faillock --user harsh --reset`.
+  (10 minutes). Wait, or from a TTY as root: `faillock --user <you> --reset`.
 - **A stale marker** (shellf locks right after a login although nothing was locked, or promote
   refuses with no lock up): `rm /run/user/1000/shellf/locked`. It's on tmpfs, cleared at
   logout anyway.

@@ -502,7 +502,7 @@ Stage 8 (lock; live only with the owner's approval, swaylock installed, the TTY 
 cutover.md read first):
 - Before the handover, from a dev instance (agent, once approved): `qs ipc --pid <dev> call
   shellf lock` → shellf's lock screen; one wrong password → "Wrong password. 2 attempts left
-  …" and one entry in `faillock --user harsh`; the right one unlocks and clears it.
+  …" and one entry in `faillock --user $USER`; the right one unlocks and clears it.
 - After the handover (owner): SUPER+L, idle (5 min), lid close (suspend waits for the lock;
   on resume the lock screen is already up), `loginctl lock-session`. One lock each time
   (`pidof swaylock` empty).
@@ -516,7 +516,7 @@ cutover.md read first):
 Stage 7 (storage; manual, owner, with a real USB stick and a LUKS stick):
 - Plug in the USB stick: a stick icon appears on the bar within a second, dimmed
   (unmounted). Click it: the popover lists it with "mount" and "safely remove". Mount →
-  bright icon, "mounted at /run/media/harsh/…". Open → your file manager (it survives a
+  bright icon, "mounted at /run/media/$USER/…". Open → your file manager (it survives a
   `systemctl --user restart shellf`).
 - With a file on the stick open in an editor, unmount → the popover says "unmount: busy: a
   program still has files open on it", the icon has a warning frame. Close the editor,
