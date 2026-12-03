@@ -210,10 +210,14 @@ async function main() {
   r = await s.until((d) => d.config.state === "error", 3000);
   check("config: invalid JSON → config error", r.ms !== null, r.d?.config.detail.error);
   check("config: invalid JSON keeps last good edge", r.d?.edge === "right" && /last good/.test(r.d?.config.detail.error ?? ""));
-  s.writeConfig('{ // comment\n "bar": { "edge": "left" } }');
+  // Stage 9: // comments are allowed (the commented example config); /* */ ones are not.
+  s.writeConfig('{ /* comment */ "bar": { "edge": "left" } }');
   await sleep(300);
   r = await s.until((d) => d.config.state === "error" && /parse error/.test(d.config.detail.error), 3000);
-  check("config: a // comment is a parse error (no JSONC)", r.ms !== null && r.d.edge === "right", r.d?.config.detail.error);
+  check("config: a /* */ comment is a parse error; the last good config stays", r.ms !== null && r.d.edge === "right", r.d?.config.detail.error);
+  s.writeConfig('{ // a comment\n "bar": { "edge": "right", "thickness": 40 } // and another\n}');
+  r = await s.until((d) => d.config.state === "ok" && d.edge === "right", 3000);
+  check("config: // comments are accepted (no error, values applied)", r.ms !== null, r.d?.config.detail.error);
   s.writeConfig({ bar: { edge: "right", thickness: 40 } });
   r = await s.until((d) => d.config.state === "ok", 3000);
   check("config: valid JSON clears the error", r.ms !== null);
