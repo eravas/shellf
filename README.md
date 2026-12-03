@@ -30,6 +30,7 @@ notes are in `docs/` (requirements, architecture, validation).
 ## Install
 
 ```sh
+git clone https://github.com/eravas/tetrapod.git && cd tetrapod   # the repository is named tetrapod
 scripts/build-package                    # as your user: makepkg on the committed HEAD
 sudo pacman -U shellf-*.pkg.tar.zst
 systemctl --user enable --now shellf.service
