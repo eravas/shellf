@@ -75,7 +75,10 @@ else
     info "Hyprland not answering; compositor checks skipped"
 fi
 
-pgrep -u "$(id -u)" -f "illuminated/quickshell/shell.qml" >/dev/null && bad "Illuminated is running too" || ok "Illuminated not running"
+# Exact command line, as cutover/uncutover match it: a loose -f pattern also matched any
+# shell whose own command line merely mentioned the path (a false FAIL, seen in Stage 2).
+pgrep -u "$(id -u)" -f -x "quickshell -p $HOME/.local/share/illuminated/quickshell/shell.qml --no-duplicate" >/dev/null &&
+    bad "Illuminated is running too" || ok "Illuminated not running"
 w=$(busctl --user status org.kde.StatusNotifierWatcher 2>/dev/null | sed -n 's/^PID=//p')
 [ -n "$w" ] && [ "$w" = "$pid" ] && ok "tray watcher owned by shellf" || bad "tray watcher owner: ${w:-nobody} (shellf is $pid)"
 n=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^Comm=//p')
