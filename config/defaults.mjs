@@ -1,6 +1,6 @@
 // Every config key with its default. The single source for QML and the node tests.
 export const DEFAULTS = {
-  bar: { edge: "left", thickness: 40 },
+  bar: { edge: "left", thickness: 56 },
   presentation: { default: "debug", overrides: {} },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
