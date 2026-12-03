@@ -38,6 +38,29 @@ Scope {
         ready = true;
     }
 
+    // FileView watches the file and its parent directory, so a config file created later is
+    // noticed, but only if that directory already exists. While the directory is missing,
+    // watch it as a path of its own: FileView then watches *its* parent (e.g. ~/.config) and
+    // fires fileChanged when the directory appears. We then rebuild the config watcher
+    // (toggling watchChanges recreates it) and reload. One level only: if the parent is
+    // missing too, a restart is needed.
+    readonly property string dir: path.substring(0, path.lastIndexOf("/"))
+    FileView {
+        id: dirWatch
+        path: root.dir
+        printErrors: false
+        property bool dirMissing: false
+        watchChanges: root.status.status === "missing" && dirMissing
+        // Loading a directory fails with NotAFile when it exists, FileNotFound when it doesn't.
+        onLoadFailed: error => dirMissing = (error === FileViewError.FileNotFound)
+        onFileChanged: {
+            dirMissing = false;
+            file.watchChanges = false;
+            file.watchChanges = true;
+            file.reload();
+        }
+    }
+
     FileView {
         id: file
         path: root.path
