@@ -8,7 +8,7 @@ Run: `tests/static.sh` (static checks and node tests), then `tests/headless/run.
 (`QUICK=1` skips the minute-boundary wait, about a minute).
 
 Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK
-dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 240 sway`.
+dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 420 sway`.
 The sway config `exec`s `tests/headless/driver.mjs`, so the driver and every `qs` it
 starts inherit the nested `WAYLAND_DISPLAY`. Unsetting `HYPRLAND_INSTANCE_SIGNATURE` is
 required: when run from a Hyprland session it is inherited. This tier never touches the
@@ -23,9 +23,9 @@ error, `124` hang (the outer `timeout`). `qs` itself exits 255 if the config fai
 Artifacts (per-instance logs, screenshots, `results.json`) go to the out-dir.
 
 Always:
-- `qmllint` on all QML. Reported, not failing; any warning beyond these 25 needs a look.
-  The 25 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, then
-  more of the same kinds in Stages 3a and 3b, listed after these):
+- `qmllint` on all QML. Reported, not failing; any warning beyond these 36 needs a look.
+  The 36 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, then
+  more of the same kinds in Stages 3a–5, listed after these):
   - `NetworkModel.qml` `values` not found on `UntypedObjectModel`: the core types file
     does declare `values`. The linter doesn't resolve that type across modules.
   - `Compositor.qml` `value` not found on `QObject`: `LazyLoader.item` is typed `QObject`
@@ -51,6 +51,11 @@ Always:
   - Stage 4: `PlainPopover.qml` `PanelWindow` not creatable, `margins.top/left/right` and
     `screen.height` (as DebugPopover); `Bar.qml` `hiddenBySkin` and `TrayPlain.qml`
     `visible` on `QObject` (`Loader.item` is typed `QObject`).
+  - Stage 5 (11, all the kinds above): `PanelWindow` not creatable in `Bar.qml` (the
+    outside-click surface), `PolkitDebug.qml`, `PolkitPlain.qml`, `NotificationsDebug.qml`,
+    `NotificationsPlain.qml`; `margins.top` (NotificationsDebug), `margins.top/left/right`
+    (NotificationsPlain); `screen.height` in the popovers' new height cap (one each). The
+    two new models lint clean.
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -77,6 +82,12 @@ Always:
   with no `shell.qml`) and once the stack is empty. It runs from a cwd outside the repo:
   that caught `--git-common-dir` printing a relative `.git`, which made both scripts
   refuse when not run from `~/src/shellf` (fixed with `--path-format=absolute`).
+- `tests/scripts/notify-handover.sh` (run by `static.sh`): `notify-handover` and
+  `notify-undo` in a throwaway HOME; `systemctl`, `busctl`, `qs` and `notify-send` are stubs
+  sharing one small world (mako running or masked, shellf's config, who owns the name). An
+  old build is refused; handover then undo with and without a config file (other keys and a
+  later edit kept, `changed-since`, one restart, mako back as it was), a config that doesn't
+  parse (undo stops before the restart, the marker stays), nothing to undo.
 - `tests/scripts/cutover-uncutover.sh` (run by `static.sh`): the real `cutover` and
   `uncutover` in a throwaway HOME with fixture configs; `hyprctl`, `systemctl`, `qs` and
   `illuminated` are stubs, and "Illuminated" is a perl process with the exact command
@@ -207,7 +218,41 @@ own colors):
   `plain-right-battery.ppm`, `plain-noicons.ppm`.
 - The bar-geometry checks count "not the black background", so they hold for both modes.
 
-Last full run (stage-4-plain-skin, this machine): 151/151, exit 0 (clock flip +186 ms).
+Stage 5 specifics. Every instance runs with `SHELLF_POLKIT=off` and `SHELLF_NOTIFICATIONS=off`
+(forced by the driver) except where a test turns one on: notifications only on the
+harness's private session bus, polkit only when the instance's system bus is the driver's
+own private `dbus-daemon`. The plain instance checks both read `off`.
+- **Notifications** (instance `notifications`, timeoutMs 1.5 s, historyMax 6, popupsMax 3;
+  `notify-client.py` sends and records): the shell owns the name (busctl agrees on the pid);
+  capabilities; notify-send arrives as a popup drawn beside the bar; markup sanitized; a
+  popup ends after timeoutMs and stays in history with no NotificationClosed; the sender's
+  600 ms and 0 timeouts; critical never times out (level critical); replaces-id keeps the id,
+  updates in place, pops up again; actions listed, invoke → ActionInvoked + closed (2), an
+  unlisted one refused; resident stays; CloseNotification (3); dismiss (2); transient expired
+  with its popup (1); dnd from the contract and from the config, critical still pops up;
+  history and popups capped. **Real clicks** (`vpointer.py`): left click on a popup runs the
+  default action, right click hides it. **History** (`popover notifications`, the SUPER+N
+  call): opens, popups hidden meanwhile (pixel strip), Return on the first button turns dnd
+  on, Esc closes. **Outside click:** a click-recording window gets a click; with the history
+  open, a click outside closes it and the window gets nothing; the next click reaches it.
+  **Standby:** a second instance is `unavailable` naming the first's pid, and takes the name
+  once the first quits.
+- **Polkit** (instance `polkit` against `polkit-authority.py` on a private system bus; PAM
+  through the host's socket-activated helper for uid 65534 only, skipped without the helper
+  socket or `nobody`): registers (path, unix-session subject); a request shows the dialog
+  (pixels) with action id and message; a wrong password typed with wtype → `retry`,
+  failures 1, drawn in the critical color; Esc → polkitd gets `Cancelled`, `last
+  cancelled`; withdrawn by the authority → `last withdrawn`; unanswered → cancelled at
+  timeoutMs (2.5 s here); two at once: the later is shown (debug dialog), the first isn't
+  answered while it is open and is cancelled when it ends (`dropped 1`); submit with nothing
+  open refused; the typed text never in the log; `kill -9` mid-request: the agent leaves the
+  bus and the open call fails (its children are reaped by hand; systemd kills the cgroup).
+  `nobody` collects faillock failures from these runs ("The account is locked…" shows as the
+  dialog's info line); harmless, and the checks don't depend on it.
+- Screenshots: `notifications-popup.ppm`, `notifications-history.ppm`, `polkit-dialog.ppm`,
+  `polkit-retry.ppm`, `polkit-debug.ppm`.
+
+Last full run (stage-5-services, this machine): 211/211, exit 0 (clock flip +215 ms).
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
@@ -282,7 +327,7 @@ Stage 2 (after the cutover; docs/cutover.md has the commands):
   login, so hypridle has read the new `lock_cmd`). While locked, `pgrep -c swaylock` from
   a TTY is 1 (the `pidof` guard: idle and lid can both ask to lock). Unlock with your password.
   Not run by the agent: it would lock the owner's screen.
-- **Notifications:** `notify-send test` shows a mako popup.
+- **Notifications:** `notify-send test` shows a mako popup (until the Stage 5 handover).
 - **Launcher:** SUPER+R and SUPER+SPACE open fuzzel. SUPER+SHIFT+Q opens the power menu;
   Esc closes it, `lock` locks (don't try reboot/poweroff unless you mean it).
 - **Wallpaper:** after login, hyprpaper shows `~/wallpapers/wallpaper_forest_1.jpg`.
@@ -353,8 +398,38 @@ Stage 4 (after promotion; the plain skin is the default):
 - Low battery: the icon and percentage turn red at the critical threshold.
 - `"presentation": { "default": "debug" }` in your config brings the debug bar back.
 
+Stage 5 (after promotion; docs/cutover.md, "Stage 5", has the handover and the fallback):
+- **Done by the agent (dev instance on Hyprland, read-only to the live shell):** the agent
+  registered with the real polkitd from a non-session shell; `pkexec true` showed the dialog
+  (action `org.freedesktop.policykit.exec`, polkit's message), a cancel reached pkexec at once
+  ("Request dismissed", exit 126); `kill -9` of the dev instance mid-prompt → "Not authorized"
+  114 ms later. Notifications on a private session bus, drawn on Hyprland: popups at the top
+  of the right-edge bar, critical outlined with its action button, the theme icon from
+  `notify-send -i`, the history popover. Screenshots inspected. Each cancel counted toward
+  faillock on your account (two at 09:07–09:09); no third was risked.
+- **Password, for real:** `pkexec true` from a terminal → the dialog; type your password,
+  Enter → it runs (`echo $?` = 0). Then once (only once: faillock) a wrong password → the red
+  retry line, then the right one.
+- **A GUI requester:** something that asks through polkit over D-Bus, not pkexec (a USB stick
+  in a file manager that mounts internal disks, `gnome-disks`, or
+  `busctl --allow-interactive-authorization=yes call org.freedesktop.systemd1
+  /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager ResetFailedUnit s
+  systemd-journald.service`, a no-op even when authorized). The agent's permission check
+  blocked that last one for the agent; it isn't run. NM doesn't prompt here (wheel rule).
+- **Timeout on the live session:** leave a `pkexec true` dialog alone: it cancels itself
+  after 120 s (counts as a failed login).
+- **Handover:** run `scripts/notify-handover`, then `scripts/check-live` (notifications owned
+  by shellf, mako masked). Real apps: a Firefox/Chrome download notification with actions,
+  a replacing notifier (volume or media keys if anything sends them), `notify-send -u
+  critical`. Then `~/.local/state/shellf/notify-undo` and `check-live` again (mako back, polkit
+  agent registered), and `notify-handover` once more if you keep shellf.
+- **SUPER+N:** add the bind (docs/cutover.md); the history opens with the keyboard, Esc closes.
+- **Outside click on Hyprland:** open any popover, click a window beside it: the popover
+  closes and the window does *not* get that click; the next click does.
+- **dnd from the bar:** the bell's popover, "do not disturb": `notify-send x` shows nothing,
+  `notify-send -u critical x` pops up; both are in the history.
+
 Later stages (listed now so they aren't forgotten):
-- Notifications, tray and polkit ownership: needs the owner to swap shells for a session.
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.
 - MangoWC: install, run the same Stage 1 checklist with the ext-workspace adapter, and
   check multi-tag view. With two monitors, the same tag active on both shows on both bars.

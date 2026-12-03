@@ -172,3 +172,93 @@ matched any shell whose command line mentioned the path.
   the IPC reply, not the flip, so load can inflate it, but it's unexplained.
   To catch it next time, run with the clock trace (architecture, Clock).
 - No real tray app was tested: nothing on this session publishes an SNI item.
+
+## Stage 5: polkit agent and notifications
+
+### What promoting Stage 5 changes on its own
+- **Polkit:** the live shell becomes the session's authentication agent at once (nothing
+  else is registered). Password prompts that used to fail silently now show shellf's dialog.
+- **Notifications:** the server starts in **standby** while mako holds the name (the bell
+  item says "owned by mako"). It takes the name whenever it is free: if mako exits, and at
+  every login (shellf starts before the first notification, so mako is never activated).
+  So after promoting, the next login is already shellf's, handover or not. The handover
+  makes it deliberate now and keeps mako from coming back after a shellf crash.
+
+### Handover: mako → shellf
+```sh
+~/src/shellf/scripts/notify-handover     # refuses unless the live shell runs Stage 5
+~/src/shellf/scripts/check-live          # "notifications: shellf owns them", "mako masked"
+```
+It backs up mako's state and `~/.config/shellf/config.json` (if any) under
+`~/.local/state/shellf/notify-backup/<time>/`, masks mako (so D-Bus activation can't start
+it while shellf restarts after a crash), stops it, and checks that shellf took the name. No
+config file is edited. A confirmation notification appears.
+
+### Undo (from a terminal or a TTY)
+```sh
+~/.local/state/shellf/notify-undo        # a copy that works whatever the repo has checked out
+```
+Unmasks mako first, then sets `"notifications": { "enabled": false }` in shellf's config
+(other keys kept; a version you edited after the handover is saved in `changed-since/`), then
+restarts shellf once: Quickshell can't release the name while it runs. During that restart
+(about 2 s) the bar, tray and polkit agent are down: a polkit request in that window fails at
+once, nothing waits on it; a notification in it starts mako by D-Bus activation, none is
+lost. Then mako is started (if it was running) and the script checks that mako owns the
+name, shellf is back with its server off, and shellf's polkit agent registered again.
+`enabled: false` stays: without it shellf would take the name again at the next login. To
+hand over again, remove that key, then run `notify-handover`. Exit 0 = done, 1 = something
+failed (it says what), 2 = nothing to undo.
+
+### Keys
+- **SUPER+N** opens the history (keyboard: Tab, Enter, Esc). Add to `~/.config/hypr/hyprland.lua`
+  (the agent doesn't edit it), next to the other `mainMod` binds:
+  ```lua
+  hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("qs ipc -p ~/.local/share/shellf-live call shellf popover notifications ''"))
+  ```
+- **Do-not-disturb:** the bell's popover, first button; or `"notifications": { "dnd": true }`
+  in the config. Critical notifications still pop up. The toggle isn't saved: a restart
+  returns to the config's value.
+
+### If shellf's polkit agent dies
+**What breaks.** While no agent is registered, every action that needs a password and is
+asked over D-Bus fails at once: mounting internal disks, GUI package or settings tools,
+`systemctl` from a launcher. Nothing hangs: polkitd answers "not authorized" (a request that
+was open when the shell died is answered the same way, measured 114 ms). From a **terminal**
+things still work: `pkexec` and `systemctl` start their own text agent on a tty and ask
+there. `sudo` doesn't use polkit at all. The bar's key item turns red with the reason when
+registration fails while the shell runs.
+
+**Recover from a TTY** (Ctrl+Alt+F3, log in):
+```sh
+systemctl --user status shellf                 # crashed, or the start limit (5 in 60 s)?
+journalctl --user -u shellf -b | tail -50       # why
+systemctl --user reset-failed shellf && systemctl --user start shellf
+```
+Back on the desktop, `scripts/check-live` should say `polkit agent: idle`.
+
+**A stand-in agent** while shellf is down or broken: hyprpolkitagent is installed (with a
+user unit). Start it from a terminal or a TTY:
+```sh
+systemctl --user start hyprpolkitagent          # stop it again before restarting shellf
+```
+Only one agent can be registered per session: while hyprpolkitagent runs, shellf's agent
+can't register and its key item says so (state `error`). Stop hyprpolkitagent, then
+`systemctl --user restart shellf`. To make it permanent instead, set `"polkit": { "enabled":
+false }` in shellf's config and `systemctl --user enable --now hyprpolkitagent`.
+
+**Locked out by failed logins.** Each wrong password, and each cancelled or timed-out prompt,
+counts as a failed login (`pam_faillock`, Arch defaults: 3 within 15 min lock the account for
+10 min; swaylock, sudo and the TTY login refuse even the right password). Wait the 10
+minutes; there is no way around it without root (`faillock --user harsh --reset` as root).
+
+### Still unverified (Stage 5)
+- A real password through the dialog (success), and a wrong one on your account: the agent
+  can't type your password.
+- A polkit request from a D-Bus service rather than pkexec (the agent's attempt was blocked
+  by its permission check).
+- Outside-click dismissal on Hyprland with a real mouse (checked headless with a virtual
+  pointer).
+- The handover and undo on the live session (rehearsed only in the sandbox test so far;
+  they need the promoted Stage 5 shell).
+- Notifications from real apps (browser downloads with actions, media players replacing
+  their own).

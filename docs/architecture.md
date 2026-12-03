@@ -1,10 +1,10 @@
 # Architecture
 
-Status: **Stage 4** (branch `stage-4-plain-skin`): Stages 1–3b (status, controls, network
-and Bluetooth, Illuminated's interaction checklist) plus a third presentation, **plain**: a
-dark skin with freedesktop symbolic icons, driven by token and rule files, now the default.
-Debug stays, selectable per component, and is the fallback. It is a dry run of the skin
-boundary, not the final look. shellf is the daily shell (docs/cutover.md).
+Status: **Stage 5** (branch `stage-5-services`): Stages 1–4 (status, controls, network and
+Bluetooth, the plain skin) plus the session services the shell owns: a **polkit agent** and
+a **notification server** (popups, history, do-not-disturb), each with plain and debug
+presentations. Popovers close on a click outside them. shellf is the daily shell
+(docs/cutover.md); the mako → shellf handover is there too.
 
 ## Layers
 ```
@@ -53,6 +53,11 @@ model/
   StorageModel.qml            lsblk + udisksctl; udevadm (block) and findmnt --poll for changes; act()
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
   LauncherModel.qml           apps.launcher hand-off
+  PolkitModel.qml             Quickshell PolkitAgent + request deadline, helper-failure stop,
+                              outcome, registration deadline, cancels flows Quickshell drops
+  NotificationModel.qml       Quickshell NotificationServer + popups, dnd, history cap,
+                              name owner (busctl status; dbus-monitor NameOwnerChanged)
+  markup.mjs                  pure: body markup → b/i/u + escaped text; icon fields
   compositor/
     Compositor.qml            the workspace model: probes, picks an adapter (LazyLoader),
                               re-exposes its `value`; kind "none" → unavailable
@@ -68,8 +73,9 @@ contract/
   shape.mjs format.mjs        common shape, shared states, action(), validate(); date tokens
   clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs
   volume.mjs (volume + microphone) brightness.mjs power.mjs
-  bluetooth.mjs storage.mjs layout.mjs launcher.mjs                     pure derive() (+ tray validate())
-  <Name>Contract.qml          one per component; TrayContract keeps its own validate()
+  bluetooth.mjs storage.mjs layout.mjs launcher.mjs
+  notifications.mjs polkit.mjs                     pure derive() (+ tray, polkit validate())
+  <Name>Contract.qml          one per component; TrayContract and PolkitContract keep their own validate()
 presentation/
   Bar.qml                     PanelWindow per screen; edge from config; one Loader slot per contract
   debug/DebugItem.qml         generic: any Contract as text; click/right-click/wheel by action roles
@@ -78,6 +84,9 @@ presentation/
   plain/Skin.qml              loads skins/plain/tokens-<scheme>.json + icons.json (sync, watched); ok/error
   plain/skin.mjs              pure: rules → icon/tint/text, popover lines and meter, token check
   plain/PlainItem.qml         generic plain bar item; PlainPopover.qml; TrayPlain.qml
+  PolkitDialog.qml            the dialog while a request is open: debug/PolkitDebug or plain/PolkitPlain
+  NotificationPopups.qml      popups at the bar's edge: debug/NotificationsDebug or plain/NotificationsPlain
+  modes.mjs                   pure: a component's presentation mode (as Bar.modeFor)
   real/                       empty until visuals are in scope
 skins/plain/
   tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
@@ -86,6 +95,10 @@ tests/
   static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
   scripts/promote-rollback.sh promote/rollback in a throwaway repo
   headless/sni-item.py        a test SNI item (PyGObject) for the tray checks
+  headless/notify-client.py   a scripted notification sender; logs ActionInvoked/NotificationClosed
+  headless/polkit-authority.py a stand-in polkitd on a private system bus (refuses the real one)
+  headless/vpointer.py        a wlr virtual pointer (raw Wayland wire protocol): real clicks headless
+  scripts/notify-handover.sh  notify-handover / notify-undo in a sandbox HOME
   headless/stubs/             wpctl, brightnessctl, lsblk, udisksctl (fake state); loginctl, systemctl (refuse)
   headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
@@ -268,8 +281,9 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
 - **No polling:** `udevadm monitor --udev --subsystem-match=block` (plug, unplug, unlock)
   and `findmnt --poll` (waits on mountinfo; mounts make no block uevent) each trigger a
   re-read, as does every action.
-- **Actions:** `mount`/`unmount` (`udisksctl … -b <fs> --no-user-interaction`: no polkit
-  agent yet, so never block on a prompt), `open` (xdg-open the mountpoint), `lock`,
+- **Actions:** `mount`/`unmount` (`udisksctl … -b <fs> --no-user-interaction`: written
+  before the Stage 5 agent existed, so it never asks; removable media need no password for
+  an active session anyway. Unchanged in Stage 5), `open` (xdg-open the mountpoint), `lock`,
   `eject` (`power-off` of the disk; offered only when nothing on it is mounted), `unlock`
   → `udisksctl unlock -b <dev>` in the terminal (passphrase). Real devices untested here:
   nothing removable was plugged in (Tier B).
@@ -337,6 +351,105 @@ launcher icon did. The shell's own launcher is a later stage.
   to know, and `visible` can't be used for it). A skin API will need a small, explicit set
   of these (hidden, preferred size, popover anchor).
 
+### Polkit agent (Stage 5)
+- **Back end:** Quickshell's `PolkitAgent` (libpolkit-agent-1). It registers with polkitd
+  for the user's graphical session; the unit runs outside any logind session, and polkit
+  128 falls back to `sd_uid_get_display` on both sides (verified in source, and live: a dev
+  instance from a non-session shell registered). polkitd sends a request; Quickshell runs
+  the PAM conversation through `polkit-agent-helper-1` (socket-activated here) and starts a
+  fresh one by itself after a wrong password.
+- **What the model adds** (Quickshell has none of it):
+  - **Every request is bounded:** `polkit.timeoutMs` (default 120 s, restarted per attempt)
+    cancels it. polkitd itself waits forever on an agent (`BeginAuthentication` with
+    `G_MAXINT`), and so does the requester.
+  - **Helper failure ≠ wrong password:** a failure before any response was sent ends the
+    request (`last: error`) instead of letting Quickshell restart the conversation forever.
+  - **Two requests at once:** Quickshell 0.3.2 replaces the open flow with the new one and
+    never answers the first (API notes). The model keeps the replaced flow and cancels it as
+    soon as nothing is open (so within `timeoutMs`), and counts it in `detail.dropped`.
+  - **Registration:** Quickshell only logs a failure; `serviceReadyMs` turns it into state
+    `error` (another agent registered for the session, or polkitd missing).
+  - **Outcome** of the last request: `authorized`, `cancelled` (by the user), `timeout`,
+    `withdrawn` (the requester left or polkitd cancelled), `error`.
+- **A crash needs nothing:** polkitd cancels the sessions of an agent that leaves the bus.
+  Live: `kill -9` of a dev instance mid-prompt → `pkexec` answered "Not authorized" 114 ms
+  later.
+- **States:** `off`, `loading`, `error` (level warning: every password prompt fails), `idle`,
+  and while a request is open `waiting` (no prompt yet), `prompt`, `retry` (after a wrong
+  password; `detail.failures`), `checking` (PAM deciding). **Fields:** `actionId`,
+  `message`, `prompt`, `echo`, `info`/`infoIsError` (PAM's messages, e.g. faillock),
+  `failures`, `timeoutMs`, `last`, `lastAction`, `dropped`.
+- **Actions:** `cancel` (role `dismiss`, first), `submit {response}` (hidden; enabled at a
+  prompt). The contract's own `validate()` never echoes the response, and nothing logs it
+  (the headless run greps for the typed text).
+- **Dialog** (`PolkitDialog.qml`; mode from `presentation` for `polkit`): a centred Overlay
+  layer surface with the keyboard (Exclusive), created only while a request is open, on the
+  focused output. Password field focused; Enter authenticates, Esc cancels, Tab moves; a
+  wrong password clears and refocuses the field under a red "Wrong password" line. Opening it
+  closes any bar popover (both want the keyboard). The bar item (plain: hidden when idle)
+  shows `error` loudly.
+- **Failed logins:** each wrong password *and each cancelled or timed-out prompt* counts
+  toward `pam_faillock` (observed for uid 65534: one wrong password and two cancels → "The
+  account is locked due to 3 failed logins"). Arch defaults: 3 in 15 min lock the account
+  for 10 min, swaylock included. Inherent to polkit with this PAM stack (the conversation
+  starts with the request); the fallback doc in docs/cutover.md says how to recover.
+- `SHELLF_POLKIT=off` (env) or `polkit.enabled: false` turns it off: test instances (unless
+  on the harness's private system bus) and dev instances next to the live shell.
+
+### Notifications (Stage 5)
+- **Back end:** Quickshell's `NotificationServer` owns `org.freedesktop.Notifications`
+  (Notify with replaces-id, CloseNotification, ActionInvoked, NotificationClosed,
+  GetCapabilities). Capabilities: `body`, `body-markup`, `actions`, `icon-static`,
+  `persistence`. `keepOnReload`: a live reload keeps history (no popups again).
+- **What the model adds:**
+  - **Popups:** shown for the sender's `expire_timeout` (ms; 0 = until dismissed; −1 =
+    `notifications.timeoutMs`, default 5 s); critical ones never time out. When a popup ends
+    the notification stays in history, and the sender gets no NotificationClosed: it is
+    closed (reason 1) only when the history drops it. At most `popupsMax` (4) at once, the
+    oldest go to history. A replacement updates the entry in place and pops up again.
+  - **History:** every tracked notification, newest first, at most `historyMax` (50; the
+    oldest are expired). `transient` ones are never kept. Lost on a restart (not persisted).
+  - **Do-not-disturb:** no popups except critical; everything still goes to history.
+    `notifications.dnd` sets it at start and whenever the config changes; the bar toggles it
+    at runtime (not written back; a restart returns to the config's value).
+  - **Markup** (`model/markup.mjs`): b, i, u kept; links keep their text, images their alt
+    text, every other tag is dropped; text that isn't a tag stays literal; entities decode
+    once and are re-escaped. Summary and action labels are plain text.
+  - **Who owns the name:** Quickshell takes it if free, and again whenever its owner leaves,
+    but only logs when it can't. A bounded `busctl --user status` (owner pid vs our pid)
+    runs once after start and on every NameOwnerChanged for the name (`dbus-monitor` with an
+    `arg0` match: no polling). Another owner → state `unavailable` naming it ("mako (pid
+    834); shellf takes it over when that exits"). This is what the mako handover relies on.
+- **States:** `off`, `loading`, `ok`, `dnd`, `unavailable` (standby), `error`. **Label:** the
+  history count (`dnd 3` under dnd). **Level:** `critical` while a critical one is in history.
+  **Fields:** `items` ({id, app, summary, bodyRich, bodyText, urgency, icon, image, actions,
+  resident, time, popup}), `popups` (ids), `sections`, `count`, `dnd`, `owner`.
+- **Actions:** `dnd {on}`, `clear`; per notification (exact arguments, `section`):
+  `invoke {id, action}` (closes the popover), `dismiss {id}`, and `hide {id}` for popups
+  (hidden: back to history). Resident ones stay after an action.
+- **Presentation:** popups (`NotificationPopups.qml`) are an Overlay layer surface at the top
+  of the bar's edge on the focused output, without keyboard; left click runs the default
+  action (else dismisses), right click hides to history, × dismisses, buttons run actions.
+  They are hidden while the history popover is open. The **history** is the generic popover
+  (`popover notifications`, the SUPER+N bind), keyboard-operable like every popover.
+- **Not supported yet:** clickable links (`body-hyperlinks`) and inline images
+  (`body-images`), action icons, inline reply, sounds (`sound-file`, `sound-name`,
+  `suppress-sound`), the `x`/`y` position and `category` hints, the progress `value` hint,
+  urgency `low` (shown as normal), history across restarts, grouping or per-app rules,
+  popups on more than one output, keyboard focus on popups (use the history), and a
+  persistent dnd toggle.
+
+### Popovers: sections, scrolling, outside click (Stage 5)
+- An action may name a `section`; `detail.sections` ([{key, title, body, level}]) gives each
+  a header. Both generic popovers list unsectioned actions first, then each section's header
+  row (not focusable) and its buttons. A popover taller than the screen scrolls and keeps the
+  focused button in view. Still two copies of the behaviour (Stage 8, "The skin boundary").
+- **Outside click:** while a popover is open, `Bar.qml` maps a transparent full-screen layer
+  surface (layer Top, under the popover's Overlay; notification popups and the polkit dialog
+  are Overlay, so they stay clickable). A press on it closes the popover and goes no further.
+  It exists only while a popover is open, and covers only the bar's own output. Headless:
+  closed and consumed (a window under it got nothing; the next click reached it).
+
 ### Popover (debug presentation, Stage 3a)
 - One per bar: `presentation/debug/DebugPopover.qml`, a layer surface (Overlay, exclusive
   zone 0, so it sits beside the bar's zone) with `keyboardFocus: Exclusive`. It renders any
@@ -348,8 +461,7 @@ launcher icon did. The shell's own launcher is a later stage.
   there are none), Esc closes. Focus starts on the first enabled button; when the action
   list changes it goes back to the first (power's `cancel`), otherwise it stays put.
 - It closes itself after 30 s without input, so a forgotten popover can't hold the
-  keyboard. Clicking outside it does **not** close it (a layer surface gets no outside
-  clicks); Esc, the same bar item, or the IPC toggle do.
+  keyboard. Esc, the same bar item, the IPC toggle, or (Stage 5) a click outside it close it.
 
 ## Normalization (model layer)
 The model hands the contract clean, unit-consistent values. `derive()` never sees raw
@@ -593,6 +705,8 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
   "dryRun":     false,
   "apps":       { "terminal": ["kitty"], "launcher": ["fuzzel"] },
   "layout":     { "cycle": ["dwindle", "scrolling"] },
+  "notifications": { "enabled": true, "dnd": false, "timeoutMs": 5000, "historyMax": 50, "popupsMax": 4 },
+  "polkit":     { "enabled": true, "timeoutMs": 120000 },
   "deadlines":  { "serviceReadyMs": 8000, "processMs": 3000 }
 }
 ```
@@ -662,8 +776,13 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Tray menu popup on a layer surface | **not verified** | Opened over IPC (no input event), Qt logs "Failed to create grabbing popup … parent window has received input", then "Cannot attach popup … not an xdg_popup". Wayland grants a grabbing popup only right after input, so this is expected over IPC. Whether a real right-click opens it on Hyprland: manual check. |
 | Process `exited` vs `StdioCollector` | **verified** ([process.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp), [datastream.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/datastream.cpp)) | `Process::onFinished` calls the stdout/stderr parsers' `streamEnded()` before `emit exited`, so `text` is final in `onExited`. *Inference:* Qt has drained the pipe before `finished`. |
 | Types in files loaded by `Loader.setSource` | **observed** (0.3.2) | Inside `presentation/debug/TrayDebug.qml` (reached only via `setSource` from `Bar.qml`), the sibling `DebugItem` was "not a type", with or without `import "."`. *Inference:* Quickshell's scanner resolves types for files it scanned at load. Workaround: load siblings by URL (`Loader.setSource("DebugItem.qml")`). |
-| `NotificationServer` | **verified** (types file only) | Not instantiated: the running Illuminated shell owns `org.freedesktop.Notifications`. |
-| `PolkitAgent` / `AuthFlow` | **verified** (types file only) | Not instantiated; registering one would compete with the live session's agent. |
+| `NotificationServer` | **verified** ([server.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/notifications/server.cpp), [notification.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/notifications/notification.cpp); probe and headless runs, 0.3.2) | **`expireTimeout` is the raw D-Bus value in ms** (−1, 0, 3000 read back), though its doc says seconds. Urgency enum Low 0, Normal 1, Critical 2. The server never expires anything itself. A notification is dropped (NotificationClosed at once) unless `tracked = true` in `onNotification`. Replacement updates properties in place and emits no new `notification`. `notify-send -i name` arrives as `image` = `image://icon/name` (an `image-path` hint), not `appIcon`. Registration: `registerService` without queueing; a failure only logs, and a `QDBusServiceWatcher` retries when the owner unregisters (headless: a second instance took over 0.1–1 s after the first quit). The server is a process-lifetime singleton (`instance()`), so the name is never released while `qs` runs (*inference from source*): undoing the handover needs a restart. Body passed raw (we sanitize). `GetServerInformation` → "quickshell". |
+| `PolkitAgent` / `AuthFlow` | **verified** ([agentimpl.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/agentimpl.cpp), [flow.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/flow.cpp), [listener.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/listener.cpp); probe against a stand-in authority; live dev instance, 0.3.2) | Registers at `/org/quickshell/PolkitAgent` for `polkit_unix_session_new_for_process(getpid())`; failure only logs. No timeouts anywhere. A wrong password emits `authenticationFailed` and starts a new session. **Bugs:** (1) a second request while one is open replaces `flow` and the first is never answered (`initiateAuthentication` activates when its queue has one entry; the queue is always empty while a flow is open): seen headless, the first hung until the agent exited; worked around in PolkitModel. (2) A session that fails synchronously (a group identity, or a uid with no passwd entry: `polkit_agent_session_initiate` completes at once) makes `completed()` → `setupSession()` recurse (*inference from source*; not run, it would crash `qs`). `Identity` isn't exposed to QML (opaque in the types file; `selectedIdentity.name` reads undefined), so the dialog can't say which user. `authenticationRequestCancelled` is emitted after `flow` is already null. Inside a change handler, sibling properties can still read their old values (`inputPrompt` after `isResponseRequiredChanged`); bindings settle. `isResponseRequired` is briefly true with an empty prompt before PAM's "Password: ". |
+| polkit 128 session lookup | **verified in source** ([polkitunixsession-systemd.c](https://github.com/polkit-org/polkit/blob/128/src/polkit/polkitunixsession-systemd.c), [polkitbackendsessionmonitor-systemd.c](https://github.com/polkit-org/polkit/blob/128/src/polkitbackend/polkitbackendsessionmonitor-systemd.c)); live | Client and daemon both fall back from `sd_pid_get_session` to `sd_uid_get_display`, so an agent and a requester outside any session (systemd user units, tmux) map to the graphical session. The probe's subject was session `c1`, the Hyprland session. |
+| polkitd and a vanished agent | **verified** ([polkitbackendinteractiveauthority.c](https://github.com/polkit-org/polkit/blob/128/src/polkitbackend/polkitbackendinteractiveauthority.c): name-owner-changed → `authentication_agent_cancel_all_sessions`); live | `kill -9` of a dev instance mid-prompt: `pkexec true` got "Not authorized" 114 ms later. `pkexec` cancelled through the dialog: "Request dismissed", exit 126. |
+| polkit helper and PAM | **verified** (source: [polkitagentsession.c](https://github.com/polkit-org/polkit/blob/128/src/polkitagent/polkitagentsession.c), polkitagenthelper-pam.c; `/usr/lib/pam.d/polkit-1` includes system-auth) | The socket helper (`/run/polkit/agent-helper.socket`, not setuid here) runs PAM `polkit-1` → `system-auth` with `pam_faillock`. Cancelling closes the helper's stdin: PAM_CONV_ERR → faillock counts a failure (observed for uid 65534; *inference* that it is the same for the owner, same stack). faillock.conf has only defaults (deny 3, fail_interval 900 s, unlock_time 600 s). |
+| `dbus-monitor` as the user | **verified** (headless runs) | BecomeMonitor with an `arg0='org.freedesktop.Notifications'` match works on a private session bus without root; one line per NameOwnerChanged for that name. |
+| Virtual pointer under headless Sway | **verified** (Sway 1.12; `tests/headless/vpointer.py`) | With no input devices the seat has no pointer (`capabilities 0`), so `seat … cursor press` reaches no client. A `zwlr_virtual_pointer_manager_v1` pointer (spoken over the raw Wayland socket) gives the seat a pointer; `motion_absolute` + `button` reached a Quickshell window. Hyprland also offers v2 (seen in xdph's log). |
 | `WlSessionLock` / `WlSessionLockSurface`, `PamContext` | **verified** (types file, probe on Sway) | `secure` turns true once the compositor confirms the lock. Lock and unlock by property work. |
 | `Greetd` module | **verified exists** (types file) | Relevant only if "logging in" means a real greeter. |
 | Video on a Background-layer window | **verified on headless Sway** (probe) | `MediaPlayer` + `VideoOutput`, FFmpeg backend (`libffmpegmediaplugin.so`); it reached `BufferedMedia` and rendered. **Not tested on Hyprland, and not for cost on HD 620.** |
@@ -731,12 +850,17 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    (power, profiles), points `PIPEWIRE_REMOTE` nowhere, and has stubs first on `PATH`
    (wpctl, brightnessctl, and refusing loginctl/systemctl, whose records must stay empty).
    A new control that touches the system must be covered the same way before it is tested.
-5. **Session-bus singletons collide with the running shell.** *Stage 2:* after the cutover
-   shellf owns the SNI watcher and host; notifications are mako's (interim, see
-   docs/cutover.md); nothing runs a polkit agent (Illuminated's was off too). Before it,
-   notifications were owned by the Illuminated shell. Testing
-   these needs `dbus-run-session` under headless Sway. Polkit is per logind session, so a
-   real test means swapping shells: a manual, owner-run check.
+5. **Session singletons collide with the running shell.** shellf owns the SNI watcher and
+   host (Stage 2), the polkit agent and, after the handover, `org.freedesktop.Notifications`
+   (Stage 5). A dev instance next to the live shell must run with `SHELLF_POLKIT=off` and
+   `SHELLF_NOTIFICATIONS=off` (or on a private bus): otherwise it is refused (polkit:
+   `error`; notifications: standby), or, if the live shell is down at that moment, it takes
+   the agent or the name until it exits. The harness forces both off except on its private
+   buses.
+10. **Quickshell's polkit agent has two bugs** (API notes): the first of two simultaneous
+   requests is dropped (worked around: answered within `timeoutMs`), and a session that fails
+   synchronously would recurse (not seen; needs a group identity or a uid without a passwd
+   entry). An external agent (hyprpolkitagent is installed) is the fallback.
 6. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides
    what happens. Hyprland's behaviour is unverified here; check it before the lock
    replaces the current locker.
