@@ -1,0 +1,3 @@
+#!/bin/sh
+# Test stub (hand-off): records the launch and exits.
+echo "kitty $*" >> "${SHELLF_STUB_DIR:?}/calls.log"

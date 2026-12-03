@@ -20,7 +20,7 @@ function sh(cmd, args, timeout = 5000) {
 }
 const swaymsg = (...args) => JSON.parse(sh("swaymsg", ["-r", ...args]));
 const QS = sh("sh", ["-c", "command -v qs"]).trim(); // absolute: an instance may get a minimal PATH
-const STUBS = join(REPO, "tests/headless/stubs"), STUBS_MIXER = join(REPO, "tests/headless/stubs-mixer");
+const STUBS = join(REPO, "tests/headless/stubs"), STUBS_HANDOFF = join(REPO, "tests/headless/stubs-handoff");
 const udevadmMonitors = () => { try { return sh("pgrep", ["-cf", "udevadm monitor --kernel --subsystem-match=backlight"]).trim(); } catch { return "0"; } };
 
 function check(name, ok, msg = "") {
@@ -46,7 +46,7 @@ class Shell {
     if (config !== null) writeFileSync(this.cfgPath, JSON.stringify(config));
     const childEnv = Object.assign({}, process.env, {
       SHELLF_CONFIG: this.cfgPath, SHELLF_STUB_DIR: this.stubDir, PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
-      PATH: `${STUBS}:${STUBS_MIXER}:${process.env.PATH}`,
+      PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
     }, env, { SHELLF_DRY_RUN: "1" });
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete childEnv[k];
     this.started = Date.now();
@@ -166,8 +166,8 @@ async function main() {
     check(`main: ${k} non-blank`, c && c.label.length > 0 && c.state !== "" && c.state !== "loading",
       c ? `${c.state} / ${c.level}` : "missing");
   }
-  check("main: no actions on the status-only contracts (clock, network, config)",
-    [d0.clock, d0.network, d0.config].every((c) => c.actions.length === 0));
+  check("main: no actions on the status-only contracts (clock, config)",
+    [d0.clock, d0.config].every((c) => c.actions.length === 0));
 
   // Workspace follows sway.
   sh("swaymsg", ["workspace", "3"]);
@@ -402,14 +402,14 @@ const focusedWs = () => swaymsg("-t", "get_workspaces").find((w) => w.focused)?.
 
 async function controls() {
   const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 },
-    power: { dryRun: false, confirmMs: 1500 } };
+    power: { confirmMs: 1500 }, dryRun: false };
   const c = new Shell("controls", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   let r = await c.until((d) => d.volume.state !== "loading" && d.brightness.state !== "loading"
     && d.battery.detail.profileState !== "loading", 10000);
   check("controls: all settle (volume, brightness, profile)", r.ms !== null,
     r.d ? `${r.d.volume.state} ${r.d.brightness.state} ${r.d.battery.detail?.profileState}` : "no dump");
   if (!r.d) { await c.quit(); return; }
-  check("controls: dry run is on, forced by the harness over power.dryRun false", r.d.dryRun === true && r.d.power.label === "dry",
+  check("controls: dry run is on, forced by the harness over dryRun false", r.d.dryRun === true && r.d.power.label === "dry",
     `dryRun ${r.d.dryRun}, label ${r.d.power.label}`);
 
   // Volume: Quickshell can't reach PipeWire here, so the wpctl fallback (stub) is used.
@@ -581,6 +581,110 @@ async function controls() {
   dummy.kill();
 }
 
+
+// ---- 9. Stage 3b: network, Bluetooth, storage, microphone, launcher, layout. Network and
+// Bluetooth talk to the host's NM and BlueZ (the system bus is shared): their changing
+// actions are dry-run (recorded, checked unchanged); hand-offs go to the PATH stubs.
+async function stage3b() {
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
+  const c = new Shell("stage3b", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await c.until((d) => ["network", "bluetooth", "storage", "microphone", "launcher", "layout"].every((k) => d[k].state !== "loading"), 12000);
+  check("3b: all settle", r.ms !== null, r.d ? ["network", "bluetooth", "storage", "microphone", "launcher", "layout"].map((k) => `${k} ${r.d[k].state}`).join(", ") : "no dump");
+  if (!r.d) { await c.quit(); return; }
+  const calls = () => stubText(c, "calls.log");
+
+  // Network: whatever the host's NM shows. Changing actions are dry; hand-offs reach the kitty stub.
+  const n = r.d.network;
+  const has = (id) => n.actions.find((a) => a.id === id && a.enabled);
+  if (has("toggleWifi")) {
+    const before = n.detail.wifiEnabled;
+    const ans = inv(c, "network", "toggleWifi");
+    r = await c.until((d) => d.network.detail.last?.action === "toggleWifi", 2000);
+    check("network: toggleWifi is a dry run (recorded, Wi-Fi unchanged)", ans === "ok" && r.ms !== null && r.d.network.detail.last.dryRun === true
+      && r.d.network.detail.wifiEnabled === before, `ipc ${ans}, wifiEnabled ${r.d?.network.detail.wifiEnabled}`);
+    const known = has("connect"), fresh = has("setup");
+    if (known) {
+      inv(c, "network", "connect", known.arg);
+      r = await c.until((d) => d.network.detail.last?.action === "connect", 2000);
+      check("network: connect to a known network is a dry run", r.ms !== null && r.d.network.detail.last.name === known.arg.name);
+    }
+    if (fresh) {
+      inv(c, "network", "setup", fresh.arg);
+      check("network: a new network hands off to nmtui connect in the terminal",
+        await waitFor(() => calls().includes(`kitty nmtui connect ${fresh.arg.name}`), 3000) !== null, fresh.arg.name);
+    }
+    check(`network: list shown (${n.detail.networks.length} networks; known ${!!known}, new ${!!fresh})`, Array.isArray(n.detail.networks));
+  } else {
+    check("network: no Wi-Fi here → no Wi-Fi actions, nmtui still offered", n.actions.every((a) => a.id === "nmtui"), n.state);
+  }
+  inv(c, "network", "nmtui");
+  check("network: nmtui hand-off", await waitFor(() => /^kitty nmtui$/m.test(calls()), 3000) !== null);
+  const ans = ipc(c, "popover", "network", "HEADLESS-1");
+  await sleep(500);
+  shot("popover-network", "HEADLESS-1");
+  check("network: popover opens (scan runs, hidden) and closes", ans === "open" && ipc(c, "popover", "network", "HEADLESS-1") === "closed", ans);
+
+  // Bluetooth: the host's BlueZ, if any.
+  const b = r.d.bluetooth;
+  if (b.state === "blocked") {
+    check("bluetooth: rfkill-blocked here → power toggle disabled with the reason", inv(c, "bluetooth", "togglePower") === "refused"
+      && /rfkill/.test(b.actions[0].reason), b.actions[0].reason);
+    inv(c, "bluetooth", "pair");
+    check("bluetooth: pair hands off (blueman-manager stub)", await waitFor(() => /^blueman-manager/m.test(calls()), 3000) !== null);
+  } else if (b.state === "unavailable" || b.state === "absent") {
+    check(`bluetooth: ${b.state} on this host, says why`, b.label !== "" && (b.state === "absent" || b.detail.error !== ""), b.detail.error);
+  } else {
+    const before = b.detail.enabled;
+    const a = inv(c, "bluetooth", "togglePower");
+    r = await c.until((d) => d.bluetooth.detail.last?.action === "togglePower", 2000);
+    check("bluetooth: togglePower is a dry run (recorded, power unchanged)", a === "ok" && r.ms !== null && r.d.bluetooth.detail.enabled === before,
+      `ipc ${a}, enabled ${r.d?.bluetooth.detail.enabled}`);
+    inv(c, "bluetooth", "pair");
+    check("bluetooth: pair hands off (blueman-manager stub)", await waitFor(() => /^blueman-manager/m.test(calls()), 3000) !== null);
+  }
+
+  // Storage (stubs): mount, open, refused eject while mounted, unmount, LUKS unlock hand-off, eject.
+  r = await c.until((d) => d.storage.state === "ok", 3000);
+  check("storage: two removable devices, LUKS one marked", r.ms !== null && r.d.storage.label === "2🔒", r.d?.storage.label);
+  inv(c, "storage", "mount", { path: "/dev/sdx1" });
+  r = await c.until((d) => d.storage.detail.devices.find((x) => x.path === "/dev/sdx1")?.mountpoint !== "", 3000);
+  check("storage: mount (udisksctl mount -b, no user interaction)", r.ms !== null && /udisksctl mount -b \/dev\/sdx1 --no-user-interaction/.test(calls()));
+  inv(c, "storage", "open", { path: "/dev/sdx1" });
+  check("storage: open the mountpoint (xdg-open)", await waitFor(() => calls().includes("xdg-open /run/media/test/STICK"), 3000) !== null);
+  check("storage: no eject while mounted (not offered)", inv(c, "storage", "eject", { path: "/dev/sdx" }) === "refused");
+  writeFileSync(join(c.stubDir, "udisksctl.fail"), "");
+  inv(c, "storage", "unmount", { path: "/dev/sdx1" });
+  r = await c.until((d) => /failing on purpose/.test(d.storage.detail.lastError), 3000);
+  check("storage: a failing udisksctl → its message, level notice", r.ms !== null && r.d.storage.level === "notice", r.d?.storage.detail.lastError);
+  execFileSync("rm", ["-f", join(c.stubDir, "udisksctl.fail")]);
+  inv(c, "storage", "unmount", { path: "/dev/sdx1" });
+  r = await c.until((d) => d.storage.detail.devices.find((x) => x.path === "/dev/sdx1")?.mountpoint === "", 3000);
+  check("storage: unmount", r.ms !== null);
+  inv(c, "storage", "unlock", { path: "/dev/sdy1" });
+  check("storage: LUKS unlock hands off to the terminal", await waitFor(() => calls().includes("kitty udisksctl unlock -b /dev/sdy1"), 3000) !== null);
+  check("storage: no mount for a locked LUKS device", inv(c, "storage", "mount", { path: "/dev/sdy1" }) === "refused");
+  inv(c, "storage", "eject", { path: "/dev/sdx" });
+  r = await c.until((d) => d.storage.detail.lastError === "" && d.storage.detail.busy === "", 3000);
+  check("storage: eject when unmounted", r.ms !== null && /udisksctl power-off -b \/dev\/sdx/.test(calls()));
+
+  // Microphone (wpctl fallback, its own state), launcher, layout.
+  const m = c.dump().microphone;
+  check("microphone: reads the default source (separate from volume)", m.state === "ok" && m.label === "70%" && m.detail.sink === "Stub Mic", `${m.state} ${m.label} ${m.detail.sink}`);
+  const vol0 = c.dump().volume.label;
+  inv(c, "microphone", "toggleMute");
+  r = await c.until((d) => d.microphone.state === "muted", 3000);
+  check("microphone: mute (volume untouched)", r.ms !== null && r.d.volume.label === vol0 && r.d.volume.state === "ok");
+  inv(c, "launcher", "open");
+  check("launcher: click runs fuzzel", await waitFor(() => /^fuzzel/m.test(calls()), 3000) !== null);
+  const l = c.dump().layout;
+  check("layout: Hyprland-only → unavailable under Sway, says so", l.state === "unavailable" && /Hyprland-only/.test(l.detail.error), l.detail.error);
+
+  check("3b: no power command reached the system", stubText(c, "power-calls.log") === "");
+  const bad = c.badLogLines([/shellf (network|bluetooth): dry run/, /shellf: \w+ \w+: .*(does not take|no action|disabled)/]);
+  check("3b: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await c.quit();
+}
+
 // ---- 8. Missing tools: no wpctl, brightnessctl, pavucontrol or udevadm on PATH, and no
 // PipeWire. Each says so in its contract.
 async function missingTools() {
@@ -600,6 +704,10 @@ async function missingTools() {
   check("missing: volume error names wpctl", d?.volume.state === "error" && /wpctl.*not installed/.test(d.volume.detail.error), d?.volume.detail.error);
   const mix = d?.volume.actions.find((a) => a.id === "openMixer");
   check("missing: openMixer disabled, reason given", mix && !mix.enabled && /pavucontrol is not installed/.test(mix.reason), JSON.stringify(mix));
+  check("missing: no launcher → unavailable", d?.launcher.state === "unavailable" && /fuzzel is not installed/.test(d.launcher.detail.error), d?.launcher.detail.error);
+  check("missing: no lsblk → storage unavailable", d?.storage.state === "unavailable" && /lsblk/.test(d.storage.detail.error), d?.storage.detail.error);
+  const nmtui = d?.network.actions.find((a) => a.id === "nmtui");
+  check("missing: no terminal → nmtui hand-off disabled, reason given", nmtui && !nmtui.enabled && /no terminal/.test(nmtui.reason), JSON.stringify(nmtui));
   const bad = m.badLogLines();
   check("missing: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   await m.quit();
@@ -619,6 +727,7 @@ Promise.resolve()
   .then(main)
   .then(tray)
   .then(controls)
+  .then(stage3b)
   .then(missingTools)
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })

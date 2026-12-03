@@ -1,0 +1,3 @@
+#!/bin/sh
+# Test stub (hand-off): records the launch and exits.
+echo "blueman-manager $*" >> "${SHELLF_STUB_DIR:?}/calls.log"

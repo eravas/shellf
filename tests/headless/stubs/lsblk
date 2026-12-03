@@ -1,0 +1,13 @@
+#!/bin/sh
+# Test stub for lsblk: two fake removable disks, never the host's. sdx1 (vfat) is mounted
+# while $SHELLF_STUB_DIR/mounted-sdx1 exists; sdy1 is a locked LUKS partition.
+d=${SHELLF_STUB_DIR:?}
+echo "lsblk $*" >> "$d/calls.log"
+mp=null; [ -f "$d/mounted-sdx1" ] && mp='"/run/media/test/STICK"'
+cat <<JSON
+{"blockdevices":[
+ {"name":"sdx","path":"/dev/sdx","type":"disk","rm":true,"hotplug":true,"model":"TestStick","size":"8G","children":[
+  {"name":"sdx1","path":"/dev/sdx1","type":"part","fstype":"vfat","label":"STICK","size":"8G","mountpoints":[$mp]}]},
+ {"name":"sdy","path":"/dev/sdy","type":"disk","rm":true,"hotplug":true,"model":"Vault","size":"16G","children":[
+  {"name":"sdy1","path":"/dev/sdy1","type":"part","fstype":"crypto_LUKS","size":"16G","mountpoints":[null]}]}]}
+JSON

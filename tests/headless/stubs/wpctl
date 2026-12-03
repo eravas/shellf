@@ -4,12 +4,14 @@
 d=${SHELLF_STUB_DIR:?}
 echo "wpctl $*" >> "$d/calls.log"
 [ -f "$d/wpctl.fail" ] && { echo "stub wpctl: failing on purpose" >&2; exit 1; }
-vol=$(cat "$d/volume" 2>/dev/null || echo 0.40)
-mute=$(cat "$d/mute" 2>/dev/null || echo 0)
+# Output and input keep separate state: volume/mute for the sink, *-source for the source.
+case "$2" in *SOURCE*) sfx=-source; def=0.70; desc="Stub Mic" ;; *) sfx=""; def=0.40; desc="Stub Sink" ;; esac
+vol=$(cat "$d/volume$sfx" 2>/dev/null || echo $def)
+mute=$(cat "$d/mute$sfx" 2>/dev/null || echo 0)
 case "$1" in
     get-volume) if [ "$mute" = 1 ]; then echo "Volume: $vol [MUTED]"; else echo "Volume: $vol"; fi ;;
-    inspect) printf 'id 42, type PipeWire:Interface:Node\n  * node.description = "Stub Sink"\n    node.name = "stub.sink"\n' ;;
-    set-volume) echo "$3" > "$d/volume" ;;
-    set-mute) [ "$3" = toggle ] && echo $((1 - mute)) > "$d/mute" ;;
+    inspect) printf 'id 42, type PipeWire:Interface:Node\n  * node.description = "%s"\n' "$desc" ;;
+    set-volume) echo "$3" > "$d/volume$sfx" ;;
+    set-mute) [ "$3" = toggle ] && echo $((1 - mute)) > "$d/mute$sfx" ;;
     *) echo "stub wpctl: unsupported: $*" >&2; exit 2 ;;
 esac
