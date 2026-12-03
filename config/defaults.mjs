@@ -39,5 +39,8 @@ export const DEFAULTS = {
   // Removable storage (UDisks2). automount: mount a new, unencrypted volume that UDisks2
   // marks HintAuto when it appears. LUKS volumes are never unlocked on their own.
   storage: { automount: false },
+  // The session lock (Stage 8). fallback: the locker started when shellf can't take or keep
+  // the lock (compositor refused, not confirmed within 3 s, no PAM service).
+  lock: { fallback: ["swaylock"] },
   deadlines: { serviceReadyMs: 8000, processMs: 3000 },
 };

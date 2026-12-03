@@ -20,6 +20,14 @@ if [ -n "$hits" ]; then say "FAIL pure: object spread in .mjs:"; say "$hits"; fa
 hits=$(grep -rnE 'repeat:\s*true|loops:\s*Animation\.Infinite' --include='*.qml' . | grep -v 'rest-ok:' || true)
 if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:"; say "$hits"; fail=1; else say "ok   rest (no repeating timers/animations)"; fi
 
+# Lock screen (Stage 8): its presentation reads nothing from notifications, and never unlocks
+# by itself (only the model does, on PAM's Success; WlSessionLock follows the contract).
+lockfiles="presentation/LockScreen.qml presentation/debug/LockDebug.qml presentation/plain/LockPlain.qml"
+hits=$(grep -niE 'notification' $lockfiles || true)
+if [ -n "$hits" ]; then say "FAIL lock: the lock screen mentions notifications:"; say "$hits"; fail=1; else say "ok   lock (no notification content on the lock screen)"; fi
+hits=$(grep -nE '\.unlock\(|locked\s*=\s*false|"unlock"' $lockfiles || true)
+if [ -n "$hits" ]; then say "FAIL lock: the lock presentation unlocks by itself:"; say "$hits"; fail=1; else say "ok   lock (presentation never unlocks)"; fi
+
 # Unit tests.
 if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
     say "ok   node tests ($(grep -E '^ℹ pass' /tmp/shellf-node-test.$$))"
@@ -51,6 +59,14 @@ else
     say "FAIL notify-handover/undo:"; grep -A1 '^FAIL' /tmp/shellf-notify-test.$$; fail=1
 fi
 rm -f /tmp/shellf-notify-test.$$
+
+# lock-cmd, lock-handover and lock-undo in a sandbox HOME (Stage 8).
+if sh tests/scripts/lock-handover.sh >/tmp/shellf-lock-test.$$ 2>&1; then
+    say "ok   lock-handover/undo ($(tail -1 /tmp/shellf-lock-test.$$))"
+else
+    say "FAIL lock-handover/undo:"; grep -A1 '^FAIL' /tmp/shellf-lock-test.$$; fail=1
+fi
+rm -f /tmp/shellf-lock-test.$$
 
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)

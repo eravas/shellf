@@ -42,7 +42,7 @@ function check(name, ok, msg = "") {
 //     session bus, and only the notification tests want the name.
 let PRIVATE_SYSTEM_BUS = null;
 class Shell {
-  constructor(tag, config, env = {}, cfgPath = null) {
+  constructor(tag, config, env = {}, cfgPath = null, repo = REPO) {
     this.tag = tag;
     this.cfgPath = cfgPath ?? join(OUT, `${tag}.config.json`);
     this.logPath = join(OUT, `${tag}.qs.log`);
@@ -55,6 +55,8 @@ class Shell {
       SHELLF_STATE_DIR: join(this.stubDir, "state"),
       // Storage reads and acts on the fake UDisks2 (udisks-fake.py), never the host's disks.
       SHELLF_STORAGE_BUS: STORAGE.bus ?? "unix:path=/nonexistent/shellf-test-no-udisks",
+      // The lock marker: never the real $XDG_RUNTIME_DIR/shellf, which the live shell reads.
+      SHELLF_RUNTIME_DIR: join(this.stubDir, "run"),
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
     }, env, {
       SHELLF_DRY_RUN: "1",
@@ -63,7 +65,7 @@ class Shell {
     });
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete childEnv[k];
     this.started = Date.now();
-    this.proc = spawn(QS, ["-p", REPO], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    this.proc = spawn(QS, ["-p", repo], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
     this.logText = "";
     const add = (d) => { this.logText += d.toString(); };
     this.proc.stdout.on("data", add);
@@ -1624,6 +1626,185 @@ async function storage() {
   try { process.kill(Number(nobus[1])); } catch { /* gone */ }
 }
 
+// ---- Stage 8: the session lock, against a test PAM stack (pam_faillock with its own tally
+// directory + pam_exec checking "test-pass"; deny 3, unlock_time 6 s): real faillock
+// behaviour, never the owner's account. Every scenario ends unlocked, so the rest of the
+// run isn't stuck behind a lock.
+function lockFixture() {
+  const root = join(OUT, "lock-fixture");
+  const pam = join(root, "pam.d"), tally = join(root, "tally"), run = join(root, "run");
+  for (const d of [pam, tally, run]) mkdirSync(d, { recursive: true });
+  const check = join(root, "check.sh");
+  writeFileSync(check, '#!/bin/sh\nread -r pw\n[ "$pw" = "test-pass" ]\n', { mode: 0o755 });
+  const fl = `dir=${tally} deny=3 unlock_time=6 fail_interval=900`;
+  writeFileSync(join(pam, "shellf-test"), [
+    `auth required pam_faillock.so preauth ${fl}`,
+    // As in Arch's system-auth, the first failure decides the result: a wrong password must be
+    // PAM_AUTH_ERR, as pam_unix returns it. pam_exec's own failure is a system error, so it is
+    // ignored and pam_deny (PAM_AUTH_ERR, "bad") fails first; success skips both.
+    `auth [success=2 default=ignore] pam_exec.so quiet expose_authtok ${check}`,
+    `auth [default=bad] pam_deny.so`,
+    `auth [default=die] pam_faillock.so authfail ${fl}`,
+    `auth required pam_faillock.so authsucc ${fl}`, ""].join("\n"));
+  const conf = join(root, "faillock.conf");
+  writeFileSync(conf, "deny = 3\nunlock_time = 6\nfail_interval = 900\n");
+  // A second lock client, to hold the lock when shellf asks for it.
+  const holder = join(root, "holder");
+  mkdirSync(holder, { recursive: true });
+  writeFileSync(join(holder, "shell.qml"), 'import QtQuick\nimport Quickshell\nimport Quickshell.Io\nimport Quickshell.Wayland\n'
+    + 'ShellRoot { WlSessionLock { id: l; WlSessionLockSurface { color: "#2040a0" } }\n'
+    + '  IpcHandler { target: "h"; function lock(): void { l.locked = true } function unlock(): void { l.locked = false } function secure(): bool { return l.secure } } }\n');
+  return { root, pam, tally, run, conf, holder };
+}
+
+async function lockScreen() {
+  const fx = lockFixture();
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
+  const env = (o = {}) => Object.assign({ HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
+    SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run }, o);
+  const marker = join(fx.run, "locked");
+  const tally = () => { try { return (sh("faillock", ["--dir", fx.tally, "--user", process.env.USER]).match(/ V\s*$/gm) ?? []).length; } catch { return -1; } };
+  const BG = rgb(TOKENS.colors.bar);
+  const px = (name, x = 1200, y = 700) => shot(name, "HEADLESS-1").px(x, y);
+  const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
+  const st = (d) => d?.lock.state;
+
+  const l = new Shell("lock", cfg, env({ SHELLF_NOTIFICATIONS: "on" }));
+  let r = await l.until((d) => st(d) === "unlocked" && d.notifications.state === "ok", 8000);
+  check("lock: starts unlocked; lockCheck ready (test PAM service readable)", r.ms !== null && ipc(l, "lockCheck") === "ready", ipc(l, "lockCheck"));
+  if (r.ms === null) { await l.quit(); return; }
+  const before = px("lock-0-unlocked");
+
+  check("lock: IPC lock → locking", ipc(l, "lock") === "locking");
+  r = await l.until((d) => st(d) === "locked", 4000);
+  await sleep(400);
+  check("lock: the compositor granted it (locked), the marker is written, the screen is the lock surface",
+    r.ms !== null && existsSync(marker) && near(px("lock-1-locked"), BG) && !near(before, BG), JSON.stringify(px("lock-1b")));
+  check("lock: a second request while locked does nothing ('already')", ipc(l, "lock") === "already");
+  check("lock: no unlock action exists", !r.d.lock.actions.some((a) => /unlock/i.test(a.id)));
+
+  // A notification while locked: history, no popup; the lock surface stays on top.
+  sh("notify-send", ["-a", "t", "SECRET-SUBJECT", "private body"]);
+  r = await l.until((d) => d.notifications.detail.items.some((x) => x.summary === "SECRET-SUBJECT"), 3000);
+  await sleep(400);
+  check("lock: a notification while locked goes to history; the screen still shows only the lock surface (popup area)",
+    r.ms !== null && near(px("lock-2-notified", 200, 60), BG), JSON.stringify(px("lock-2b", 200, 60)));
+
+  // Wrong password by keyboard: counted (faillock), attempts left shown.
+  type("nope");
+  r = await l.until((d) => st(d) === "wrong" && d.lock.detail.attemptsLeft === 2, 6000);
+  check("lock: wrong password → 'wrong', 2 attempts left, one faillock entry", r.ms !== null && tally() === 1 && r.d.lock.detail.hint === "2 attempts left before a 6-second lockout.",
+    JSON.stringify([st(r.d), r.d?.lock.detail.attemptsLeft, tally(), r.d?.lock.detail.hint]));
+  // Esc and an empty Enter never start PAM: no new failure.
+  sh("wtype", ["-s", "300", "abc", "-k", "Escape", "-k", "Return"]);
+  await sleep(2500);
+  r = { d: l.dump() };
+  check("lock: typing, Esc and an empty Enter don't run PAM (no new faillock entry, still 'wrong')", st(r.d) === "wrong" && tally() === 1, `${st(r.d)} tally ${tally()}`);
+  // Caps Lock: indicator. Under Sway it is inferred from letters: a capital without Shift
+  // means caps lock is on (wtype sends the capital's keysym itself, no Shift: the same
+  // signal a real Caps Lock gives). Hyprland's hyprctl path is Tier B.
+  sh("wtype", ["-s", "300", "X"]);
+  r = await l.until((d) => d.lock.detail.caps === "on", 3000);
+  await sleep(300);
+  shot("lock-3-caps", "HEADLESS-1");
+  check("lock: Caps Lock → indicator on", r.ms !== null, r.d?.lock.detail.caps);
+  sh("wtype", ["-s", "300", "x", "-k", "Escape"]);
+  r = await l.until((d) => d.lock.detail.caps === "off", 3000);
+  check("lock: a lowercase letter → off again", r.ms !== null);
+
+  type("test-pass");
+  r = await l.until((d) => st(d) === "unlocked", 6000);
+  await sleep(500);
+  check("lock: the right password unlocks; marker gone; faillock reset by its success", r.ms !== null && !existsSync(marker) && tally() === 0 && !near(px("lock-4-unlocked"), BG));
+
+  // Lockout: three wrong → locked out, no submit; it ends after unlock_time.
+  ipc(l, "lock");
+  await l.until((d) => st(d) === "locked", 4000);
+  await sleep(400);
+  for (const w of ["w1", "w2", "w3"]) {
+    type(w);
+    await l.until((d) => ["wrong", "lockedOut"].includes(st(d)) && d.lock.detail.failures >= (w === "w1" ? 1 : w === "w2" ? 2 : 3), 6000);
+    await sleep(300);
+  }
+  r = await l.until((d) => st(d) === "lockedOut", 3000);
+  await sleep(300);
+  shot("lock-5-lockedout", "HEADLESS-1");
+  check("lock: three wrong → lockedOut with its end time; submit disabled", r.ms !== null && /Locked out until \d\d:\d\d/.test(r.d.lock.detail.lockoutText)
+    && inv(l, "lock", "submit", { password: "test-pass" }) === "refused", JSON.stringify(r.d?.lock.detail));
+  r = await l.until((d) => st(d) === "locked", 10000);
+  check("lock: the lockout ends on its own after unlock_time", r.ms !== null);
+  await sleep(400);
+  type("test-pass");
+  r = await l.until((d) => st(d) === "unlocked", 6000);
+  check("lock: …then the right password unlocks", r.ms !== null);
+
+  // shellf killed while locked: the session stays locked; a new shellf takes the lock back.
+  ipc(l, "lock");
+  await l.until((d) => st(d) === "locked", 4000);
+  // Its children (udevadm, findmnt, gdbus …) outlive a SIGKILL; under systemd the unit's
+  // cgroup goes with it, here they are reaped by hand (as in the polkit section).
+  const lkids = descendants(l.proc.pid);
+  l.proc.kill("SIGKILL");
+  for (const k of lkids) { try { process.kill(Number(k), "SIGTERM"); } catch { /* gone */ } }
+  await sleep(800);
+  writeFileSync(l.logPath, l.logText);
+  const dead = px("lock-6-killed");
+  check("lock: SIGKILL while locked → still locked (Sway's red 'abandoned lock'), marker kept", near(dead, [255, 0, 0]) && existsSync(marker), JSON.stringify(dead));
+  const l2 = new Shell("lock-restart", cfg, env());
+  r = await l2.until((d) => st(d) === "locked", 8000);
+  await sleep(400);
+  check("lock: the restarted shellf locks again from the marker (takes the abandoned lock over)", r.ms !== null && near(px("lock-7-retaken"), BG)
+    && /started while the session was locked/.test(l2.logText));
+  // A clean quit while locked: stays locked too.
+  ipc(l2, "quit");
+  await sleep(1500);
+  writeFileSync(l2.logPath, l2.logText);
+  check("lock: a clean quit while locked → still locked", near(px("lock-8-quit"), [255, 0, 0]) && /destroyed without unlocking/.test(l2.logText));
+  // A live reload while locked (a copy of the repo, so the working tree isn't touched).
+  const copy = join(OUT, "repo-copy");
+  sh("cp", ["-r", REPO, copy]);
+  const l3 = new Shell("lock-reload", cfg, env(), null, copy);
+  r = await l3.until((d) => st(d) === "locked", 8000);
+  writeFileSync(join(copy, "shell.qml"), readFileSync(join(copy, "shell.qml"), "utf8") + "\n// touched by the test\n");
+  await waitFor(() => /Reloading configuration|Configuration Loaded/.test(l3.logText.split("touched")[0]) && (l3.logText.match(/Configuration Loaded/g) ?? []).length >= 2, 8000);
+  r = await l3.until((d) => st(d) === "locked", 5000);
+  await sleep(500);
+  check("lock: a live reload while locked keeps the lock (screen still the lock surface)", r.ms !== null && near(px("lock-9-reloaded"), BG)
+    && (l3.logText.match(/Configuration Loaded/g) ?? []).length >= 2, `${(l3.logText.match(/Configuration Loaded/g) ?? []).length} loads`);
+  type("test-pass");
+  r = await l3.until((d) => st(d) === "unlocked", 6000);
+  await sleep(500);
+  check("lock: …and unlocks with the password", r.ms !== null && !existsSync(marker) && !near(px("lock-10"), BG));
+  await l3.quit();
+
+  // Another client holds the lock: the compositor refuses ours → the fallback locker.
+  const hold = spawn(QS, ["-p", fx.holder], { stdio: "ignore", env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
+  await sleep(2500);
+  sh("qs", ["ipc", "--pid", String(hold.pid), "call", "h", "lock"]);
+  await sleep(800);
+  const f = new Shell("lock-fallback", cfg, env());
+  r = await f.until((d) => st(d) === "unlocked" && d.lock.detail.lastError === "" , 6000);
+  ipc(f, "lock");
+  r = await f.until((d) => /started swaylock instead/.test(d.lock.detail.lastError), 6000);
+  check("lock: the compositor refuses (another lock is up) → fallback swaylock started, said so, shellf unlocked",
+    r.ms !== null && st(r.d) === "unlocked" && await waitFor(() => /^swaylock/m.test(stubText(f, "calls.log")), 3000) !== null, r.d?.lock.detail.lastError);
+  sh("qs", ["ipc", "--pid", String(hold.pid), "call", "h", "unlock"]);
+  await sleep(500);
+  hold.kill();
+  const badF = f.badLogLines([/shellf lock: /, /Ignoring unexpected wl_keyboard\.leave/]);
+  check("lock-fallback: no other warnings", badF.length === 0, badF.slice(0, 5).join(" | "));
+  await f.quit();
+
+  // No PAM service: shellf refuses to lock (the lock_cmd's swaylock then locks).
+  const n = new Shell("lock-nopam", cfg, env({ SHELLF_LOCK_PAM_SERVICE: "no-such-service" }));
+  r = await n.until((d) => d.lock.state === "unlocked", 5000);
+  await sleep(1000);
+  const why = ipc(n, "lock");
+  check("lock: no PAM service → refused with the reason, never locked", /^refused: PAM service no-such-service not readable/.test(why) && st(n.dump()) === "unlocked", why);
+  await n.quit();
+  check("lock: the screen is unlocked at the end of the section", !near(px("lock-11-end"), BG) && !near(px("lock-11b"), [255, 0, 0]));
+}
+
 // Guards over the whole run: no power command reached a stub, no udevadm left behind.
 async function guards(udevBefore) {
   const hits = readdirSync(OUT).filter((f) => f.startsWith("stub-")).filter((f) => existsSync(join(OUT, f, "power-calls.log")));
@@ -1633,7 +1814,7 @@ async function guards(udevBefore) {
 }
 
 let UDEV_BEFORE = "0";
-const ONLY = { launcher, notificationsSaved, storage }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
+const ONLY = { launcher, notificationsSaved, storage, lockScreen }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
 Promise.resolve()
   .then(() => { UDEV_BEFORE = udevadmMonitors(); })
   .then(startStorageBus)
@@ -1650,6 +1831,7 @@ Promise.resolve()
   .then(polkit)
   .then(launcher)
   .then(storage)
+  .then(lockScreen)
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {

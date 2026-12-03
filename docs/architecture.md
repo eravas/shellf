@@ -53,6 +53,8 @@ model/
   BluetoothModel.qml          BlueZ: busctl probe, then Quickshell.Bluetooth; act()
   StorageModel.qml            UDisks2 via gdbus call + gdbus monitor (backoff); actions; unlock via udisksctl stdin
   gvariant.mjs                pure: GVariant text (gdbus output) → JS values
+  LockModel.qml               the session lock's state machine: PAM, faillock, marker, fallback, caps
+  faillock.mjs                pure: faillock.conf and `faillock --user` output → attempts left, lockout end
   udisks.mjs                  pure: managed objects → removable volumes; error text → reason
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
   LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
@@ -93,6 +95,7 @@ presentation/
   plain/skin.mjs              pure: rules → icon/tint/text, popover lines and meter, token check
   plain/PlainItem.qml         generic plain bar item; PlainPopover.qml; TrayPlain.qml
   PolkitDialog.qml            the dialog while a request is open: debug/PolkitDebug or plain/PolkitPlain
+  LockScreen.qml              WlSessionLock (always there) bound to the lock contract; debug/LockDebug, plain/LockPlain per screen
   LauncherWindow.qml          the launcher while open (debug/LauncherDebug or plain/LauncherPlain), plus its outside-click catcher
   NotificationPopups.qml      popups at the bar's edge: debug/NotificationsDebug or plain/NotificationsPlain
   modes.mjs                   pure: a component's presentation mode (as Bar.modeFor)
@@ -351,6 +354,54 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   `gdbus monitor` child: RSS 8.4 MB, PSS 0.75 MB (nearly all shared GLib libraries), 0 CPU
   ticks over a further 60 s idle. It replaces two children (udevadm monitor, findmnt
   --poll). The fake's plug-to-contract latency: 73 ms.
+
+### Session lock (Stage 8)
+- **Rule: fail locked.** Nothing unlocks except PAM returning Success in the model. There is
+  no unlock action in the contract; the presentation binds `WlSessionLock.locked` to
+  `detail.wantLocked`, and a static check makes sure it never unlocks by itself.
+- **Model** (`model/LockModel.qml`): unlocked → locking (`lock()`) → locked (the presentation
+  reports the compositor's grant, `secured {ok: true}`) → checking (submit) → unlocked |
+  wrong | lockedOut | error. A lock not granted within 3 s, refused, or lost (`secured {ok:
+  false}`) hands over to `lock.fallback` (default `["swaylock"]`) through ScopedLaunch and
+  says so in `lastError`; it never carries on unlocked.
+- **PAM:** `PamContext` with the `login` service in /etc/pam.d (what swaylock's own PAM file
+  includes, faillock and all). Started only on Enter, the prompt answered at once, run to
+  its result: typing, clearing and Esc never touch PAM, so only a submitted wrong password
+  counts as a failed login. `abort()` is never used. PAM's other messages (faillock's "The
+  account is locked …", "(1 minute left …)") are shown, every line of the conversation. A
+  second prompt (not in the login stack) becomes the field's prompt. Preflight: shellf
+  refuses to lock (`refused: …`, so lock_cmd runs swaylock) when the PAM service file isn't
+  readable.
+- **faillock** (`model/faillock.mjs`): `faillock --user $USER` (bounded; the user's own tally
+  file is readable) plus faillock.conf (here all defaults: deny 3, fail_interval 900,
+  unlock_time 600) give the failures in the window, attempts left ("2 attempts left before a
+  10-minute lockout") and the lockout end. During a lockout submit is disabled ("Locked out
+  until 14:32"); a single-shot timer ends it, then the tally is read again. The count
+  includes failures from sudo and other logins, as faillock's own does.
+- **Marker** `$XDG_RUNTIME_DIR/shellf/locked` (tmpfs; `SHELLF_RUNTIME_DIR` overrides it and the
+  harness always sets it): written on lock, removed on unlock. A shellf that starts and finds
+  it locks again at once, before the config is read, taking the abandoned lock over
+  (Hyprland: `misc:allow_session_lock_restore`, set in the owner's config); without PAM it
+  starts the fallback instead. `scripts/promote` and `scripts/rollback` refuse while it
+  exists.
+- **Entry points:** all through logind's Lock → hypridle's `lock_cmd`: SUPER+L
+  (`loginctl lock-session`), idle, `before_sleep_cmd` (every suspend, lid close included).
+  After the handover lock_cmd is `sh …/scripts/lock-cmd || pidof swaylock || swaylock
+  --daemonize`; lock-cmd asks `shellf lock` (1 s timeout) and succeeds only on `locking` or
+  `already`. One lock at a time: a request while locking or locked returns `already`.
+  hypridle's `inhibit_sleep = 3` waits for Hyprland's lock-notify, which any session-lock
+  client triggers, so suspend still waits for our lock.
+- **Caps lock:** on Hyprland `hyprctl devices -j` (main keyboard `capsLock`), read at lock
+  and 150 ms after a Caps Lock press; everywhere, inferred from typed letters (a capital
+  without Shift, or a small letter with it).
+- **Presentation** (`LockScreen.qml`): `WlSessionLock` is always instantiated (destroying it
+  while locked leaves the session locked with no client). One `WlSessionLockSurface` per
+  screen: time and date on each; the field, caps indicator, wrong/attempts, lockout, errors
+  and PAM's messages on the focused output (or the first). Enter submits, Esc clears the
+  field. It reads only the lock and clock contracts; popups are suppressed while locked (the
+  compositor hides every other surface anyway). Locking closes popovers and the launcher. A
+  reload or a takeover finds the lock already secure: the presentation reports that when the
+  model asks (`locking`), not only on `secureChanged`.
 
 ### Launcher (Stage 6)
 - **Data:** Quickshell's `DesktopEntries.applications` (chosen over Elephant; see
@@ -961,6 +1012,12 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Generic D-Bus from QML | **not found** | No `Quickshell.DBus` module in the installed qmldirs. The source tree has an internal `dbus/` directory that isn't exposed. Fallback: `Process` running `gdbus`/`busctl`. |
 | UDisks2 | **not in Quickshell; used through gdbus** (udisks2 2.12.0, glib2's gdbus; read live, read-only) | `gdbus call --system … GetManagedObjects` works unprivileged (15 kB here, parsed in 4 ms). `gdbus monitor --system --dest org.freedesktop.UDisks2` works unprivileged (a signal match); `busctl monitor` does not ("BecomeMonitor failed: Access denied"). gdbus prints "Monitoring signals…" and "The name … is owned by …" first, then one line per signal. LUKS: the `Encrypted` interface, `CleartextDevice` "/" when locked; the cleartext block has `CryptoBackingDevice`. `udisksctl unlock --object-path block_devices/X --key-file /dev/stdin` sends `keyfile_contents` (seen on the fake) and reads a pipe to EOF. |
 | `Process.stdinEnabled` / `write()` | **verified** ([process.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp)) | `write` sends UTF-8 to the running process; `stdinEnabled = false` calls `closeWriteChannel()` (EOF); false at start closes stdin before the program runs. Used by Command's `input`. |
+| `WlSessionLock` / `WlSessionLockSurface` | **verified** (types file; [session_lock.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/session_lock.cpp); headless probe and tests) | `locked` rw, `secure` (the compositor's locked event), `unlock()`; the change signal is `lockStateChanged` (handler `onLockStateChanged`, not `onLockedChanged`). Destroyed while locked: "Session lock object was destroyed without unlocking. The session will stay locked" (on purpose; seen on a clean quit). A live reload passes the lock to the new generation (seen in the tests). A second client while one holds the lock is refused (`locked` false). |
+| Lock client death | **verified**: Hyprland 0.57.2 from [SessionLockManager.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/managers/SessionLockManager.cpp) and [protocols/SessionLock.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/protocols/SessionLock.cpp); Sway 1.12 by probe | Hyprland: the protocol's `m_locked` is cleared only by `unlock_and_destroy` (or `forceUnlock`), so a dead client leaves the session locked (the lockdead screen); a new client is accepted only with `misc:allow_session_lock_restore` (owner: true). No unlock dispatcher among 0.57.2's Lua dispatchers. Sway: red "abandoned lock" screen, stays locked, a new client may take over. MangoWC: *unverified*. |
+| `PamContext` | **verified** (types file; [qml.cpp, conversation.cpp, subprocess.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/tree/v0.3.2/src/services/pam); tests) | Defaults: config `login`, configDirectory `/etc/pam.d`, the current user. Runs `pam_authenticate` only, in a forked process (`pam_start_confdir`); `abort()` SIGKILLs it. `completed(Success \| Failed \| MaxTries)` for PAM_SUCCESS / PAM_AUTH_ERR / PAM_MAXTRIES; any other code is `error(TryAuthFailed)` (e.g. pam_exec's PAM_SYSTEM_ERR, faillock's PAM_PERM_DENIED). Messages via `pamMessage` with `message`, `messageIsError`, `responseRequired`. A custom config directory works as a normal user (the tests' PAM stack). |
+| faillock as the user | **verified** (Arch, read-only) | `/run/faillock/harsh` is the user's own (rw-rw----, harsh:root), so `faillock --user harsh` works without root; other users' tallies are refused. With `dir=`, pam_faillock works for a normal user on a private directory (the tests). Output: "When Type Source Valid" rows in local time. A success through `authsucc` empties the tally (seen). |
+| hypridle `inhibit_sleep = 3` | **verified** ([Hypridle.cpp @ v0.1.8](https://github.com/hyprwm/hypridle/blob/v0.1.8/src/core/Hypridle.cpp)) | Waits for `hyprland-lock-notify-v1`'s locked event, which Hyprland sends for any session-lock client: a shellf lock holds suspend off as swaylock's did. |
+| `hyprctl devices -j` caps lock | **verified** (live, read-only) | Each keyboard has `capsLock`, `numLock`, `main`. |
 | QML JS regex flags | **observed** (0.3.2 / Qt 6.12.1) | The `s` (dotAll) flag is rejected ("Invalid regular expression flag 's'", the module fails to load); node accepts it, so unit tests don't catch it. Use `[\s\S]`. |
 | `Process`, `StdioCollector`, `SplitParser`, `Socket`, `FileView`/`JsonAdapter`, `IpcHandler` | **verified** (types file; [process.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.hpp)) | No timeout property. `running = false` sends SIGTERM; `startDetached()`. |
 | `Process.signal(int)` | **verified** ([process.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp)) | `kill(pid, signal)` with any number; does nothing if not running. |

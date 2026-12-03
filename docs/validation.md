@@ -213,6 +213,34 @@ own colors):
   `plain-right-battery.ppm`, `plain-noicons.ppm`.
 - The bar-geometry checks count "not the black background", so they hold for both modes.
 
+Stage 8 specifics (lock; instances `lock`, `lock-restart`, `lock-reload` on a copy of the
+repo, `lock-fallback`, `lock-nopam`). PAM is a test stack in the run's artifacts, never the
+owner's account: pam_faillock with its own tally directory (deny 3, unlock_time 6 s) around
+pam_exec checking "test-pass", shaped like Arch's system-auth (a wrong password is
+PAM_AUTH_ERR, as from pam_unix). Every instance's marker directory is its own
+(`SHELLF_RUNTIME_DIR`), never the real one:
+- `lockCheck` ready; `shellf lock` → locking → locked (the lock surface's colour at a sample
+  point), marker written; a second request → `already`; no unlock action exists.
+- A notification while locked goes to history; the popup area still shows the lock surface.
+- A wrong password by keyboard → "wrong", 2 attempts left, one tally entry. Typing, Esc and an
+  empty Enter run no PAM (no new tally entry). A capital without Shift → caps indicator on; a
+  small letter → off. The right password → unlocked, marker gone, tally reset.
+- Three wrong → lockedOut "Locked out until HH:MM", submit refused; it ends by itself after
+  unlock_time; then the right password unlocks.
+- SIGKILL while locked → Sway's red abandoned-lock screen, marker kept; a new shellf locks
+  again from the marker. A clean quit while locked → still locked. A live reload while locked
+  → still locked, then unlocks by password.
+- Another client holding the lock → shellf's request isn't granted → after 3 s the fallback (a
+  swaylock stub) starts and `lastError` says so; shellf stays unlocked.
+- No PAM service → `refused: PAM service … not readable`, never locked.
+- The section ends unlocked (checked), so later instances aren't behind a lock.
+- Screenshots `lock-*.ppm` (headless output only). Unit tests: `tests/model/lock.test.mjs`.
+  Static: the lock presentation never mentions notifications and never unlocks by itself.
+  `tests/scripts/lock-handover.sh` (25 checks, sandbox HOME): lock-cmd's exit codes
+  (locking/already 0; refused, no answer, hung → 1 within ~1 s), handover refusals, only the
+  one line changed, backup and undo, edits after the handover kept aside, hypridle failing.
+  `promote-rollback.sh`: both refuse while the marker exists.
+
 Stage 7 specifics (storage; instances `storage`, `storage-automount`, `storage-debug`,
 `storage-no-udisks`). One fake UDisks2 (`udisks-fake.py`) on a private bus for the whole run;
 every instance's `SHELLF_STORAGE_BUS` points at it (or at nothing), so no test reaches the
@@ -469,6 +497,21 @@ Stage 6 (launching; live, by the agent):
   shellf`: the window stays.
 - Launcher latency and memory: architecture, "Launcher (Stage 6)" (headless Sway on the
   Inspiron).
+
+Stage 8 (lock; live only with the owner's approval, swaylock installed, the TTY recovery in
+cutover.md read first):
+- Before the handover, from a dev instance (agent, once approved): `qs ipc --pid <dev> call
+  shellf lock` → shellf's lock screen; one wrong password → "Wrong password. 2 attempts left
+  …" and one entry in `faillock --user harsh`; the right one unlocks and clears it.
+- After the handover (owner): SUPER+L, idle (5 min), lid close (suspend waits for the lock;
+  on resume the lock screen is already up), `loginctl lock-session`. One lock each time
+  (`pidof swaylock` empty).
+- Caps Lock on: the indicator (hyprctl path). Esc clears the field; no faillock entry.
+- `systemctl --user restart shellf` while locked (from a TTY or ssh): Hyprland's lockdead
+  screen for a few seconds, then shellf's lock screen again; the password unlocks.
+- `systemctl --user stop shellf` while locked: the session stays locked; the TTY recovery
+  with swaylock works.
+- `scripts/promote` while locked (from a TTY): refused.
 
 Stage 7 (storage; manual, owner, with a real USB stick and a LUKS stick):
 - Plug in the USB stick: a stick icon appears on the bar within a second, dimmed

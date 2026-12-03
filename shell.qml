@@ -139,6 +139,30 @@ ShellRoot {
     }
     NotificationsContract { id: notificationsC; input: notificationModel.value; cfg: shell.cfg.notifications; handler: notificationModel }
 
+    // Stage 8: the session lock. Not gated on the config: a shellf that restarts while the
+    // session is locked must take the lock back at once (its marker), with defaults if need be.
+    LockModel {
+        id: lockModel
+        processMs: shell.cfg.deadlines.processMs
+        compositorKind: compositor.kind
+        fallbackArgv: shell.cfg.lock.fallback
+    }
+    LockContract { id: lockC; input: lockModel.value; handler: lockModel }
+    LockScreen {
+        contract: lockC
+        clock: clockC
+        modes: shell.cfg.presentation
+        skin: plainSkin
+        focusName: compositor.value.focusedOutput || ""
+    }
+    readonly property bool locked: lockC.detail.wantLocked
+    // Locking closes everything that holds the keyboard (popovers, the launcher).
+    onLockedChanged: {
+        if (!locked) return;
+        for (const i of bars.instances) i.bar.closePopover();
+        if (launcherC.state === "open") launcherC.invoke("close", {});
+    }
+
     // The screen for the polkit dialog and notification popups: the focused output's bar
     // (Hyprland reports focus), else the first.
     readonly property var focusScreen: {
@@ -158,7 +182,8 @@ ShellRoot {
         skin: plainSkin
         edge: shell.cfg.bar.edge
         screen: shell.focusScreen
-        suppressed: bars.instances.some(i => i.bar.popoverName === "notifications")
+        // Never while locked (the compositor hides them anyway; nothing of them on the lock screen).
+        suppressed: shell.locked || bars.instances.some(i => i.bar.popoverName === "notifications")
     }
     StorageUnlock {
         contract: storageC
@@ -256,6 +281,7 @@ ShellRoot {
                 layout: layoutC.snapshot(),
                 notifications: notificationsC.snapshot(),
                 polkit: polkitC.snapshot(),
+                lock: lockC.snapshot(),
                 dryRun: shell.dryRun,
                 skin: { ok: plainSkin.ok, scheme: shell.cfg.appearance.scheme, error: plainSkin.error },
                 presentation: shell.cfg.presentation,
@@ -274,7 +300,7 @@ ShellRoot {
             const c = ws ? ws.workspace
                 : { tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC,
                     microphone: micC, network: networkC, bluetooth: bluetoothC, storage: storageC,
-                    launcher: launcherC, layout: layoutC, notifications: notificationsC, polkit: polkitC }[name];
+                    launcher: launcherC, layout: layoutC, notifications: notificationsC, polkit: polkitC, lock: lockC }[name];
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
@@ -302,6 +328,17 @@ ShellRoot {
             if (launcherC.state === "open") return launcherC.invoke("close", {}) ? "closed" : "refused";
             if (["waiting", "prompt", "retry", "checking"].includes(polkitC.state)) return "refused";
             return launcherC.invoke("open", {}) ? "open" : "refused";
+        }
+
+        // Lock the session (hypridle's lock_cmd, through `loginctl lock-session`):
+        //   qs ipc -p ~/.local/share/shellf-live call shellf lock
+        // "locking" | "already" (a lock is up or coming: nothing more is done) |
+        // "refused: <why>" (the caller should run its fallback locker).
+        function lock(): string { return lockModel.lock(); }
+        // For the handover: "ready" if shellf could lock now, else why not.
+        function lockCheck(): string {
+            if (lockModel.lockState !== "unlocked") return "locked";
+            return lockModel.pamReady ? "ready" : lockModel.pamProblem;
         }
 
         // Clean exit for the harness (Qt.quit works once startup has finished).

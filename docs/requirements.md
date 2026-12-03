@@ -26,7 +26,9 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
   agent too, but **during development the session's agent is external** (hyprpolkitagent)
   and shellf's is off by default (`polkit.enabled`), so a shell crash or reload never leaves
   the session without one. Revisit after Stage 9, from the crash history.
-- The lock screen is in scope and is part of the core concept.
+- The lock screen is in scope and is part of the core concept. It fails locked: a crash,
+  restart or reload never unlocks; only PAM (the `login` service) does. swaylock stays
+  installed as the fallback locker (Stage 8).
 - Storage devices are small type-specific objects on the bar, and LUKS devices look
   visibly different.
 - One central user config file drives behaviour. It is plain JSON (no comments).

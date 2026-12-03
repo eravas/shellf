@@ -19,6 +19,11 @@ SYSTEMCTL=${SHELLF_SYSTEMCTL:-systemctl}
 UNIT=${SHELLF_UNIT:-shellf.service}
 die() { echo "rollback: $2" >&2; exit "$1"; }
 
+# Stage 8: never while the session is locked (see promote).
+MARKER=${SHELLF_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/shellf}/locked
+[ ! -e "$MARKER" ] ||
+    die 2 "the session is locked ($MARKER exists); unlock first. If it is stale (no lock up), remove it."
+
 [ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
     die 3 "$LIVE is not a worktree on branch 'live'."
 [ "$(git -C "$LIVE" rev-parse --path-format=absolute --git-common-dir)" -ef "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)" ] ||

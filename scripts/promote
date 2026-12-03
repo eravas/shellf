@@ -20,6 +20,14 @@ SYSTEMCTL=${SHELLF_SYSTEMCTL:-systemctl}
 UNIT=${SHELLF_UNIT:-shellf.service}
 die() { echo "promote: $2" >&2; exit "$1"; }
 
+# Stage 8: never while the session is locked. The restart would kill the lock client: the
+# session stays locked (the compositor's lockdead screen) until the new shellf takes the lock
+# back. Safe, but not something to do on purpose. The marker is the live shell's own
+# (written while locked, removed after an unlock); SHELLF_RUNTIME_DIR is for the tests.
+MARKER=${SHELLF_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/shellf}/locked
+[ ! -e "$MARKER" ] ||
+    die 2 "the session is locked ($MARKER exists); unlock first. If it is stale (no lock up), remove it."
+
 # Quickshell reloads on the first changed file, with no debounce, while git is still writing
 # the rest. That reload can read a half-updated tree, fail ("X is not a type") and keep the
 # old code running (seen at the Stage 3b promotion; reproduced under headless Sway). So

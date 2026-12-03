@@ -406,3 +406,66 @@ restore.
   dialog then appears (an inference from udisks2's defaults).
 - Optical media and SD cards on real hardware (kinds come from UDisks2's Drive properties;
   only the fake's values are checked).
+
+## Stage 8: the lock screen
+
+### Recovery from a TTY (read this before the first live lock)
+If the screen shows Hyprland's "lockscreen died" page, or shellf's lock screen doesn't take
+your password and it isn't a faillock lockout:
+1. Ctrl+Alt+F3, log in as harsh.
+2. Let swaylock take the lock over (your config has `misc:allow_session_lock_restore = true`):
+   ```sh
+   ls /run/user/1000/wayland-*          # the socket name, e.g. wayland-1
+   XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1 swaylock &
+   ```
+   Back with Ctrl+Alt+F1 (or F2): swaylock's screen; unlock with your password.
+3. Or let shellf take it again: `systemctl --user restart shellf` (it re-locks from its
+   marker, `/run/user/1000/shellf/locked`). If shellf itself is broken:
+   `systemctl --user stop shellf`, then step 2.
+4. Last resort, if no locker can take over: end the session from the TTY,
+   `loginctl terminate-session <id>` (`loginctl list-sessions` shows it). Unsaved work in it
+   is lost. Hyprland 0.57.2 has no unlock dispatcher.
+- **Faillock lockout** (three wrong passwords within 15 min): the lock screen says until when
+  (10 minutes). Wait, or from a TTY as root: `faillock --user harsh --reset`.
+- **A stale marker** (shellf locks right after a login although nothing was locked, or promote
+  refuses with no lock up): `rm /run/user/1000/shellf/locked`. It's on tmpfs, cleared at
+  logout anyway.
+
+### What promoting Stage 8 changes on its own
+- Nothing locks differently: hypridle still runs swaylock until the handover. shellf can lock
+  (`qs ipc -p ~/.local/share/shellf-live call shellf lock`) and checks itself
+  (`… call shellf lockCheck` → `ready`).
+- `scripts/promote` and `scripts/rollback` refuse while shellf holds the lock.
+- check-live shows a `lock:` line.
+
+### Handover: swaylock → shellf (you run it)
+```sh
+~/src/shellf/scripts/lock-handover     # refuses unless the live shell runs Stage 8 and is ready
+loginctl lock-session                  # try it: shellf's lock screen
+```
+It backs up `~/.config/hypr/hypridle.conf` under `~/.local/state/shellf/lock-backup/<time>/`,
+replaces its one `lock_cmd` line with
+```
+lock_cmd = sh ~/.local/share/shellf-live/scripts/lock-cmd || pidof swaylock || swaylock --daemonize
+```
+and restarts hypridle in its own scope (it reads its config only at start; Hyprland's
+exec-once starts it at the next login as before). Everything else in the file stays.
+lock-cmd asks shellf (1 s at most) and succeeds only if shellf is locking or a lock is already
+up; shellf down, hung or refusing → swaylock locks, as today. The logic lives in that script
+because hypridle's config reads `$name` as its own variables. SUPER+L, idle, lid and every
+suspend already go through `loginctl lock-session`: nothing else changes.
+
+### Undo
+```sh
+~/.local/state/shellf/lock-undo        # a copy that works whatever the repo has checked out
+```
+Puts the backed-up hypridle.conf back (a version you changed meanwhile is kept in the backup's
+`changed-since/`), restarts hypridle and checks it runs: swaylock is the locker again. Exit 0 =
+done, 1 = something failed (it says what), 2 = nothing to undo.
+
+### Still unverified (Stage 8)
+- Everything on Hyprland and real hardware: only headless Sway so far. The live tests in
+  validation.md wait for your approval.
+- Hyprland's takeover after a shellf restart (from source and your config; Sway's was seen).
+- The hyprctl caps-lock path; more than one monitor (field on the focused output only).
+- MangoWC's behaviour when the lock client dies.
