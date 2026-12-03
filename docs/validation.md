@@ -23,8 +23,9 @@ error, `124` hang (the outer `timeout`). `qs` itself exits 255 if the config fai
 Artifacts (per-instance logs, screenshots, `results.json`) go to the out-dir.
 
 Always:
-- `qmllint` on all QML. Reported, not failing; any warning beyond these 6 needs a look.
-  The 6 accepted ones (Stage 1) are linter limitations, all checked at runtime:
+- `qmllint` on all QML. Reported, not failing; any warning beyond these 10 needs a look.
+  The 10 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, 4
+  more of the same kinds in Stage 3a, listed after these):
   - `NetworkModel.qml` `values` not found on `UntypedObjectModel`: the core types file
     does declare `values`. The linter doesn't resolve that type across modules.
   - `Compositor.qml` `value` not found on `QObject`: `LazyLoader.item` is typed `QObject`
@@ -35,6 +36,12 @@ Always:
   - `Bar.qml` `PanelWindow` not creatable: the types file registers only the abstract
     `Quickshell._Window/PanelWindow`, and Quickshell supplies the Wayland or X11
     implementation at runtime.
+  - Stage 3a: `Compositor.qml` `activate` not found on `QObject` (as `value` above);
+    `DebugPopover.qml` `PanelWindow` not creatable (as `Bar.qml`); and its `margins.top` and
+    `screen.height`: the core types file declares both `Margins.top` and
+    `QuickshellScreenInfo.height`, but the `_Window` module re-declares the two types as
+    opaque, so the linter can't see their fields. Both work (the popover sits at its slot's
+    height in the screenshots).
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -115,7 +122,43 @@ Stage 2 specifics (tray; the harness's private session bus, `tests/headless/sni-
 - Allowed in the log: the two popup warnings from opening a menu with no input event (see
   architecture, API notes), and the refusal warnings the test provokes.
 
-Last full run (stage-2x-followups, this machine): 64/64, exit 0.
+Stage 3a specifics (controls). Every instance runs with `SHELLF_DRY_RUN=1` (set by the
+driver after any per-instance env, so a test can't turn it off), stubs first on `PATH`
+(`tests/headless/stubs/`: `wpctl` and `brightnessctl` keep fake state in the instance's
+`stub-<tag>/`; `loginctl`/`systemctl` refuse and record; `stubs-mixer/pavucontrol`), and
+`PIPEWIRE_REMOTE` pointing nowhere. Nothing reaches the host's audio, backlight, power
+profile or session. All actions go through IPC `invoke`, i.e. the same `contract.invoke()`
+a click or key uses:
+- **Volume** (wpctl fallback, as PipeWire is unreachable): reads 40 % and "Stub Sink";
+  step +5 → 45 % (`set-volume … 0.45`); mute and unmute; an unlisted step (+7) refused;
+  `openMixer` launches the stub; a failing wpctl → `error` with its stderr and `retry`;
+  `retry` recovers.
+- **Brightness** (stub): reads 50 %; step −5 → 45 %; repeated steps stop at 1 %, never 0 %.
+- **Power profile:** if the host has power-profiles-daemon, `setProfile` is logged as a dry
+  run and the profile is unchanged; otherwise `profileState` says absent/error, no actions.
+- **Power:** lock runs at once (recorded, dry); reboot → `confirm` with `cancel,confirm`;
+  confirm runs it (dry); poweroff + cancel runs nothing; an unanswered logout expires after
+  `confirmMs` (1.5 s here); `confirm` with nothing pending is refused; closing the popover
+  over IPC cancels a pending poweroff.
+- **Workspace switch** (ext-workspace): a test window (a second `qs` with a
+  `FloatingWindow`, moved to workspace 2 by pid) keeps workspace 2 alive; `activate 2`
+  switches Sway; a slot with no workspace is refused.
+- **Keyboard** (`wtype -s 300`, popovers opened by IPC as a key bind would): volume popover
+  Return mutes (first button), Up steps +5, Tab then Return presses the next button (focus
+  kept across the update), Esc closes. Workspace popover Return switches to 2 and closes.
+  Power popover: Tab×4, Return → `poweroff?`; Return there hits **cancel** (focus moved to
+  the first button); again, then Tab, Return confirms (dry) and closes. Screenshots:
+  `popover-volume.ppm`, `popover-power-confirm.ppm`.
+- **Missing tools** (PATH holds only `sh` and `busctl`): brightness `unavailable`
+  "brightnessctl is not installed", not live; volume `error` naming wpctl; `openMixer`
+  disabled with "pavucontrol is not installed"; no warnings.
+- **Guards over the whole run:** no stub ever recorded a power command; no `udevadm
+  monitor` is left after the instances quit.
+- Allowed in the controls log: the refusals the test provokes, the dry-run lines, and
+  "Ignoring unexpected wl_keyboard.leave event" (from wtype's per-run virtual keyboard;
+  a bare layer surface logs it too). Every instance may log the PipeWire connect ERROR.
+
+Last full run (stage-3a-controls, this machine): 110/110, exit 0 (clock flip +111 ms).
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
@@ -156,7 +199,7 @@ Stage 1:
   zone (`timedatectl set-timezone <Zone>`, owner only: it is system config, and change it
   back after). Record whether the label follows: at once, at the next minute, or only
   after a restart. Then check `isoDate` too. If it lags until a restart, the likely cause
-  is the JS `Date` keeping its cached offset (see architecture.md, Risks 7), not
+  is the JS `Date` keeping its cached offset (see architecture.md, Risks 8), not
   `SystemClock`. Compare `qs ipc ... call shellf dump` with `date`.
 - With the bar's exclusive zone, tiled windows don't overlap it on either edge.
 - Cold start from the HDD: note the time to first content, but don't treat it as a regression.
@@ -194,13 +237,66 @@ Stage 2 (after the cutover; docs/cutover.md has the commands):
 - `UseQApplication` memory cost: measured on the Inspiron, +2.2 MB RSS (architecture,
   API notes). Tier C judges it.
 
+Stage 3a (controls; a dev instance next to the live bar, or after promotion):
+- **Hyprland dispatch (before workspace switching is enabled):**
+  `hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })'` must switch to workspace 3. Report
+  the output; it goes into architecture "API notes" and decides the adapter's dispatch.
+- **Done by the agent (dev instance, `SHELLF_DRY_RUN=1`, read-only):** Hyprland adapter;
+  volume via PipeWire (47 %, muted, "Built-in Audio Analog Stereo"); brightness 23 %
+  `intel_backlight`, `live: true`; profile `balanced` with all three; power `dry`;
+  workspace actions disabled with the dispatch-check reason; the battery popover opened
+  beside the dev bar with keyboard focus on its first button (screenshot), closed over IPC.
+- **Mouse on the bar:** left-click volume mutes and unmutes; the wheel over volume and
+  brightness steps 5 %; right-click volume opens its popover; a click on battery, power,
+  workspace, clock opens theirs. Clicking the same item again closes it.
+- **Keys in a popover on Hyprland:** Tab/Shift+Tab, Enter/Space, Up/Down on volume and
+  brightness, Esc. While a popover is open other windows get no keys (Exclusive); after
+  30 s idle it closes itself. Bind keys if you want them, e.g.
+  `qs ipc -p ~/.local/share/shellf-live call shellf popover volume ""` (your hyprland.lua; the
+  agent doesn't edit it).
+- **Outside changes show up:** brightness keys (hyprland.lua's brightnessctl binds) and
+  volume keys (wpctl binds) update the bar's percentages within a moment, without opening
+  anything.
+- **Power profile:** pick power-saver in the battery popover; `powerprofilesctl get` says
+  `power-saver`. Pick balanced again. (With `power.dryRun` it only logs.)
+- **Power, first with `"power": { "dryRun": true }`** in your config (bar shows `dry`): each
+  action logs `shellf power: dry run…` (`journalctl --user -u shellf`). Then for real:
+  **lock** (from the live unit, which has no session of its own: this checks the display
+  session lookup), **suspend** (expect the hypridle `before_sleep_cmd` lock first), and when
+  convenient **logout** (terminates the Hyprland session), **reboot**, **poweroff**, each
+  only after its confirm. A refusal (e.g. polkit) must show as `error` with the message.
+- **pavucontrol hand-off:** not installed here, so the button is disabled with the reason.
+  If you install it, it should launch.
+
 Later stages (listed now so they aren't forgotten):
-- Hyprland Lua dispatcher syntax: the owner runs a candidate `dispatch` string once and
-  records the result in architecture "API notes". This comes before any workspace action.
 - Notifications, tray and polkit ownership: needs the owner to swap shells for a session.
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.
 - MangoWC: install, run the same Stage 1 checklist with the ext-workspace adapter, and
   check multi-tag view. With two monitors, the same tag active on both shows on both bars.
+
+## Stage 3a checklist: Illuminated's interactions
+From Illuminated's source and config on disk (read-only): the default skin's rail
+(`skins/default/Rail.qml`, each part's `onClicked`/`onWheelStep`), `skin/Actions.qml`, the
+card adapters (`cards/kinds/Adapters.qml`, `artifacts/ServiceCard.qml`), `services/*State.qml`
+and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
+| Illuminated | what it did, how | shellf |
+|---|---|---|
+| Tray icon, left | deal the Tray sheet (item list) | tray icons on the bar: left activate (or menu), right menu, middle secondary, wheel scroll (Stage 2) |
+| Launcher icon, left | open its launcher | none on the bar; fuzzel on SUPER+R/SPACE (launcher stage) |
+| Workspace numeral, left | `HyprlandWorkspace.activate()` (Quickshell sends `hl.dsp.focus({workspace="N"})` in Lua mode); Mango: Ctrl/Shift-click adds a tag | popover slot buttons, `activate {slot}`: **ext-workspace done; Hyprland waits for the dispatch check**. Multi-tag Ctrl/Shift: not done (MangoWC untested) |
+| Layout icon, left | toggle dwindle/scrolling: `hyprctl eval 'hl.config({ general = { layout = … } })'` | not done (open question in requirements) |
+| Volume icon | left: Levels cards; **middle: mute**; wheel: ±5 % (PipeWire `audio.volume`) | **left: mute** (as asked); right: popover; wheel ±5 % (PipeWire, wpctl fallback) |
+| Levels cards: Sound | Return/click mutes; drag or wheel sets level; back: output list, click sets `preferredDefaultAudioSink`; "Mixer" opens its own audio page (sliders, mic mute/level, output/input choice) | popover shows level and default sink, mute, ±5 %, pavucontrol hand-off. **Not done:** choosing the output, microphone |
+| Levels cards: Light | drag or wheel sets brightness: `brightnessctl --class=backlight --device D --min-value=1 set N%` | wheel ±5 % on the bar and popover, floor 1 % (same tool) |
+| Network icon, left | Connections cards: Wi-Fi toggle, network list, Bluetooth toggle and devices | status only (3b) |
+| Battery icon, left | Battery cards: Charge (status, profile, remaining, charge limit from `charge_control_end_threshold`); Profile card: click cycles power-saver → balanced → performance | popover: state, percent, estimate, profile, a button per profile. **Not shown:** charge limit |
+| Power icon, left | Power cards: Sleep (back: Lock, Log Out; Log Out asks inline), Shut Down and Reboot (confirm after a 400 ms arm delay); commands `systemctl suspend`, `reboot`, `poweroff`, lock `illuminated lock`, logout `hyprctl dispatch hl.dsp.exit()` | popover: lock, suspend (at once), logout, reboot, poweroff (confirm, cancel first, 10 s expiry) via loginctl/systemctl. Suspend's lock comes from hypridle's `before_sleep_cmd`, not the shell |
+| Removable media (rail) | click mounts/opens, right-click device sheet, wheel cycles devices (UDisks2) | not done (storage stage) |
+| Clipboard icon, left | clipboard history sheet | not done |
+| Bell icon / clock, left | Correspondence cards (history, quiet-hours toggle) | clock opens a status popover; notifications stage later |
+| Dock | click focuses a window, Shift/middle brings it here, wheel scrolls | dropped by design (no taskbar) |
+| Cards, keyboard | Up/Down select, Return activate, Right/Left flip, PgUp/PgDn page, Esc back/close | popover: Tab/Shift+Tab, Return/Space, Up/Down (level or move), Esc |
+| Binds it owned | SUPER+SPACE launcher, SUPER+A Levels, SUPER+N history, SUPER+SHIFT+Q Power; XF86 volume/brightness/mic keys | XF86 keys: hyprland.lua (wpctl, brightnessctl); popovers: IPC `popover <name>`, for binds the owner adds |
 
 ## Tier C: primary target only (Intel iGPU, 1440p/60)
 - Every performance judgement: idle CPU/GPU use (the target is effectively zero at rest),

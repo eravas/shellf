@@ -1,9 +1,10 @@
 # Architecture
 
-Status: **Stage 2** (branch `stage-2-cutover`): Stage 1 (clock, battery, connectivity,
-current workspace, read-only) plus the SNI tray host, the first component with actions.
-Debug presentation only. shellf is the daily shell (docs/cutover.md). Later sections still
-describing future stages are marked as such.
+Status: **Stage 3a** (branch `stage-3a-controls`): Stage 2 (clock, battery, connectivity,
+current workspace, SNI tray) plus interactive controls: volume, brightness, power profile,
+session (power) actions and workspace switching, each driven by contract actions, with a
+keyboard-operable debug popover. Network and Bluetooth stay status-only (3b). Debug
+presentation only. shellf is the daily shell (docs/cutover.md).
 
 ## Layers
 ```
@@ -33,7 +34,8 @@ Rules:
 ## Directory layout
 ```
 shell.qml                     wiring: Config, models, contracts, Variants(screens) → Bar,
-                              one WorkspaceContract per bar; IpcHandler "shellf" (dump, quit)
+                              one WorkspaceContract per bar; IpcHandler "shellf" (dump, invoke,
+                              popover, quit); SHELLF_DRY_RUN
 config/
   Config.qml                  FileView (text) → parse.mjs, last-good, `values` + `status`
   parse.mjs                   pure: JSON text → {config, errors}, per-key defaults
@@ -43,6 +45,10 @@ model/
   BatteryModel.qml            UPower.displayDevice
   NetworkModel.qml            Networking singleton
   TrayModel.qml               SystemTray (SNI watcher + host), one bounded busctl probe, act()
+  AudioModel.qml              default sink: Quickshell PipeWire; wpctl fallback; act()
+  BrightnessModel.qml         brightnessctl (bounded) + `udevadm monitor` for changes; act()
+  ProfileModel.qml            power-profiles-daemon: busctl probe, then PowerProfiles; act()
+  PowerModel.qml              session actions via loginctl/systemctl, confirm step, dry run; act()
   compositor/
     Compositor.qml            the workspace model: probes, picks an adapter (LazyLoader),
                               re-exposes its `value`; kind "none" → unavailable
@@ -50,21 +56,25 @@ model/
     ExtWorkspaceAdapter.qml   Quickshell.WindowManager (ext-workspace-v1): MangoWC, Sway
   normalize.mjs               pure: raw service values → normalized model values
   lib/Deadline.qml            single-shot bounded-wait helper (Timer, no polling)
+  lib/Command.qml             one bounded command: run(argv, cb), SIGTERM/SIGKILL on deadline
 contract/
-  Contract.qml                base type: level, state, label, detail, actions, invoke(), snapshot()
-  shape.mjs format.mjs        common shape and shared states; Qt-style date tokens
-  clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs   pure derive() (+ tray validate())
-  ClockContract.qml BatteryContract.qml NetworkContract.qml WorkspaceContract.qml ConfigContract.qml
-  TrayContract.qml            invoke(): validate() in the contract, then the model's act()
+  Contract.qml                base type: level, state, label, detail, actions, handler,
+                              invoke() (shape.validate, then handler.act), snapshot()
+  shape.mjs format.mjs        common shape, shared states, action(), validate(); date tokens
+  clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs
+  volume.mjs brightness.mjs power.mjs                                   pure derive() (+ tray validate())
+  <Name>Contract.qml          one per component; TrayContract keeps its own validate()
 presentation/
   Bar.qml                     PanelWindow per screen; edge from config; one Loader slot per contract
-  debug/DebugItem.qml         generic: renders any Contract as text (level marker, label, state)
+  debug/DebugItem.qml         generic: any Contract as text; click/right-click/wheel by action roles
+  debug/DebugPopover.qml      generic: any Contract's detail and actions, keyboard-operable
   debug/TrayDebug.qml         tray: icons and clicks (the generic view can't show either)
   real/                       empty until visuals are in scope
 tests/
   static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
   scripts/promote-rollback.sh promote/rollback in a throwaway repo
   headless/sni-item.py        a test SNI item (PyGObject) for the tray checks
+  headless/stubs/ stubs-mixer/  wpctl, brightnessctl, loginctl, systemctl, pavucontrol stubs
   contract/ model/ config/    node tests (*.test.mjs)
   headless/run.sh driver.mjs  Tier A under headless Sway (see validation)
 ```
@@ -80,7 +90,7 @@ gets its own debug file only if the generic view hides something it needs to sho
 | `level` | `normal` \| `notice` \| `warning` \| `critical` | how loudly the presentation may speak |
 | `label` | string | shortest glanceable text (what the debug bar prints) |
 | `detail` | object | named fields below; always has `error` (string, empty unless `state` is `error` or `unavailable`) |
-| `actions` | list of `{id, label, enabled}` | invoked via `contract.invoke(id, arg)`; empty for every Stage 1 component; the tray has four |
+| `actions` | list of `{id, label, enabled, arg?, role?, closes?, reason?}` | invoked via `contract.invoke(id, arg)`; see "Actions" below. Clock, connectivity and config have none |
 
 Shared states, which never overlap:
 - **`loading`**: started, with no usable answer yet. This includes startup emptiness: the
@@ -98,6 +108,102 @@ Shared states, which never overlap:
   or no Wi-Fi or wired device.
 
 A component never shows blank. Each of these states has its own `label`.
+
+### Actions (Stage 3a)
+An action is `{ id, label, enabled, arg?, role?, closes?, reason? }`. `arg` is the exact
+argument a plain press sends, so one id can be listed several times (`step` +5 and −5,
+`activate` for slots 1..N). The hints let any presentation drive a component without
+knowing it: `role` is `primary` (a click on the bar item), `up`/`down` (wheel notches and
+arrow keys) or `dismiss` (run when a popover closes); `closes` says a popover should close
+after it; `reason` says why it is disabled.
+- **One path in:** `contract.invoke(id, arg)` runs the pure `shape.validate()` (the call must
+  match a listed action, id and argument exactly, and it must be enabled), and only then the
+  model's `act(id, arg)`. The tray keeps its own `validate()`: its arguments are per item and
+  per click. IPC `invoke` and every click and key go through the same function.
+- **Failures after acceptance** (a command that exits non-zero, a deadline) come back as
+  contract state: `detail.lastError` and level `notice`, or state `error` if the reading
+  itself failed. Readings with no event source (the wpctl fallback, brightnessctl) offer a
+  `retry` action in `error`.
+- **Bounded commands:** `model/lib/Command.qml`. One run at a time per instance, deadline
+  `deadlines.processMs`, SIGTERM then SIGKILL after 1 s. Every argv goes through
+  `sh -c 'command -v "$1" || exit 127; exec "$@"'`, so a missing program is exit 127 and
+  "<name>: not installed" in the contract. Without it, `Process` only logs a warning and
+  never emits `exited` (FailedToStart, process.cpp 0.3.2). `busy` is "a callback is
+  pending", not `Process.running`: Process emits `runningChanged` after `exited`, so a
+  binding on `running` still reads true inside the callback and a chained run is refused
+  (seen in the smoke run: the wpctl `inspect` after `get-volume` never started).
+- **Dry run:** `SHELLF_DRY_RUN=1` or `power.dryRun: true`. Session actions and power-profile
+  changes are logged and recorded (`detail.last`, `detail.profile` unchanged), never done.
+  The power label reads `dry` so the mode is visible on the bar. The harness forces it for
+  every instance.
+
+### Volume (Stage 3a)
+- **Back end:** `Pipewire.defaultAudioSink` with a `PwObjectTracker`; `audio.volume` (0–1,
+  can exceed 1) and `audio.muted` are written directly. Events, no polling.
+- **Fallback:** if Quickshell's PipeWire isn't ready by `serviceReadyMs` (it connects once at
+  start and doesn't retry: an ERROR line and `ready` false, probed with a bogus
+  `PIPEWIRE_REMOTE`), `wpctl get-volume`/`inspect`/`set-volume`/`set-mute` on
+  `@DEFAULT_AUDIO_SINK@`, bounded. Read once, and again after each action, so outside
+  changes aren't seen in that mode (`detail.backend` says which is in use).
+- **States:** `loading`, `ok`, `muted`, `absent` (PipeWire ready, no default sink), `error`
+  (neither path works; the message names both). **Label:** `47%`.
+- **Fields:** `percent`, `muted`, `sink` (description), `sinkName`, `backend`, `lastError`.
+- **Actions:** `toggleMute` (primary), `step {delta: ±volume.step}` (up/down; a step up never
+  lowers a level above 100 %, a step down clamps to 100 %), `openMixer` (launches
+  `pavucontrol` detached; enabled only if `command -v pavucontrol` found it at start;
+  **not installed on the Inspiron**), `retry` in `error`.
+
+### Brightness (Stage 3a)
+- **Back end:** `brightnessctl -m --class=backlight info` and `… -d <device> set N%`, bounded.
+  Changes from elsewhere (keys bound in hyprland.lua) arrive through a long-running
+  `udevadm monitor --kernel --subsystem-match=backlight`: the kernel emits a `change` uevent
+  on every sysfs brightness write (`backlight_device_set_brightness` →
+  `backlight_generate_event`), and each line triggers one re-read (a change during a read
+  queues one more). No polling. Without udevadm, `detail.live` is false and it re-reads
+  only after its own actions.
+- **States:** `loading`, `ok`, `unavailable` ("brightnessctl is not installed", or no
+  backlight device), `error` (+ `retry`). **Label:** `23%`.
+- **Actions:** `step {delta: ±brightness.step}` (up/down), floor **1 %** so the panel never
+  goes black. No primary: a click opens the popover.
+
+### Power profile and estimate (on the battery contract, Stage 3a)
+- `ProfileModel`: Quickshell's `PowerProfiles` can't say whether power-profiles-daemon
+  exists; it only logs. So one bounded `busctl --system get-property
+  org.freedesktop.UPower.PowerProfiles … ActiveProfile` first. "Not provided by any .service
+  files" → `absent`; other failures → `error`; success → the singleton is loaded (LazyLoader).
+- Battery `detail` gains `timeText` (`2h 05m left`, `40m to full`), `profileState`,
+  `profile` (`power-saver`/`balanced`/`performance`), `profiles`, `profileError`.
+- **Actions:** `setProfile {profile}` per available profile (the current one disabled). They
+  exist whatever the battery state, so a machine with no battery still gets them.
+- *Unverified:* before PowerProfiles' first `GetAll` returns, `profile` may read its default
+  for a moment.
+
+### Power (Stage 3a)
+- **Commands** (logind, the standard service): lock → `loginctl lock-session <display
+  session>`; logout → `loginctl terminate-session <display session>`; suspend, reboot,
+  poweroff → `systemctl <verb>`. shellf runs as a user unit outside any logind session (no
+  `XDG_SESSION_ID`; cgroup `user@1000.service/app.slice`, checked on the live instance), and
+  `loginctl lock-session` with no id locks "the session of the caller" (loginctl(1)). So the
+  display session is looked up first: `loginctl show-user "$(id -un)" -p Display --value`.
+- **Confirm:** `logout`, `reboot`, `poweroff` set `pending`. The contract then lists only
+  `cancel` (role `dismiss`, first) and `confirm`. It expires after `power.confirmMs` (10 s),
+  and closing the popover cancels it. `lock` and `suspend` run at once.
+- **States:** `idle`, `confirm`, `running`, `error` (`detail.error` = the command's stderr;
+  actions stay enabled). **Label:** `pwr`, `dry` in dry run, `reboot?` while confirming.
+
+### Popover (debug presentation, Stage 3a)
+- One per bar: `presentation/debug/DebugPopover.qml`, a layer surface (Overlay, exclusive
+  zone 0, so it sits beside the bar's zone) with `keyboardFocus: Exclusive`. It renders any
+  contract: label, state, every `detail` field, one button per action. It knows no component.
+- **Opening:** left click on a bar item runs its `primary` action if enabled, otherwise opens
+  the popover; right click always opens it; the wheel runs `up`/`down`. By keyboard: IPC
+  `popover <component> <output>`, meant for a compositor key bind (the bar itself takes no
+  keyboard). Tab/Shift+Tab move, Enter/Space press, Up/Down run `up`/`down` (or move when
+  there are none), Esc closes. Focus starts on the first enabled button; when the action
+  list changes it goes back to the first (power's `cancel`), otherwise it stays put.
+- It closes itself after 30 s without input, so a forgotten popover can't hold the
+  keyboard. Clicking outside it does **not** close it (a layer surface gets no outside
+  clicks); Esc, the same bar item, or the IPC toggle do.
 
 ## Normalization (model layer)
 The model hands the contract clean, unit-consistent values. `derive()` never sees raw
@@ -143,7 +249,7 @@ unit-tested like `derive()`.
 - **Label:** `"87%"`, or `"—"` with `state` saying why.
 - **Level:** `critical` when discharging at ≤ `battery.criticalPercent`, `warning` at ≤
   `battery.warnPercent`, `notice` for `error` or `unknown`, otherwise `normal`.
-- **Actions:** none in Stage 1. Power profiles are a later candidate.
+- **Actions:** `setProfile` (Stage 3a, below).
 - **Trigger:** UPower D-Bus property changes, delivered by Quickshell. No polling.
 
 ### Connectivity
@@ -205,9 +311,12 @@ unit-tested like `derive()`.
 - **Label:** `slot` as a numeral, used in the debug bar only. The real presentation draws the
   slot's symbol.
 - **Level:** `notice` when any other slot is urgent, otherwise `normal`.
-- **Actions:** none. Stage 1 is **read-only** on every compositor. Later candidates are
-  `activate(slot)`, `next` and `prev`, gated on `adapter.canActivate`, and on Hyprland on
-  the dispatcher-syntax check.
+- **Actions (Stage 3a):** `activate {slot}` for slots 1..count, `closes` set. Enabled when the
+  adapter `canActivate`, the slot isn't current, and (ext-workspace) a workspace with that
+  index exists in this output's group; Hyprland would create it. `detail.existingSlots` lists
+  this output's. On ext-workspace it calls `Windowset.activate()`. **On Hyprland it is off**
+  (`canActivate: false`, reason "Hyprland switching waits for the Lua dispatch check") until
+  the owner has run the dispatch by hand (validation, Tier B).
 - **Trigger:** compositor events through the adapter. No polling.
 
 ### Tray (Stage 2)
@@ -245,7 +354,8 @@ value: { kind:          "hyprland" | "ext-workspace" | "none"
          status:        "loading" | "ready" | "unavailable" | "error";  error: string
          focusedOutput: string | null   // null on ext-workspace: the protocol has no focus
          workspaces:    [{ key, index /* int|null */, name, output, active, focused, urgent }] }
-canActivate: bool    // reported, not used in Stage 1; no activate() exists yet
+canActivate: bool, activateNote: string   // also inside `value`
+activate(output, slot) → "" | error       // Compositor.activate routes to the loaded adapter
 ```
 - **Selection** (`compositor` in config, default `auto`):
   1. **Hyprland only if its socket answers.** An inherited `HYPRLAND_INSTANCE_SIGNATURE`
@@ -327,6 +437,9 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
   "workspaces": { "count": 6, "names": [] },
   "clock":      { "format": "HH:mm", "dateFormat": "ddd d MMM" },
   "battery":    { "warnPercent": 20, "criticalPercent": 10 },
+  "volume":     { "step": 5 },
+  "brightness": { "step": 5 },
+  "power":      { "dryRun": false, "confirmMs": 10000 },
   "deadlines":  { "serviceReadyMs": 8000, "processMs": 3000 }
 }
 ```
@@ -428,6 +541,15 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `qs ipc --pid <pid> call <target> <fn>` + `IpcHandler` | **verified** (headless runs, live check) | Typed functions (`function dump(): string`) are callable from the CLI. Used by the harness. |
 | FileView watch + atomic rename | **verified** (headless run) | Writing a temp file and renaming it over the config still triggers `fileChanged`. |
 | NM connectivity on the Inspiron | **observed** (`nmcli`, `busctl`, read-only) | `nmcli networking connectivity` → `full`; `nmcli general` → `connected  full`. `ConnectivityCheckEnabled` true, URI `http://ping.archlinux.org/nm-check.txt` (Arch's packaged default). So `limited`/`portal` can be reported here. |
+| `HyprlandWorkspace.activate()` (Lua mode) | **verified in source** ([workspace.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/workspace.cpp)), 0.3.2 | With `usingLua` it dispatches `hl.dsp.focus({ workspace = "<name>" })` (name quoted), else `workspace <name>`. Only for workspaces that exist. The owner's hyprland.lua binds SUPER+N to `hl.dsp.focus({ workspace = N})`. Illuminated's logout used `hyprctl dispatch hl.dsp.exit()` in Lua mode. **Whether `hyprctl dispatch '<lua expression>'` works on 0.57.2 is unverified**: it's the owner's manual check (validation, Tier B). |
+| `Windowset.activate()` | **verified** (types file; headless run, Sway 1.12) | Switched Sway to workspace 2 from the contract. Sway only lists workspaces that exist, and drops an empty one once left. A new window lands on the workspace its launcher was exec'd from (*inference*: the test window spawned from the driver appeared on 1 while 2 was focused). |
+| Pipewire (`defaultAudioSink`, `PwNodeAudio.volume`/`muted`, `description`, `nickname`, `ready`) | **verified** (types file; probe on live Hyprland, read-only; headless) | Live: sink `alsa_output.pci-0000_00_1f.3.analog-stereo`, description "Built-in Audio Analog Stereo", nickname "ALC3246 Analog", volume 0.474, muted. With `PIPEWIRE_REMOTE` pointing nowhere: `ERROR quickshell.service.pipewire.loop: Failed to connect pipewire context. Errno: 112`, `ready` false, no retry seen. Writes not exercised on the live session (they'd change the owner's volume): Tier B. |
+| `PowerProfiles` (`profile` rw, `hasPerformanceProfile`) | **verified in source** ([powerprofiles.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/upower/powerprofiles.cpp)); read on live Hyprland | Talks to `org.freedesktop.UPower.PowerProfiles`; if absent it tries to D-Bus-activate it and only logs on failure. Enum `PowerSaver 0`, `Balanced 1`, `Performance 2`. Setting needs a connected interface (else qCritical). Live read: `balanced`, all three profiles. |
+| `Process` start failure | **verified in source** ([process.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp)) | FailedToStart → `qWarning` "Process failed to start…", process dropped, `runningChanged`, **no `exited`**. `runningChanged` is emitted *after* `exited` on a normal finish. `startProcessIfReady()` clears its target flag when it starts, so starting again from inside `exited` works. The destructor `kill()`s a running child (checked: no `udevadm monitor` left after any harness instance quit). |
+| `Quickshell.execDetached(list)` | **verified** (types file) | Used for pavucontrol. Not exercised with the real program (not installed); a PATH stub was launched. |
+| Backlight uevents | **verified in source** ([backlight.c](https://github.com/torvalds/linux/blob/master/drivers/video/backlight/backlight.c), master; Inspiron runs 7.3.6) | `backlight_device_set_brightness()` ends with `backlight_generate_event(…, BACKLIGHT_UPDATE_SYSFS)` → `kobject_uevent_env(KOBJ_CHANGE)` + `sysfs_notify(actual_brightness)`. `udevadm monitor --kernel` runs as the user. That a key press on the Inspiron shows up in the contract: Tier B. |
+| `brightnessctl -m` | **observed** (Inspiron) | `intel_backlight,backlight,1725,23%,7500`. |
+| Layer-shell keyboard with wtype (test only) | **observed** (headless Sway, probe) | Each `wtype` run adds a virtual keyboard; Sway moves keyboard focus away and back (Qt logs "Ignoring unexpected wl_keyboard.leave event", with a bare `PanelWindow` too), and a key sent at once can be lost. `wtype -s 300` delivers reliably. On Hyprland the popover took focus (focus ring on the first button in a screenshot); typing in it on Hyprland: Tier B. |
 | MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
 
 ## Risks
@@ -437,29 +559,34 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    (Stage 2: `qs --version` doesn't print it, but every launch still logs it. The daily
    shell runs under systemd with crash restarts for this reason.)
 2. **Hyprland switching:** ext-workspace refuses activation on Hyprland
-   (`canActivate: false`), and the Lua-mode dispatcher syntax is unverified. Stage 1 is
-   read-only on every compositor. Hyprland switching waits for a manual syntax check.
+   (`canActivate: false`), and the Lua-mode dispatcher syntax is unverified. Stage 3a
+   switches on ext-workspace only; Hyprland waits for the owner's manual dispatch check.
 3. **MangoWC is untested.** It isn't installed here, and Codex's cloud can't run it. The
    ext-workspace path is exercised on Sway, which only stands in for it.
-4. **Session-bus singletons collide with the running shell.** *Stage 2:* after the cutover
+4. **Tests and the host's system services.** The harness has a private session bus but shares
+   the host's system bus, PipeWire socket and backlight. So every instance is dry-run
+   (power, profiles), points `PIPEWIRE_REMOTE` nowhere, and has stubs first on `PATH`
+   (wpctl, brightnessctl, and refusing loginctl/systemctl, whose records must stay empty).
+   A new control that touches the system must be covered the same way before it is tested.
+5. **Session-bus singletons collide with the running shell.** *Stage 2:* after the cutover
    shellf owns the SNI watcher and host; notifications are mako's (interim, see
    docs/cutover.md); nothing runs a polkit agent (Illuminated's was off too). Before it,
    notifications were owned by the Illuminated shell. Testing
    these needs `dbus-run-session` under headless Sway. Polkit is per logind session, so a
    real test means swapping shells: a manual, owner-run check.
-5. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides
+6. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides
    what happens. Hyprland's behaviour is unverified here; check it before the lock
    replaces the current locker.
-6. **Video cost on weak hardware.** Decoding works, but CPU/GPU cost on HD 620 + HDD is
+7. **Video cost on weak hardware.** Decoding works, but CPU/GPU cost on HD 620 + HDD is
    unmeasured. Clips must stop after playing, and a paused `MediaPlayer` must leave no
    timers. A first measurement on the Inspiron is a manual check (validation, Tier B). The
    real numbers come from the primary target.
-7. **Suspend/resume staleness** of the minute clock (inference, above). **Time-zone
+8. **Suspend/resume staleness** of the minute clock (inference, above). **Time-zone
    changes** are unchecked: `SystemClock` may follow them, but the JS `Date` that
    `ClockModel` reads (`getHours()`) may keep the old offset. Qt's QML `Date` has a
    `timeZoneUpdated()` hook for that (present in `libQt6Qml` 6.12.1; behaviour not tested).
    Manual check (validation, Tier B).
-8. **Hyprland only lists workspaces that exist.** Fixed slots must come from config, and
+9. **Hyprland only lists workspaces that exist.** Fixed slots must come from config, and
    an empty slot can't be "seen" until it exists.
 
 ## Brief vs findings
