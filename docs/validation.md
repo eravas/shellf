@@ -4,13 +4,23 @@ Three tiers. Each stage lists its checks under the tier that can run them. Anyth
 can't judge is passed down explicitly, never assumed.
 
 ## Tier A: automatic (headless Sway; Codex cloud or this machine)
-Harness: `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK
-dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway -c <cfg>`.
-The sway config starts `timeout N qs -p <repo>` with `exec`, so `qs` inherits the nested
-`WAYLAND_DISPLAY`. `qs` is ended by `timeout` or kill; `Qt.quit()` does nothing in
-Quickshell. Screenshots come from `grim -o HEADLESS-1`. Unsetting
-`HYPRLAND_INSTANCE_SIGNATURE` is required: when run from a Hyprland session it is
-inherited. This tier never touches the live session's buses or compositor.
+Run: `tests/static.sh` (static checks and node tests), then `tests/headless/run.sh [out-dir]`
+(`QUICK=1` skips the minute-boundary wait, about a minute).
+
+Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK
+dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 240 sway`.
+The sway config `exec`s `tests/headless/driver.mjs`, so the driver and every `qs` it
+starts inherit the nested `WAYLAND_DISPLAY`. Unsetting `HYPRLAND_INSTANCE_SIGNATURE` is
+required: when run from a Hyprland session it is inherited. This tier never touches the
+live session's buses or compositor. Screenshots come from `grim -t ppm -o HEADLESS-1`.
+
+**Outcomes are distinct; nothing ends by timeout in a passing run.** The driver reads each
+instance's contracts with `qs ipc --pid <pid> call shellf dump`, decides pass/fail itself,
+and ends the instance with `qs ipc … call shellf quit` (`Qt.quit()`, which works once
+startup has finished). The instance must then exit 0 within 5 s, or that is a failure.
+Every wait in the driver is bounded. Exit codes: `0` pass, `1` a check failed, `2` harness
+error, `124` hang (the outer `timeout`). `qs` itself exits 255 if the config fails to load.
+Artifacts (per-instance logs, screenshots, `results.json`) go to the out-dir.
 
 Always:
 - `qmllint` on all QML (expect Quickshell types to be partly unknown to the linter; track
@@ -18,9 +28,10 @@ Always:
 - **Layer check:** `presentation/` imports none of `Quickshell.Services`,
   `Quickshell.Networking`, `Quickshell.Hyprland`, `Quickshell.WindowManager`, and nothing
   from `model/` (any `import` whose path contains `model/`) (grep, fail on hit).
-- **Pure modules:** no `.mjs` file contains `Qt.` or a QML `import` (grep, fail on hit).
-- **No rest animation:** grep for `running: true` Timers with `repeat: true`, and for
-  `Animation`s with `loops: Animation.Infinite`. Each hit needs a justification comment.
+- **Pure modules:** no `.mjs` file contains `Qt.`, a QML `import`, or object spread
+  (Qt 6.12's QML engine rejects `{ ...x }`; node doesn't) (grep, fail on hit).
+- **No rest animation:** grep for `repeat: true` and `loops: Animation.Infinite`. Each hit
+  needs a `rest-ok:` justification comment on the same line.
 - `node --test tests/model`: `normalize.mjs`, covering UPower `percentage` 0–1 → 0–100,
   `timeToEmpty`/`timeToFull` nulled unless discharging/charging (including the bogus
   value seen while full on AC), and Wi-Fi signal scaling and workspace index rules.
@@ -31,7 +42,9 @@ Always:
   active slots, and the same slot active on two outputs (MangoWC).
 - `node --test tests/config`: `parse.mjs` on valid JSON, a comment (rejected), empty text,
   a non-object, and an invalid value next to valid ones (only that key falls back).
-- The shell starts and loads its config with no QML errors in the log.
+- The shell starts and loads its config with no warnings or errors in the log (allow-list:
+  the Qt ABI warning, the portal app-ID warning, and `shellf config:` lines during config
+  tests).
 
 Stage 1 specifics:
 - **Bar geometry:** `edge: "left"` and `"right"` each give a full-height strip of
@@ -44,23 +57,29 @@ Stage 1 specifics:
 - **Workspace:** `swaymsg workspace 3` changes the contract's `slot` to 3. A named
   workspace gives `unmapped`. The contract has no actions (Stage 1 is read-only).
 - **Two outputs:** `swaymsg create_output` adds `HEADLESS-2`. Put workspace 1 on
-  `HEADLESS-1` and workspace 2 on `HEADLESS-2`: each bar's contract shows its own slot,
-  and `outputFocused` follows `swaymsg focus output`.
+  `HEADLESS-1` and workspace 2 on `HEADLESS-2`: each bar's contract shows its own slot.
+  `outputFocused` is `null` (ext-workspace has no focus; it is tested on Hyprland, Tier B).
+  `swaymsg output HEADLESS-2 unplug` removes that bar.
 - **Config live reload:** with `qs` running, write invalid JSON (and separately a
   `// comment`) to the config: the `config` contract goes to `error` with the parse
   message, and the previous edge and thickness stay in force. Restore valid JSON: `error`
-  clears. Write valid JSON with `bar.edge: "top"`: only `edge` falls back to `left`.
-- **Clock:** the contract changes exactly once across a minute boundary. Log timestamps
-  must be within 1 s of `:00`, and there are no other updates in between.
+  clears. Write valid JSON with `bar.edge: "top"`, by temp-file-and-rename as editors do:
+  only `edge` falls back to `left`, and the watch survives the rename. A missing config file
+  gives `absent` and defaults.
+- **Clock:** the contract changes exactly once across a minute boundary, within 1 s of
+  `:00` on either side. `SystemClock` may flip up to 0.5 s early by design; seen at :59.95.
 - **Battery:** UPower is on the *system* bus, so `dbus-run-session` doesn't hide it. The
   harness sees the host's battery (on Codex's cloud, probably none, which gives `absent`
   or `unavailable`). Check "a non-blank state". The `unavailable` and `error` paths are
   covered by the `derive()` tests.
 - **Connectivity:** whatever the host NM reports. The real check is "a non-blank state".
   The `unavailable` path is covered by `derive()` tests.
-- **Deadline:** an adapter forced to `"hyprland"` under Sway goes `loading` → `error`
-  within `serviceReadyMs`, with the deadline text in `detail.error`. Under `auto` with no
-  supported compositor, the result is `unavailable`.
+- **Deadline:** an adapter forced to `"hyprland"` under Sway (with `serviceReadyMs: 1500`)
+  goes `loading` → `error`, with the deadline text in `detail.error`.
+- **Not testable under Sway:** `auto` with no supported compositor → `unavailable`, since
+  Sway always offers ext-workspace. That path is covered by the `derive()` tests only.
+
+Last full run (Stage 1, this machine): 37/37, exit 0.
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
@@ -70,14 +89,32 @@ Run a test instance with `qs -p <repo>` next to the live bar. Never restart or k
 live bar. Inspect with `grim -o eDP-1`, then kill the test instance.
 
 Stage 1:
-- The Hyprland adapter is selected and `usingLua` is true. The workspace slot follows
+- How to look: `SHELLF_CONFIG=<scratch.json> qs -p <repo> &`, then
+  `qs ipc --pid <pid> call shellf dump`, then `qs ipc --pid <pid> call shellf quit`.
+- The Hyprland adapter is selected ("socket answered j/version"). The workspace slot follows
   keyboard workspace switching, including right after startup (the null-until-IPC window).
+  `outputFocused` is `true` on the focused monitor.
+  *Done by the agent once (Stage 1, read-only):* adapter `hyprland`, slot matched
+  `hyprctl` (2), `outputFocused: true`, all contracts non-blank; debug strip full height,
+  beside the live bar. The switching, startup-window and `usingLua` parts are still open.
+  (`usingLua` isn't read in Stage 1; nothing depends on it until workspace actions.)
 - A special or named workspace gives `unmapped`.
 - Startup: the workspace contract shows `loading` (not blank) until Hyprland's first IPC
   round trip, then `ok`.
 - Unplug and replug AC: battery `charging`, `discharging` and `notCharging`, and the
   thresholds by eye at low charge.
 - Turn Wi-Fi off and on, and roam: `radioOff`, `offline`, `connecting`, `online`.
+- **Connectivity checking:** on this Inspiron NM's check is **on** (`nmcli networking
+  connectivity` → `full`; `ConnectivityCheckEnabled` true, Arch's default URI
+  `http://ping.archlinux.org/nm-check.txt`), so `limited` and `portal` can be reported. To
+  see `portal`, join a captive network; to see `limited`, block that URI upstream. On the
+  primary target, check the same two things (`nmcli networking connectivity`, `busctl
+  get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager
+  org.freedesktop.NetworkManager ConnectivityCheckEnabled ConnectivityCheckUri`). If it
+  always says `unknown`, checking is off. Then limited/portal detection needs a root-owned
+  NM drop-in (`/etc/NetworkManager/conf.d/*.conf`, `[connectivity]` with `uri=`), which
+  the owner adds; the agent never changes system config. Until then the contract shows
+  `online` with `connectivityChecked: false`.
 - Suspend and resume: how long the clock shows a stale minute (expected < 60 s; record it).
 - With the bar's exclusive zone, tiled windows don't overlap it on either edge.
 - Cold start from the HDD: note the time to first content, but don't treat it as a regression.

@@ -1,7 +1,8 @@
 # Architecture
 
-Status: **proposal (Stage 0)**. Nothing below is built yet. Stage 1 implements the clock,
-battery, connectivity and current-workspace components with the debug presentation.
+Status: **Stage 1 built** (branch `stage-1-core`): clock, battery, connectivity and
+current workspace, read-only, debug presentation only. Later sections still describing
+future stages are marked as such.
 
 ## Layers
 ```
@@ -24,42 +25,45 @@ Rules:
   same file is loaded by QML (`import "derive.mjs" as D`) and by `node --test`.
   Verified both ways, including a relative `import` between two `.mjs` files (see API notes).
 - `model/` holds no `Item`s or windows. `Timer`, `Process` and service singletons are fine.
+  Model files use `Scope` as their root and `LazyLoader` (not the visual `Loader`).
+- **Qt 6.12's QML engine rejects object spread** (`{ ...x }`) in `.mjs`, though node
+  accepts it. Use `Object.assign`. Array spread is fine. `tests/static.sh` greps for it.
 
-## Proposed directory layout
+## Directory layout
 ```
-shell.qml                     root: Config, compositor adapter, Variants(screens) → Bar,
-                              one WorkspaceContract per bar (bound to that screen's name)
+shell.qml                     wiring: Config, models, contracts, Variants(screens) → Bar,
+                              one WorkspaceContract per bar; IpcHandler "shellf" (dump, quit)
 config/
-  Config.qml                  singleton: FileView (text) → parse.mjs, last-good, contract
+  Config.qml                  FileView (text) → parse.mjs, last-good, `values` + `status`
   parse.mjs                   pure: JSON text → {config, errors}, per-key defaults
-  defaults.json               every key with its default
-  config.example.json
+  defaults.mjs                every key with its default (one source for QML and node)
 model/
   ClockModel.qml              SystemClock (minute precision)
   BatteryModel.qml            UPower.displayDevice
   NetworkModel.qml            Networking singleton
-  WorkspaceModel.qml          reads only the adapter interface below
   compositor/
-    Compositor.qml            probes, picks an adapter (Loader), re-exposes its interface
+    Compositor.qml            the workspace model: probes, picks an adapter (LazyLoader),
+                              re-exposes its `value`; kind "none" → unavailable
     HyprlandAdapter.qml       Quickshell.Hyprland
     ExtWorkspaceAdapter.qml   Quickshell.WindowManager (ext-workspace-v1): MangoWC, Sway
-    NullAdapter.qml           status "unavailable"
   normalize.mjs               pure: raw service values → normalized model values
   lib/Deadline.qml            single-shot bounded-wait helper (Timer, no polling)
 contract/
-  Contract.qml                base type: level, state, label, detail, actions, invoke()
+  Contract.qml                base type: level, state, label, detail, actions, invoke(), snapshot()
+  shape.mjs format.mjs        common shape and shared states; Qt-style date tokens
   clock.mjs battery.mjs network.mjs workspace.mjs config.mjs   pure derive() functions
-  ClockContract.qml BatteryContract.qml NetworkContract.qml WorkspaceContract.qml
+  ClockContract.qml BatteryContract.qml NetworkContract.qml WorkspaceContract.qml ConfigContract.qml
 presentation/
-  Bar.qml                     PanelWindow per screen; edge from Config; one slot per component
-  debug/DebugItem.qml         generic: renders any Contract as text (state, level, label, detail)
+  Bar.qml                     PanelWindow per screen; edge from config; one Loader slot per contract
+  debug/DebugItem.qml         generic: renders any Contract as text (level marker, label, state)
   real/                       empty until visuals are in scope
 tests/
-  contract/*.test.mjs         node tests for each derive()
-  model/normalize.test.mjs    node tests for normalize.mjs
-  config/parse.test.mjs       node tests for parse.mjs
-  headless/run.sh             headless Sway + dbus-run-session harness, grim screenshot
+  static.sh                   layer/pure/rest checks, node tests, qmllint count
+  contract/ model/ config/    node tests (*.test.mjs)
+  headless/run.sh driver.mjs  Tier A under headless Sway (see validation)
 ```
+Every model and contract exposes one plain `value`/`out` object, so a binding re-derives
+the whole contract on any change. Changes are event-driven and rare, so this is cheap.
 One generic `DebugItem` satisfies "every component keeps a debug presentation". A component
 gets its own debug file only if the generic view hides something it needs to show.
 
@@ -141,6 +145,11 @@ unit-tested like `derive()`.
   without `check`. So no `nmcli` fallback is needed. Mapping, when a device is connected:
   `Full` → `online`; `Limited` → `limited`; `Portal` → `portal`; `None` → `offline`;
   `Unknown` → `online` with `connectivityChecked` false (NM's check is off or hasn't run).
+- **Readiness:** the backend is chosen synchronously when `Networking` is created
+  (`None` → `unavailable` at once). Devices arrive asynchronously, so "no devices yet" is
+  `loading` until `serviceReadyMs`, then `error`. *Limitation:* an NM that really has no
+  devices at all also ends as `error`, not `absent`. (`absent` means devices exist but
+  none is Wi-Fi or wired.) Whether NM's loopback shows up in `devices` is unverified.
 - **Choosing the device:** Quickshell does **not** expose NM's `PrimaryConnection`. The
   model approximates it: a connected wired device beats Wi-Fi. If nothing is connected, a
   device that is `Connecting` gives `connecting`. *Known gap:* with wired and Wi-Fi both
@@ -178,14 +187,14 @@ unit-tested like `derive()`.
 - **Trigger:** compositor events through the adapter. No polling.
 
 ## Compositor adapter
-`WorkspaceModel` only ever sees this interface:
+Each adapter exposes one plain `value` (what the workspace contract reads), plus
+`canActivate`:
 ```
-kind:          "hyprland" | "ext-workspace" | "none"
-status:        "loading" | "ready" | "unavailable" | "error";  error: string
-focusedOutput: string
-workspaces:    [{ key, index /* int|null */, name, output, active, focused, urgent }]
-canActivate:   bool        // reported, not used in Stage 1
-activate(key)              // not called in Stage 1
+value: { kind:          "hyprland" | "ext-workspace" | "none"
+         status:        "loading" | "ready" | "unavailable" | "error";  error: string
+         focusedOutput: string | null   // null on ext-workspace: the protocol has no focus
+         workspaces:    [{ key, index /* int|null */, name, output, active, focused, urgent }] }
+canActivate: bool    // reported, not used in Stage 1; no activate() exists yet
 ```
 - **Selection** (`compositor` in config, default `auto`):
   1. **Hyprland only if its socket answers.** An inherited `HYPRLAND_INSTANCE_SIGNATURE`
@@ -203,15 +212,25 @@ activate(key)              // not called in Stage 1
   3. Otherwise `none`, which gives the contract state `unavailable`. That's a detection
      result, not a hung wait.
 
-  A forced `compositor: "hyprland"` skips the probe and loads the adapter directly, so a
-  wrong setting shows as `error` at the deadline. `Compositor.qml` loads only the chosen
-  adapter via `Loader`, so the Hyprland singleton is never touched unless step 1 succeeded
-  or it was forced.
+  A forced `compositor: "hyprland"` (or `"ext-workspace"`) skips detection and loads that
+  adapter directly, so a wrong setting shows as `error` at the deadline. `Compositor.qml`
+  loads only the chosen adapter via `LazyLoader`, so the Hyprland singleton is never
+  touched unless step 1 succeeded or it was forced. Changing `compositor` in the config
+  re-runs detection. Every choice is logged with its reason (`shellf compositor: selected …`).
+  *Implementation notes:* a missing socket fails synchronously inside `connected = true`, so
+  the deadline is armed first and failures are handled on the next event-loop turn
+  (`Qt.callLater`). `WindowManager.windowsets` has no notify signal, so it is followed by a
+  binding, not `Connections`.
 - **Hyprland:** `Hyprland.workspaces`, `focusedWorkspace` and `focusedMonitor`. Index
   rules are under "Normalization". Named and special workspaces map to the `unmapped` state.
-- **ext-workspace:** `index` comes from `coordinates[0]` when present. Otherwise it is the
-  position of a name match in `workspaces.names`, or the order in the list. *Inference:*
-  MangoWC doesn't seem to set coordinates (see notes).
+- **ext-workspace:** `index` is the leading integer of the name (`"3"`, `"3: www"`), else the
+  position of a name match in `workspaces.names`, else `coordinates[0]`, else null
+  (`unmapped`). Changed in Stage 1 from "coordinates first, then list order": Sway sets no
+  coordinates and lists only existing workspaces, so list order mapped named workspaces to
+  wrong slots. Hyprland's ext-workspace reported `coordinates [2]` for workspace `"2"`, so
+  coordinates look 1-based there (*inference*). MangoWC doesn't seem to set coordinates; if
+  its tag names aren't numbers, set `workspaces.names` to match them.
+- A workspace group spanning several outputs is listed once per output.
 - **Slots:** the workspace model maps `index` to slots `1..workspaces.count` from config.
   Hyprland only lists workspaces that exist, so slots come from config, not from the
   compositor list. Workspaces outside the slot range are `unmapped`.
@@ -229,10 +248,18 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 - **Parse failure** (bad syntax, comments, not an object, or an empty or half-written file
   caught mid-save): keep the **last good config** in force, and set the `config` contract
   to `error` with the parse message and "using last good config". At startup, with no
-  last good config, use `defaults.json` with the same error. The next good save clears it.
+  last good config, use the defaults with the same error. The next good save clears it.
 - **Invalid values** in a file that parses: each bad key falls back to its default, and the
-  contract shows `error` with detail naming the key. Missing keys take `defaults.json`
-  silently (that's normal). A missing file means all defaults, contract state `absent`.
+  contract shows `error` with detail naming the key. Missing keys take the defaults
+  (`config/defaults.mjs`) silently; that's normal. Unknown keys (typos) are reported as
+  errors and ignored. `criticalPercent` above `warnPercent` resets both. A missing file
+  means all defaults, contract state `absent`. *Unverified:* whether creating the file
+  later is noticed without a restart (FileView watches the file, not the directory).
+- **Watching survives atomic saves** (write temp file, rename over), as editors do:
+  verified by the headless harness.
+- `SHELLF_CONFIG` overrides the path (used by tests and the live visual check).
+- Bars are created only after the config is read or found missing, so a bar never starts
+  on the wrong edge.
 - Nothing fails silently; the debug bar shows the `config` contract.
 ```json
 {
@@ -248,9 +275,10 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 - **Edge:** `Bar.qml` sets `anchors { left: edge === "left"; right: edge === "right"; top: true; bottom: true }`
   and `exclusiveZone: thickness`. Any value other than `left` or `right` is a config error,
   and the bar falls back to `left`.
-- **Presentation:** each bar slot is a `Loader` with `source:
-  presentation/<mode>/<Component>.qml`. If a `real` file is missing, the slot loads the
-  debug one and logs it. Stage 1 ships only `debug`.
+- **Presentation:** each bar slot is a `Loader`. Mode `debug` loads the generic
+  `debug/DebugItem.qml`; mode `real` loads `real/<Component>.qml` (e.g. `real/Clock.qml`).
+  If that file is missing, the slot logs it and loads the debug one. Stage 1 ships only
+  `debug`.
 - **Deadlines:** `serviceReadyMs` defaults to 8 s because the Inspiron's HDD makes cold
   starts slow. Tune it on the primary target.
 
@@ -294,7 +322,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `WlrLayershell.layer` (`Background`/`Bottom`/`Top`/`Overlay`), `namespace`, `keyboardFocus` (`None`/`Exclusive`/`OnDemand`) | **verified** (types file, probe) | |
 | `Variants { model: Quickshell.screens }` | **verified** (types file, probe) | `ShellScreen` has `name`, geometry and DPR. |
 | `SystemClock` precision `Minutes` | **verified** ([clock.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/clock.cpp)) | Fires on the minute boundary and re-aligns every tick. *Inference:* QTimer runs on the monotonic clock, so after resume from suspend the clock may show a stale minute for up to 60 s. Manual check. |
-| `Quickshell.Hyprland` `Hyprland` singleton | **verified** (types file, probe on live Hyprland) | `focusedMonitor`, `focusedWorkspace`, `workspaces`, `monitors`, `toplevels`, `rawEvent(event)`, `dispatch(str)`, `usingLua`. **Null until the first IPC round trip**, so a deadline is needed. Workspace: `id`, `name`, `active`, `focused`, `urgent`, `hasFullscreen`, `monitor`, `toplevels`. No `refresh*` methods are exposed in the types file. |
+| `Quickshell.Hyprland` `Hyprland` singleton | **verified** (types file, probe on live Hyprland) | `focusedMonitor`, `focusedWorkspace`, `workspaces`, `monitors`, `toplevels`, `rawEvent(event)`, `dispatch(str)`, `usingLua`. **Null until the first IPC round trip**, so a deadline is needed. Workspace: `id`, `name`, `active` (active on its monitor), `focused`, `urgent`, `hasFullscreen`, `monitor`, `toplevels`. *Correction (Stage 1):* `refreshMonitors`, `refreshWorkspaces`, `refreshToplevels` **are** in the types file; Stage 0 missed them. Unused. |
 | Hyprland `usingLua` / `dispatch` | **verified** ([connection.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/connection.cpp), [qml.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/wayland/hyprland/ipc/qml.hpp)) | `usingLua` comes from `j/status` `configProvider == "lua"`. The doc says "Dispatcher syntax changes when using lua", but `dispatch()` sends `dispatch <str>` raw either way. **The Lua-mode dispatcher syntax is unverified.** |
 | Hyprland socket2 parsing | **verified** (same source) | Not Lua-specific. Workspace state updates on `workspacev2`, `focusedmon`, `createworkspacev2`, `destroyworkspacev2`, `moveworkspacev2`, `renameworkspace`, `configreloaded`. |
 | Hyprland workspace-animation start/end events | **not found** | Neither the wiki summary nor Quickshell's parser mentions one. Only the configured duration is known (`speed` in deciseconds). Not confirmed absent. |
@@ -317,10 +345,19 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `FileView.watchChanges` | **verified** ([fileview.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/fileview.hpp)) | Default false. It only emits `fileChanged()`; the content reloads only if the handler calls `reload()`. |
 | `Socket` (Quickshell.Io) as a Hyprland probe | **verified** (probe on live Hyprland 0.57.2, read-only) | `path`, `connected`, `write`, `flush`, `parser`, `error(LocalSocketError)`. `j/version` to `.socket.sock` returned the version JSON, then `error 1` (peer closed, expected). Bogus signature: `error 2` (ServerNotFound) at once. |
 | `.mjs` shared by QML and node | **verified** (probe under headless Sway; node v26.13.1) | `import "lib/derive.mjs" as D` in QML, and `import()` in node, loaded the same file, which itself `import`s a sibling `.mjs`. Identical output. |
-| `Qt.quit()` in Quickshell | **verified** (same probe) | No-op: "QQmlEngine::quit() emitted, but no receivers". The test harness ends `qs` with `timeout`/kill. |
+| `Qt.quit()` / `Qt.exit(code)` | **verified** ([generation.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/generation.cpp); probe under headless Sway) | *Correction (Stage 1):* both work, but they are connected only after the root's `Component.onCompleted`. Called there (as the Stage 0 probe did) they are a no-op ("no receivers"). Called later, `Qt.exit(3)` made `qs` exit with code 3. The harness ends instances with the shell's IPC `quit()`. |
 | `Networking.connectivity` / primary connection | **verified** ([nm/backend.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/nm/backend.hpp), types file) | Bound to NM's global `Connectivity` D-Bus property. Enum `Unknown`, `None`, `Portal`, `Limited`, `Full`. Also `connectivityCheckEnabled` (rw) and `checkConnectivity()`. **`PrimaryConnection` is not exposed** anywhere in the module. |
 | Hyprland mirror | **verified in source** ([Monitor.cpp `setMirror`](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/output/Monitor.cpp), [ProtocolManager.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/managers/ProtocolManager.cpp), [MonitorState.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/state/MonitorState.cpp), [Commands.cpp](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/ipc/s1/Commands.cpp)), 0.57.2 | Mirror's `wl_output` global is removed ("mirrored outputs should have their global removed"); `monitors()` skips mirrors, and `j/monitors` uses it unless `all` is passed. Workspaces on the mirror move to another monitor. Lua syntax: `mirror` string field of `HL.MonitorSpec` (`/usr/share/hypr/stubs/hl.meta.lua`, parsed in `LuaBindingsConfigRules.cpp`). **Not run** (no second display here). |
 | Workspace ↔ output ownership | **verified in source** | Hyprland 0.57.2: `CWorkspace` has one `m_monitor` (`src/workspace/HLWorkspace.hpp`). Sway 1.12: `struct sway_workspace` has one `output` (`include/sway/tree/workspace.h`); no mirroring code. MangoWC 0.19.9 (main @ 7489df1, newer than the 0.19.4 read in Stage 0): a client has one `mon`, each monitor has its own `tagset`, and `VISIBLEON` requires `c->mon == m`, so tags are per output; no output mirroring. `isglobal` clients show on every tag of their own monitor. |
+| Object spread in `.mjs` | **verified** (load error under Quickshell 0.3.2 / Qt 6.12.1) | `{ ...x }` → "Unexpected token `...'" and the whole config fails to load (`qs` exit 255). Array spread and `??` work. Node accepts object spread, so only a QML load catches it; `tests/static.sh` greps for it. |
+| `SystemClock` early fire | **verified** ([clock.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/clock.cpp); headless run) | If the timer fires within ±500 ms of the target minute, it reports the target time. Observed flips at :59.991 and :59.949, so a label can change up to 0.5 s *before* :00. Within the 1 s requirement. |
+| `WindowManager.windowsets` | **verified** (types file; headless run) | Bindable property with **no notify signal**: `Connections { onWindowsetsChanged }` never fires, but a QML binding does follow it. |
+| `Socket` failure timing | **verified** (headless run) | ServerNotFound is emitted **synchronously** inside `connected = true`. |
+| `Networking.backend` | **verified** ([qml.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/qml.cpp)) | Chosen synchronously at construction (`nm->isAvailable()`); devices arrive later. |
+| `LazyLoader` | **verified** (types file; used) | Non-visual loader (`active`, `item`, default `component`), so model files stay free of `Item`s. |
+| `qs ipc --pid <pid> call <target> <fn>` + `IpcHandler` | **verified** (headless runs, live check) | Typed functions (`function dump(): string`) are callable from the CLI. Used by the harness. |
+| FileView watch + atomic rename | **verified** (headless run) | Writing a temp file and renaming it over the config still triggers `fileChanged`. |
+| NM connectivity on the Inspiron | **observed** (`nmcli`, `busctl`, read-only) | `nmcli networking connectivity` → `full`; `nmcli general` → `connected  full`. `ConnectivityCheckEnabled` true, URI `http://ping.archlinux.org/nm-check.txt` (Arch's packaged default). So `limited`/`portal` can be reported here. |
 | MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
 
 ## Risks
