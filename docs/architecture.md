@@ -317,13 +317,20 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   `validate`), `launch {id}` / `launch {id, action}` for every listed app and desktop action
   (exact, hidden), and `external`: apps.launcher (fuzzel), disabled with a reason if
   missing. `lastError` (a failed launch) and `filterError` raise the level to notice.
-- **Ranking** (`fuzzy.mjs`, pure, unit-tested): per query word, the best of name (×1),
-  generic name (×0.7), keywords (×0.6), the Exec program's name (×0.5) and comment (×0.3).
-  Per text: exact 1000, prefix 900, word-start substring 800, substring 600, subsequence
-  ~100 plus bonuses for letters in a row and at word starts. Every word must match. Desktop
-  actions are secondary entries (matched on their own name and the app's, ×0.9) placed
-  right under their app when it's listed. Empty query: all apps, alphabetical. No launch
-  history (not yet asked for).
+- **Ranking** (`fuzzy.mjs`, pure, unit-tested; tiers since Stage 6x): fields are tiers,
+  not weights. Per query word, a contiguous match (exact 1000, prefix 900, word-start
+  substring 800, substring 600) ranks by field first: Name > GenericName > Keywords > the
+  Exec name; only then by how well it matched. So a Name match always beats a keyword-only
+  one, and an Exec name never beats a Name prefix. Subsequence matches ("ffx" → Firefox,
+  1–499) rank below every contiguous match, in the same field order (*choice:* otherwise a
+  stray letters-in-order name match would beat kitty's "Terminal emulator" for "term").
+  Comment isn't matched. Every word must match; per-word keys add up. The Exec name
+  (`apps.mjs` `execName`) skips VAR=value, options, `--` and wrappers (env, nice, ionice,
+  prime-run, gamemoderun, firejail, pkexec, uwsm app, app2unit, steam-run, mangohud,
+  dbus-run-session), reads the command inside `sh -c`, and takes the last part of a flatpak
+  app id. Desktop actions match by their own name (Name tier) and their app's (GenericName
+  tier) and sit right under their app when it's listed. Empty query: all apps,
+  alphabetical. No launch history (not yet asked for).
 - **Launching:** through `ScopedLaunch` (own scope in app.slice; above), in the entry's
   `Path=`. `Terminal=true` runs as `apps.terminal + command`. The launcher closes once the
   launch is accepted; a failure arrives in `lastError`.

@@ -1,10 +1,14 @@
 // Pure: fuzzy matching for the launcher. No Qt; node tests load the same file.
 //
 // score(word, text): how well one query word matches one text, 0 = no match. Case-insensitive.
-//   exact 1000 · prefix 900 · substring at a word start 800 · substring 600 ·
-//   subsequence 100 + bonuses (letters in a row, letters at word starts) − gaps.
-// A multi-word query must match every word somewhere; an entry's score is the sum, per word,
-// of its best field (weighted). Ties: shorter name first, then alphabetical.
+//   contiguous (500–1000): exact 1000 · prefix 900 · substring at a word start 800 · substring 600
+//   subsequence (1–499): 100 + bonuses (letters in a row, letters at word starts) − gaps
+// Fields are tiers, not weights: per query word, any contiguous match ranks by field first
+// (Name > GenericName > Keywords > Exec name) and only then by how well it matched, so a
+// Name match always beats a keyword-only one and an Exec name never beats a Name prefix.
+// Subsequence matches ("ffx" for Firefox) rank below every contiguous match, in the same
+// field order. A multi-word query must match every word; the per-word keys add up.
+// Ties: shorter name first, then alphabetical.
 
 const WORD_START = /[\s\-_./:]/;
 
@@ -31,18 +35,28 @@ export function score(word, text) {
     last = i;
     ti = i + 1;
   }
-  return Math.max(1, s);
+  return Math.max(1, Math.min(499, s));
+}
+
+export const TIER = { name: 4, genericName: 3, keywords: 2, exec: 1 };
+export const CONTIGUOUS = 500;
+
+// One word against one field: contiguous matches above 10000, then the tier, then the score.
+function key(s, tier) {
+  if (s <= 0) return 0;
+  return (s >= CONTIGUOUS ? 10000 : 0) + tier * 1001 + s;
 }
 
 const words = (q) => String(q ?? "").trim().split(/\s+/).filter((w) => w);
 
-// fields: [[text, weight], ...] → summed score over the query's words, 0 if any word misses.
+// fields: [[text or [texts], tier], ...] → summed key over the query's words, 0 if any word
+// misses. Empty or missing texts (an empty Keywords=) never match.
 export function match(query, fields) {
   let total = 0;
   for (const w of words(query)) {
     let best = 0;
-    for (const [text, weight] of fields) {
-      for (const part of Array.isArray(text) ? text : [text]) best = Math.max(best, score(w, part) * weight);
+    for (const [text, tier] of fields) {
+      for (const part of Array.isArray(text) ? text : [text]) best = Math.max(best, key(score(w, part), tier));
     }
     if (best <= 0) return 0;
     total += best;
@@ -55,8 +69,9 @@ const byName = (a, b) => a.name.length - b.name.length || a.name.localeCompare(b
 // apps: [{ id, name, genericName, comment, keywords, exec, icon, actions: [{ id, name, icon }] }]
 // → results [{ kind: "app" | "action", id, action?, name, sub, icon, score }], best first, at
 // most `max`. Empty query: every app, alphabetical, no actions. Actions are secondary
-// entries: matched on the action's name and the app's, at 0.9 of their score; one whose app
-// is listed too goes right under the app (best action first), else it keeps its place.
+// entries, matched by their own name (Name tier) and their app's name (GenericName tier);
+// one whose app is listed too goes right under the app (best action first), else it keeps
+// its place.
 export function rank(query, apps, max = 50) {
   const list = apps ?? [];
   if (words(query).length === 0) {
@@ -65,10 +80,10 @@ export function rank(query, apps, max = 50) {
   }
   const out = [];
   for (const a of list) {
-    const s = match(query, [[a.name, 1], [a.genericName, 0.7], [a.keywords ?? [], 0.6], [a.exec, 0.5], [a.comment, 0.3]]);
+    const s = match(query, [[a.name, TIER.name], [a.genericName, TIER.genericName], [a.keywords ?? [], TIER.keywords], [a.exec, TIER.exec]]);
     if (s > 0) out.push({ kind: "app", id: a.id, name: a.name, sub: a.genericName || a.comment || "", icon: a.icon ?? "", score: s });
     for (const act of a.actions ?? []) {
-      const sa = match(query, [[act.name, 1], [a.name, 0.8]]) * 0.9;
+      const sa = match(query, [[act.name, TIER.name], [a.name, TIER.genericName]]);
       if (sa > 0) out.push({ kind: "action", id: a.id, action: act.id, name: act.name, sub: a.name, icon: act.icon || a.icon || "", score: sa });
     }
   }
