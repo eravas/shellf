@@ -1,3 +1,6 @@
+//@ pragma UseQApplication
+// ^ Quickshell needs QApplication to show platform menus (tray item menus); without it,
+//   display() logs "Cannot display PlatformMenuEntry" and nothing opens.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -31,6 +34,12 @@ ShellRoot {
     BatteryContract { id: batteryC; input: batteryModel.value; cfg: shell.cfg.battery }
     NetworkContract { id: networkC; input: networkModel.value }
     ConfigContract { id: configC; input: config.status }
+    TrayModel {
+        id: trayModel
+        readyMs: shell.cfg.deadlines.serviceReadyMs
+        processMs: shell.cfg.deadlines.processMs
+    }
+    TrayContract { id: trayC; input: trayModel.value; handler: trayModel }
 
     Variants {
         id: bars
@@ -41,6 +50,7 @@ ShellRoot {
             id: perScreen
             required property var modelData
             readonly property alias workspace: workspaceC
+            readonly property alias bar: barWin
 
             WorkspaceContract {
                 id: workspaceC
@@ -50,11 +60,12 @@ ShellRoot {
             }
 
             Bar {
+                id: barWin
                 screen: perScreen.modelData
                 edge: shell.cfg.bar.edge
                 thickness: shell.cfg.bar.thickness
                 modes: shell.cfg.presentation
-                contracts: [clockC, batteryC, networkC, workspaceC, configC]
+                contracts: [clockC, batteryC, networkC, workspaceC, trayC, configC]
             }
         }
     }
@@ -75,8 +86,20 @@ ShellRoot {
                 battery: batteryC.snapshot(),
                 network: networkC.snapshot(),
                 config: configC.snapshot(),
+                tray: trayC.snapshot(),
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
             });
+        }
+
+        // Run a contract action, as a click would: `call shellf invoke tray activate '{"key":"x#1"}'`.
+        // A `menu` opens at the given x/y on the first bar's window. Returns "ok" or "refused".
+        function invoke(component: string, action: string, arg: string): string {
+            const c = { tray: trayC }[component];
+            if (!c) return "refused";
+            let a;
+            try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
+            if (action === "menu" && bars.instances.length > 0) a.window = bars.instances[0].bar;
+            return c.invoke(action, a) ? "ok" : "refused";
         }
 
         // Clean exit for the harness (Qt.quit works once startup has finished).

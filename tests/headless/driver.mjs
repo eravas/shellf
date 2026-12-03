@@ -150,7 +150,7 @@ async function main() {
     check(`main: ${k} non-blank`, c && c.label.length > 0 && c.state !== "" && c.state !== "loading",
       c ? `${c.state} / ${c.level}` : "missing");
   }
-  check("main: no actions on any contract (read-only)",
+  check("main: no actions on the read-only contracts",
     [d0.clock, d0.battery, d0.network, d0.config, ...d0.workspaces].every((c) => c.actions.length === 0));
 
   // Workspace follows sway.
@@ -272,7 +272,108 @@ async function main() {
   }
 }
 
+async function waitFor(pred, timeoutMs) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) { if (pred()) return Date.now() - t0; await sleep(100); }
+  return null;
+}
+
+// Red pixels (the test item's icon) inside the bar's columns.
+function redInBar(img, thickness) {
+  let n = 0;
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < thickness; x++) {
+    const [r, g, b] = img.px(x, y); if (r > 200 && g < 60 && b < 60) n++;
+  }
+  return n;
+}
+
+// ---- 6. Tray: the SNI host on the harness's private session bus (dbus-run-session).
+async function tray() {
+  const base = { bar: { edge: "left", thickness: 56 } };
+  const calls = join(OUT, "sni-calls.log");
+  writeFileSync(calls, "");
+  const callsText = () => readFileSync(calls, "utf8");
+  const startItem = (id) => {
+    const p = spawn("python3", [join(REPO, "tests/headless/sni-item.py"), calls, id], { stdio: ["pipe", "ignore", "pipe"] });
+    p.err = ""; p.stderr.on("data", (d) => { p.err += d; });
+    p.gone = new Promise((r) => p.on("exit", r));
+    return p;
+  };
+
+  // An item that starts before any watcher exists must register once the shell's appears.
+  const early = startItem("early");
+  if (await waitFor(() => /started/.test(callsText()), 5000) === null) {
+    check("tray: test item starts", false, early.err.slice(0, 300)); early.kill(); return;
+  }
+  const t = new Shell("tray", base, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await t.until((d) => d.tray.state === "ok" && d.tray.detail.items.length === 1, 10000);
+  check("tray: item started first registers once the watcher appears", r.ms !== null, JSON.stringify(r.d?.tray));
+  const it = r.d?.tray.detail.items[0];
+  check("tray: item fields (key, title, icon, menu)", it?.key === "early#1" && it?.title === "shellf test item" && it?.icon !== "" && it?.hasMenu === true,
+    JSON.stringify(it));
+  let owner = "";
+  try { owner = sh("busctl", ["--user", "status", "org.kde.StatusNotifierWatcher"]); } catch (e) { owner = String(e); }
+  check("tray: the shell owns org.kde.StatusNotifierWatcher", new RegExp(`^PID=${t.proc.pid}$`, "m").test(owner),
+    (owner.match(/^PID=.*$/m) ?? [owner.slice(0, 100)])[0]);
+  r = await t.until((d) => d.tray.state === "ok" && d.tray.actions.length === 4, 4000);
+  await sleep(2000); // past the watcher probe (1.5 s after start)
+  const dp = t.dump();
+  check("tray: watcher probe ok (no error after it ran)", dp.tray.state === "ok" && dp.tray.detail.error === "", JSON.stringify(dp.tray.detail.error));
+
+  // The icon is drawn in the bar.
+  await sleep(300);
+  const red = redInBar(shot("tray-icon", "HEADLESS-1"), 56);
+  check("tray: icon pixels inside the bar", red > 200, `${red} red pixels`);
+
+  // Actions, through the same contract.invoke() a click uses.
+  const inv = (action, arg) => sh("qs", ["ipc", "--pid", String(t.proc.pid), "call", "shellf", "invoke", "tray", action, JSON.stringify(arg)]).trim();
+  for (const [action, arg, re] of [
+    ["activate", { key: "early#1" }, /^Activate /m],
+    ["secondaryActivate", { key: "early#1" }, /^SecondaryActivate /m],
+    ["scroll", { key: "early#1", delta: 120 }, /^Scroll 120 vertical$/m],
+    ["menu", { key: "early#1", x: 60, y: 10 }, /^menu\.(GetLayout|AboutToShow)/m],
+  ]) {
+    const answer = inv(action, arg);
+    const ms = await waitFor(() => re.test(callsText()), 3000);
+    check(`tray: ${action} reaches the item`, answer === "ok" && ms !== null, `ipc ${answer}, ${ms ?? "no call"} ms`);
+  }
+  await sleep(500);
+  shot("tray-menu", "HEADLESS-1"); // for a human: the menu should be open next to the bar
+  check("tray: unknown key is refused", inv("activate", { key: "nope#1" }) === "refused");
+  check("tray: menu without coordinates is refused", inv("menu", { key: "early#1" }) === "refused");
+
+  early.stdin.write("attention\n");
+  r = await t.until((d) => d.tray.level === "notice", 3000);
+  check("tray: NeedsAttention raises the level to notice", r.ms !== null, r.d?.tray.level);
+
+  const late = startItem("late");
+  r = await t.until((d) => d.tray.detail.items.length === 2, 5000);
+  check("tray: a second item appears", r.ms !== null, JSON.stringify(r.d?.tray.detail.items.map((i) => i.key)));
+  early.stdin.write("quit\n"); await early.gone;
+  r = await t.until((d) => d.tray.detail.items.length === 1 && d.tray.detail.items[0].id === "late", 5000);
+  check("tray: an item that exits disappears", r.ms !== null, JSON.stringify(r.d?.tray.detail.items.map((i) => i.key)));
+  late.stdin.write("quit\n"); await late.gone;
+  r = await t.until((d) => d.tray.state === "empty", 5000);
+  check("tray: no items → empty, not blank", r.ms !== null && r.d.tray.label !== "", r.d?.tray.state);
+
+  // The menu was opened over IPC, with no input event: Wayland refuses a grabbing popup then.
+  // A real click supplies the serial; that path is a manual check (validation, Tier B).
+  const bad = t.badLogLines([/shellf config:/, /shellf: tray \w+: (no tray item|menu needs)/, /Failed to create grabbing popup/,
+    /Cannot attach popup .* not an xdg_popup/]); // follows from the refused grab (inference)
+  check("tray: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await t.quit();
+
+  // No session bus at all: the probe fails and the contract says why.
+  const nobus = new Shell("tray-nobus", Object.assign({}, base, { deadlines: { serviceReadyMs: 1500, processMs: 2000 } }),
+    { HYPRLAND_INSTANCE_SIGNATURE: undefined, DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent" });
+  r = await nobus.until((d) => d.tray.state === "error", 8000);
+  check("tray: no session bus → error naming the watcher", r.ms !== null && /StatusNotifierWatcher/.test(r.d.tray.detail.error),
+    r.d?.tray.detail.error ?? r.d?.tray.state);
+  await nobus.quit();
+}
+
 main()
+  .then(tray)
   .catch((e) => { log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {
     const failed = results.filter((x) => !x.ok);
