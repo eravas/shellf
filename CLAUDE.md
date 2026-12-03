@@ -46,6 +46,21 @@ Don't treat timings measured here as numbers for the primary target (Intel iGPU 
   validate goes in `docs/validation.md` as a manual check.
 - No package installs, no sudo. If something is missing, stop and say so.
 
+## Stage protocol
+- Each stage gets its own branch from `main` (`stage-N-<slug>`). The owner merges.
+- A stage is done only when `tests/static.sh` and `tests/headless/run.sh` both pass on
+  its last commit.
+- The owner's daily shell runs from the worktree `~/.local/share/shellf-live` (branch
+  `live`, systemd user unit `shellf`). Never edit, restart or kill that instance, and
+  never touch that directory, the `live` branch or its `.promote.log`. Never run
+  `scripts/promote` or `scripts/rollback`; the owner does. See docs/validation.md,
+  "Dogfooding".
+- Dev instances only via `qs -p ~/src/shellf` (or the harness). Address them by PID
+  (`qs ipc --pid <pid> ...`, `kill <pid>` of a PID you started), never by config name
+  or path, which could reach the live instance.
+- End each stage with: what to read first, the manual checks to run, and what is still
+  unverified. Then stop.
+
 ## Working style
 - The owner merges only code they can explain. Keep changes small, explain the
   non-obvious lines in the summary, and stop at each stage boundary for review.

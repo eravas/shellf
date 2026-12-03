@@ -173,3 +173,74 @@ Later stages (listed now so they aren't forgotten):
 - Visual judgements at real scale and DPI: bar thickness, legibility, glanceability.
 - Whether the battery component should show at all (if the main machine has no battery,
   `absent` must collapse cleanly).
+
+## Dogfooding: the live shell
+The daily shell runs from a git worktree at `~/.local/share/shellf-live` on branch `live`,
+never from `~/src/shellf`.
+
+**Why a separate worktree:** Quickshell reloads a running shell whenever any QML file it
+loaded changes (`Quickshell.watchFiles`, default true; 0.3.2). There is no debounce: each
+changed file triggers a reload at once. If the daily shell ran from `~/src/shellf`, every
+save of a half-finished file, every `git switch` to a stage branch and every
+`git stash` would go straight into the bar on screen. A failed reload keeps the old
+generation running, but a reload that *loads* with wrong behaviour replaces it. The
+worktree has its own files, and they change only when `live` moves. Agents edit
+`~/src/shellf` only. The same reload is what makes promotion work without a restart:
+fast-forwarding `live` rewrites the worktree's files, and the running shell reloads
+itself (checked under headless Sway: one "Reloading configuration…", then the new code
+answered IPC).
+
+**First-time setup (owner):**
+```sh
+cd ~/src/shellf
+git worktree add -b live ~/.local/share/shellf-live b34fe24   # bootstrap commit, no shell yet
+scripts/promote             # tests main, fast-forwards live (rollback never returns to b34fe24)
+cp dist/shellf.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now shellf.service
+```
+Then remove the old bar's `exec-once` from the Hyprland config (owner only). Until then,
+both bars run side by side; Stage 1 owns no D-Bus names, so they don't conflict.
+
+**`scripts/promote` (owner runs it):** resolves `main` to one commit, checks it out into a
+throwaway worktree, and runs `tests/static.sh` and `tests/headless/run.sh` there (not in
+`~/src/shellf`, which may be dirty). Only if both pass does it run `git merge --ff-only`
+inside the live worktree. It refuses (exit 2) when the move isn't a fast-forward, when
+the live worktree has changes to tracked files, or when `live` moved during the tests.
+Test failure is exit 1, and the headless artifacts are kept. Each promotion is
+appended to `~/.local/share/shellf-live/.promote.log` (git-ignored, never committed).
+
+**`scripts/rollback` (owner runs it):** reads the log as a stack (promote pushes, rollback
+pops) and moves `live` back to where it was before the newest promotion that hasn't been
+undone yet, with `git reset --keep`. Repeated rollbacks walk further back. It refuses if
+`live` isn't where the log says (someone moved it by hand), if the worktree has
+changes, or if the target has no `shell.qml`. It runs no tests, because the target
+passed them when it was promoted.
+
+**Crash restarts: systemd user unit (recommended) over an `exec-once` wrapper.**
+`dist/shellf.service` is a template; the owner installs it.
+- Restart with a rate limit is built in (`Restart=on-failure`, 5 starts / 60 s). A wrapper
+  loop would have to rebuild that and still get it right for a crash loop at login.
+- Logs land in the journal with no extra plumbing (`journalctl --user -u shellf -f`),
+  next to the compositor's and portals' logs. A wrapper would need `systemd-cat`.
+- `systemctl --user stop|start|status shellf` works without touching the compositor's
+  config. The same unit works under MangoWC.
+- A deliberate exit (IPC `quit`, code 0) stays stopped; crashes and load failures (255)
+  restart.
+- It depends on `graphical-session.target` being active with the session environment
+  imported. On this machine `start-hyprland` does both (read-only check over the user
+  bus: target `active`; `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`,
+  `XDG_CURRENT_DESKTOP` present). If Hyprland is restarted within the same user
+  manager, a stale signature is handled by the adapter probe (it falls back).
+- Cost: one more file to install, and the shell no longer dies with the compositor by
+  itself; `PartOf=` handles that only if the target stops with the session.
+
+Unverified (owner checks after install):
+- Whether `graphical-session.target` stops when Hyprland exits. If not, the unit
+  restart-loops against a dead display until the rate limit stops it; harmless, but
+  check the journal on the first logout.
+- `qs -n`'s exit code when a duplicate is already running. If it's non-zero, a manual
+  second start burns restarts until the rate limit; harmless.
+- The rate limit itself (`kill -SEGV` the live `qs` six times within a minute; expect
+  five restarts, then `failed`).
+- The headless-failure path of `promote` (artifacts kept) wasn't exercised; static-check
+  failure, refusals, promotion and rollback were, in a scratch clone.
