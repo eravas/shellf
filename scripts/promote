@@ -7,15 +7,31 @@
 #      tests/headless/run.sh there. Tests never see ~/src/shellf's working tree, which
 #      may be dirty or on another branch.
 #   3. Only if both pass: `git merge --ff-only <commit>` inside the live worktree.
-#      Quickshell's live reload in the running shell picks the new files up.
 #   4. Append "promote <time> <old> <new>" to the log in the live worktree.
+#   5. Restart shellf.service if it is running (see restart_live below for why).
 # Exit: 0 promoted (or already current), 1 tests failed, 2 refused (not a fast-forward,
-# dirty or missing live worktree), 3 setup error.
+# dirty or missing live worktree), 3 setup error, 4 promoted but the restart failed.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 LIVE=${SHELLF_LIVE:-$HOME/.local/share/shellf-live}
 LOG=$LIVE/.promote.log
+# Overridable so tests/scripts/promote-rollback.sh can use a stub, never the real unit.
+SYSTEMCTL=${SHELLF_SYSTEMCTL:-systemctl}
+UNIT=${SHELLF_UNIT:-shellf.service}
 die() { echo "promote: $2" >&2; exit "$1"; }
+
+# Quickshell reloads on the first changed file, with no debounce, while git is still writing
+# the rest. That reload can read a half-updated tree, fail ("X is not a type") and keep the
+# old code running (seen at the Stage 3b promotion; reproduced under headless Sway). So
+# restart the unit if it runs. A stopped unit stays stopped.
+restart_live() {
+    if "$SYSTEMCTL" --user is-active --quiet "$UNIT"; then
+        "$SYSTEMCTL" --user restart "$UNIT" || die 4 "live moved, but restarting $UNIT failed: systemctl --user status $UNIT"
+        echo "promote: restarted $UNIT; it runs the new code."
+    else
+        echo "promote: $UNIT is not running; nothing restarted."
+    fi
+}
 
 git -C "$REPO" rev-parse --verify -q refs/heads/live >/dev/null ||
     die 3 "no 'live' branch. First-time setup is in docs/validation.md (Dogfooding)."
@@ -52,4 +68,5 @@ git -C "$REPO" worktree add --detach -q "$TMP/tree" "$new" || die 3 "could not c
 [ "$(git -C "$REPO" rev-parse live)" = "$old" ] || die 2 "live moved while testing; run promote again."
 git -C "$LIVE" merge --ff-only -q "$new" || die 2 "fast-forward failed; live unchanged."
 printf 'promote %s %s %s\n' "$(date -Is)" "$old" "$new" >> "$LOG"
-echo "promote: live $(git -C "$REPO" rev-parse --short "$old") -> $(git -C "$REPO" rev-parse --short "$new"). The running shell reloads itself."
+echo "promote: live $(git -C "$REPO" rev-parse --short "$old") -> $(git -C "$REPO" rev-parse --short "$new")."
+restart_live

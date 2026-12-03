@@ -7,12 +7,16 @@
 # It is read as a stack: each promote pushes, each rollback pops. So repeated rollbacks
 # walk back through earlier promotions. A rollback doesn't run tests: it returns to a commit
 # that already passed them when it was promoted.
+# Afterwards shellf.service is restarted if it runs, as in promote (a reload alone can read a
+# half-written tree and keep the old code).
 # Exit: 0 rolled back, 2 refused (nothing to undo, live isn't where the log says, dirty
-# worktree), 3 setup error.
+# worktree), 3 setup error, 4 rolled back but the restart failed.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 LIVE=${SHELLF_LIVE:-$HOME/.local/share/shellf-live}
 LOG=$LIVE/.promote.log
+SYSTEMCTL=${SHELLF_SYSTEMCTL:-systemctl}
+UNIT=${SHELLF_UNIT:-shellf.service}
 die() { echo "rollback: $2" >&2; exit "$1"; }
 
 [ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
@@ -39,4 +43,10 @@ git -C "$LIVE" cat-file -e "$from:shell.qml" 2>/dev/null ||
 # --keep moves the branch and the files, and refuses if that would lose local changes.
 git -C "$LIVE" reset -q --keep "$from" || die 2 "reset failed; live unchanged."
 printf 'rollback %s %s %s\n' "$(date -Is)" "$to" "$from" >> "$LOG"
-echo "rollback: live $(git -C "$LIVE" rev-parse --short "$to") -> $(git -C "$LIVE" log -1 --format='%h %s' "$from"). The running shell reloads itself."
+echo "rollback: live $(git -C "$LIVE" rev-parse --short "$to") -> $(git -C "$LIVE" log -1 --format='%h %s' "$from")."
+if "$SYSTEMCTL" --user is-active --quiet "$UNIT"; then
+    "$SYSTEMCTL" --user restart "$UNIT" || die 4 "live moved back, but restarting $UNIT failed: systemctl --user status $UNIT"
+    echo "rollback: restarted $UNIT; it runs the old code."
+else
+    echo "rollback: $UNIT is not running; nothing restarted."
+fi
