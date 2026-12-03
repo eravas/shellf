@@ -51,7 +51,7 @@ Scope {
     }
 
     readonly property var value: {
-        const base = { status: "ready", error: "", owner: "", dnd: root.dnd, items: [] };
+        const base = { status: "ready", error: "", owner: "", dnd: root.dnd, items: [], live: root.live };
         if (!root.enabled) return Object.assign(base, { status: "off" });
         if (root.owner === "loading") return Object.assign(base, { status: "loading" });
         if (root.owner === "error") return Object.assign(base, { status: "error", error: root.ownerError });
@@ -191,8 +191,10 @@ Scope {
     property bool probeAgain: false
     function probe() {
         if (probeCmd.busy) { probeAgain = true; return; }
-        // $PPID of this sh is the shell itself (Command's guard execs it).
-        probeCmd.run(["sh", "-c", 'echo "self=$PPID"; exec busctl --user --timeout=1 --no-pager status org.freedesktop.Notifications'], r => {
+        // $PPID of this sh is the shell itself (Command's guard execs it). Command's own guard
+        // checks for sh only, so busctl is checked here: missing → exit 127 and a plain message.
+        // Bounded twice: busctl gives up after 1 s, Command kills it at processMs.
+        probeCmd.run(["sh", "-c", 'command -v busctl >/dev/null || { echo "busctl: not installed" >&2; exit 127; }; echo "self=$PPID"; exec busctl --user --timeout=1 --no-pager status org.freedesktop.Notifications'], r => {
             const self = (/^self=(\d+)/m.exec(r.out) ?? [])[1];
             const pid = (/^PID=(\d+)/m.exec(r.out) ?? [])[1];
             const comm = (/^Comm=(.*)$/m.exec(r.out) ?? [])[1] ?? "?";
@@ -201,7 +203,7 @@ Scope {
                 owner = pid === self ? "self" : "other";
                 ownerName = `${comm} (pid ${pid})`;
             } else if (/NameHasNoOwner|not activatable|No such|no owner/i.test(r.err)) owner = "none";
-            else { owner = "error"; ownerError = `cannot read the owner of org.freedesktop.Notifications: ${r.err || `exit ${r.code}`}`; }
+            else { owner = "error"; ownerError = `cannot tell who owns org.freedesktop.Notifications: ${r.err || `exit ${r.code}`}`; }
             if (probeAgain) { probeAgain = false; probe(); }
         });
     }

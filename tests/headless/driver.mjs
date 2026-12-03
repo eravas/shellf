@@ -1034,6 +1034,33 @@ async function notifications() {
   cl.stdin.end();
 }
 
+// The ownership probe fails visibly and in bounded time: no busctl at all, and a busctl
+// that never answers. PATH holds only sh (and the slow stub), so dbus-monitor is missing
+// too: the contract says the owner isn't being followed (live false).
+async function notificationsProbe() {
+  const mk = (name, withSlow) => {
+    const dir = join(OUT, name);
+    mkdirSync(dir, { recursive: true });
+    const real = sh("sh", ["-c", "command -v sh"]).trim();
+    if (!existsSync(join(dir, "sh"))) symlinkSync(real, join(dir, "sh"));
+    // A busctl that never answers (absolute sleep: PATH here holds only sh and this stub).
+    if (withSlow) writeFileSync(join(dir, "busctl"), `#!/bin/sh\nexec ${sh("sh", ["-c", "command -v sleep"]).trim()} 30\n`, { mode: 0o755 });
+    return dir;
+  };
+  const cfg = { deadlines: { serviceReadyMs: 1500, processMs: 1500 } };
+  for (const [tag, slow, want] of [["notify-nobusctl", false, /busctl: not installed/], ["notify-slowbusctl", true, /did not answer within 1500 ms/]]) {
+    const s = new Shell(tag, cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on", PATH: mk(`path-${tag}`, slow) });
+    const r = await s.until((d) => d.notifications.state === "error", 8000);
+    const n = r.d?.notifications;
+    check(`${tag}: ownership probe fails visibly (state error, says why, owner not watched)`,
+      r.ms !== null && want.test(n.detail.error) && n.detail.live === false, `${Date.now() - s.started} ms: ${n?.state} "${n?.detail.error}" live ${n?.detail.live}`);
+    check(`${tag}: within startup + 1 s + processMs`, r.ms !== null && Date.now() - s.started < 1000 + 1500 + 4000, `${Date.now() - s.started} ms from launch`);
+    const bad = s.badLogLines();
+    check(`${tag}: no unexpected warnings`, bad.length === 0, bad.slice(0, 5).join(" | "));
+    await s.quit();
+  }
+}
+
 async function polkit() {
   // A request's PAM conversation runs in the host's polkit-agent-helper-1 (socket-activated
   // here), for uid 65534 (nobody): never the owner's account, whose failed-login counter a
@@ -1056,7 +1083,8 @@ async function polkit() {
   const reply = (cookie) => ev().find((e) => e.ev === "reply" && e.method === "BeginAuthentication" && e.cookie === cookie);
   await waitFor(() => ev().some((e) => e.ev === "started"), 3000);
 
-  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 3000, processMs: 3000 }, polkit: { timeoutMs: 60000 } };
+  // polkit.enabled is false by default (an external agent is the default); on here.
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 3000, processMs: 3000 }, polkit: { enabled: true, timeoutMs: 60000 } };
   const p = new Shell("polkit", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS });
   let r = await p.until((d) => d.polkit.state === "idle", 8000);
   const reg = ev().find((e) => e.ev === "register");
@@ -1100,7 +1128,7 @@ async function polkit() {
   check("polkit: withdrawn by polkitd/the requester → idle, last withdrawn", r.ms !== null && r.d.polkit.detail.last === "withdrawn"
     && reply("c2")?.error === "org.freedesktop.PolicyKit1.Error.Cancelled", `last ${r.d?.polkit.detail.last}`);
 
-  p.writeConfig(Object.assign({}, cfg, { polkit: { timeoutMs: 2500 } }));
+  p.writeConfig(Object.assign({}, cfg, { polkit: { enabled: true, timeoutMs: 2500 } }));
   await sleep(500);
   const t0 = Date.now();
   begin("c3", "Nobody answers");
@@ -1202,6 +1230,7 @@ Promise.resolve()
   .then(plain)
   .then(missingTools)
   .then(notifications)
+  .then(notificationsProbe)
   .then(polkit)
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })

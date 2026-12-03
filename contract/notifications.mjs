@@ -2,6 +2,7 @@ import { make, action, loading, errorState, unavailable } from "./shape.mjs";
 
 // input (NotificationModel.value):
 //   { status: "off" | "loading" | "ready" | "standby" | "error", error, owner, dnd,
+//     live: false when dbus-monitor is missing (ownership is then read once, not followed),
 //     items: [{ id, app, summary, bodyRich, bodyText, urgency: "low"|"normal"|"critical",
 //               icon, image, actions: [{ id, label }], resident, time, popup }] }
 // cfg: { popupsMax }
@@ -13,12 +14,13 @@ import { make, action, loading, errorState, unavailable } from "./shape.mjs";
 export function derive(input, cfg = {}) {
   const max = cfg.popupsMax ?? 4;
   if (!input || input.status === "loading") return loading(empty());
+  const live = { live: input.live !== false };
   if (input.status === "off") return make("off", "normal", "off", empty({ error: "" }));
   if (input.status === "standby") {
     return unavailable(`org.freedesktop.Notifications is owned by ${input.owner || "another program"}; shellf takes it over when that exits`,
-      empty({ owner: input.owner ?? "" }));
+      empty(Object.assign({ owner: input.owner ?? "" }, live)));
   }
-  if (input.status === "error") return errorState(input.error, empty());
+  if (input.status === "error") return errorState(input.error, empty(live));
 
   const items = [...(input.items ?? [])].sort((a, b) => b.time - a.time || b.id - a.id);
   const critical = items.filter((n) => n.urgency === "critical").length;
@@ -27,7 +29,7 @@ export function derive(input, cfg = {}) {
   const count = items.length;
   const label = dnd ? (count ? `dnd ${count}` : "dnd") : String(count);
   const c = make(dnd ? "dnd" : "ok", critical > 0 ? "critical" : "normal", label, {
-    dnd, count, critical, owner: "shellf", items, popups,
+    dnd, count, critical, owner: "shellf", items, popups, live: live.live,
     sections: items.map((n) => ({
       key: `n${n.id}`,
       title: [n.app, n.summary].filter((s) => s).join(" · ") || "(no summary)",

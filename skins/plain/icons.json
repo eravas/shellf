@@ -112,7 +112,8 @@
       { "icon": "preferences-system-notifications-symbolic", "tint": "dim", "text": "none" }
     ],
     "hide": [{ "state": "off" }],
-    "popover": { "lines": [{ "field": "count", "title": "In history" }, { "field": "owner", "title": "Server" }] }
+    "popover": { "lines": [{ "field": "count", "title": "In history" }, { "field": "owner", "title": "Server" },
+      { "field": "live", "title": "Owner watched" }] }
   },
   "polkit": {
     "rules": [
