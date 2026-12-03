@@ -70,7 +70,16 @@ elif [ -z "$sig" ]; then
     say "Hyprland isn't running here; the restored autostart starts Illuminated at the next login."
 else
     export HYPRLAND_INSTANCE_SIGNATURE=$sig
-    sleep 1   # let Hyprland's autoreload pick up the restored files first
+    # cp -p restored the old mtimes, and Hyprland's autoreload ignores that (seen in the
+    # rehearsal). Touching the main file (content unchanged) makes it reload, which also
+    # re-reads the restored Illuminated snippet. Wait for SUPER+SPACE, which only that
+    # snippet binds.
+    touch "$HOME/.config/hypr/hyprland.lua"
+    i=0; while [ $i -lt 30 ]; do
+        timeout 5 hyprctl -j binds | python3 -I -c 'import json,sys; sys.exit(0 if any(b.get("modmask") == 64 and b.get("key") == "SPACE" for b in json.load(sys.stdin)) else 1)' && break
+        sleep 0.2; i=$((i + 1))
+    done
+    [ $i -lt 30 ] && say "Hyprland reloaded the restored config" || warn "Hyprland didn't reload the restored config within 6 s (binds apply at next login)"
     e=$(timeout 5 hyprctl -j configerrors | tr -d ' \n\t')
     [ "$e" = '[]' ] || [ "$e" = '[""]' ] || warn "Hyprland reports config errors after the restore: $e"
     # Lua config: dispatch takes a Lua dispatcher expression (as hypridle.conf's dpms lines do).
