@@ -15,6 +15,13 @@ Item {
     readonly property string marker: ({ normal: "", notice: "*", warning: "!", critical: "!!" })[contract.level] ?? "?"
     implicitHeight: col.implicitHeight
 
+    // Its own white ground: debug is the fallback for any mode, and must stay readable on a
+    // dark bar too.
+    Rectangle {
+        anchors.fill: parent
+        color: "white"
+    }
+
     function roleAction(role) {
         return (root.contract.actions ?? []).find(a => a.role === role && a.enabled) ?? null;
     }

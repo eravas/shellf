@@ -1,4 +1,8 @@
 //@ pragma UseQApplication
+//@ pragma IconTheme Adwaita
+// ^ The plain skin's icons are freedesktop symbolic names resolved through this theme.
+//   Quickshell reads it at launch only, and this pragma overrides QS_ICON_THEME (launch.cpp,
+//   0.3.2), so it can't live in skin data or config. Adwaita: installed and complete.
 // ^ Quickshell needs QApplication to show platform menus (tray item menus); without it,
 //   display() logs "Cannot display PlatformMenuEntry" and nothing opens.
 pragma ComponentBehavior: Bound
@@ -11,6 +15,7 @@ import "model"
 import "model/compositor"
 import "contract"
 import "presentation"
+import "presentation/plain"
 
 // Wiring only: config → models → contracts → one bar per screen.
 ShellRoot {
@@ -21,6 +26,9 @@ ShellRoot {
     // Session actions and power-profile changes only log while this is on. The test
     // harness sets SHELLF_DRY_RUN=1 for every instance; the config can turn it on too.
     readonly property bool dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1" || cfg.dryRun
+
+    // The plain skin's data (presentation-side; no service behind it).
+    Skin { id: plainSkin; scheme: shell.cfg.appearance.scheme }
 
     ClockModel { id: clockModel }
     BatteryModel { id: batteryModel; readyMs: shell.cfg.deadlines.serviceReadyMs }
@@ -123,6 +131,7 @@ ShellRoot {
                 edge: shell.cfg.bar.edge
                 thickness: shell.cfg.bar.thickness
                 modes: shell.cfg.presentation
+                skin: plainSkin
                 contracts: [clockC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
                     networkC, bluetoothC, storageC, powerC, trayC, configC]
             }
@@ -162,6 +171,8 @@ ShellRoot {
                 launcher: launcherC.snapshot(),
                 layout: layoutC.snapshot(),
                 dryRun: shell.dryRun,
+                skin: { ok: plainSkin.ok, scheme: shell.cfg.appearance.scheme, error: plainSkin.error },
+                presentation: shell.cfg.presentation,
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
                 popovers: bars.instances.map(i => ({ output: i.modelData.name, open: i.bar.popoverName })),
             });

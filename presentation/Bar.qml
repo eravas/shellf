@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "debug"
+import "plain"
 
 // One bar on one screen. It only reads the Contract objects it is given.
 PanelWindow {
@@ -12,6 +13,7 @@ PanelWindow {
     required property int thickness
     required property var contracts    // list of Contract objects, top to bottom
     required property var modes        // config.presentation
+    required property var skin         // plain/Skin.qml: tokens, icons, ok
 
     anchors {
         left: bar.edge === "left"
@@ -21,14 +23,18 @@ PanelWindow {
     }
     implicitWidth: thickness
     exclusiveZone: thickness
-    color: "white"
+    // The bar's own surface follows the default mode; a component in another mode draws its
+    // own background where it needs one (DebugItem does, so debug stays readable anywhere).
+    readonly property bool plainBar: (modes.default || "debug") === "plain" && skin.ok
+    color: plainBar ? skin.tokens.colors.bar : "white"
 
     WlrLayershell.namespace: "shellf"
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-    // Components whose debug view isn't the generic DebugItem. Each gets `barWindow` too.
+    // Components whose view isn't the generic item of their mode. Each gets `barWindow` too.
     readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml" })
+    readonly property var plainFiles: ({ tray: "plain/TrayPlain.qml" })
 
     // The open popover (one per bar): a contract name, or "". Presentation state only.
     property string popoverName: ""
@@ -59,20 +65,32 @@ PanelWindow {
         for (const d of c ? (c.actions ?? []).filter(a => a.role === "dismiss" && a.enabled) : []) c.invoke(d.id, d.arg);
     }
 
+    // One popover window per style; the open component's mode picks which one shows it.
     DebugPopover {
         host: bar
-        contract: bar.popoverContract
+        contract: bar.popoverContract && bar.modeFor(bar.popoverName) !== "plain" ? bar.popoverContract : null
         atY: bar.popoverY
     }
+    LazyLoader {
+        active: bar.skin.ok
+        PlainPopover {
+            host: bar
+            skin: bar.skin
+            contract: bar.popoverContract && bar.modeFor(bar.popoverName) === "plain" ? bar.popoverContract : null
+            atY: bar.popoverY
+        }
+    }
 
+    // `plain` needs a usable skin; without one it is debug (debug stays the fallback).
     function modeFor(name) {
-        return (modes.overrides && modes.overrides[name]) || modes.default || "debug";
+        const m = (modes.overrides && modes.overrides[name]) || modes.default || "debug";
+        return m === "plain" && !skin.ok ? "debug" : m;
     }
 
     Column {
         anchors.fill: parent
-        anchors.topMargin: 4
-        spacing: 8
+        anchors.topMargin: bar.plainBar ? bar.skin.tokens.spacing.barPadding : 4
+        spacing: bar.plainBar ? bar.skin.tokens.spacing.itemGap : 8
 
         Repeater {
             id: slots
@@ -83,17 +101,21 @@ PanelWindow {
                 id: slot
                 required property var modelData
                 width: bar.thickness
+                // An item the skin hides (battery absent, storage empty) takes no room.
+                visible: !(item && item.hiddenBySkin === true)
                 property string mode: bar.modeFor(modelData.name)
                 property bool triedDebug: false
 
                 function load(useDebug) {
-                    const own = bar.debugFiles[modelData.name];
-                    const file = useDebug || mode === "debug"
-                        ? (own ?? "debug/DebugItem.qml")
+                    const debugOwn = bar.debugFiles[modelData.name];
+                    const plainOwn = bar.plainFiles[modelData.name];
+                    const file = useDebug || mode === "debug" ? (debugOwn ?? "debug/DebugItem.qml")
+                        : mode === "plain" ? (plainOwn ?? "plain/PlainItem.qml")
                         : `real/${modelData.name.charAt(0).toUpperCase()}${modelData.name.slice(1)}.qml`;
                     const props = { contract: modelData, width: bar.thickness };
-                    if (own && file === own) props.barWindow = bar;
+                    if (file === debugOwn || file === plainOwn) props.barWindow = bar;
                     else props.bar = bar;
+                    if (file.startsWith("plain/")) props.skin = bar.skin;
                     setSource(file, props);
                 }
 

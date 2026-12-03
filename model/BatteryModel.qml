@@ -26,7 +26,7 @@ Scope {
     property var chargeLimit: null
     FileView {
         path: root.laptop && root.laptop.nativePath ? `/sys/class/power_supply/${root.laptop.nativePath}/charge_control_end_threshold` : ""
-        __printErrors: false   // 0.3.2 has only this name (types file); a missing file is normal
+        printErrors: false   // a missing file is normal (no driver support)
         onLoaded: { const v = parseInt(text()); root.chargeLimit = v > 0 && v <= 100 ? v : null; }
         onLoadFailed: root.chargeLimit = null
     }
