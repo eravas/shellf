@@ -67,7 +67,9 @@ model/
   normalize.mjs               pure: raw service values → normalized model values
   lib/Deadline.qml            single-shot bounded-wait helper (Timer, no polling)
   lib/Command.qml             one bounded command: run(argv, cb), SIGTERM/SIGKILL on deadline
-  lib/Tool.qml                a hand-off program: one `command -v` probe, launch() detached
+  lib/Tool.qml                a hand-off program: one `command -v` probe, launch() via ScopedLaunch
+  lib/ScopedLaunch.qml        the one way programs are started: scoped-launch.sh, bounded, errors reported
+  lib/scoped-launch.sh        systemd-run --user --scope --slice=app.slice --unit=app-shellf-<name>-<rand>
 contract/
   Contract.qml                base type: level, state, label, detail, actions, handler,
                               invoke() (shape.validate, then handler.act), snapshot()
@@ -100,6 +102,8 @@ tests/
   headless/polkit-authority.py a stand-in polkitd on a private system bus (refuses the real one)
   headless/vpointer.py        a wlr virtual pointer (raw Wayland wire protocol): real clicks headless
   scripts/notify-handover.sh  notify-handover / notify-undo in a sandbox HOME
+  live/scoped-launch-survives.sh  live only: a scoped launch survives a restart of its parent unit
+  headless/stubs-handoff/systemd-run  records the scope request, runs the program (no real scopes)
   headless/stubs/             wpctl, brightnessctl, lsblk, udisksctl (fake state); loginctl, systemctl (refuse)
   headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
@@ -166,8 +170,8 @@ should close after it; `hidden` means no button (only its role runs it: network 
   connect/disconnect, Bluetooth power and connect/disconnect, layout. The power label reads
   `dry`, so the mode shows on the bar. The harness forces it for every instance. Tools that
   can be stubbed by `PATH` (wpctl, brightnessctl, udisksctl, hand-offs) aren't dry-run.
-- **Hand-offs** (`lib/Tool.qml`): a program probed once with `command -v`, launched with
-  `Quickshell.execDetached`, enabled only if found. `apps.terminal` (default `["kitty"]`) is
+- **Hand-offs** (`lib/Tool.qml`): a program probed once with `command -v`, enabled only if
+  found, started through `ScopedLaunch` (Stage 6, below). `apps.terminal` (default `["kitty"]`) is
   an argv prefix for terminal programs: nmtui, bluetoothctl, `udisksctl unlock`.
 
 ### Volume (Stage 3a)
@@ -351,6 +355,28 @@ launcher icon did. The shell's own launcher is a later stage.
 - **Presentation state crept in:** `hiddenBySkin` is an item-to-bar protocol (the slot needs
   to know, and `visible` can't be used for it). A skin API will need a small, explicit set
   of these (hidden, preferred size, popover anchor).
+
+### Launching programs (Stage 6)
+- **Why:** shellf runs as `shellf.service`, and the unit sets no `KillMode`, so systemd's
+  default `control-group` applies. `Quickshell.execDetached` (and `DesktopEntry.execute()`)
+  detach from the process but not from the cgroup (seen live: the shell's children are in
+  `app.slice/shellf.service`). So `systemctl --user restart shellf`, which promote runs, killed
+  every app the shell had started.
+- **How:** every launch goes through `model/lib/ScopedLaunch.qml` → `scoped-launch.sh`:
+  `systemd-run --user --scope --slice=app.slice --unit=app-shellf-<name>-<rand> --collect
+  --quiet -- <program>`. The script returns once the process is in its scope (it reads
+  `/proc/<pid>/cgroup`), or with systemd-run's message and exit code; a missing program is
+  127 "<name>: not found". Bounded twice: 2 s for the scope (then the process is killed and
+  the launch reported failed, so nothing appears after an error), and `processMs` from
+  Command. **No fallback:** without systemd-run (127, "systemd-run: not installed") or when it
+  refuses, the error goes into the model's `lastError` (contract level `notice`) and nothing is
+  started in our own cgroup. The program's stdout/stderr go to /dev/null, as before.
+- **Live check** (`tests/live/scoped-launch-survives.sh`): an app started by a throwaway
+  transient service through the script survived `systemctl --user restart` of that service;
+  a plain background child of the same service (the control) died.
+- **Cost** (Inspiron, HDD): until the process is in its scope, median 30 ms (10 runs, 30–31)
+  against 3 ms for a plain background start; the first scoped launch of the session (cold
+  from disk) took 141 ms.
 
 ### Polkit agent (Stage 5; off by default since 5x)
 - **Default off** (`polkit.enabled: false`): during development the session's agent is

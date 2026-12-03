@@ -1,0 +1,14 @@
+#!/bin/sh
+# Test stub (hand-off): records how the shell asked for a scope, then runs the command after
+# `--` (so the program's own stub records its launch too). The test instances never create
+# real scopes in the host's user manager. With $SHELLF_STUB_DIR/systemd-run.fail present it
+# refuses the way systemd-run does.
+args=""
+while [ $# -gt 0 ] && [ "$1" != -- ]; do args="$args $1"; shift; done
+[ "$1" = -- ] && shift
+echo "systemd-run$args" >> "${SHELLF_STUB_DIR:?}/calls.log"
+if [ -f "$SHELLF_STUB_DIR/systemd-run.fail" ]; then
+    echo "Failed to start transient scope unit: test refusal" >&2
+    exit 1
+fi
+exec "$@"

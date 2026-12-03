@@ -1,20 +1,27 @@
 import QtQuick
 import Quickshell
 
-// A program the shell hands off to (pavucontrol, a terminal, the launcher). One bounded
-// `command -v` probe when `argv` is set; launch() runs argv + extra detached, so the
-// program outlives nothing of ours and needs no deadline. `status`: loading | ok | absent.
+// A program the shell hands off to (pavucontrol, a terminal, xdg-open). One bounded
+// `command -v` probe when `argv` is set. launch() starts argv + extra in its own systemd
+// scope (ScopedLaunch), so it survives a restart of shellf. A failure that shows up after
+// launch() returned (systemd-run missing or refusing) comes as failed(message): the
+// model puts it in its contract. `status`: loading | ok | absent.
 Scope {
     id: root
     required property var argv          // e.g. ["kitty"]; a prefix for launch(extra)
     property int ms: 3000
     property string status: "loading"
     readonly property string name: argv && argv.length ? argv[0] : ""
+    signal failed(string message)
 
     function launch(extra) {
         if (status !== "ok") return `${name} is not installed`;
-        Quickshell.execDetached(argv.concat(extra ?? []));
-        return "";
+        return starter.start(name, argv.concat(extra ?? []), "", e => { if (e) root.failed(e); });
+    }
+
+    ScopedLaunch {
+        id: starter
+        ms: root.ms
     }
 
     // Deferred: probe() writes `status`, and a binding that reads `name` (and so `argv`)

@@ -70,11 +70,13 @@ Scope {
     }
     Tool {
         id: term
+        onFailed: (m) => { root.lastError = m; }
         argv: root.terminal
         ms: root.processMs
     }
     Tool {
         id: opener
+        onFailed: (m) => { root.lastError = m; }
         argv: ["xdg-open"]
         ms: root.processMs
     }

@@ -5,7 +5,7 @@
 //   and run.sh's outer `timeout` (exit 124) = something hung.
 // Env: REPO (repo root), OUT (artifact dir), QUICK=1 skips the minute-boundary clock check.
 import { spawn, execFileSync } from "node:child_process";
-import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync } from "node:fs";
+import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 const REPO = process.env.REPO;
@@ -446,6 +446,19 @@ async function controls() {
   check("volume: an unlisted step (+7) is refused", inv(c, "volume", "step", { delta: 7 }) === "refused");
   ans = inv(c, "volume", "openMixer");
   check("volume: openMixer launches pavucontrol (stub)", ans === "ok" && await waitFor(() => /^pavucontrol/m.test(stubText(c, "calls.log")), 3000) !== null, ans);
+  // Every hand-off goes through systemd-run, in its own scope under app.slice (Stage 6).
+  check("launch: through systemd-run --scope in app.slice, unit app-shellf-pavucontrol-*",
+    /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-pavucontrol-[0-9a-f]+ --collect --quiet$/m.test(stubText(c, "calls.log")),
+    stubText(c, "calls.log").split("\n").filter((l) => l.startsWith("systemd-run")).join(" | "));
+  // systemd-run refusing: the error lands in the contract; nothing is launched another way.
+  writeFileSync(join(c.stubDir, "systemd-run.fail"), "");
+  const before = (stubText(c, "calls.log").match(/^pavucontrol/gm) ?? []).length;
+  ans = inv(c, "volume", "openMixer");
+  r = await c.until((d) => /test refusal/.test(d.volume.detail.lastError), 4000);
+  check("launch: systemd-run refusing → its message in volume's lastError, level notice; no other launch",
+    ans === "ok" && r.ms !== null && r.d.volume.level === "notice" && (stubText(c, "calls.log").match(/^pavucontrol/gm) ?? []).length === before,
+    r.d?.volume.detail.lastError);
+  rmSync(join(c.stubDir, "systemd-run.fail"));
   writeFileSync(join(c.stubDir, "wpctl.fail"), "");
   inv(c, "volume", "step", { delta: 5 });
   r = await c.until((d) => d.volume.state === "error", 3000);
@@ -591,7 +604,7 @@ async function controls() {
   // The keyboard.leave line comes from wtype's per-run virtual keyboard (see key()); it shows
   // with a bare layer surface too (probe), so it isn't the popover's.
   const bad = c.badLogLines([/shellf: \w+ \w+: .*(does not take|no action|disabled)/, /shellf power: dry run/,
-    /Ignoring unexpected wl_keyboard\.leave/]);
+    /Ignoring unexpected wl_keyboard\.leave/, /shellf launch: .*test refusal/]);
   check("controls: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   await c.quit();
   dummy.kill();
@@ -1224,6 +1237,26 @@ async function missingTools() {
   const bad = m.badLogLines();
   check("missing: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   await m.quit();
+
+  // pavucontrol is there, systemd-run isn't: the launch fails visibly instead of starting it
+  // in the shell's own cgroup.
+  const noRun = join(OUT, "minpath-norun");
+  mkdirSync(noRun, { recursive: true });
+  for (const t of ["sh", "busctl"]) {
+    const real = sh("sh", ["-c", `command -v ${t}`]).trim();
+    if (!existsSync(join(noRun, t))) symlinkSync(real, join(noRun, t));
+  }
+  if (!existsSync(join(noRun, "pavucontrol"))) symlinkSync(join(STUBS_HANDOFF, "pavucontrol"), join(noRun, "pavucontrol"));
+  const n = new Shell("missing-systemd-run", { deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
+    { HYPRLAND_INSTANCE_SIGNATURE: undefined, PATH: noRun });
+  let rn = await n.until((d) => d.volume.actions.find((a) => a.id === "openMixer")?.enabled === true && d.volume.state !== "loading", 8000);
+  const ansN = rn.d ? inv(n, "volume", "openMixer") : "no dump";
+  rn = await n.until((d) => /systemd-run: not installed/.test(d.volume.detail.lastError), 4000);
+  check("missing: no systemd-run → the launch fails, says so (no fallback into our cgroup)", ansN === "ok" && rn.ms !== null
+    && !/^pavucontrol/m.test(stubText(n, "calls.log")), rn.d?.volume.detail.lastError);
+  const badN = n.badLogLines([/shellf launch: systemd-run: not installed/]);
+  check("missing systemd-run: no other warnings", badN.length === 0, badN.slice(0, 5).join(" | "));
+  await n.quit();
 }
 
 // Guards over the whole run: no power command reached a stub, no udevadm left behind.

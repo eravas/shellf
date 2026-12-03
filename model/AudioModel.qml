@@ -115,6 +115,7 @@ Scope {
     }
     Tool {
         id: mixerTool
+        onFailed: (m) => { root.lastError = m; }
         argv: ["pavucontrol"]
         ms: root.processMs
     }

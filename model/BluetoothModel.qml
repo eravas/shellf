@@ -77,11 +77,13 @@ Scope {
 
     Tool {
         id: blueman
+        onFailed: (m) => { root.lastError = m; }
         argv: ["blueman-manager"]
         ms: root.processMs
     }
     Tool {
         id: term
+        onFailed: (m) => { root.lastError = m; }
         argv: root.terminal
         ms: root.processMs
     }

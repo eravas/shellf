@@ -218,6 +218,14 @@ own colors):
   `plain-right-battery.ppm`, `plain-noicons.ppm`.
 - The bar-geometry checks count "not the black background", so they hold for both modes.
 
+Stage 6 specifics (launching):
+- Hand-offs go through a `systemd-run` stub (`stubs-handoff/systemd-run`: records the scope
+  request, then runs the program), so no test creates real scopes. Controls: pavucontrol is
+  launched with `--user --scope --slice=app.slice --unit=app-shellf-pavucontrol-<hex>
+  --collect --quiet`; with the stub refusing, volume's `lastError` has its message (level
+  notice) and pavucontrol isn't started. Instance `missing-systemd-run` (PATH: sh, busctl, a
+  pavucontrol stub): openMixer fails with "systemd-run: not installed", nothing launched.
+
 Stage 5 specifics. Every instance runs with `SHELLF_POLKIT=off` and `SHELLF_NOTIFICATIONS=off`
 (forced by the driver) except where a test turns one on: notifications only on the
 harness's private session bus, polkit only when the instance's system bus is the driver's
@@ -403,6 +411,13 @@ Stage 4 (after promotion; the plain skin is the default):
 - Click, right-click, wheel and keyboard as in Stage 3a/3b, now on the plain items.
 - Low battery: the icon and percentage turn red at the critical threshold.
 - `"presentation": { "default": "debug" }` in your config brings the debug bar back.
+
+Stage 6 (launching; live, by the agent):
+- `tests/live/scoped-launch-survives.sh` (creates and removes its own transient units):
+  passed: the scoped app survived `systemctl --user restart` of its parent unit, the plain
+  child died. Run it again after changes to `scoped-launch.sh`.
+- After promotion: open pavucontrol or an nmtui hand-off, then `systemctl --user restart
+  shellf`: the window stays.
 
 Stage 5x: the external agent (docs/cutover.md, "Polkit: the external agent"):
 - After enabling hyprpolkitagent: `pkexec true` from a launcher shows its dialog; your
