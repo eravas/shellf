@@ -39,8 +39,12 @@ Don't treat timings measured here as numbers for the primary target (Intel iGPU 
   hypridle, portals.
 - Never run `hyprctl reload`, `hyprctl keyword`, `hyprctl dispatch exit`, or edit
   anything under `~/.config/hypr`. Read-only `hyprctl -j` queries are fine.
-- To check visuals, take a screenshot with `grim` (single output, `-o <name>`) and look
-  at it yourself, then kill the test instance.
+- To check visuals, screenshot only what the dev instance drew, look at it yourself, then
+  kill the test instance. Use `grim -g "<x>,<y> <w>x<h>"` on the dev instance's own
+  surfaces (bar strip, popover, dialog; geometry from `hyprctl -j layers`), or `grim -o
+  <name>` only for an output that shows nothing but the dev instance (headless Sway).
+  Never capture the full screen of the live session: it shows the owner's windows. (On
+  this one-monitor laptop `-o eDP-1` is the full screen.)
 - Prefer headless Sway (`WLR_BACKENDS=headless sway`) for automated layer-shell checks.
   It's the same setup Codex uses. Anything that only Hyprland or real hardware can
   validate goes in `docs/validation.md` as a manual check.

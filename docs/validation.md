@@ -237,7 +237,11 @@ own private `dbus-daemon`. The plain instance checks both read `off`.
   open, a click outside closes it and the window gets nothing; the next click reaches it.
   **Standby:** a second instance is `unavailable` naming the first's pid, and takes the name
   once the first quits.
-- **Polkit** (instance `polkit` against `polkit-authority.py` on a private system bus; PAM
+- **Ownership probe failures** (Stage 5x; PATH holds only `sh`, so no dbus-monitor either):
+  no busctl → `error` "busctl: not installed" in ~1.5 s; a busctl that never answers →
+  `error` "busctl did not answer within 1500 ms"; both `live: false`, no warnings.
+- **Polkit** (instance `polkit`, `polkit.enabled: true` since the default is false, against
+  `polkit-authority.py` on a private system bus; PAM
   through the host's socket-activated helper for uid 65534 only, skipped without the helper
   socket or `nobody`): registers (path, unix-session subject); a request shows the dialog
   (pixels) with action id and message; a wrong password typed with wtype → `retry`,
@@ -259,7 +263,9 @@ performance, video cost, anything visual beyond "present and in the right place"
 
 ## Tier B: manual on the Inspiron under Hyprland (owner, or agent with read-only queries)
 Run a test instance with `qs -p <repo>` next to the live bar. Never restart or kill the
-live bar. Inspect with `grim -o eDP-1`, then kill the test instance.
+live bar. Inspect with `grim -g` on the test instance's own surfaces only (geometry from
+`hyprctl -j layers`; CLAUDE.md: never the full screen of the live session), then kill the
+test instance.
 
 Stage 1:
 - How to look: `SHELLF_CONFIG=<scratch.json> qs -p <repo> &`, then
@@ -398,7 +404,13 @@ Stage 4 (after promotion; the plain skin is the default):
 - Low battery: the icon and percentage turn red at the critical threshold.
 - `"presentation": { "default": "debug" }` in your config brings the debug bar back.
 
-Stage 5 (after promotion; docs/cutover.md, "Stage 5", has the handover and the fallback):
+Stage 5x: the external agent (docs/cutover.md, "Polkit: the external agent"):
+- After enabling hyprpolkitagent: `pkexec true` from a launcher shows its dialog; your
+  password runs it. `scripts/check-live` says `polkit agent: off` (shellf's, by config).
+- Two requests at once (two `pkexec true` from a launcher): the second waits for the first.
+
+Stage 5 (after promotion; docs/cutover.md, "Stage 5", has the handover and the fallback;
+the polkit items apply only with shellf's agent turned on):
 - **Done by the agent (dev instance on Hyprland, read-only to the live shell):** the agent
   registered with the real polkitd from a non-session shell; `pkexec true` showed the dialog
   (action `org.freedesktop.policykit.exec`, polkit's message), a cancel reached pkexec at once

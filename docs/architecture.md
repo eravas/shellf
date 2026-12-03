@@ -1,8 +1,9 @@
 # Architecture
 
 Status: **Stage 5** (branch `stage-5-services`): Stages 1–4 (status, controls, network and
-Bluetooth, the plain skin) plus the session services the shell owns: a **polkit agent** and
-a **notification server** (popups, history, do-not-disturb), each with plain and debug
+Bluetooth, the plain skin) plus the session services the shell owns: a **notification
+server** (popups, history, do-not-disturb) and a **polkit agent** (off by default since
+Stage 5x: an external agent is the session's during development), each with plain and debug
 presentations. Popovers close on a click outside them. shellf is the daily shell
 (docs/cutover.md); the mako → shellf handover is there too.
 
@@ -351,7 +352,11 @@ launcher icon did. The shell's own launcher is a later stage.
   to know, and `visible` can't be used for it). A skin API will need a small, explicit set
   of these (hidden, preferred size, popover anchor).
 
-### Polkit agent (Stage 5)
+### Polkit agent (Stage 5; off by default since 5x)
+- **Default off** (`polkit.enabled: false`): during development the session's agent is
+  external (hyprpolkitagent; docs/cutover.md has the reasons and the setup). Only one agent
+  can register per session, so turning shellf's on means stopping the external one. Revisit
+  after Stage 9 from the crash history. Everything below applies when it is on.
 - **Back end:** Quickshell's `PolkitAgent` (libpolkit-agent-1). It registers with polkitd
   for the user's graphical session; the unit runs outside any logind session, and polkit
   128 falls back to `sd_uid_get_display` on both sides (verified in source, and live: a dev
@@ -393,8 +398,9 @@ launcher icon did. The shell's own launcher is a later stage.
   account is locked due to 3 failed logins"). Arch defaults: 3 in 15 min lock the account
   for 10 min, swaylock included. Inherent to polkit with this PAM stack (the conversation
   starts with the request); the fallback doc in docs/cutover.md says how to recover.
-- `SHELLF_POLKIT=off` (env) or `polkit.enabled: false` turns it off: test instances (unless
-  on the harness's private system bus) and dev instances next to the live shell.
+- `polkit.enabled` (default false) turns it on; `SHELLF_POLKIT=off` (env) forces it off
+  whatever the config says: test instances (unless on the harness's private system bus) and
+  dev instances next to the live shell.
 
 ### Notifications (Stage 5)
 - **Back end:** Quickshell's `NotificationServer` owns `org.freedesktop.Notifications`
@@ -432,6 +438,11 @@ launcher icon did. The shell's own launcher is a later stage.
   action (else dismisses), right click hides to history, × dismisses, buttons run actions.
   They are hidden while the history popover is open. The **history** is the generic popover
   (`popover notifications`, the SUPER+N bind), keyboard-operable like every popover.
+- **Ownership probe, bounded and visible:** busctl is checked first (missing → `error`
+  "busctl: not installed"); `--timeout=1` plus Command's `processMs` kill bound it (a busctl
+  that never answers → `error` "busctl did not answer within N ms"); without dbus-monitor,
+  `detail.live` is false (the owner is read once, not followed). All three are checked
+  headless.
 - **Not supported yet:** clickable links (`body-hyperlinks`) and inline images
   (`body-images`), action icons, inline reply, sounds (`sound-file`, `sound-name`,
   `suppress-sound`), the `x`/`y` position and `category` hints, the progress `value` hint,
@@ -706,7 +717,7 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
   "apps":       { "terminal": ["kitty"], "launcher": ["fuzzel"] },
   "layout":     { "cycle": ["dwindle", "scrolling"] },
   "notifications": { "enabled": true, "dnd": false, "timeoutMs": 5000, "historyMax": 50, "popupsMax": 4 },
-  "polkit":     { "enabled": true, "timeoutMs": 120000 },
+  "polkit":     { "enabled": false, "timeoutMs": 120000 },
   "deadlines":  { "serviceReadyMs": 8000, "processMs": 3000 }
 }
 ```
@@ -777,7 +788,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Process `exited` vs `StdioCollector` | **verified** ([process.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp), [datastream.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/datastream.cpp)) | `Process::onFinished` calls the stdout/stderr parsers' `streamEnded()` before `emit exited`, so `text` is final in `onExited`. *Inference:* Qt has drained the pipe before `finished`. |
 | Types in files loaded by `Loader.setSource` | **observed** (0.3.2) | Inside `presentation/debug/TrayDebug.qml` (reached only via `setSource` from `Bar.qml`), the sibling `DebugItem` was "not a type", with or without `import "."`. *Inference:* Quickshell's scanner resolves types for files it scanned at load. Workaround: load siblings by URL (`Loader.setSource("DebugItem.qml")`). |
 | `NotificationServer` | **verified** ([server.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/notifications/server.cpp), [notification.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/notifications/notification.cpp); probe and headless runs, 0.3.2) | **`expireTimeout` is the raw D-Bus value in ms** (−1, 0, 3000 read back), though its doc says seconds. Urgency enum Low 0, Normal 1, Critical 2. The server never expires anything itself. A notification is dropped (NotificationClosed at once) unless `tracked = true` in `onNotification`. Replacement updates properties in place and emits no new `notification`. `notify-send -i name` arrives as `image` = `image://icon/name` (an `image-path` hint), not `appIcon`. Registration: `registerService` without queueing; a failure only logs, and a `QDBusServiceWatcher` retries when the owner unregisters (headless: a second instance took over 0.1–1 s after the first quit). The server is a process-lifetime singleton (`instance()`), so the name is never released while `qs` runs (*inference from source*): undoing the handover needs a restart. Body passed raw (we sanitize). `GetServerInformation` → "quickshell". |
-| `PolkitAgent` / `AuthFlow` | **verified** ([agentimpl.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/agentimpl.cpp), [flow.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/flow.cpp), [listener.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/listener.cpp); probe against a stand-in authority; live dev instance, 0.3.2) | Registers at `/org/quickshell/PolkitAgent` for `polkit_unix_session_new_for_process(getpid())`; failure only logs. No timeouts anywhere. A wrong password emits `authenticationFailed` and starts a new session. **Bugs:** (1) a second request while one is open replaces `flow` and the first is never answered (`initiateAuthentication` activates when its queue has one entry; the queue is always empty while a flow is open): seen headless, the first hung until the agent exited; worked around in PolkitModel. (2) A session that fails synchronously (a group identity, or a uid with no passwd entry: `polkit_agent_session_initiate` completes at once) makes `completed()` → `setupSession()` recurse (*inference from source*; not run, it would crash `qs`). `Identity` isn't exposed to QML (opaque in the types file; `selectedIdentity.name` reads undefined), so the dialog can't say which user. `authenticationRequestCancelled` is emitted after `flow` is already null. Inside a change handler, sibling properties can still read their old values (`inputPrompt` after `isResponseRequiredChanged`); bindings settle. `isResponseRequired` is briefly true with an empty prompt before PAM's "Password: ". |
+| `PolkitAgent` / `AuthFlow` | **verified** ([agentimpl.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/agentimpl.cpp), [flow.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/flow.cpp), [listener.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/polkit/listener.cpp); probe against a stand-in authority; live dev instance, 0.3.2) | Registers at `/org/quickshell/PolkitAgent` for `polkit_unix_session_new_for_process(getpid())`; failure only logs. No timeouts anywhere. A wrong password emits `authenticationFailed` and starts a new session. **Bugs:** (1) a second request while one is open replaces `flow` and the first is never answered (`initiateAuthentication` activates when its queue has one entry; the queue is always empty while a flow is open): seen headless, the first hung until the agent exited; worked around in PolkitModel. (2) A session that fails synchronously (a group identity, or a uid with no passwd entry: `polkit_agent_session_initiate` completes at once) makes `completed()` → `setupSession()` recurse until `qs` crashes: **reproduced** (Stage 5x, offscreen `qs` on private buses, stand-in authority): ~9,100 repeats of the GLib warning, then Quickshell's crash handler, exit 255; stack `polkit_agent_session_initiate` → `g_signal_emit_by_name` repeating. polkitd expands groups to users, but passes `unix-user` identities from rules unchecked. `Identity` isn't exposed to QML (opaque in the types file; `selectedIdentity.name` reads undefined), so the dialog can't say which user. `authenticationRequestCancelled` is emitted after `flow` is already null. Inside a change handler, sibling properties can still read their old values (`inputPrompt` after `isResponseRequiredChanged`); bindings settle. `isResponseRequired` is briefly true with an empty prompt before PAM's "Password: ". |
 | polkit 128 session lookup | **verified in source** ([polkitunixsession-systemd.c](https://github.com/polkit-org/polkit/blob/128/src/polkit/polkitunixsession-systemd.c), [polkitbackendsessionmonitor-systemd.c](https://github.com/polkit-org/polkit/blob/128/src/polkitbackend/polkitbackendsessionmonitor-systemd.c)); live | Client and daemon both fall back from `sd_pid_get_session` to `sd_uid_get_display`, so an agent and a requester outside any session (systemd user units, tmux) map to the graphical session. The probe's subject was session `c1`, the Hyprland session. |
 | polkitd and a vanished agent | **verified** ([polkitbackendinteractiveauthority.c](https://github.com/polkit-org/polkit/blob/128/src/polkitbackend/polkitbackendinteractiveauthority.c): name-owner-changed → `authentication_agent_cancel_all_sessions`); live | `kill -9` of a dev instance mid-prompt: `pkexec true` got "Not authorized" 114 ms later. `pkexec` cancelled through the dialog: "Request dismissed", exit 126. |
 | polkit helper and PAM | **verified** (source: [polkitagentsession.c](https://github.com/polkit-org/polkit/blob/128/src/polkitagent/polkitagentsession.c), polkitagenthelper-pam.c; `/usr/lib/pam.d/polkit-1` includes system-auth) | The socket helper (`/run/polkit/agent-helper.socket`, not setuid here) runs PAM `polkit-1` → `system-auth` with `pam_faillock`. Cancelling closes the helper's stdin: PAM_CONV_ERR → faillock counts a failure (observed for uid 65534; *inference* that it is the same for the owner, same stack). faillock.conf has only defaults (deny 3, fail_interval 900 s, unlock_time 600 s). |
@@ -859,8 +870,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    buses.
 10. **Quickshell's polkit agent has two bugs** (API notes): the first of two simultaneous
    requests is dropped (worked around: answered within `timeoutMs`), and a session that fails
-   synchronously would recurse (not seen; needs a group identity or a uid without a passwd
-   entry). An external agent (hyprpolkitagent is installed) is the fallback.
+   synchronously recurses until `qs` crashes (reproduced on private buses with a uid that has
+   no passwd entry and with a group identity). Upstream drafts: docs/upstream/. Mitigated by
+   default since Stage 5x: shellf's agent is off and hyprpolkitagent is the session's.
 6. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides
    what happens. Hyprland's behaviour is unverified here; check it before the lock
    replaces the current locker.
