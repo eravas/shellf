@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.UPower
 import "lib"
 import "normalize.mjs" as N
@@ -18,9 +19,21 @@ Scope {
         Component.onCompleted: arm()
     }
 
+    // Charge limit (Stage 3b): the kernel's charge_control_end_threshold for the laptop
+    // battery, if the driver has one (BAT0 on the Inspiron: 90). Read once; it is firmware
+    // configuration, changed rarely and not by the shell. null when absent.
+    readonly property var laptop: Array.from(UPower.devices.values).find(d => d.isLaptopBattery) ?? null
+    property var chargeLimit: null
+    FileView {
+        path: root.laptop && root.laptop.nativePath ? `/sys/class/power_supply/${root.laptop.nativePath}/charge_control_end_threshold` : ""
+        __printErrors: false   // 0.3.2 has only this name (types file); a missing file is normal
+        onLoaded: { const v = parseInt(text()); root.chargeLimit = v > 0 && v <= 100 ? v : null; }
+        onLoadFailed: root.chargeLimit = null
+    }
+
     readonly property var value: {
         if (ready) {
-            return Object.assign({ status: "ready" }, N.normalizeBattery({
+            return Object.assign({ status: "ready", chargeLimit }, N.normalizeBattery({
                 isLaptopBattery: dev.isLaptopBattery,
                 percentage: dev.percentage,
                 state: dev.state,

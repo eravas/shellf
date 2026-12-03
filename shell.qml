@@ -20,11 +20,31 @@ ShellRoot {
     readonly property var cfg: config.values
     // Session actions and power-profile changes only log while this is on. The test
     // harness sets SHELLF_DRY_RUN=1 for every instance; the config can turn it on too.
-    readonly property bool dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1" || cfg.power.dryRun
+    readonly property bool dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1" || cfg.dryRun
 
     ClockModel { id: clockModel }
     BatteryModel { id: batteryModel; readyMs: shell.cfg.deadlines.serviceReadyMs }
-    NetworkModel { id: networkModel; readyMs: shell.cfg.deadlines.serviceReadyMs }
+    NetworkModel {
+        id: networkModel
+        readyMs: shell.cfg.deadlines.serviceReadyMs
+        dryRun: shell.dryRun
+        terminal: shell.cfg.apps.terminal
+    }
+    BluetoothModel {
+        id: bluetoothModel
+        readyMs: shell.cfg.deadlines.serviceReadyMs
+        processMs: shell.cfg.deadlines.processMs
+        dryRun: shell.dryRun
+        terminal: shell.cfg.apps.terminal
+    }
+    StorageModel { id: storageModel; processMs: shell.cfg.deadlines.processMs; terminal: shell.cfg.apps.terminal }
+    LauncherModel { id: launcherModel; processMs: shell.cfg.deadlines.processMs; argv: shell.cfg.apps.launcher }
+    LayoutModel {
+        id: layoutModel
+        kind: compositor.kind
+        processMs: shell.cfg.deadlines.processMs
+        dryRun: shell.dryRun
+    }
     Compositor {
         id: compositor
         mode: shell.cfg.compositor
@@ -35,6 +55,12 @@ ShellRoot {
 
     AudioModel {
         id: audioModel
+        readyMs: shell.cfg.deadlines.serviceReadyMs
+        processMs: shell.cfg.deadlines.processMs
+    }
+    AudioModel {
+        id: micModel
+        source: true
         readyMs: shell.cfg.deadlines.serviceReadyMs
         processMs: shell.cfg.deadlines.processMs
     }
@@ -58,7 +84,12 @@ ShellRoot {
     VolumeContract { id: volumeC; input: audioModel.value; cfg: shell.cfg.volume; handler: audioModel }
     BrightnessContract { id: brightnessC; input: brightnessModel.value; cfg: shell.cfg.brightness; handler: brightnessModel }
     PowerContract { id: powerC; input: powerModel.value; handler: powerModel }
-    NetworkContract { id: networkC; input: networkModel.value }
+    NetworkContract { id: networkC; input: networkModel.value; handler: networkModel }
+    BluetoothContract { id: bluetoothC; input: bluetoothModel.value; handler: bluetoothModel }
+    StorageContract { id: storageC; input: storageModel.value; handler: storageModel }
+    LauncherContract { id: launcherC; input: launcherModel.value; handler: launcherModel }
+    LayoutContract { id: layoutC; input: layoutModel.value; cfg: shell.cfg.layout; handler: layoutModel }
+    VolumeContract { id: micC; name: "microphone"; input: micModel.value; cfg: shell.cfg.volume; handler: micModel }
     ConfigContract { id: configC; input: config.status }
     TrayModel {
         id: trayModel
@@ -92,7 +123,8 @@ ShellRoot {
                 edge: shell.cfg.bar.edge
                 thickness: shell.cfg.bar.thickness
                 modes: shell.cfg.presentation
-                contracts: [clockC, workspaceC, volumeC, brightnessC, batteryC, networkC, powerC, trayC, configC]
+                contracts: [clockC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
+                    networkC, bluetoothC, storageC, powerC, trayC, configC]
             }
         }
     }
@@ -124,6 +156,11 @@ ShellRoot {
                 volume: volumeC.snapshot(),
                 brightness: brightnessC.snapshot(),
                 power: powerC.snapshot(),
+                microphone: micC.snapshot(),
+                bluetooth: bluetoothC.snapshot(),
+                storage: storageC.snapshot(),
+                launcher: launcherC.snapshot(),
+                layout: layoutC.snapshot(),
                 dryRun: shell.dryRun,
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
                 popovers: bars.instances.map(i => ({ output: i.modelData.name, open: i.bar.popoverName })),
@@ -138,7 +175,9 @@ ShellRoot {
             const [name, output] = component.split("@");
             const ws = name === "workspace" ? shell.barFor(output ?? "") : null;
             const c = ws ? ws.workspace
-                : { tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC }[name];
+                : { tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC,
+                    microphone: micC, network: networkC, bluetooth: bluetoothC, storage: storageC,
+                    launcher: launcherC, layout: layoutC }[name];
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
