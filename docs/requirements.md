@@ -26,7 +26,9 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
 - The lock screen is in scope and is part of the core concept.
 - Storage devices are small type-specific objects on the bar, and LUKS devices look
   visibly different.
-- One central user config file drives behaviour.
+- One central user config file drives behaviour. It is plain JSON (no comments).
+- Multiple monitors: one bar per output, each showing that output's workspace. The shell
+  has no mirroring mode; mirroring is the compositor's job.
 - Layers: **model** (services and state machines, no visual types) → **contract**
   (`level`, `state`, `label`, `detail`, `actions` per component) → **presentation**.
   Every component keeps a plain debug presentation alongside the real one.
