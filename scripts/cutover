@@ -11,6 +11,8 @@
 #      restored at once and the cutover stops.
 #   3. mako is unmasked, so D-Bus activation starts it for the first notification.
 #   4. Illuminated is stopped (`illuminated stop`), shellf.service enabled and started.
+# Also backed up, not edited: ~/.config/hypr/hypridle.conf (if present), so uncutover
+# also undoes later lock changes made there.
 # Exit: 0 switched, 1 a step failed (everything already undone), 2 refused (state isn't
 # what this script expects; nothing changed), 3 failed and the undo failed too (read the
 # output; run uncutover by hand).
@@ -24,6 +26,7 @@ ILL_QML=$HOME/.local/share/illuminated/quickshell/shell.qml
 ILL_TOML=.config/illuminated/config.toml          # paths relative to $HOME
 ILL_GEN=.config/illuminated/generated
 HYPR=.config/hypr/hyprland.lua
+IDLE=.config/hypr/hypridle.conf                     # optional; backed up only
 MAKO_LINK=.config/systemd/user/mako.service
 UNIT=shellf.service
 
@@ -33,6 +36,7 @@ hc() { timeout 5 hyprctl "$@"; }                    # every hyprctl call is boun
 cfg_errors() { hc -j configerrors | tr -d ' \n\t'; } # "[]" or '[""]' mean none
 no_cfg_errors() { e=$(cfg_errors) || return 1; [ "$e" = '[]' ] || [ "$e" = '[""]' ]; }
 has_super_space() { hc -j binds | python3 -I -c 'import json,sys; sys.exit(0 if any(b.get("modmask") == 64 and b.get("key") == "SPACE" for b in json.load(sys.stdin)) else 1)'; }
+backed_up() { echo "$ILL_TOML" "$HYPR" "$ILL_GEN"/*; [ ! -f "$IDLE" ] || echo "$IDLE"; }   # run in $HOME
 ill_pid() { pgrep -u "$(id -u)" -f -x "quickshell -p $ILL_QML --no-duplicate" | head -1; }
 undo() {  # $1 = why. Runs the uncutover saved in the backup.
     say "FAILED: $1. Undoing."
@@ -61,7 +65,7 @@ grep -q '^\[integration\]' "$HOME/$ILL_TOML" && die 2 "~/$ILL_TOML already has [
 
 # ---- Backup: files, their checksums, and how things were running.
 mkdir -p "$BK/files" || die 2 "cannot create $BK"
-( cd "$HOME" && for f in "$ILL_TOML" "$HYPR" "$ILL_GEN"/*; do
+( cd "$HOME" && for f in $(backed_up); do
       mkdir -p "$BK/files/$(dirname "$f")" && cp -p "$f" "$BK/files/$f" && sha256sum "$f"; done ) > "$BK/MANIFEST" ||
     die 2 "backup failed; nothing changed. ($BK)"
 {   echo "ILLUMINATED_PID=$old"
@@ -142,6 +146,6 @@ done
 hc -j layers | grep -q '"namespace": *"shellf"' || undo "no shellf layer surface in hyprctl layers"
 no_cfg_errors || undo "Hyprland config errors at the end: $(cfg_errors)"
 echo "SHELLF_PID=$pid" >> "$BK/state"
-( cd "$HOME" && sha256sum "$ILL_TOML" "$HYPR" "$ILL_GEN"/* ) > "$BK/AFTER"
+( cd "$HOME" && sha256sum $(backed_up) ) > "$BK/AFTER"
 say "4/4 Illuminated stopped (was pid $old); shellf running (pid $pid)"
 say "done. Check: $REPO/scripts/check-live   Undo: $STATE/uncutover"

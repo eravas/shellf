@@ -36,6 +36,14 @@ else
 fi
 rm -f /tmp/shellf-scripts-test.$$
 
+# scripts/cutover and scripts/uncutover, in a sandbox HOME with stubbed tools (a few seconds).
+if tests/scripts/cutover-uncutover.sh >/tmp/shellf-cutover-test.$$ 2>&1; then
+    say "ok   cutover/uncutover ($(tail -1 /tmp/shellf-cutover-test.$$))"
+else
+    say "FAIL cutover/uncutover:"; grep -A1 '^FAIL' /tmp/shellf-cutover-test.$$; fail=1
+fi
+rm -f /tmp/shellf-cutover-test.$$
+
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then
