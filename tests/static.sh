@@ -10,7 +10,7 @@ hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|Window
 if [ -n "$hits" ]; then say "FAIL layer: presentation imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer"; fi
 
 # Pure modules: no Qt.*, no QML imports, no object spread (Qt 6.12's QML engine rejects it).
-mjs=$(find model config contract -name '*.mjs')
+mjs=$(find model config contract presentation -name '*.mjs')
 hits=$(grep -nE '\bQt\.|^\s*import\s+(Qt|Quickshell)' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL pure: .mjs uses Qt or a QML import:"; say "$hits"; fail=1; else say "ok   pure (no Qt.*)"; fi
 hits=$(grep -nE '\{\s*\.\.\.|,\s*\.\.\.[A-Za-z_][A-Za-z0-9_.]*\s*\}' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
@@ -21,7 +21,7 @@ hits=$(grep -rnE 'repeat:\s*true|loops:\s*Animation\.Infinite' --include='*.qml'
 if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:"; say "$hits"; fail=1; else say "ok   rest (no repeating timers/animations)"; fi
 
 # Unit tests.
-if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
+if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
     say "ok   node tests ($(grep -E '^ℹ pass' /tmp/shellf-node-test.$$))"
 else
     say "FAIL node tests:"; tail -30 /tmp/shellf-node-test.$$; fail=1
