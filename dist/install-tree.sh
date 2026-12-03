@@ -6,6 +6,7 @@
 #   /usr/bin/shellf              the wrapper (dist/shellf)
 #   /usr/lib/systemd/user/shellf.service
 #   /usr/share/doc/shellf/       README.md, config.md, config.example.json, architecture.md
+#   /usr/share/licenses/shellf/  LICENSE (LGPL-3.0), LICENSE-GPL (the GPL text it builds on)
 # Writes nothing outside <destdir>. The one place that decides the layout: the PKGBUILD runs it,
 # and tests/scripts/package.sh checks its result.
 set -eu
@@ -25,4 +26,7 @@ install -Dm755 "$SRC/dist/shellf" "$DEST/usr/bin/shellf"
 install -Dm644 "$SRC/dist/arch/shellf.service" "$DEST/usr/lib/systemd/user/shellf.service"
 for f in README.md docs/config.md dist/config.example.json docs/architecture.md; do
     install -Dm644 "$SRC/$f" "$DEST/usr/share/doc/shellf/$(basename "$f")"
+done
+for f in LICENSE LICENSE-GPL; do
+    install -Dm644 "$SRC/$f" "$DEST/usr/share/licenses/shellf/$f"
 done

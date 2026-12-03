@@ -146,4 +146,5 @@ Full description: `docs/validation.md`, "Dogfooding".
 
 ## Licence
 
-Not chosen yet.
+GNU LGPL 3.0 only, as Quickshell: [`LICENSE`](LICENSE), with the GNU GPL 3.0 text it builds on
+in [`LICENSE-GPL`](LICENSE-GPL).

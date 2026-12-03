@@ -9,7 +9,7 @@ pkgrel=1
 pkgdesc="A desktop shell (bar, launcher, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
 arch=('any')
 url="https://example.invalid/shellf"   # set when published
-license=('LicenseRef-TBD')             # the owner chooses (README, "Licence")
+license=('LGPL-3.0-only')               # as Quickshell
 depends=(quickshell qt6-declarative glib2 dbus systemd pam udisks2 sh coreutils findutils gawk)
 optdepends=(
   'hyprland: the primary compositor'
