@@ -1,0 +1,14 @@
+#!/bin/sh
+# hypridle's lock_cmd after the Stage 8 handover (run from the live worktree):
+#   lock_cmd = sh ~/.local/share/shellf-live/scripts/lock-cmd || pidof swaylock || swaylock --daemonize
+# Asks the live shellf to lock. Exit 0 when shellf is locking or a lock is already up (then
+# nothing else may run: one lock at a time); exit 1 otherwise (shellf down, hung for more
+# than 1 s, or refusing, e.g. no PAM service), and the `||` in lock_cmd starts swaylock.
+# The lock logic lives here, not in hypridle.conf, because hyprlang reads `$name` as its own
+# variables. If this file is missing (live rolled back before Stage 8), `sh` fails: swaylock.
+LIVE=${SHELLF_LIVE:-$HOME/.local/share/shellf-live}
+out=$(timeout 1 qs ipc -p "$LIVE" call shellf lock 2>/dev/null)
+case "$out" in
+    locking|already) exit 0 ;;
+    *) exit 1 ;;
+esac

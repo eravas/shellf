@@ -1,0 +1,64 @@
+#!/bin/sh
+# Make shellf hypridle's locker (Stage 8), swaylock staying as the fallback. No arguments.
+#   scripts/lock-handover      Undo: ~/.local/state/shellf/lock-undo (or scripts/lock-undo)
+# Precondition: the live shellf runs Stage 8 (promoted) and says it can lock (`lockCheck`:
+# its PAM service is readable), and swaylock is installed (the fallback).
+#   1. back up hypridle.conf, and put lock-undo next to it;
+#   2. replace its one `lock_cmd = …` line (everything else untouched) with
+#        lock_cmd = sh ~/.local/share/shellf-live/scripts/lock-cmd || pidof swaylock || swaylock --daemonize
+#   3. restart hypridle (it reads its config only at start) in its own scope.
+# Nothing is locked by this script. Exit: 0 switched, 1 a step failed (undone), 2 refused
+# (nothing changed), 3 failed and the undo failed too (run lock-undo by hand).
+set -u
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/shellf
+ACTIVE=$STATE/lock-handover-active
+BK=$STATE/lock-backup/$(date +%Y%m%dT%H%M%S)
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+LIVE=${SHELLF_LIVE:-$HOME/.local/share/shellf-live}
+CONF=${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hypridle.conf
+UNIT=shellf.service
+NEW='    lock_cmd = sh ~/.local/share/shellf-live/scripts/lock-cmd || pidof swaylock || swaylock --daemonize   # shellf Stage 8; undo: ~/.local/state/shellf/lock-undo'
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+
+say() { printf 'lock-handover: %s\n' "$*"; }
+die() { printf 'lock-handover: %s\n' "$2" >&2; exit "$1"; }
+undo() {
+    say "FAILED: $1. Undoing."
+    sh "$BK/lock-undo" || die 3 "undo failed too; see above. Backup: $BK"
+    exit 1
+}
+
+# ---- Preconditions: refuse (exit 2) before touching anything.
+[ -e "$ACTIVE" ] && die 2 "a handover is already active ($(cat "$ACTIVE")). Run lock-undo first."
+systemctl --user is-active -q $UNIT || die 2 "$UNIT is not running."
+pid=$(systemctl --user show -p MainPID --value $UNIT)
+ready=$(timeout 5 qs ipc --pid "$pid" call shellf lockCheck 2>/dev/null)
+[ "$ready" = ready ] || die 2 "the live shellf can't lock: ${ready:-no answer (promote Stage 8 first)}."
+[ -f "$LIVE/scripts/lock-cmd" ] || die 2 "$LIVE/scripts/lock-cmd is missing: promote Stage 8 first."
+command -v swaylock >/dev/null 2>&1 || die 2 "swaylock is not installed: it must stay as the fallback."
+[ -f "$CONF" ] || die 2 "no $CONF."
+n=$(grep -cE '^\s*lock_cmd\s*=' "$CONF")
+[ "$n" = 1 ] || die 2 "$CONF has $n lock_cmd lines; expected exactly one."
+
+# ---- 1. Backup and the undo.
+mkdir -p "$BK" || die 2 "cannot create $BK"
+cp -p "$CONF" "$BK/hypridle.conf" && (cd "$(dirname "$CONF")" && sha256sum hypridle.conf) > "$BK/hypridle.sha256" || die 2 "cannot back up $CONF"
+cp "$REPO/scripts/lock-undo" "$BK/lock-undo" && cp "$REPO/scripts/lock-undo" "$STATE/lock-undo" || die 2 "cannot copy lock-undo into $BK"
+echo "$BK" > "$ACTIVE"
+say "backup: $BK"
+
+# ---- 2. The one line.
+tmp=$CONF.lock-handover.$$
+awk -v new="$NEW" '/^[[:space:]]*lock_cmd[[:space:]]*=/ { print new; next } { print }' "$CONF" > "$tmp" && mv "$tmp" "$CONF" ||
+    { rm -f "$tmp"; undo "editing $CONF"; }
+grep -qF 'scripts/lock-cmd' "$CONF" || undo "the new lock_cmd line is not in $CONF"
+say "1/2 lock_cmd now asks shellf (swaylock if shellf can't)"
+
+# ---- 3. hypridle reads its config at start only.
+pkill -x hypridle
+i=0; while pgrep -x hypridle >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+setsid -f systemd-run --user --scope --slice=app.slice --unit="app-hypridle-$(date +%s)" --collect --quiet hypridle >/dev/null 2>&1 </dev/null
+i=0; while ! pgrep -x hypridle >/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+pgrep -x hypridle >/dev/null || undo "hypridle did not start again"
+say "2/2 hypridle restarted with the new lock_cmd"
+say "done. Try: loginctl lock-session (shellf's lock screen). Undo: $STATE/lock-undo"
