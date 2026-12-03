@@ -1,0 +1,73 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "lib"
+import "normalize.mjs" as N
+
+// The backlight, through brightnessctl (bounded runs). No polling: `udevadm monitor`
+// (long-running, kernel uevents only) reports every brightness change, since the kernel
+// emits a `change` uevent on each sysfs write (backlight.c, backlight_generate_event), and
+// each one triggers a re-read. Without udevadm, it re-reads only after its own actions.
+// The floor is 1 %, so a step down never blanks the panel.
+Scope {
+    id: root
+    required property int processMs
+
+    property var reading: ({ status: "loading" })
+    property string lastError: ""
+    property bool again: false   // a change arrived while a read was running
+
+    readonly property var value: Object.assign({}, reading, { live: watch.running, lastError })
+
+    function read() {
+        if (cmd.busy) { again = true; return; }
+        const argv = ["brightnessctl", "-m", "--class=backlight", "info"];
+        cmd.run(argv, r => {
+            const b = r.code === 0 && !r.timedOut ? N.parseBrightnessctl(r.out) : null;
+            if (b) root.reading = Object.assign({ status: "ready" }, b);
+            else if (r.code === 127) root.reading = { status: "unavailable", error: "brightnessctl is not installed" };
+            else if (r.code === 0) root.reading = { status: "unavailable", error: "no backlight device (brightnessctl lists none)" };
+            else root.reading = { status: "error", error: r.timedOut ? `brightnessctl: no answer within ${cmd.ms} ms` : `brightnessctl: ${r.err || "exit " + r.code}` };
+            if (root.again) { root.again = false; root.read(); }
+        });
+    }
+
+    function act(id, arg) {
+        lastError = "";
+        if (id === "retry") {
+            read();
+            return "";
+        }
+        if (id !== "step") return `unknown brightness action ${id}`;
+        if (reading.status !== "ready") return "brightness isn't ready";
+        if (set.busy) return "brightnessctl is busy";
+        const argv = ["brightnessctl", "-m", "--class=backlight", "-d", reading.device, "set", `${N.stepPercent(reading.percent, arg.delta, 1, 100)}%`];
+        set.run(argv, r => {
+            if (r.code !== 0 || r.timedOut) root.lastError = r.timedOut ? `brightnessctl set: no answer within ${set.ms} ms` : `brightnessctl set: ${r.err || "exit " + r.code}`;
+            root.read();
+        });
+        return "";
+    }
+
+    Component.onCompleted: read()
+
+    Command {
+        id: cmd
+        ms: root.processMs
+    }
+    Command {
+        id: set
+        ms: root.processMs
+    }
+    Process {
+        id: watch
+        // Through sh's `command -v` guard, as in Command: a missing udevadm exits 127 quietly.
+        command: ["sh", "-c", 'command -v udevadm >/dev/null 2>&1 || exit 127; exec udevadm monitor --kernel --subsystem-match=backlight']
+        running: true
+        stdout: SplitParser {
+            onRead: line => { if (N.isBacklightChange(line)) root.read(); }
+        }
+    }
+}

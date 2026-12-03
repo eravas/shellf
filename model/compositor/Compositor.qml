@@ -32,6 +32,12 @@ Scope {
         return item ? item.value : { status: "loading", kind, focusedOutput: null, workspaces: [], error: "" };
     }
 
+    // A workspace action from one bar's contract. "" or an error.
+    function activate(output, slot) {
+        const item = kind === "hyprland" ? hyprLoader.item : kind === "ext-workspace" ? extLoader.item : null;
+        return item ? item.activate(output, slot) : "no workspace adapter";
+    }
+
     function choose(k, why) {
         probe.connected = false;
         hyprDeadline.stop();

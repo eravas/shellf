@@ -18,6 +18,9 @@ ShellRoot {
 
     Config { id: config }
     readonly property var cfg: config.values
+    // Session actions and power-profile changes only log while this is on. The test
+    // harness sets SHELLF_DRY_RUN=1 for every instance; the config can turn it on too.
+    readonly property bool dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1" || cfg.power.dryRun
 
     ClockModel { id: clockModel }
     BatteryModel { id: batteryModel; readyMs: shell.cfg.deadlines.serviceReadyMs }
@@ -30,8 +33,31 @@ ShellRoot {
         names: shell.cfg.workspaces.names
     }
 
+    AudioModel {
+        id: audioModel
+        readyMs: shell.cfg.deadlines.serviceReadyMs
+        processMs: shell.cfg.deadlines.processMs
+    }
+    BrightnessModel { id: brightnessModel; processMs: shell.cfg.deadlines.processMs }
+    ProfileModel { id: profileModel; processMs: shell.cfg.deadlines.processMs; dryRun: shell.dryRun }
+    PowerModel {
+        id: powerModel
+        processMs: shell.cfg.deadlines.processMs
+        confirmMs: shell.cfg.power.confirmMs
+        dryRun: shell.dryRun
+    }
+
     ClockContract { id: clockC; input: clockModel.value; cfg: shell.cfg.clock }
-    BatteryContract { id: batteryC; input: batteryModel.value; cfg: shell.cfg.battery }
+    BatteryContract {
+        id: batteryC
+        input: batteryModel.value
+        cfg: shell.cfg.battery
+        profile: profileModel.value
+        handler: profileModel
+    }
+    VolumeContract { id: volumeC; input: audioModel.value; cfg: shell.cfg.volume; handler: audioModel }
+    BrightnessContract { id: brightnessC; input: brightnessModel.value; cfg: shell.cfg.brightness; handler: brightnessModel }
+    PowerContract { id: powerC; input: powerModel.value; handler: powerModel }
     NetworkContract { id: networkC; input: networkModel.value }
     ConfigContract { id: configC; input: config.status }
     TrayModel {
@@ -57,6 +83,7 @@ ShellRoot {
                 input: compositor.value
                 cfg: shell.cfg.workspaces
                 output: perScreen.modelData.name
+                target: compositor
             }
 
             Bar {
@@ -65,9 +92,16 @@ ShellRoot {
                 edge: shell.cfg.bar.edge
                 thickness: shell.cfg.bar.thickness
                 modes: shell.cfg.presentation
-                contracts: [clockC, batteryC, networkC, workspaceC, trayC, configC]
+                contracts: [clockC, workspaceC, volumeC, brightnessC, batteryC, networkC, powerC, trayC, configC]
             }
         }
+    }
+
+    // The per-screen scope for `output`; "" = the focused output if the compositor reports
+    // one (Hyprland), else the first bar.
+    function barFor(output) {
+        const want = output || compositor.value.focusedOutput || "";
+        return bars.instances.find(i => i.modelData.name === want) ?? bars.instances[0] ?? null;
     }
 
     // Introspection for the test harness and for debugging:
@@ -87,19 +121,39 @@ ShellRoot {
                 network: networkC.snapshot(),
                 config: configC.snapshot(),
                 tray: trayC.snapshot(),
+                volume: volumeC.snapshot(),
+                brightness: brightnessC.snapshot(),
+                power: powerC.snapshot(),
+                dryRun: shell.dryRun,
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
+                popovers: bars.instances.map(i => ({ output: i.modelData.name, open: i.bar.popoverName })),
             });
         }
 
         // Run a contract action, as a click would: `call shellf invoke tray activate '{"key":"x#1"}'`.
-        // A `menu` opens at the given x/y on the first bar's window. Returns "ok" or "refused".
+        // A per-bar contract is named with its output: `workspace@HEADLESS-1` (bare `workspace`
+        // means the focused or first bar). A tray `menu` opens on the first bar's window.
+        // Returns "ok" or "refused".
         function invoke(component: string, action: string, arg: string): string {
-            const c = { tray: trayC }[component];
+            const [name, output] = component.split("@");
+            const ws = name === "workspace" ? shell.barFor(output ?? "") : null;
+            const c = ws ? ws.workspace
+                : { tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC }[name];
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
             if (action === "menu" && bars.instances.length > 0) a.window = bars.instances[0].bar;
             return c.invoke(action, a) ? "ok" : "refused";
+        }
+
+        // Toggle a component's popover, for a compositor key bind (keyboard first):
+        //   qs ipc -p ~/.local/share/shellf-live call shellf popover volume ""
+        // Returns "open", "closed" or "refused" (no such component on that bar).
+        function popover(component: string, output: string): string {
+            const b = shell.barFor(output);
+            if (!b) return "refused";
+            if (b.bar.popoverName === component) { b.bar.closePopover(); return "closed"; }
+            return b.bar.openPopover(component) ? "open" : "refused";
         }
 
         // Clean exit for the harness (Qt.quit works once startup has finished).

@@ -9,7 +9,10 @@ Scope {
     id: root
     required property int readyMs
 
-    readonly property bool canActivate: false // Stage 1 is read-only.
+    // Off until the owner has run the Lua-mode dispatch once by hand (validation, Tier B).
+    readonly property bool canActivate: false
+    readonly property string activateNote: "Hyprland switching waits for the Lua dispatch check"
+    function activate(output, slot) { return activateNote; }
 
     Deadline {
         id: deadline
@@ -30,6 +33,7 @@ Scope {
         }
         return {
             status: "ready", kind: "hyprland", error: "",
+            canActivate: root.canActivate, activateNote: root.activateNote,
             focusedOutput: Hyprland.focusedMonitor.name,
             workspaces: Hyprland.workspaces.values.map(w => ({
                 key: String(w.id),
