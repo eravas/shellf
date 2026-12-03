@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import "debug"
 
 // One bar on one screen. It only reads the Contract objects it is given.
 PanelWindow {
@@ -29,6 +30,39 @@ PanelWindow {
     // Components whose debug view isn't the generic DebugItem. Each gets `barWindow` too.
     readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml" })
 
+    // The open popover (one per bar): a contract name, or "". Presentation state only.
+    property string popoverName: ""
+    property real popoverY: 0
+    readonly property var popoverContract: contracts.find(c => c.name === popoverName) ?? null
+
+    // Opens `name`'s popover beside its slot; false if this bar has no such component.
+    function openPopover(name) {
+        const i = contracts.findIndex(c => c.name === name);
+        if (i < 0) return false;
+        const slotItem = slots.itemAt(i);
+        popoverY = slotItem ? slotItem.mapToItem(null, 0, 0).y : 0;
+        popoverName = name;
+        return true;
+    }
+    function togglePopover(name) {
+        if (popoverName === name) closePopover();
+        else openPopover(name);
+    }
+    // Closing runs the contract's "dismiss" action first, if it has one (a pending power
+    // confirm is cancelled, never left armed behind a closed popover).
+    function closePopover() {
+        const c = popoverContract;
+        const d = c ? (c.actions ?? []).find(a => a.role === "dismiss" && a.enabled) : null;
+        if (d) c.invoke(d.id, d.arg);
+        popoverName = "";
+    }
+
+    DebugPopover {
+        host: bar
+        contract: bar.popoverContract
+        atY: bar.popoverY
+    }
+
     function modeFor(name) {
         return (modes.overrides && modes.overrides[name]) || modes.default || "debug";
     }
@@ -39,6 +73,7 @@ PanelWindow {
         spacing: 8
 
         Repeater {
+            id: slots
             model: bar.contracts
 
             // One slot per component. `real` falls back to debug until a real file exists.
@@ -56,6 +91,7 @@ PanelWindow {
                         : `real/${modelData.name.charAt(0).toUpperCase()}${modelData.name.slice(1)}.qml`;
                     const props = { contract: modelData, width: bar.thickness };
                     if (own && file === own) props.barWindow = bar;
+                    else props.bar = bar;
                     setSource(file, props);
                 }
 
@@ -70,7 +106,7 @@ PanelWindow {
                     } else if (source.toString().indexOf("debug/DebugItem.qml") < 0) {
                         // A component's own debug view failed: the generic one always works.
                         console.warn(`shellf: ${modelData.name} debug view failed to load; using DebugItem`);
-                        setSource("debug/DebugItem.qml", { contract: modelData, width: bar.thickness });
+                        setSource("debug/DebugItem.qml", { contract: modelData, width: bar.thickness, bar: bar });
                     }
                 }
             }
