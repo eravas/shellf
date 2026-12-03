@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -80,7 +82,7 @@ Scope {
     }
 
     function checkExt() {
-        if (phase === "ext" && WindowManager.windowsets.length > 0) choose("ext-workspace", `${reason}; ext-workspace lists workspaces`);
+        if (phase === "ext" && Array.from(WindowManager.windowsets).length > 0) choose("ext-workspace", `${reason}; ext-workspace lists workspaces`);
     }
 
     onModeChanged: if (phase !== "idle") start()
@@ -125,7 +127,7 @@ Scope {
     // `windowsets` is a bindable property with no notify signal, so a binding (not
     // Connections) follows it. Only evaluated in the ext phase, so WindowManager isn't
     // touched before.
-    readonly property int extCount: phase === "ext" ? WindowManager.windowsets.length : 0
+    readonly property int extCount: phase === "ext" ? Array.from(WindowManager.windowsets).length : 0
     onExtCountChanged: Qt.callLater(checkExt) // deferred: checkExt() changes `phase`, which this binding reads
 
     LazyLoader {

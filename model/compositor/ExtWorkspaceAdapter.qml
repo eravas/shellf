@@ -11,7 +11,7 @@ Scope {
     required property var names
 
     // Reported for later stages; nothing calls activate() in Stage 1.
-    readonly property bool canActivate: WindowManager.windowsets.some(s => s.canActivate)
+    readonly property bool canActivate: Array.from(WindowManager.windowsets).some(s => s.canActivate)
 
     Deadline {
         id: deadline
