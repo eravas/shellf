@@ -15,16 +15,38 @@ Scope {
 
     property var shown: null // JS Date of the minute on display
 
+    // Debug trace of every tick and hold decision, for the minute-flip timing. Off unless
+    // enabled: `qs -p <dir> --log-rules "shellf.clock.debug=true"`. One line per event,
+    // so at most a few per minute; nothing is logged between minutes.
+    LoggingCategory {
+        id: trace
+        name: "shellf.clock"
+        defaultLogLevel: LoggingCategory.Info
+    }
+
+    // "<event> at HH:mm:ss.zzz, offset ±N ms from HH:mm:00 → <decision>". The offset is
+    // wall time minus the minute's start: negative = before the boundary.
+    function note(event, minute, now, decision) {
+        const p = (n, w) => String(n).padStart(w, "0");
+        const t = d => `${p(d.getHours(), 2)}:${p(d.getMinutes(), 2)}`;
+        const off = now.getTime() - minute.getTime();
+        console.debug(trace, `${event} at ${t(now)}:${p(now.getSeconds(), 2)}.${p(now.getMilliseconds(), 3)}, `
+            + `offset ${off >= 0 ? "+" : ""}${off} ms from ${t(minute)}:00 → ${decision}`);
+    }
+
     // SystemClock changed: show its minute now, or hold it if that minute hasn't started.
     function consider() {
         const d = clock.date;
         if (!d) return;
-        const early = d.getTime() - Date.now();
+        const now = new Date();
+        const early = d.getTime() - now.getTime();
         if (early > 0) {
             arm(early);
+            note("tick", d, now, `hold ${hold.interval} ms`);
         } else {
             hold.stop();
             shown = d;
+            note("tick", d, now, "show");
         }
     }
 
@@ -42,10 +64,14 @@ Scope {
         const early = clock.date.getTime() - now.getTime();
         if (early > 0 && early <= 1000) {
             arm(early);
+            note("hold fired", clock.date, now, `early, hold again ${hold.interval} ms`);
             return;
         }
-        now.setSeconds(0, 0);
-        shown = now;
+        const minute = new Date(now.getTime());
+        minute.setSeconds(0, 0);
+        shown = minute;
+        note("hold fired", clock.date, now, early > 0 ? `wall clock stepped back; show ${minute.toTimeString().slice(0, 5)}`
+                                                      : `show ${minute.toTimeString().slice(0, 5)}`);
     }
 
     SystemClock {

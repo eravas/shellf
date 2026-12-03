@@ -3,7 +3,7 @@
 #   scripts/check-live        Exit 0 all good, 1 something failed (each line says what).
 # Changes nothing: systemctl/journalctl queries, `qs ipc ... dump`, `hyprctl -j` queries.
 set -u
-UNIT=shellf.service
+UNIT=${SHELLF_UNIT:-shellf.service}   # SHELLF_UNIT: point the unit checks at another unit (tests)
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/shellf
 fail=0
 ok() { printf 'ok   %s\n' "$*"; }
@@ -40,7 +40,13 @@ sys.exit(bad)
 EOF
 )
 
-if systemctl --user is-active -q $UNIT; then ok "$UNIT active"; else bad "$UNIT is $(systemctl --user is-active $UNIT) (journalctl --user -u shellf -b)"; fi
+if systemctl --user is-active -q $UNIT; then ok "$UNIT active"; else bad "$UNIT is $(systemctl --user is-active $UNIT) (journalctl --user -u ${UNIT%.service} -b)"; fi
+# A failed unit (crash, or more than 5 restarts in 60 s: Result=start-limit-hit) stays down
+# until its failed state is reset. Print the commands; this script never runs them.
+if [ "$(systemctl --user show -p ActiveState --value $UNIT)" = failed ]; then
+    info "$UNIT failed ($(systemctl --user show -p Result --value $UNIT)); to start it again:"
+    info "  systemctl --user reset-failed $UNIT && systemctl --user start $UNIT"
+fi
 [ "$(systemctl --user is-enabled $UNIT 2>/dev/null)" = enabled ] && ok "$UNIT enabled" || bad "$UNIT not enabled"
 pid=${SHELLF_PID:-$(systemctl --user show -p MainPID --value $UNIT)}   # SHELLF_PID: check a dev instance
 info "pid $pid, restarts since boot: $(systemctl --user show -p NRestarts --value $UNIT), worktree at $(git -C "$HOME/.local/share/shellf-live" log -1 --format='%h %s' 2>/dev/null)"
