@@ -17,18 +17,18 @@ export function derive(input) {
   const dev = devs.find((d) => d.kind === "wired" && d.connected) ?? devs.find((d) => d.kind === "wifi" && d.connected);
   if (dev) {
     const state = ONLINE[input.connectivity] ?? "online";
-    const detail = { ...base, kind: dev.kind, interface: dev.interface, ssid: dev.ssid, signal: dev.signal };
+    const detail = Object.assign({}, base, { kind: dev.kind, interface: dev.interface, ssid: dev.ssid, signal: dev.signal });
     const label = state === "offline" ? "offline" : dev.kind === "wifi" ? (dev.ssid || "wifi") : "wired";
     return make(state, state === "online" ? "normal" : "warning", label, detail);
   }
 
   const connecting = devs.find((d) => d.state === "Connecting");
   if (connecting) {
-    return make("connecting", "notice", "…", { ...base, kind: connecting.kind, interface: connecting.interface, ssid: "", signal: null });
+    return make("connecting", "notice", "…", Object.assign({}, base, { kind: connecting.kind, interface: connecting.interface, ssid: "", signal: null }));
   }
   const wiredLink = devs.some((d) => d.kind === "wired" && d.hasLink);
   if (!input.wifiEnabled && !wiredLink) {
-    return make("radioOff", "notice", "wifi off", { ...base, kind: "none", interface: "", ssid: "", signal: null });
+    return make("radioOff", "notice", "wifi off", Object.assign({}, base, { kind: "none", interface: "", ssid: "", signal: null }));
   }
-  return make("offline", "warning", "offline", { ...base, kind: "none", interface: "", ssid: "", signal: null });
+  return make("offline", "warning", "offline", Object.assign({}, base, { kind: "none", interface: "", ssid: "", signal: null }));
 }
