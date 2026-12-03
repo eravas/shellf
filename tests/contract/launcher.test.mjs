@@ -177,13 +177,22 @@ test("launcher: errors raise the level; the external launcher is an action, disa
 });
 
 // ---- Stage 6x: field tiers, the Exec name, empty keywords
-test("pavu finds Volume Control by its Exec name (pavucontrol fixture)", () => {
-  const pavu = entry("./fixtures/pavucontrol.desktop", "pavucontrol");
+// The real entry, copied from /usr/share/applications on the dev machine.
+const PAVU = "./fixtures/org.pulseaudio.pavucontrol.desktop";
+
+test("pavu finds Volume Control (the real pavucontrol entry)", () => {
+  const pavu = entry(PAVU, "org.pulseaudio.pavucontrol");
+  assert.equal(pavu.name, "Volume Control");
   assert.equal(pavu.exec, "pavucontrol");
   const r = rank("pavu", APPS.concat([pavu]));
-  assert.equal(r[0]?.id, "pavucontrol");
-  assert.equal(r[0].name, "Volume Control");
-  assert.equal(rank("volume", APPS.concat([pavu]))[0].id, "pavucontrol");
+  assert.equal(r[0]?.id, "org.pulseaudio.pavucontrol");
+  assert.equal(rank("volume", APPS.concat([pavu]))[0].id, "org.pulseaudio.pavucontrol");
+});
+
+test("pavu still finds it by the Exec name alone (the entry without its pavucontrol keyword)", () => {
+  const pavu = entry(PAVU, "org.pulseaudio.pavucontrol");
+  const noKw = Object.assign({}, pavu, { keywords: pavu.keywords.filter((k) => !/pavu/i.test(k)) });
+  assert.equal(rank("pavu", APPS.concat([noKw]))[0]?.id, "org.pulseaudio.pavucontrol");
 });
 
 test("Name beats Keywords for the same query, even an exact keyword against a name substring", () => {
@@ -223,7 +232,7 @@ test("empty or missing Keywords are handled", () => {
     assert.deepEqual(rank("zzz", list), []);
     assert.deepEqual(rank("", list).map((x) => x.id), ["a"]);
   }
-  const k = entry("./fixtures/pavucontrol.desktop", "pavucontrol");
+  const k = entry(PAVU, "org.pulseaudio.pavucontrol");
   assert.ok(Array.isArray(k.keywords) && !k.keywords.includes(""));
 });
 
