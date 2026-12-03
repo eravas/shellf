@@ -9,9 +9,10 @@
 #      saved in <backup>/changed-since/ first. This stays after the undo: otherwise shellf
 #      would take the name again at the next login, before mako is ever started.
 #   3. Restart shellf.service. Quickshell can't release the name while running (its server
-#      lives as long as the process), so one restart is needed. For about 2 s the bar, the
-#      tray and the polkit agent are down: a polkit request in that window fails at once
-#      (nothing hangs); a notification in it goes to mako by D-Bus activation.
+#      lives as long as the process), so one restart is needed. For about 2 s the bar and
+#      the tray are down; a notification in that window goes to mako by D-Bus activation.
+#      The polkit agent is external by default (polkit.enabled false), so no agent gap; if
+#      shellf's own agent is on, a request in those 2 s fails at once (nothing hangs).
 #   4. Start mako (if it was running before) and check that it owns the name, that shellf
 #      is back with its notifications off, and that shellf's polkit agent registered again.
 # Exit: 0 done, 1 something failed (the output says what), 2 nothing to undo.

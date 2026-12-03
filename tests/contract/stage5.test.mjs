@@ -160,7 +160,8 @@ test("polkit: cancel first and always enabled; submit only at a prompt; reasons 
 test("Stage 5 keys: notifications and polkit", () => {
   const d = parseConfig("{}");
   assert.deepEqual(d.config.notifications, { enabled: true, dnd: false, timeoutMs: 5000, historyMax: 50, popupsMax: 4 });
-  assert.deepEqual(d.config.polkit, { enabled: true, timeoutMs: 120000 });
+  assert.deepEqual(d.config.polkit, { enabled: false, timeoutMs: 120000 });   // external agent by default
+  assert.equal(parseConfig(JSON.stringify({ polkit: { enabled: true } })).config.polkit.enabled, true);
   const r = parseConfig(JSON.stringify({ notifications: { dnd: true, popupsMax: 0 }, polkit: { timeoutMs: 5 } }));
   assert.equal(r.config.notifications.dnd, true);
   assert.equal(r.config.notifications.popupsMax, 4);

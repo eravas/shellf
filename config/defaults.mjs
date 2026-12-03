@@ -27,8 +27,11 @@ export const DEFAULTS = {
   // time when the sender leaves it to the server. historyMax: older ones are expired.
   // SHELLF_NOTIFICATIONS=off in the environment turns the server off (dev instances).
   notifications: { enabled: true, dnd: false, timeoutMs: 5000, historyMax: 50, popupsMax: 4 },
-  // The polkit authentication agent. timeoutMs bounds one password prompt; then the request
-  // is cancelled. SHELLF_POLKIT=off turns it off (the test harness, dev instances).
-  polkit: { enabled: true, timeoutMs: 120000 },
+  // The polkit authentication agent. Off by default during development: an external agent
+  // (hyprpolkitagent) is the default, so a shell crash or reload never leaves the session
+  // without one; revisit after Stage 9 from the crash history. timeoutMs bounds one password
+  // prompt; then the request is cancelled. SHELLF_POLKIT=off forces it off whatever the
+  // config says (the test harness, dev instances).
+  polkit: { enabled: false, timeoutMs: 120000 },
   deadlines: { serviceReadyMs: 8000, processMs: 3000 },
 };

@@ -22,7 +22,10 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
   default. Keyboard comes first and the mouse second.
 - At a glance, without interaction: time (minutes take priority over the date), battery,
   connectivity.
-- The shell owns `org.freedesktop.Notifications`, the SNI tray host and the polkit agent.
+- The shell owns `org.freedesktop.Notifications` and the SNI tray host. It has a polkit
+  agent too, but **during development the session's agent is external** (hyprpolkitagent)
+  and shellf's is off by default (`polkit.enabled`), so a shell crash or reload never leaves
+  the session without one. Revisit after Stage 9, from the crash history.
 - The lock screen is in scope and is part of the core concept.
 - Storage devices are small type-specific objects on the bar, and LUKS devices look
   visibly different.

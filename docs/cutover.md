@@ -176,8 +176,10 @@ matched any shell whose command line mentioned the path.
 ## Stage 5: polkit agent and notifications
 
 ### What promoting Stage 5 changes on its own
-- **Polkit:** the live shell becomes the session's authentication agent at once (nothing
-  else is registered). Password prompts that used to fail silently now show shellf's dialog.
+- **Polkit: nothing.** shellf's agent is off by default (`polkit.enabled: false`, Stage 5x):
+  during development an external agent is the session's agent, so a shellf crash, restart
+  or broken reload never leaves the session without one. Revisit after Stage 9, from the
+  crash history. Until you start an external agent (below), prompts keep failing as today.
 - **Notifications:** the server starts in **standby** while mako holds the name (the bell
   item says "owned by mako"). It takes the name whenever it is free: if mako exits, and at
   every login (shellf starts before the first notification, so mako is never activated).
@@ -201,10 +203,11 @@ config file is edited. A confirmation notification appears.
 Unmasks mako first, then sets `"notifications": { "enabled": false }` in shellf's config
 (other keys kept; a version you edited after the handover is saved in `changed-since/`), then
 restarts shellf once: Quickshell can't release the name while it runs. During that restart
-(about 2 s) the bar, tray and polkit agent are down: a polkit request in that window fails at
-once, nothing waits on it; a notification in it starts mako by D-Bus activation, none is
-lost. Then mako is started (if it was running) and the script checks that mako owns the
-name, shellf is back with its server off, and shellf's polkit agent registered again.
+(about 2 s) the bar and tray are down; a notification in that window starts mako by D-Bus
+activation, none is lost. The polkit agent is external by default, so the restart leaves no
+agent gap (with shellf's own agent turned on, a request in those 2 s would fail at once).
+Then mako is started (if it was running) and the script checks that mako owns the name,
+shellf is back with its server off, and shellf's polkit agent is back (or off by config).
 `enabled: false` stays: without it shellf would take the name again at the next login. To
 hand over again, remove that key, then run `notify-handover`. Exit 0 = done, 1 = something
 failed (it says what), 2 = nothing to undo.
@@ -219,41 +222,85 @@ failed (it says what), 2 = nothing to undo.
   in the config. Critical notifications still pop up. The toggle isn't saved: a restart
   returns to the config's value.
 
-### If shellf's polkit agent dies
-**What breaks.** While no agent is registered, every action that needs a password and is
-asked over D-Bus fails at once: mounting internal disks, GUI package or settings tools,
-`systemctl` from a launcher. Nothing hangs: polkitd answers "not authorized" (a request that
-was open when the shell died is answered the same way, measured 114 ms). From a **terminal**
-things still work: `pkexec` and `systemctl` start their own text agent on a tty and ask
-there. `sudo` doesn't use polkit at all. The bar's key item turns red with the reason when
-registration fails while the shell runs.
+### Polkit: the external agent (the default)
+**Recommendation: hyprpolkitagent** (0.2.0, already installed from `extra`; polkit-gnome
+0.105 is in `extra` but not installed). Read from both sources (hyprpolkitagent v0.2.0
+`src/core/PolkitListener.cpp`; policykit-gnome 0.105 `src/polkitgnomeauthenticator.c`):
+- **Installed, with a systemd user unit** (`hyprpolkitagent.service`: `PartOf` and
+  `WantedBy=graphical-session.target`, `Restart=on-failure`). It runs and restarts on its
+  own, independent of shellf, the same way shellf.service does.
+- **A real queue:** a request arriving while another is open waits its turn (`m_queue`).
+  Quickshell's agent drops the first one instead (docs/upstream/).
+- **Finds the graphical session from a user unit** (`XDG_SESSION_ID`, then the pid's session,
+  then logind's `User.Display`), refuses requests while the session is locked, and gives up
+  instead of reopening an empty dialog when the helper fails before asking.
+- Maintained (hyprwm), Wayland-native. polkit-gnome is GTK3, its upstream repository is
+  archived (last release 2011), and it has no unit: it would be started by an exec line.
+- Against: neither agent has a timeout. An ignored hyprpolkitagent dialog waits until you
+  answer it, and so does the program that asked. *Unverified:* hyprpolkitagent under
+  MangoWC (its unit only requires `WAYLAND_DISPLAY`).
 
-**Recover from a TTY** (Ctrl+Alt+F3, log in):
+**Install:** nothing to do (`sudo pacman -S hyprpolkitagent` if it were missing; for
+polkit-gnome: `sudo pacman -S polkit-gnome`, binary
+`/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1`).
+
+**Start it at login**, either way (the agent doesn't edit your config):
+- recommended, works under any compositor: `systemctl --user enable --now hyprpolkitagent`
+- or from Hyprland, in `hyprland.lua`'s existing `hl.on("hyprland.start", …)` block:
+  ```lua
+  hl.exec_cmd("systemctl --user start hyprpolkitagent")
+  ```
+Check: `pkexec true` from a launcher (not a terminal, where pkexec asks in the terminal
+itself) shows hyprpolkitagent's dialog.
+
+**Only one agent per session.** With hyprpolkitagent running, shellf's agent can't
+register: if you turn it on (`"polkit": { "enabled": true }`), its key item says `error`.
+To use shellf's instead: `systemctl --user disable --now hyprpolkitagent`, set `enabled:
+true`, `systemctl --user restart shellf`.
+
+**If the agent dies:** while no agent is registered, every request asked over D-Bus fails at
+once (mounting internal disks, GUI settings and package tools, `systemctl` from a launcher).
+Nothing hangs: polkitd answers "not authorized", also for a request that was open when the
+agent died (measured with shellf's agent: 114 ms). In a terminal, `pkexec` and `systemctl`
+start their own text agent and ask there; `sudo` doesn't use polkit. hyprpolkitagent's unit
+restarts it after a crash. To recover by hand, from a terminal or a TTY (Ctrl+Alt+F3):
 ```sh
-systemctl --user status shellf                 # crashed, or the start limit (5 in 60 s)?
-journalctl --user -u shellf -b | tail -50       # why
-systemctl --user reset-failed shellf && systemctl --user start shellf
+systemctl --user status hyprpolkitagent
+journalctl --user -u hyprpolkitagent -b | tail -50
+systemctl --user reset-failed hyprpolkitagent; systemctl --user start hyprpolkitagent
 ```
-Back on the desktop, `scripts/check-live` should say `polkit agent: idle`.
+(With shellf's agent on instead: the same with `shellf`, and `scripts/check-live` should say
+`polkit agent: idle`.)
 
-**A stand-in agent** while shellf is down or broken: hyprpolkitagent is installed (with a
-user unit). Start it from a terminal or a TTY:
-```sh
-systemctl --user start hyprpolkitagent          # stop it again before restarting shellf
-```
-Only one agent can be registered per session: while hyprpolkitagent runs, shellf's agent
-can't register and its key item says so (state `error`). Stop hyprpolkitagent, then
-`systemctl --user restart shellf`. To make it permanent instead, set `"polkit": { "enabled":
-false }` in shellf's config and `systemctl --user enable --now hyprpolkitagent`.
+### Failed logins and lockout (any agent)
+**What counts.** polkit runs the password check in `polkit-agent-helper-1` under PAM service
+`polkit-1`, which includes `system-auth` with `pam_faillock`. A wrong password counts. So
+does **ending a prompt without a password**: the agent closes the helper while PAM waits for
+the answer, PAM's conversation fails, and `pam_faillock authfail` records it. Observed with
+shellf's agent for uid 65534 (one wrong password and two cancels → "The account is locked due
+to 3 failed logins"). hyprpolkitagent ends a prompt the same way (Cancel, closing its window,
+or the requester going away all call `completeAuth` → `killHelper`, which closes the helper's
+socket), and polkit-gnome too (`polkit_agent_session_cancel` kills the helper). So for both:
+*a cancelled prompt counts* (from source, plus the uid-65534 observation; not tested on your
+account). *A timed-out prompt:* neither external agent has a timeout, so none happens;
+shellf's agent cancels after `polkit.timeoutMs`, and that counts.
 
-**Locked out by failed logins.** Each wrong password, and each cancelled or timed-out prompt,
-counts as a failed login (`pam_faillock`, Arch defaults: 3 within 15 min lock the account for
-10 min; swaylock, sudo and the TTY login refuse even the right password). Wait the 10
-minutes; there is no way around it without root (`faillock --user harsh --reset` as root).
+**The lockout.** Arch's defaults (`/etc/security/faillock.conf` is all comments): 3 failures
+within 15 minutes lock the account for 10 minutes. Locked, *every* PAM login refuses even
+the right password: swaylock, sudo, the TTY login, polkit. The prompt may say "The account is
+locked due to 3 failed logins" and "(N minutes left to unlock)".
+
+**Recover:**
+- Wait: 10 minutes after the last failure, it unlocks by itself. Don't keep trying meanwhile:
+  each try is another failure and the 15-minute window keeps sliding.
+- With root (only if root has a password: `su -` asks for *root's* password, which isn't
+  locked by default): from a TTY, log in as root or `su -`, then
+  `faillock --user harsh --reset`. `faillock --user harsh` shows the recorded failures.
+- If the screen is locked meanwhile, swaylock can't unlock either; wait, from any TTY.
 
 ### Still unverified (Stage 5)
-- A real password through the dialog (success), and a wrong one on your account: the agent
-  can't type your password.
+- A real password through shellf's dialog (success), and a wrong one on your account: the
+  agent can't type your password. (Only if you turn shellf's agent on.)
 - A polkit request from a D-Bus service rather than pkexec (the agent's attempt was blocked
   by its permission check).
 - Outside-click dismissal on Hyprland with a real mouse (checked headless with a virtual
