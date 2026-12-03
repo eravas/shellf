@@ -1,7 +1,11 @@
 // Every config key with its default. The single source for QML and the node tests.
 export const DEFAULTS = {
   bar: { edge: "left", thickness: 56 },
-  presentation: { default: "debug", overrides: {} },
+  // debug | plain | real, per component through overrides. plain falls back to debug when
+  // its skin can't be read; real falls back to debug until real/ files exist.
+  presentation: { default: "plain", overrides: {} },
+  // The plain skin's token file: skins/plain/tokens-<scheme>.json.
+  appearance: { scheme: "dark" },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
   clock: { format: "HH:mm", dateFormat: "ddd d MMM" },

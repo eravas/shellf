@@ -2,7 +2,7 @@
 // Plain JSON only (no comments). Invalid values fall back to their default, one key at a time.
 import { DEFAULTS } from "./defaults.mjs";
 
-const MODES = ["debug", "real"];
+const MODES = ["debug", "plain", "real"];
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const intIn = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi
   ? null : `must be an integer from ${lo} to ${hi}`;
@@ -18,7 +18,7 @@ const SCHEMA = {
   "bar.thickness": intIn(8, 400),
   "presentation.default": oneOf(...MODES),
   "presentation.overrides": (v) => isObj(v) && Object.values(v).every((m) => MODES.includes(m))
-    ? null : `must map component names to "debug" or "real"`,
+    ? null : `must map component names to "debug", "plain" or "real"`,
   "compositor": oneOf("auto", "hyprland", "ext-workspace"),
   "workspaces.count": intIn(1, 20),
   "workspaces.names": (v) => Array.isArray(v) && v.every((s) => typeof s === "string")
@@ -31,6 +31,8 @@ const SCHEMA = {
   "brightness.step": intIn(1, 50),
   "power.confirmMs": intIn(1000, 120000),
   "dryRun": bool,
+  // A scheme names skins/plain/tokens-<scheme>.json; a missing file falls back to dark.
+  "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"dark\")",
   "apps.terminal": argv,
   "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => /^[a-z]+$/.test(s))
     ? null : "must be a list of layout names (lowercase letters)",
