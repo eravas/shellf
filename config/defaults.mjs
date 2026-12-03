@@ -26,7 +26,10 @@ export const DEFAULTS = {
   // (the bar toggles it at runtime; critical notifications still pop up). timeoutMs: popup
   // time when the sender leaves it to the server. historyMax: older ones are expired.
   // SHELLF_NOTIFICATIONS=off in the environment turns the server off (dev instances).
-  notifications: { enabled: true, dnd: false, timeoutMs: 5000, historyMax: 50, popupsMax: 4 },
+  // savedMax / savedDays: the history kept across restarts in
+  // $XDG_STATE_HOME/shellf/notifications.json (at most this many, none older than this);
+  // savedMax 0 = don't save. SHELLF_STATE_DIR overrides the directory (tests).
+  notifications: { enabled: true, dnd: false, timeoutMs: 5000, historyMax: 50, popupsMax: 4, savedMax: 50, savedDays: 7 },
   // The polkit authentication agent. Off by default during development: an external agent
   // (hyprpolkitagent) is the default, so a shell crash or reload never leaves the session
   // without one; revisit after Stage 9 from the crash history. timeoutMs bounds one password

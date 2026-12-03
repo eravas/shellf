@@ -132,6 +132,9 @@ ShellRoot {
         timeoutMs: shell.cfg.notifications.timeoutMs
         historyMax: shell.cfg.notifications.historyMax
         popupsMax: shell.cfg.notifications.popupsMax
+        savedMax: shell.cfg.notifications.savedMax
+        savedDays: shell.cfg.notifications.savedDays
+        stateDir: Quickshell.env("SHELLF_STATE_DIR") || `${Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"}/shellf`
         processMs: shell.cfg.deadlines.processMs
     }
     NotificationsContract { id: notificationsC; input: notificationModel.value; cfg: shell.cfg.notifications; handler: notificationModel }

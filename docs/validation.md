@@ -218,6 +218,18 @@ own colors):
   `plain-right-battery.ppm`, `plain-noicons.ppm`.
 - The bar-geometry checks count "not the black background", so they hold for both modes.
 
+Stage 6x specifics (saved notification history; instances `saved-1` … `saved-3`, one shared
+state dir; every other instance gets its own `stub-<tag>/state`, never the real home):
+- Two notifications and a transient one (60 s popup, still listed): the file holds the two,
+  written within ~1 s, body markup sanitized, no temp file left.
+- Restart: both come back as restored entries (no popups, markup kept, only dismiss).
+  Dismissing one is saved.
+- A truncated file: moved to `notifications.json.corrupt-<time>` unchanged, `storeError`
+  says so (level notice), history empty, the rest of the shell starts normally, and the
+  next notification is saved into a fresh file.
+- Unit tests: `tests/model/history.test.mjs` (caps, transient, image paths, re-sanitizing
+  a hand-edited body, corrupt and foreign files, reload duplicates, contract actions).
+
 Stage 6 specifics (launcher; instances `launcher` and `launcher-debug`). Own XDG dirs with
 fixture entries and stub programs (`launcherFixture()`), `XDG_CURRENT_DESKTOP=ShellfTest`:
 - The list is exactly alpha, override, sub-nested, termy: NoDisplay, Hidden, OnlyShowIn,

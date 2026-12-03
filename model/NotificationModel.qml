@@ -6,6 +6,7 @@ import Quickshell.Io
 import Quickshell.Services.Notifications
 import "lib"
 import "markup.mjs" as M
+import "history.mjs" as H
 
 // The notification server: Quickshell's NotificationServer owns org.freedesktop.Notifications
 // (Notify, CloseNotification, ActionInvoked, NotificationClosed, replaces-id). What this
@@ -21,6 +22,11 @@ import "markup.mjs" as M
 //   leaves, but only logs when it can't. So a bounded `busctl status` asks who owns it, once
 //   after start and again on every NameOwnerChanged for it (dbus-monitor, no polling):
 //   ourselves → ready; another program (mako) → standby with its name and pid.
+// - Saved history (history.mjs): loaded once at start into `restored` (plain entries: no
+//   actions, no popups, negative ids), written atomically (FileView, QSaveFile) 1 s after
+//   the history changes while we own the name. Transient ones are never written. An
+//   unreadable file is moved aside to notifications.json.corrupt-<time> and reported in
+//   storeError (contract level notice); the shell starts with an empty history.
 Scope {
     id: root
     required property bool enabled
@@ -29,6 +35,9 @@ Scope {
     required property int historyMax
     required property int popupsMax
     required property int processMs
+    required property int savedMax
+    required property int savedDays
+    required property string stateDir
 
     property bool dnd: dndDefault
     onDndDefaultChanged: dnd = dndDefault   // the config wins whenever it changes
@@ -40,7 +49,7 @@ Scope {
     property bool live: true           // false: dbus-monitor missing, ownership read once
 
     property int revision: 0           // bumped on add/remove so `items` re-reads the list
-    readonly property var items: {
+    readonly property var liveItems: {
         void revision;
         const out = [];
         for (let i = 0; i < entries.count; i++) {
@@ -49,9 +58,13 @@ Scope {
         }
         return out;
     }
+    property var restored: []          // from the saved file
+    property string storeError: ""
+    property bool storeReady: false    // loaded (or nothing to load): saving may start
+    readonly property var items: liveItems.concat(H.dropDuplicates(restored, liveItems))
 
     readonly property var value: {
-        const base = { status: "ready", error: "", owner: "", dnd: root.dnd, items: [], live: root.live };
+        const base = { status: "ready", error: "", owner: "", dnd: root.dnd, items: [], live: root.live, storeError: root.storeError };
         if (!root.enabled) return Object.assign(base, { status: "off" });
         if (root.owner === "loading") return Object.assign(base, { status: "loading" });
         if (root.owner === "error") return Object.assign(base, { status: "error", error: root.ownerError });
@@ -73,6 +86,12 @@ Scope {
         if (id === "clear") {
             // Collect first: each dismiss removes (and destroys) its delegate.
             for (const n of entryList().map(e => e.n)) n.dismiss();
+            restored = [];
+            return "";
+        }
+        if (arg.id < 0) {   // a restored entry: only dismiss applies
+            if (id !== "dismiss") return `${id} does not apply to a restored notification`;
+            restored = restored.filter(r => r.id !== arg.id);
             return "";
         }
         const e = entryList().find(x => x.n.id === arg.id);
@@ -95,9 +114,12 @@ Scope {
         const shown = entryList().filter(e => e.popup).sort((a, b) => b.time - a.time);
         for (const e of shown.slice(root.popupsMax)) e.hide();
     }
-    // At most historyMax notifications: expire the oldest, popups last.
+    // At most historyMax notifications: restored ones go first (they're older), then expire
+    // the oldest live ones, popups last.
     function trimHistory() {
         const all = entryList();
+        const room = Math.max(0, root.historyMax - all.length);
+        if (restored.length > room) restored = restored.slice().sort((a, b) => b.time - a.time).slice(0, room);
         if (all.length <= root.historyMax) return;
         const order = all.sort((a, b) => (a.popup - b.popup) || (a.time - b.time));
         for (const e of order.slice(0, all.length - root.historyMax)) e.n.expire();
@@ -135,7 +157,7 @@ Scope {
                 const body = M.sanitize(e.n.body);
                 const ic = M.icons(e.n.appIcon, e.n.image);
                 return {
-                    id: e.n.id, app: M.plain(e.n.appName, 60), summary: M.plain(e.n.summary),
+                    id: e.n.id, transient: e.n.transient, app: M.plain(e.n.appName, 60), summary: M.plain(e.n.summary),
                     bodyRich: body.rich, bodyText: body.text, urgency: e.urgency,
                     icon: ic.icon, image: ic.image,
                     actions: Array.from(e.n.actions).map(a => ({ id: a.identifier, label: M.plain(a.text, 40) })),
@@ -180,6 +202,69 @@ Scope {
                 if (!n.lastGeneration) show();
                 Qt.callLater(root.trimHistory);
             }
+        }
+    }
+
+    // ---- Saved history.
+    readonly property string storePath: enabled ? `${stateDir}/notifications.json` : ""
+    readonly property var storeCfg: ({ savedMax: root.savedMax, savedDays: root.savedDays })
+    function restore(text) {
+        const r = H.fromFile(text, Date.now(), storeCfg);
+        if (!r.error) {
+            restored = r.items;
+            storeReady = true;
+            Qt.callLater(trimHistory);
+            return;
+        }
+        // Move it aside (kept for a look), report, start empty. Saving starts only once it
+        // is out of the way, so the evidence is never overwritten.
+        const aside = `${storePath}.corrupt-${Qt.formatDateTime(new Date(), "yyyyMMdd-HHmmss")}`;
+        storeCmd.run(["mv", "-f", "--", storePath, aside], m => {
+            if (m.code === 0 && !m.timedOut) {
+                root.storeError = `${root.storePath} was unreadable (${r.error}); moved to ${aside}, history starts empty`;
+                root.storeReady = true;
+            } else {
+                root.storeError = `${root.storePath} is unreadable (${r.error}) and could not be moved aside (${m.err || "exit " + m.code}); history is not saved`;
+            }
+            console.warn(`shellf notifications: ${root.storeError}`);
+        });
+    }
+    FileView {
+        id: store
+        path: root.storePath
+        printErrors: false
+        atomicWrites: true     // QSaveFile: a temp file renamed over, never a half-written one
+        watchChanges: false
+        onLoaded: root.restore(text())
+        onLoadFailed: (error) => {
+            if (error === FileViewError.FileNotFound) { root.storeReady = true; return; }
+            root.storeError = `cannot read ${root.storePath} (FileViewError ${error}); history is not saved`;
+            console.warn(`shellf notifications: ${root.storeError}`);
+        }
+        onSaveFailed: (error) => {
+            root.storeError = `cannot write ${root.storePath} (FileViewError ${error})`;
+            console.warn(`shellf notifications: ${root.storeError}`);
+        }
+        onSaved: if (root.storeError.startsWith("cannot write")) root.storeError = ""
+    }
+    Command {
+        id: storeCmd
+        ms: root.processMs
+    }
+    property string lastSaved: ""      // the items part last written, so popup changes don't rewrite
+    onItemsChanged: if (storeReady && owner === "self") saveTimer.restart()
+    onStoreReadyChanged: if (storeReady && owner === "self") saveTimer.restart()
+    onOwnerChanged: if (storeReady && owner === "self") saveTimer.restart()
+    Timer {
+        id: saveTimer
+        interval: 1000           // single shot: one write per burst of changes
+        onTriggered: {
+            const text = H.toFile(root.items, Date.now(), root.storeCfg);
+            if (text === null) return;
+            const part = JSON.stringify(JSON.parse(text).items);
+            if (part === root.lastSaved) return;
+            root.lastSaved = part;
+            store.setText(text);
         }
     }
 

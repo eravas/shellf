@@ -42,6 +42,8 @@ const SCHEMA = {
   "notifications.timeoutMs": intIn(1000, 600000),
   "notifications.historyMax": intIn(1, 500),
   "notifications.popupsMax": intIn(1, 10),
+  "notifications.savedMax": intIn(0, 500),
+  "notifications.savedDays": intIn(1, 365),
   "polkit.enabled": bool,
   "polkit.timeoutMs": intIn(2000, 600000),
   "deadlines.serviceReadyMs": intIn(100, 120000),

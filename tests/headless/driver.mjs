@@ -51,6 +51,8 @@ class Shell {
     if (config !== null) writeFileSync(this.cfgPath, JSON.stringify(config));
     const childEnv = Object.assign({}, process.env, {
       SHELLF_CONFIG: this.cfgPath, SHELLF_STUB_DIR: this.stubDir, PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
+      // Saved notification history: always inside the run's artifacts, never the real ~/.local/state.
+      SHELLF_STATE_DIR: join(this.stubDir, "state"),
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
     }, env, {
       SHELLF_DRY_RUN: "1",
@@ -1261,6 +1263,69 @@ async function missingTools() {
   await n.quit();
 }
 
+// ---- Stage 6x: notification history saved across restarts. One state dir shared by three
+// instances in turn (each quits before the next starts, so one server at a time).
+async function notificationsSaved() {
+  const state = join(OUT, "saved-state");
+  const file = join(state, "notifications.json");
+  mkdirSync(state, { recursive: true });
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 },
+    notifications: { timeoutMs: 60000, savedMax: 10, savedDays: 7 } };
+  const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on", SHELLF_STATE_DIR: state };
+  const saved = () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
+  const sums = (d) => (d?.notifications.detail.items ?? []).map((x) => x.summary).sort();
+
+  const a = new Shell("saved-1", cfg, env);
+  let r = await a.until((d) => d.notifications.state === "ok", 6000);
+  check("saved: first instance owns the name", r.ms !== null, r.d?.notifications.state);
+  sh("notify-send", ["-a", "keeper", "kept one", "<b>bold</b> &amp; plain"]);
+  sh("notify-send", ["-a", "keeper", "kept two", "second"]);
+  sh("notify-send", ["-e", "-a", "keeper", "transient one", "not kept"]);   // a 60 s popup, so still listed at save time
+  r = await a.until((d) => sums(d).length === 3, 4000);
+  const w = await waitFor(() => (saved()?.items ?? []).length === 2, 4000);
+  const f = saved();
+  check("saved: written within ~1 s of the change; transient left out", w !== null && JSON.stringify(f.items.map((x) => x.summary).sort()) === '["kept one","kept two"]',
+    JSON.stringify(f?.items?.map((x) => x.summary)));
+  check("saved: body stored sanitized", f?.items.find((x) => x.summary === "kept one")?.bodyRich === "<b>bold</b> &amp; plain",
+    f?.items.find((x) => x.summary === "kept one")?.bodyRich);
+  check("saved: no temp file left (atomic write renamed over)", readdirSync(state).every((x) => x === "notifications.json"), readdirSync(state).join(","));
+  await a.quit();
+
+  const b = new Shell("saved-2", cfg, env);
+  r = await b.until((d) => d.notifications.state === "ok" && sums(d).length === 2, 6000);
+  check("saved: after a restart the history is back (2 kept, not the transient one)", r.ms !== null && JSON.stringify(sums(r.d)) === '["kept one","kept two"]',
+    JSON.stringify(sums(r.d)));
+  const back = r.d?.notifications.detail.items ?? [];
+  check("saved: restored entries: no popups, markup kept, only dismiss", back.length === 2 && r.d.notifications.detail.popups.length === 0
+    && back.find((x) => x.summary === "kept one")?.bodyRich === "<b>bold</b> &amp; plain"
+    && r.d.notifications.actions.filter((x) => x.arg?.id < 0).every((x) => x.id === "dismiss"), JSON.stringify(back.map((x) => [x.id, x.restored])));
+  const two = back.find((x) => x.summary === "kept two");
+  check("saved: dismissing a restored entry", two && inv(b, "notifications", "dismiss", { id: two.id }) === "ok");
+  const w2 = await waitFor(() => JSON.stringify((saved()?.items ?? []).map((x) => x.summary)) === '["kept one"]', 4000);
+  check("saved: …is saved too", w2 !== null, JSON.stringify(saved()?.items?.map((x) => x.summary)));
+  check("saved: no store error", r.d?.notifications.detail.storeError === "" && r.d.notifications.level === "normal", r.d?.notifications.detail.storeError);
+  const badB = b.badLogLines([/shellf: notifications invoke: .*(does not take|has no action)/]);
+  check("saved: no unexpected warnings", badB.length === 0, badB.slice(0, 5).join(" | "));
+  await b.quit();
+
+  // Corrupt file: moved aside, reported, empty history, startup unaffected, saving resumes.
+  writeFileSync(file, '{"version": 1, "items": [ {"summary": "trunc');
+  const c = new Shell("saved-3", cfg, env);
+  r = await c.until((d) => d.notifications.state === "ok" && /moved to/.test(d.notifications.detail.storeError), 6000);
+  const aside = readdirSync(state).filter((x) => x.startsWith("notifications.json.corrupt-"));
+  check("saved: a corrupt file is moved aside and reported (level notice), history empty", r.ms !== null && aside.length === 1
+    && r.d.notifications.level === "notice" && r.d.notifications.detail.count === 0, r.d?.notifications.detail.storeError);
+  check("saved: the moved file is the corrupt one, untouched", aside.length === 1 && readFileSync(join(state, aside[0]), "utf8").includes('"trunc'));
+  r = await c.until((d) => ws(d, "HEADLESS-1")?.state === "ok" && d.clock.state !== "loading", 4000);
+  check("saved: the rest of the shell started normally", r.ms !== null);
+  sh("notify-send", ["-a", "keeper", "after recovery", "x"]);
+  const w3 = await waitFor(() => JSON.stringify((saved()?.items ?? []).map((x) => x.summary)) === '["after recovery"]', 4000);
+  check("saved: saving resumes into a fresh file", w3 !== null, JSON.stringify(saved()));
+  const badC = c.badLogLines([/shellf notifications: .*unreadable/]);
+  check("saved: only the corrupt-file warning", badC.length === 0, badC.slice(0, 5).join(" | "));
+  await c.quit();
+}
+
 // ---- Stage 6: the launcher. Its own XDG data dirs with fixture entries, so the list is
 // exactly known; stub programs record their launch. Keyboard through wtype, outside click
 // through the virtual pointer.
@@ -1430,7 +1495,7 @@ async function guards(udevBefore) {
 }
 
 let UDEV_BEFORE = "0";
-const ONLY = { launcher }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
+const ONLY = { launcher, notificationsSaved }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
 Promise.resolve()
   .then(() => { UDEV_BEFORE = udevadmMonitors(); })
   .then(() => ONLY ? ONLY().then(() => { throw "only"; }) : null)
@@ -1442,6 +1507,7 @@ Promise.resolve()
   .then(missingTools)
   .then(notifications)
   .then(notificationsProbe)
+  .then(notificationsSaved)
   .then(polkit)
   .then(launcher)
   .then(() => guards(UDEV_BEFORE))

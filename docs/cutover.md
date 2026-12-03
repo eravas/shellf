@@ -363,6 +363,16 @@ That's all: nothing else was changed, and shellf's launcher just stays closed. I
 down, or hung for more than a second, the bind already gives you fuzzel without undoing
 anything; SUPER+R is fuzzel too.
 
+### Stage 6x (promoting it changes these on its own)
+- **Notification history survives restarts**, saved in `~/.local/state/shellf/notifications.json`
+  (last 50, at most 7 days: `notifications.savedMax`, `savedDays`; `savedMax: 0` turns it
+  off). After a restart the old ones are listed without their buttons (the apps that sent
+  them can't receive a click anymore); × still dismisses. A damaged file is moved aside
+  (`notifications.json.corrupt-<time>`, the bell says so) and shellf starts normally.
+  Undo: `"notifications": { "savedMax": 0 }` and delete the file.
+- **Launcher matching:** a match in an app's name now always ranks above one in its
+  keywords or command; "pavu" finds Volume Control.
+
 ### Still unverified (Stage 6)
 - The launcher on Hyprland: focus, typing, outside click with a real mouse, the GPU path's
   latency (all checked only under headless Sway).

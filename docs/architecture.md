@@ -500,7 +500,26 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
     closed (reason 1) only when the history drops it. At most `popupsMax` (4) at once, the
     oldest go to history. A replacement updates the entry in place and pops up again.
   - **History:** every tracked notification, newest first, at most `historyMax` (50; the
-    oldest are expired). `transient` ones are never kept. Lost on a restart (not persisted).
+    oldest are expired). `transient` ones are never kept.
+  - **Saved history** (Stage 6x, `model/history.mjs`): written to
+    `$XDG_STATE_HOME/shellf/notifications.json` (default `~/.local/state/shellf/`;
+    `SHELLF_STATE_DIR` overrides, and the test harness always sets it) 1 s after the history
+    changes, while shellf owns the name. A single-shot timer, so nothing runs at rest; an
+    unchanged list (only popups came and went) isn't rewritten. FileView with
+    `atomicWrites` (QSaveFile: a temp file renamed over). Kept: app, summary, sanitized
+    body, urgency, icon name, an image only if it is a file path, time, the server id (to
+    spot duplicates). Not kept: transient ones, actions (the sender can't receive them
+    after a restart), popups. Capped by `notifications.savedMax` (50; 0 = don't save) and
+    `savedDays` (7), on write and on read. Loaded once at start into restored entries:
+    negative ids, no actions, never a popup, only `dismiss`; the body is sanitized again on
+    read (sanitize is idempotent), so a hand-edited file can't inject markup. They count
+    towards `historyMax` and go first when it's exceeded. A live QML reload keeps the
+    server's own notifications, so a restored copy with the same server id, app and
+    summary is hidden. An **unreadable file** (not JSON, wrong shape, unknown version) is
+    moved to `notifications.json.corrupt-<time>`, reported in `detail.storeError` (level
+    notice) and in the journal, and history starts empty; saving resumes only after the
+    move succeeded, so the evidence is never overwritten. A failed write sets `storeError`
+    too. A notification that arrives less than 1 s before a crash isn't saved.
   - **Do-not-disturb:** no popups except critical; everything still goes to history.
     `notifications.dnd` sets it at start and whenever the config changes; the bar toggles it
     at runtime (not written back; a restart returns to the config's value).
@@ -532,7 +551,7 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
 - **Not supported yet:** clickable links (`body-hyperlinks`) and inline images
   (`body-images`), action icons, inline reply, sounds (`sound-file`, `sound-name`,
   `suppress-sound`), the `x`/`y` position and `category` hints, the progress `value` hint,
-  urgency `low` (shown as normal), history across restarts, grouping or per-app rules,
+  urgency `low` (shown as normal), actions on history restored after a restart, grouping or per-app rules,
   popups on more than one output, keyboard focus on popups (use the history), and a
   persistent dnd toggle.
 

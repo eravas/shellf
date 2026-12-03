@@ -4,7 +4,10 @@ import { make, action, loading, errorState, unavailable } from "./shape.mjs";
 //   { status: "off" | "loading" | "ready" | "standby" | "error", error, owner, dnd,
 //     live: false when dbus-monitor is missing (ownership is then read once, not followed),
 //     items: [{ id, app, summary, bodyRich, bodyText, urgency: "low"|"normal"|"critical",
-//               icon, image, actions: [{ id, label }], resident, time, popup }] }
+//               icon, image, actions: [{ id, label }], resident, time, popup, restored? }],
+//     storeError: the saved-history file couldn't be read or written ("" = fine) }
+// Restored items (from the saved history, negative ids) have no actions and never pop up:
+// only dismiss applies to them.
 // cfg: { popupsMax }
 //
 // History is every notification the server still tracks (newest first); popups are the ids
@@ -28,8 +31,9 @@ export function derive(input, cfg = {}) {
   const popups = items.filter((n) => n.popup).slice(0, max).map((n) => n.id);
   const count = items.length;
   const label = dnd ? (count ? `dnd ${count}` : "dnd") : String(count);
-  const c = make(dnd ? "dnd" : "ok", critical > 0 ? "critical" : "normal", label, {
-    dnd, count, critical, owner: "shellf", items, popups, live: live.live,
+  const storeError = input.storeError ?? "";
+  const c = make(dnd ? "dnd" : "ok", critical > 0 ? "critical" : storeError ? "notice" : "normal", label, {
+    dnd, count, critical, owner: "shellf", items, popups, live: live.live, storeError,
     sections: items.map((n) => ({
       key: `n${n.id}`,
       title: [n.app, n.summary].filter((s) => s).join(" · ") || "(no summary)",
@@ -55,5 +59,5 @@ export function derive(input, cfg = {}) {
 }
 
 function empty(extra = {}) {
-  return Object.assign({ dnd: false, count: 0, critical: 0, owner: "", items: [], popups: [], sections: [] }, extra);
+  return Object.assign({ dnd: false, count: 0, critical: 0, owner: "", items: [], popups: [], sections: [], storeError: "" }, extra);
 }
