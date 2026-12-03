@@ -115,8 +115,11 @@ unit-tested like `derive()`.
 - **Trigger:** `SystemClock { precision: SystemClock.Minutes }`, then a hold in `ClockModel`.
   `SystemClock` can report the coming minute up to 0.5 s early, and it has no offset
   property (see API notes). So when the reported minute hasn't started yet, the model
-  holds it with one single-shot `Timer` until the boundary plus 50 ms, re-checking on
-  expiry. The label flips 0–0.5 s **late, never early**. The headless run measured +55 ms.
+  holds it with one single-shot `Timer` until the boundary plus 50 ms. On expiry it shows
+  the **wall clock's** current minute, not the held value, so a clock step during the hold
+  isn't overwritten. If the hold itself fired early (≤ 1 s) it waits again; more than 1 s
+  early means the clock stepped back, and it shows the wall clock as it is. The label flips
+  0–0.5 s **late, never early**. The headless run measured +55 ms.
 
 ### Battery
 - **States:** `loading`, `absent` (UPower is ready but there's no laptop battery),
@@ -368,6 +371,8 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Object spread in `.mjs` | **verified** (load error under Quickshell 0.3.2 / Qt 6.12.1) | `{ ...x }` → "Unexpected token `...'" and the whole config fails to load (`qs` exit 255). Array spread and `??` work. Node accepts object spread, so only a QML load catches it; `tests/static.sh` greps for it. |
 | `SystemClock` early fire | **verified** ([clock.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/clock.cpp); headless runs) | It is a plain `QTimer` with the default coarse timer type, which Qt lets fire early or late. `setTime()` snaps to the *target* minute when the timer fires within ±500 ms, so an early fire shows a minute that hasn't started (seen at :59.991 and :59.949). There's no offset property (only `enabled`, `precision`, `date`, `hours`, `minutes`, `seconds`), so this can't be fixed in SystemClock. `ClockModel` holds early ticks instead (see Clock). |
 | `FileView` directory watch | **verified** ([fileview.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/fileview.cpp) `updateWatchedFiles`; headless runs) | Watches the target *and its parent directory*. When the target appears, it emits `fileChanged`. The watcher is rebuilt only when `path` or `watchChanges` changes, so a directory created later isn't picked up by an existing watcher. Loading a directory path fails with `NotAFile`; a missing path fails with `FileNotFound`. |
+| QML `Timer` (`QQmlTimer`) wakeups | **verified** (Qt 6.12.1 binaries; measured under headless Sway) | `qqmltimer.cpp` isn't installed, only `qqmltimer_p.h` (which requires `qml_animation`). `libQt6QmlMeta` imports `QPauseAnimationJob`, so a Timer is a pause job on the QML animation timer (`QQmlAnimationTimer`), and `libQt6Qml` has `QQmlAnimationTimer::closestPauseAnimationTimeToFinish`: when only pause jobs run, it sleeps until the nearest one ends instead of ticking per frame. *That last step is an inference from symbol names*; the measurement settles it. Context switches over 30 s (all threads, `/proc/<pid>/task/*/status`; `strace`/`perf` aren't installed), a `PanelWindow` alone vs. plus one item: nothing **0**; a running 10-min single-shot Timer **0**; a 1 s repeating Timer **30**; a running `NumberAnimation` **21891** (the method does catch per-frame ticks). Repeated runs gave the same zeros. So a running Timer costs nothing until it fires. Caveat: while a real animation runs, the pause jobs share its frame ticks; that cost belongs to the animation. |
+| Idle wakeups of the whole shell | **measured** (headless Sway, defaults, after the 8 s deadlines) | 54 switches / 30 s; per thread over 60 s: main 25, a `QThread` 21, `QDBusConnection` 10, Wayland event threads 12, render 1 (the minute flip). No timer is running then, and the same window alone is 0, so this is event traffic. *Inference:* D-Bus signals from NM/UPower on the real system bus (the D-Bus thread is active). Not traced further; `dbus-monitor --system` on the Inspiron would confirm. |
 | `pragma ComponentBehavior: Bound` | **used** | Used in files whose nested components (delegates, LazyLoader contents) use outer IDs. It makes the scoping explicit and clears qmllint's `unqualified` warnings. |
 | `WindowManager.windowsets` | **verified** (types file; headless run) | Bindable property with **no notify signal**: `Connections { onWindowsetsChanged }` never fires, but a QML binding does follow it. |
 | `Socket` failure timing | **verified** (headless run) | ServerNotFound is emitted **synchronously** inside `connected = true`. |
@@ -398,7 +403,11 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    unmeasured. Clips must stop after playing, and a paused `MediaPlayer` must leave no
    timers. A first measurement on the Inspiron is a manual check (validation, Tier B). The
    real numbers come from the primary target.
-7. **Suspend/resume staleness** of the minute clock (inference, above).
+7. **Suspend/resume staleness** of the minute clock (inference, above). **Time-zone
+   changes** are unchecked: `SystemClock` may follow them, but the JS `Date` that
+   `ClockModel` reads (`getHours()`) may keep the old offset. Qt's QML `Date` has a
+   `timeZoneUpdated()` hook for that (present in `libQt6Qml` 6.12.1; behaviour not tested).
+   Manual check (validation, Tier B).
 8. **Hyprland only lists workspaces that exist.** Fixed slots must come from config, and
    an empty slot can't be "seen" until it exists.
 

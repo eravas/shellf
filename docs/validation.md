@@ -130,6 +130,12 @@ Stage 1:
   the owner adds; the agent never changes system config. Until then the contract shows
   `online` with `connectivityChecked: false`.
 - Suspend and resume: how long the clock shows a stale minute (expected < 60 s; record it).
+- **Time zone while running:** start the test instance, note the clock, then change the
+  zone (`timedatectl set-timezone <Zone>`, owner only: it is system config, and change it
+  back after). Record whether the label follows: at once, at the next minute, or only
+  after a restart. Then check `isoDate` too. If it lags until a restart, the likely cause
+  is the JS `Date` keeping its cached offset (see architecture.md, Risks 7), not
+  `SystemClock`. Compare `qs ipc ... call shellf dump` with `date`.
 - With the bar's exclusive zone, tiled windows don't overlap it on either edge.
 - Cold start from the HDD: note the time to first content, but don't treat it as a regression.
 - **Multi-monitor** (owner, needs an external display): one bar per monitor; each bar's
