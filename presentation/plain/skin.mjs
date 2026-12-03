@@ -74,12 +74,12 @@ export function meter(entry, c) {
 // Every token key the QML reads, so a token file missing one fails the node test, not the bar.
 export const TOKEN_KEYS = {
   colors: ["bar", "fg", "dim", "notice", "warning", "critical", "popover", "popoverBorder", "button", "buttonFg",
-    "buttonDisabledFg", "focus", "meterTrack", "meterFill", "attention"],
+    "buttonDisabledFg", "focus", "meterTrack", "meterFill", "attention", "field"],
   spacing: ["barPadding", "itemGap", "labelGap", "popoverPadding", "popoverGap", "buttonGap", "buttonPadX"],
   radii: ["popover", "button", "meter", "attention"],
   type: ["label", "time", "date", "workspace", "popoverTitle", "popoverBody", "popoverDim", "button"],
   icon: ["bar", "popover", "tray"],
-  popover: ["width", "buttonHeight", "meterHeight"],
+  popover: ["width", "buttonHeight", "meterHeight", "dialogWidth", "cardWidth", "cardIcon"],
 };
 
 export function checkTokens(t) {

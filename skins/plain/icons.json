@@ -104,6 +104,25 @@
     ],
     "popover": { "lines": [{ "field": "pending", "title": "Waiting to confirm" }] }
   },
+  "notifications": {
+    "rules": [
+      { "when": { "state": "dnd" }, "icon": "notifications-disabled-symbolic", "tint": "dim", "text": "detail:count" },
+      { "when": { "state": ["unavailable", "error", "loading", "off"] }, "icon": "preferences-system-notifications-symbolic", "tint": "dim", "text": "none" },
+      { "when": { "detail": { "count": { "gt": 0 } } }, "icon": "preferences-system-notifications-symbolic", "text": "label" },
+      { "icon": "preferences-system-notifications-symbolic", "tint": "dim", "text": "none" }
+    ],
+    "hide": [{ "state": "off" }],
+    "popover": { "lines": [{ "field": "count", "title": "In history" }, { "field": "owner", "title": "Server" }] }
+  },
+  "polkit": {
+    "rules": [
+      { "when": { "state": "error" }, "icon": "dialog-password-symbolic", "text": "none" },
+      { "icon": "dialog-password-symbolic", "tint": "notice", "text": "none" }
+    ],
+    "hide": [{ "state": ["idle", "off"] }],
+    "popover": { "lines": [{ "field": "actionId", "title": "Action" }, { "field": "message", "title": "Asks" },
+      { "field": "last", "title": "Last request" }, { "field": "lastAction", "title": "Last action" }] }
+  },
   "tray": {
     "rules": [{ "text": "label" }],
     "hide": [{ "state": "empty" }]

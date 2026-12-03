@@ -106,6 +106,57 @@ ShellRoot {
     }
     TrayContract { id: trayC; input: trayModel.value; handler: trayModel }
 
+    // Stage 5: the session services the shell owns. SHELLF_POLKIT=off / SHELLF_NOTIFICATIONS=off
+    // turn them off whatever the config says: the test harness and dev instances next to the
+    // live shell use that, so they never compete for the session's agent or bus name.
+    PolkitModel {
+        id: polkitModel
+        enabled: shell.cfg.polkit.enabled && Quickshell.env("SHELLF_POLKIT") !== "off"
+        readyMs: shell.cfg.deadlines.serviceReadyMs
+        timeoutMs: shell.cfg.polkit.timeoutMs
+    }
+    PolkitContract { id: polkitC; input: polkitModel.value; handler: polkitModel }
+    NotificationModel {
+        id: notificationModel
+        enabled: shell.cfg.notifications.enabled && Quickshell.env("SHELLF_NOTIFICATIONS") !== "off"
+        dndDefault: shell.cfg.notifications.dnd
+        timeoutMs: shell.cfg.notifications.timeoutMs
+        historyMax: shell.cfg.notifications.historyMax
+        popupsMax: shell.cfg.notifications.popupsMax
+        processMs: shell.cfg.deadlines.processMs
+    }
+    NotificationsContract { id: notificationsC; input: notificationModel.value; cfg: shell.cfg.notifications; handler: notificationModel }
+
+    // The screen for the polkit dialog and notification popups: the focused output's bar
+    // (Hyprland reports focus), else the first.
+    readonly property var focusScreen: {
+        const want = compositor.value.focusedOutput || "";
+        const b = bars.instances.find(i => i.modelData.name === want) ?? bars.instances[0] ?? null;
+        return b ? b.modelData : null;
+    }
+    PolkitDialog {
+        contract: polkitC
+        modes: shell.cfg.presentation
+        skin: plainSkin
+        screen: shell.focusScreen
+    }
+    NotificationPopups {
+        contract: notificationsC
+        modes: shell.cfg.presentation
+        skin: plainSkin
+        edge: shell.cfg.bar.edge
+        screen: shell.focusScreen
+        suppressed: bars.instances.some(i => i.bar.popoverName === "notifications")
+    }
+    // The dialog takes the keyboard; an open popover (also exclusive) must not compete.
+    Connections {
+        target: polkitC
+        function onStateChanged() {
+            if (["waiting", "prompt", "retry", "checking"].includes(polkitC.state))
+                for (const i of bars.instances) i.bar.closePopover();
+        }
+    }
+
     Variants {
         id: bars
         // Wait for the config, so a bar never starts on the wrong edge.
@@ -132,8 +183,8 @@ ShellRoot {
                 thickness: shell.cfg.bar.thickness
                 modes: shell.cfg.presentation
                 skin: plainSkin
-                contracts: [clockC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
-                    networkC, bluetoothC, storageC, powerC, trayC, configC]
+                contracts: [clockC, notificationsC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
+                    networkC, bluetoothC, storageC, powerC, trayC, polkitC, configC]
             }
         }
     }
@@ -170,6 +221,8 @@ ShellRoot {
                 storage: storageC.snapshot(),
                 launcher: launcherC.snapshot(),
                 layout: layoutC.snapshot(),
+                notifications: notificationsC.snapshot(),
+                polkit: polkitC.snapshot(),
                 dryRun: shell.dryRun,
                 skin: { ok: plainSkin.ok, scheme: shell.cfg.appearance.scheme, error: plainSkin.error },
                 presentation: shell.cfg.presentation,
@@ -188,7 +241,7 @@ ShellRoot {
             const c = ws ? ws.workspace
                 : { tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC,
                     microphone: micC, network: networkC, bluetooth: bluetoothC, storage: storageC,
-                    launcher: launcherC, layout: layoutC }[name];
+                    launcher: launcherC, layout: layoutC, notifications: notificationsC, polkit: polkitC }[name];
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
@@ -198,6 +251,7 @@ ShellRoot {
 
         // Toggle a component's popover, for a compositor key bind (keyboard first):
         //   qs ipc -p ~/.local/share/shellf-live call shellf popover volume ""
+        // The notification history is `popover notifications` (SUPER+N).
         // Returns "open", "closed" or "refused" (no such component on that bar).
         function popover(component: string, output: string): string {
             const b = shell.barFor(output);
