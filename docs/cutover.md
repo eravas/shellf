@@ -31,14 +31,15 @@ network, tray, config and each screen's workspace are settled (not loading); Hyp
 reports no config errors; a `shellf` layer is on every monitor and no Illuminated layer
 is; each monitor reserves exactly the bar's thickness on the configured edge; Illuminated
 isn't running; shellf owns the tray watcher; notifications are mako's (or mako is ready to
-start); warnings in this boot's journal (shown as info). For a reboot, the expected
-result is `check-live: all good` with `restarts since boot: 0`.
+start); warnings in this boot's journal (shown as info). If the unit is `failed` (a crash,
+or the start limit), it prints the `reset-failed` and `start` commands to run. For a
+reboot, the expected result is `check-live: all good` with `restarts since boot: 0`.
 
 ## The first day: what to watch
 - **Lock.** SUPER+L and lid close go through `illuminated lock`, which now finds no
-  Illuminated and runs `swaylock --daemonize`. *Not tested live* (it would have locked
-  your screen, and the headless swaylock probe was blocked). Try SUPER+L once, early,
-  while you have the password at hand. If it doesn't lock, run uncutover.
+  Illuminated and runs `swaylock --daemonize`. SUPER+L **checked by you**: swaylock
+  appears and unlocks. Lid close and the 300 s idle lock take the same path
+  (`loginctl lock-session` → hypridle's `lock_cmd`) but haven't been tried.
 - **Crashes.** `journalctl --user -u shellf -b`. The Qt ABI warning still prints on every
   launch (risk 1 in architecture). systemd restarts shellf ~2 s after a crash, at most 5
   times in 60 s; after that the unit stays `failed` (`systemctl --user reset-failed
@@ -145,7 +146,7 @@ their old mtimes, so Hyprland didn't reload until touched; check-live's Illumina
 matched any shell whose command line mentioned the path.
 
 ## Still unverified
-- **Lock through swaylock** on this session (see "The first day").
+- **Lock on lid close and idle** (SUPER+L works; see "The first day").
 - **Tray menu opening on a real right-click** on Hyprland. Over IPC, Wayland refuses the
   popup (no input event); the menu's layout was fetched, so the D-Bus side works.
 - **A reboot** (`check-live` after login is the check). Also whether
@@ -154,5 +155,5 @@ matched any shell whose command line mentioned the path.
 - **Clock-boundary flake:** one promote run measured the minute flip at +972 ms (the limit
   is 500 ms; other runs were +139 to +146 ms). It wasn't reproduced. The driver times
   the IPC reply, not the flip, so load can inflate it, but it's unexplained.
-- `UseQApplication` memory cost (now needed for tray menus).
+  To catch it next time, run with the clock trace (architecture, Clock).
 - No real tray app was tested: nothing on this session publishes an SNI item.

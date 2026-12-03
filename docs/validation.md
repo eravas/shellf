@@ -115,7 +115,7 @@ Stage 2 specifics (tray; the harness's private session bus, `tests/headless/sni-
 - Allowed in the log: the two popup warnings from opening a menu with no input event (see
   architecture, API notes), and the refusal warnings the test provokes.
 
-Last full run (Stage 1, this machine): 45/45, exit 0.
+Last full run (stage-2x-followups, this machine): 64/64, exit 0.
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
@@ -191,8 +191,8 @@ Stage 2 (after the cutover; docs/cutover.md has the commands):
 - **Notifications:** `notify-send test` shows a mako popup.
 - **Launcher:** SUPER+R opens fuzzel.
 - **Readability:** the debug bar is legible from your normal seat.
-- `UseQApplication` memory cost: RSS of the shellf `qs` before vs after Stage 2 (Tier C
-  judges it).
+- `UseQApplication` memory cost: measured on the Inspiron, +2.2 MB RSS (architecture,
+  API notes). Tier C judges it.
 
 Later stages (listed now so they aren't forgotten):
 - Hyprland Lua dispatcher syntax: the owner runs a candidate `dispatch` string once and
