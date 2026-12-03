@@ -77,7 +77,8 @@ hour and minute hands. Every view is a camera position on this scene:
 - How the workspace card shows several active MangoWC tags. The model exposes the set;
   the presentation is undecided.
 - Skin mechanism: currently tokens and assets as data, with presentation as QML under the
-  contract. Where the boundary sits is open.
+  contract. Where the boundary sits is open (Stage 4's plain skin findings: architecture,
+  "The skin boundary").
 - Notification, OSD, tray menu and launcher designs in this direction.
 - Typography, palette tokens, motion curves.
 - Switching between dwindle, scrolling and floating modes, and Windows-like

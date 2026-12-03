@@ -23,8 +23,8 @@ error, `124` hang (the outer `timeout`). `qs` itself exits 255 if the config fai
 Artifacts (per-instance logs, screenshots, `results.json`) go to the out-dir.
 
 Always:
-- `qmllint` on all QML. Reported, not failing; any warning beyond these 18 needs a look.
-  The 18 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, then
+- `qmllint` on all QML. Reported, not failing; any warning beyond these 25 needs a look.
+  The 25 accepted ones are linter limitations, all checked at runtime (6 from Stage 1, then
   more of the same kinds in Stages 3a and 3b, listed after these):
   - `NetworkModel.qml` `values` not found on `UntypedObjectModel`: the core types file
     does declare `values`. The linter doesn't resolve that type across modules.
@@ -48,6 +48,9 @@ Always:
     loads at runtime); `BluetoothModel.qml` `BluetoothAdapter` type of `defaultAdapter`
     unresolved (the type is in the module's types file; read live). Hyprland switching: 2 more
     unqualified `Hyprland` in `HyprlandAdapter.qml` (`dispatch`, `usingLua`), as above.
+  - Stage 4: `PlainPopover.qml` `PanelWindow` not creatable, `margins.top/left/right` and
+    `screen.height` (as DebugPopover); `Bar.qml` `hiddenBySkin` and `TrayPlain.qml`
+    `visible` on `QObject` (`Loader.item` is typed `QObject`).
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -189,7 +192,22 @@ stick `/dev/sdx1` and a locked LUKS `/dev/sdy1`):
 - **Missing tools** adds: launcher `unavailable`, storage `unavailable` (lsblk), nmtui
   hand-off disabled "no terminal".
 
-Last full run (stage-3b-network-bt, this machine): 136/136, exit 0 (clock flip +69 ms).
+Stage 4 specifics (instance `plain`, defaults, so plain; pixel checks use the token file's
+own colors):
+- Skin loaded (`skin.ok`, no error); the bar is the token `bar` color; light icon/text pixels
+  on it; the volume popover in the token `popover` color beside the bar; Return mutes, Esc
+  closes (and every earlier keyboard check now runs on the plain popover; the `stage3b`
+  instance keeps a debug-popover Esc check).
+- A `presentation.overrides.volume: "debug"` written live → white debug ground in the dark bar.
+- `appearance.scheme: "light"` (no file) → dark tokens, `skin.error` says so.
+- Right edge: the popover sits on the bar's left.
+- Instance `plain-noicons` (`XDG_DATA_DIRS`, `HOME` pointing nowhere, so no icon theme): labels
+  drawn instead of icons, and no icon warnings.
+- Screenshots: `plain-left.ppm`, `plain-left-volume.ppm`, `plain-volume-debug.ppm`,
+  `plain-right-battery.ppm`, `plain-noicons.ppm`.
+- The bar-geometry checks count "not the black background", so they hold for both modes.
+
+Last full run (stage-4-plain-skin, this machine): 151/151, exit 0 (clock flip +186 ms).
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
@@ -323,6 +341,17 @@ Stage 3b (dev instance, or after promotion):
 - **Microphone, output choice:** mute the mic; with a second output (headphones, HDMI),
   choose it as default in the volume popover.
 - **Launcher button:** click `run`: fuzzel opens.
+
+Stage 4 (after promotion; the plain skin is the default):
+- **Done by the agent (dev instance on Hyprland, dry run):** plain bar beside the live one,
+  left and right edge; battery and network popovers; real tray icon (Steam); no warnings.
+  Screenshots inspected (paths in the stage summary).
+- **Glance test** from your normal seat on the 1366×768 panel: battery, network and volume
+  readable at a glance (icon state, percentages). If not, raise `icon.bar` / `type.label` in
+  `skins/plain/tokens-dark.json`: the running shell restyles on save.
+- Click, right-click, wheel and keyboard as in Stage 3a/3b, now on the plain items.
+- Low battery: the icon and percentage turn red at the critical threshold.
+- `"presentation": { "default": "debug" }` in your config brings the debug bar back.
 
 Later stages (listed now so they aren't forgotten):
 - Notifications, tray and polkit ownership: needs the owner to swap shells for a session.

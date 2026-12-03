@@ -1,11 +1,10 @@
 # Architecture
 
-Status: **Stage 3b** (branch `stage-3b-network-bt`): Stage 3a (volume, brightness, power
-profile, session actions, workspace switching, keyboard-operable debug popover) plus Wi-Fi
-and Bluetooth controls, microphone, output/input choice, charge limit, Hyprland layout
-toggle, launcher button and removable storage, covering Illuminated's interaction
-checklist (validation.md) except what is deferred there. Debug presentation only. shellf
-is the daily shell (docs/cutover.md).
+Status: **Stage 4** (branch `stage-4-plain-skin`): Stages 1–3b (status, controls, network
+and Bluetooth, Illuminated's interaction checklist) plus a third presentation, **plain**: a
+dark skin with freedesktop symbolic icons, driven by token and rule files, now the default.
+Debug stays, selectable per component, and is the fallback. It is a dry run of the skin
+boundary, not the final look. shellf is the daily shell (docs/cutover.md).
 
 ## Layers
 ```
@@ -76,7 +75,13 @@ presentation/
   debug/DebugItem.qml         generic: any Contract as text; click/right-click/wheel by action roles
   debug/DebugPopover.qml      generic: any Contract's detail and actions, keyboard-operable
   debug/TrayDebug.qml         tray: icons and clicks (the generic view can't show either)
+  plain/Skin.qml              loads skins/plain/tokens-<scheme>.json + icons.json (sync, watched); ok/error
+  plain/skin.mjs              pure: rules → icon/tint/text, popover lines and meter, token check
+  plain/PlainItem.qml         generic plain bar item; PlainPopover.qml; TrayPlain.qml
   real/                       empty until visuals are in scope
+skins/plain/
+  tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
+  icons.json                  per component: icon rules, tint, text, hide, popover lines (data)
 tests/
   static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
   scripts/promote-rollback.sh promote/rollback in a throwaway repo
@@ -272,6 +277,65 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
 ### Launcher button (Stage 3b)
 Contract `launcher`: a click runs `apps.launcher` (default fuzzel), as Illuminated's
 launcher icon did. The shell's own launcher is a later stage.
+
+### Plain presentation (Stage 4)
+- **Data, not QML:** `skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
+  type size, icon size and popover dimension the plain QML reads (no literal colors or sizes
+  in `presentation/plain/`). `skins/plain/icons.json` holds, per component, ordered rules:
+  `when` (state, level, detail comparisons) → `icon` (a freedesktop symbolic name; `{percent:10}`
+  for battery's tens), `tint` (a color token) and `text` (label, none, or a detail field),
+  plus `hide` (never applied in state `error`), `style`/`sub` (clock: time over date), and
+  `popover.lines`/`popover.meter`. `presentation/plain/skin.mjs` applies them, purely; node
+  tests check the shipped files, including that every icon name a rule can produce exists
+  in Adwaita.
+- **Color:** a non-normal level wins over the rule's tint (a critical battery is red whatever
+  the rule says). Symbolic icons are tinted with a static `MultiEffect` (brightness 1, then
+  colorization to the token color); nothing animates.
+- **Icons:** `Quickshell.iconPath(name)` through the icon theme (pragma `IconTheme Adwaita` in
+  shell.qml). `Quickshell.hasThemeIcon(name)` false → the item shows the contract label (also
+  when the skin asked for no text), and the missing icon is never requested (no warning).
+- **Scheme:** `appearance.scheme` (default `dark`) names the token file. A missing file → dark
+  with `skin.error` in the dump and a log line; an unreadable or incomplete one (token check)
+  → `ok` false → every plain component is debug. A light scheme is one more token file.
+- **Bar:** its own color is the token `bar` when the default mode is plain. A debug item
+  draws its own white ground, so a debug override (or fallback) stays readable on it.
+  Hidden items (battery absent, storage empty, config ok, layout unavailable) take no room.
+- **Popovers:** one window per style per bar; the open component's mode chooses. The plain
+  popover keeps DebugPopover's behaviour and keyboard handling unchanged, and shows a
+  header (icon, name, label, state), a meter, the skin's detail lines and the actions; a
+  disabled action with reason `current` is drawn selected.
+- **Cost** (Inspiron, dev instances on Hyprland, defaults, 30 s after start, two alternating
+  rounds): debug 252.2/260.3 MB RSS, 98.8/106.8 MB PSS; plain 261.0/251.5 MB RSS,
+  107.9/98.5 MB PSS. The order flipped between rounds: no difference above the noise
+  (~±5 MB). Voluntary context switches at idle under 25 per 10 s for both.
+
+### The skin boundary: what the plain skin taught (open question for Stage 8)
+- **The contract was enough.** No contract or model changed for the skin. Everything plain
+  shows (icon choice, tint, which detail lines, the meter) is a function of
+  `state`/`level`/`label`/`detail`, and every interaction is `actions` with their roles. That
+  argues for the boundary staying at the contract.
+- **Rules as data carried most of the look.** Icon choice per state and signal, hiding,
+  popover content: all JSON, no component-specific QML. Only the tray needed its own file
+  (its icons come from the items, not the theme). A real skin could likely be "tokens +
+  rules + a few QML parts" rather than QML per component.
+- **But the rule language grew.** It needed state lists, numeric comparisons, equality on
+  detail fields, a tens-rounding template, ordering, and a "never hide in error" rule kept in
+  code. A richer skin (the tetrapod scene) will want more (thresholds per level, compound
+  conditions). Either it stays deliberately small and QML takes over beyond it, or it
+  becomes a language. Decide in Stage 8 before it grows by accident.
+- **Some of the skin can't be data.** The icon theme is a launch-time pragma in shell.qml
+  (it overrides `QS_ICON_THEME`), so a skin can't choose its theme at runtime. Fonts were
+  dropped (typography is out of scope, and `Qt.application.font` isn't visible to the
+  linter). Effects (the icon tint) are QML.
+- **Behaviour must not live in the skin.** The popover's keyboard rules, focus order (safe
+  button first) and dismiss handling were copied unchanged from DebugPopover. Two copies of
+  behaviour is the first thing to fix: in Stage 8 the popover's behaviour should be one
+  component with the look injected (tokens, delegates), not re-implemented per skin.
+- **Debug as fallback works at the slot level**, but needs the debug item to carry its own
+  background; a skin can't assume the bar around it.
+- **Presentation state crept in:** `hiddenBySkin` is an item-to-bar protocol (the slot needs
+  to know, and `visible` can't be used for it). A skin API will need a small, explicit set
+  of these (hidden, preferred size, popover anchor).
 
 ### Popover (debug presentation, Stage 3a)
 - One per bar: `presentation/debug/DebugPopover.qml`, a layer surface (Overlay, exclusive
@@ -517,14 +581,18 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 ```json
 {
   "bar":        { "edge": "left", "thickness": 56 },
-  "presentation": { "default": "debug", "overrides": { "clock": "debug" } },
+  "presentation": { "default": "plain", "overrides": { "clock": "debug" } },
+  "appearance": { "scheme": "dark" },
   "compositor": "auto",
   "workspaces": { "count": 6, "names": [] },
   "clock":      { "format": "HH:mm", "dateFormat": "ddd d MMM" },
   "battery":    { "warnPercent": 20, "criticalPercent": 10 },
   "volume":     { "step": 5 },
   "brightness": { "step": 5 },
-  "power":      { "dryRun": false, "confirmMs": 10000 },
+  "power":      { "confirmMs": 10000 },
+  "dryRun":     false,
+  "apps":       { "terminal": ["kitty"], "launcher": ["fuzzel"] },
+  "layout":     { "cycle": ["dwindle", "scrolling"] },
   "deadlines":  { "serviceReadyMs": 8000, "processMs": 3000 }
 }
 ```
@@ -532,9 +600,10 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
   and `exclusiveZone: thickness`. Any value other than `left` or `right` is a config error,
   and the bar falls back to `left`.
 - **Presentation:** each bar slot is a `Loader`. Mode `debug` loads the generic
-  `debug/DebugItem.qml`; mode `real` loads `real/<Component>.qml` (e.g. `real/Clock.qml`).
-  If that file is missing, the slot logs it and loads the debug one. Stage 1 ships only
-  `debug`.
+  `debug/DebugItem.qml`; `plain` loads `plain/PlainItem.qml` (Stage 4, the default); mode
+  `real` loads `real/<Component>.qml` (e.g. `real/Clock.qml`). A component may have its own
+  file per mode (`tray`: `TrayDebug`, `TrayPlain`). If the file is missing or fails, the slot
+  logs it and loads debug; `plain` without a usable skin is debug outright.
 - **Deadlines:** `serviceReadyMs` defaults to 8 s because the Inspiron's HDD makes cold
   starts slow. Tune it on the primary target.
 
@@ -638,9 +707,12 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `Quickshell.Networking` actions (`Network.connect/disconnect/forget`, `known`, `connectionFailed(ConnectionFailReason)`, `WifiNetwork.security`, `WifiDevice.scannerEnabled`, `Networking.wifiEnabled` rw) | **verified** (types file; [network.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/network.cpp), [wifi.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/wifi.cpp)); read under headless Sway and live | `connect()` on a connected network only logs (qCritical). `connectWithPsk` exists for WPA/SAE but isn't used (new networks hand off to nmtui). Enums: security `Wpa3SuiteB192 … Open, Unknown`; fail reason `Unknown, NoSecrets, WifiClientDisconnected, WifiClientFailed, WifiAuthTimeout, WifiNetworkLost`. After a scan the headless run listed 11 networks from the host's NM. Connect/toggle not run for real (dry): Tier B. |
 | `var` property holding QObjects | **observed** (0.3.2 / Qt 6.12.1) | A `readonly property var` bound to a one-element JS array of `WifiDevice`s read back as the object itself ("flatMap of object WifiDevice is not a function"). Arrays of QObjects are built inside the expression or a function that uses them. |
 | `Quickshell.Bluetooth` | **verified** (types file; [device.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/bluetooth/device.hpp), adapter.cpp); read live | See Bluetooth. Live: adapter `Blocked` (rfkill). Power/connect not run (blocked, and dry). |
-| `FileView.printErrors` | **verified** (types file) | 0.3.2 has only `__printErrors` (Illuminated used `printErrors`, not in this version). |
+| `FileView` `path`/`printErrors`/`blockLoading`/`preload` | **verified** (`/usr/lib/qt6/qml/Quickshell/Io/FileView.qml`, 0.3.2) | *Correction (Stage 4):* these are properties of a QML wrapper (`FileView.qml` over `FileViewInternal`), so they aren't in the C++ types file, which lists only `__path`, `__printErrors` etc. Stage 3b wrongly concluded `printErrors` didn't exist. The wrapper copies the public values into the `__` ones; use the public names. |
 | `hyprctl -j getoption general:layout` | **verified** (live, read-only) | `{"option": "general:layout", "str": "dwindle", "set": true }`. `hyprctl eval` not run (it changes the live compositor). |
 | `findmnt --poll`, `udevadm monitor --udev` | **verified** (run as the user) | Both start and wait. No orphan after any instance quit (Process kills its child). |
+| Icon theme: `//@ pragma IconTheme <name>`, `QS_ICON_THEME`, `Quickshell.iconPath`/`hasThemeIcon` | **verified** ([launch.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/launch/launch.cpp); probe under headless Sway; live) | With neither set, Qt has no theme and nothing resolves (`hasThemeIcon` false, "Could not load icon"). The pragma is read at launch only and overrides the env var. With `IconTheme Adwaita`, `iconPath(name)` gives `image://icon/<name>`. Installed themes: Adwaita (588 symbolic icons, the configured GTK theme), AdwaitaLegacy, hicolor; Adwaita has every icon the plain skin uses except `battery-level-100-charging-symbolic` (100 uses `-charged`). |
+| `MultiEffect` (QtQuick.Effects) colorization | **verified** (probe; screenshots) | Adwaita symbolic SVGs are filled `#2e3436`; `brightness: 1` then `colorization: 1` with `colorizationColor` gives the token color. Static: re-renders only when its inputs change. |
+| `Loader.visible` bound to `item.visible` | **observed** (0.3.2 / Qt 6.12.1) | `visible` reads effective visibility, which depends on the Loader itself: once false it stays false (every plain item vanished in the first smoke run). Items expose `hiddenBySkin` instead. |
 | MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
 
 ## Risks
