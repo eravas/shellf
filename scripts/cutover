@@ -54,9 +54,9 @@ old=$(ill_pid); [ -n "$old" ] || die 2 "Illuminated isn't running; nothing to sw
 L_BIND='"SUPER+R" = "launcher"          # was fuzzel in hyprland.lua'
 L_FUZ1='-- SUPER+R opens the Illuminated launcher (config.toml [binds]); fuzzel stays installed'
 L_FUZ2='-- hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))'
-[ "$(grep -cxF "$L_BIND" "$HOME/$ILL_TOML")" = 1 ] || die 2 "~/$ILL_TOML: the SUPER+R line isn't as expected."
+[ "$(grep -cxF -e "$L_BIND" "$HOME/$ILL_TOML")" = 1 ] || die 2 "~/$ILL_TOML: the SUPER+R line isn't as expected."
 grep -q '^\[integration\]' "$HOME/$ILL_TOML" && die 2 "~/$ILL_TOML already has [integration]; edit by hand."
-[ "$(grep -cxF "$L_FUZ1" "$HOME/$HYPR")" = 1 ] && [ "$(grep -cxF "$L_FUZ2" "$HOME/$HYPR")" = 1 ] ||
+[ "$(grep -cxF -e "$L_FUZ1" "$HOME/$HYPR")" = 1 ] && [ "$(grep -cxF -e "$L_FUZ2" "$HOME/$HYPR")" = 1 ] ||
     die 2 "~/$HYPR: the commented fuzzel bind isn't as expected."
 
 # ---- Backup: files, their checksums, and how things were running.
