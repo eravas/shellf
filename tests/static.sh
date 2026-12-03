@@ -28,6 +28,14 @@ else
 fi
 rm -f /tmp/shellf-node-test.$$
 
+# scripts/promote and scripts/rollback, against a throwaway repo (about a second).
+if tests/scripts/promote-rollback.sh >/tmp/shellf-scripts-test.$$ 2>&1; then
+    say "ok   promote/rollback ($(tail -1 /tmp/shellf-scripts-test.$$))"
+else
+    say "FAIL promote/rollback:"; grep -A1 '^FAIL' /tmp/shellf-scripts-test.$$; fail=1
+fi
+rm -f /tmp/shellf-scripts-test.$$
+
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then

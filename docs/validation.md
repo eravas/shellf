@@ -53,6 +53,14 @@ Always:
   warn/critical thresholds). Connectivity covers each NM connectivity value (`Full`,
   `Limited`, `Portal`, `None`, `Unknown`). Workspace covers two outputs with different
   active slots, and the same slot active on two outputs (MangoWC).
+- `tests/scripts/promote-rollback.sh` (run by `static.sh`): `promote` and `rollback` in a
+  throwaway repo with stub test scripts. Covers fast-forward, already-current, failing
+  static checks, failing headless suite (artifacts kept), live moved during tests, dirty
+  live worktree, non-fast-forward, a missing worktree or `live` branch, another repo's
+  worktree, and rollback down the stack, refusing past the first promotion (to a commit
+  with no `shell.qml`) and once the stack is empty. It runs from a cwd outside the repo:
+  that caught `--git-common-dir` printing a relative `.git`, which made both scripts
+  refuse when not run from `~/src/shellf` (fixed with `--path-format=absolute`).
 - `node --test tests/config`: `parse.mjs` on valid JSON, a comment (rejected), empty text,
   a non-object, and an invalid value next to valid ones (only that key falls back).
 - The shell starts and loads its config with no warnings or errors in the log (allow-list:
@@ -242,5 +250,4 @@ Unverified (owner checks after install):
   second start burns restarts until the rate limit; harmless.
 - The rate limit itself (`kill -SEGV` the live `qs` six times within a minute; expect
   five restarts, then `failed`).
-- The headless-failure path of `promote` (artifacts kept) wasn't exercised; static-check
-  failure, refusals, promotion and rollback were, in a scratch clone.
+

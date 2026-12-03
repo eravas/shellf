@@ -21,8 +21,9 @@ git -C "$REPO" rev-parse --verify -q refs/heads/live >/dev/null ||
     die 3 "no 'live' branch. First-time setup is in docs/validation.md (Dogfooding)."
 [ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
     die 3 "$LIVE is not a worktree on branch 'live'."
-# The live worktree must belong to this repo, not to some other clone.
-[ "$(git -C "$LIVE" rev-parse --git-common-dir)" -ef "$(git -C "$REPO" rev-parse --git-common-dir)" ] ||
+# The live worktree must belong to this repo, not to some other clone. Absolute paths:
+# for the main repo git prints ".git", which -ef would resolve against the caller's cwd.
+[ "$(git -C "$LIVE" rev-parse --path-format=absolute --git-common-dir)" -ef "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)" ] ||
     die 3 "$LIVE belongs to a different repository."
 # Untracked files are ignored on purpose (the log lives there; .gitignore lists it).
 [ -z "$(git -C "$LIVE" status --porcelain --untracked-files=no)" ] ||

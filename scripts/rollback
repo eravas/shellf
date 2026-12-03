@@ -17,7 +17,7 @@ die() { echo "rollback: $2" >&2; exit "$1"; }
 
 [ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
     die 3 "$LIVE is not a worktree on branch 'live'."
-[ "$(git -C "$LIVE" rev-parse --git-common-dir)" -ef "$(git -C "$REPO" rev-parse --git-common-dir)" ] ||
+[ "$(git -C "$LIVE" rev-parse --path-format=absolute --git-common-dir)" -ef "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)" ] ||
     die 3 "$LIVE belongs to a different repository."
 [ -z "$(git -C "$LIVE" status --porcelain --untracked-files=no)" ] ||
     die 2 "the live worktree has local changes; refusing to touch it."
