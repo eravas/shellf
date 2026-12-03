@@ -1,0 +1,138 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.WindowManager
+import "../lib"
+
+// Picks one workspace adapter and re-exposes its plain `value`.
+//   1. Hyprland, only if its request socket answers `j/version` (an inherited
+//      HYPRLAND_INSTANCE_SIGNATURE alone isn't enough).
+//   2. ext-workspace, if WindowManager lists workspaces before the deadline.
+//   3. none → `unavailable`.
+// Only the chosen adapter is loaded, so the Hyprland singleton is never touched otherwise.
+Scope {
+    id: root
+    required property string mode // config `compositor`: auto | hyprland | ext-workspace
+    required property int readyMs
+    required property int processMs
+    required property var names
+
+    property string kind: ""      // "" while detecting
+    property string phase: "idle" // idle | hypr | ext | done
+    property string reason: ""
+    property var hyprDirs: []
+
+    readonly property var value: {
+        if (kind === "") return { status: "loading", kind: "", focusedOutput: null, workspaces: [], error: "" };
+        if (kind === "none") return { status: "unavailable", kind: "none", focusedOutput: null, workspaces: [], error: reason };
+        const item = kind === "hyprland" ? hyprLoader.item : extLoader.item;
+        return item ? item.value : { status: "loading", kind, focusedOutput: null, workspaces: [], error: "" };
+    }
+
+    function choose(k, why) {
+        probe.connected = false;
+        hyprDeadline.stop();
+        extDeadline.stop();
+        phase = "done";
+        reason = why;
+        kind = k;
+        console.info(`shellf compositor: selected ${k} (${why})`);
+    }
+
+    function start() {
+        kind = "";
+        if (mode === "hyprland") return choose("hyprland", "forced by config");
+        if (mode === "ext-workspace") return choose("ext-workspace", "forced by config");
+        const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
+        if (sig === "") return probeExt("HYPRLAND_INSTANCE_SIGNATURE unset");
+        // The same two places Quickshell's own Hyprland IPC looks.
+        hyprDirs = [`${Quickshell.env("XDG_RUNTIME_DIR")}/hypr/${sig}`, `/tmp/hypr/${sig}`];
+        probeHypr();
+    }
+
+    function probeHypr() {
+        phase = "hypr";
+        const dir = hyprDirs.shift();
+        probe.answered = false;
+        probe.path = `${dir}/.socket.sock`;
+        probe.connected = true;
+        hyprDeadline.arm();
+    }
+
+    function hyprFailed(why) {
+        if (phase !== "hypr") return;
+        probe.connected = false;
+        hyprDeadline.stop();
+        if (hyprDirs.length > 0) return probeHypr();
+        probeExt(`Hyprland socket: ${why}`);
+    }
+
+    function probeExt(why) {
+        phase = "ext";
+        reason = why;
+        extDeadline.arm();
+        checkExt();
+    }
+
+    function checkExt() {
+        if (phase === "ext" && WindowManager.windowsets.length > 0) choose("ext-workspace", `${reason}; ext-workspace lists workspaces`);
+    }
+
+    onModeChanged: if (phase !== "idle") start()
+    Component.onCompleted: start()
+
+    Socket {
+        id: probe
+        property bool answered: false
+        onConnectionStateChanged: {
+            if (connected) {
+                write("j/version");
+                flush();
+            }
+        }
+        // Hyprland closes the socket after replying (error 1, PeerClosed); that's expected.
+        onError: e => { if (!answered) root.hyprFailed(`socket error ${e}`); }
+        parser: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                if (root.phase === "hypr" && data.indexOf('"version"') >= 0) {
+                    probe.answered = true;
+                    root.choose("hyprland", "socket answered j/version");
+                }
+            }
+        }
+    }
+
+    Deadline {
+        id: hyprDeadline
+        ms: root.processMs
+        onExpiredChanged: if (expired) root.hyprFailed(`no reply within ${ms} ms`)
+    }
+
+    Deadline {
+        id: extDeadline
+        ms: root.readyMs
+        onExpiredChanged: if (expired && root.phase === "ext") root.choose("none", `${root.reason}; no ext-workspace workspaces within ${ms} ms`)
+    }
+
+    // `windowsets` is a bindable property with no notify signal, so a binding (not
+    // Connections) follows it. Only evaluated in the ext phase, so WindowManager isn't
+    // touched before.
+    readonly property int extCount: phase === "ext" ? WindowManager.windowsets.length : 0
+    onExtCountChanged: Qt.callLater(checkExt) // deferred: checkExt() changes `phase`, which this binding reads
+
+    LazyLoader {
+        id: hyprLoader
+        active: root.kind === "hyprland"
+        HyprlandAdapter { readyMs: root.readyMs }
+    }
+
+    LazyLoader {
+        id: extLoader
+        active: root.kind === "ext-workspace"
+        ExtWorkspaceAdapter {
+            readyMs: root.readyMs
+            names: root.names
+        }
+    }
+}
