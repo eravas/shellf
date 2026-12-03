@@ -124,6 +124,13 @@ function shot(name, output) {
   return { w, h, px: (x, y) => { const i = offset + (y * w + x) * 3; return [buf[i], buf[i + 1], buf[i + 2]]; } };
 }
 // Share of rows where the pixel at column x is the bar's white.
+// Share of rows where the pixel at column x isn't the black Sway background (a debug bar is
+// white, a plain one dark grey: both count).
+function barShare(img, x) {
+  let n = 0;
+  for (let y = 0; y < img.h; y += 4) { const [r, g, b] = img.px(x, y); if (r + g + b > 30) n++; }
+  return n / Math.ceil(img.h / 4);
+}
 function whiteShare(img, x) {
   let n = 0;
   for (let y = 0; y < img.h; y += 4) { const [r, g, b] = img.px(x, y); if (r > 240 && g > 240 && b > 240) n++; }
@@ -142,7 +149,7 @@ async function geometry(sh1, edge, thickness, label) {
   const img = shot(`bar-${label}`, "HEADLESS-1");
   const inBar = edge === "left" ? Math.floor(thickness / 2) : W - Math.floor(thickness / 2);
   const outside = edge === "left" ? thickness + 4 : W - thickness - 5;
-  const a = whiteShare(img, inBar), b = whiteShare(img, outside);
+  const a = barShare(img, inBar), b = barShare(img, outside);
   check(`${label}: bar pixels full height on ${edge}`, a > 0.7 && b < 0.05, `bar column ${a.toFixed(2)}, outside ${b.toFixed(2)}`);
   return d;
 }
@@ -586,7 +593,9 @@ async function controls() {
 // Bluetooth talk to the host's NM and BlueZ (the system bus is shared): their changing
 // actions are dry-run (recorded, checked unchanged); hand-offs go to the PATH stubs.
 async function stage3b() {
-  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
+  // Debug presentation here, so the debug popover keeps keyboard coverage (the controls
+  // instance runs the plain one, the default).
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 }, presentation: { default: "debug" } };
   const c = new Shell("stage3b", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   let r = await c.until((d) => ["network", "bluetooth", "storage", "microphone", "launcher", "layout"].every((k) => d[k].state !== "loading"), 12000);
   check("3b: all settle", r.ms !== null, r.d ? ["network", "bluetooth", "storage", "microphone", "launcher", "layout"].map((k) => `${k} ${r.d[k].state}`).join(", ") : "no dump");
@@ -623,6 +632,11 @@ async function stage3b() {
   await sleep(500);
   shot("popover-network", "HEADLESS-1");
   check("network: popover opens (scan runs, hidden) and closes", ans === "open" && ipc(c, "popover", "network", "HEADLESS-1") === "closed", ans);
+  ipc(c, "popover", "volume", "HEADLESS-1");
+  await sleep(400);
+  key("Escape");
+  r = await c.until((d) => d.popovers[0].open === "", 2000);
+  check("debug popover: Esc closes (keyboard)", r.ms !== null);
 
   // Bluetooth: the host's BlueZ, if any.
   const b = r.d.bluetooth;
@@ -685,6 +699,85 @@ async function stage3b() {
   await c.quit();
 }
 
+
+// ---- 10. Stage 4: the plain presentation (the default). Pixels from grim; the skin's own
+// colors come from its token file, read here too, so a token change doesn't break the test.
+const TOKENS = JSON.parse(readFileSync(join(REPO, "skins/plain/tokens-dark.json"), "utf8"));
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const near = (p, q, tol = 6) => p.every((v, i) => Math.abs(v - q[i]) <= tol);
+function count(img, x0, x1, pred) {
+  let n = 0;
+  for (let y = 0; y < img.h; y++) for (let x = x0; x < x1; x++) if (pred(img.px(x, y))) n++;
+  return n;
+}
+const light = ([r, g, b]) => r > 200 && g > 200 && b > 200;
+
+async function plain() {
+  const W = 1280, T = 56;
+  const cfg = { bar: { edge: "left", thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
+  const p = new Shell("plain", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await p.until((d) => d.volume.state === "ok" && d.battery.state !== "loading", 8000);
+  check("plain: default presentation, skin loaded", r.d?.presentation.default === "plain" && r.d.skin.ok === true && r.d.skin.error === "",
+    JSON.stringify(r.d?.skin));
+  await sleep(500);
+  let img = shot("plain-left", "HEADLESS-1");
+  const barBg = count(img, 0, T, (px) => near(px, rgb(TOKENS.colors.bar)));
+  const icons = count(img, 0, T, light);
+  check("plain: bar drawn in the token's bar color", barBg > T * img.h * 0.6, `${barBg} px`);
+  check("plain: icons and text drawn light on it", icons > 400, `${icons} light px`);
+
+  ipc(p, "popover", "volume", "HEADLESS-1");
+  r = await p.until((d) => d.popovers[0].open === "volume", 2000);
+  await sleep(500);
+  img = shot("plain-left-volume", "HEADLESS-1");
+  const pop = count(img, T, T + TOKENS.popover.width + 20, (px) => near(px, rgb(TOKENS.colors.popover)));
+  check("plain popover: drawn in the token's popover color, beside the bar", r.ms !== null && pop > 20000, `${pop} px`);
+  key("Return");
+  r = await p.until((d) => d.volume.state === "muted", 2000);
+  check("plain popover: keyboard works (Return mutes)", r.ms !== null, r.d?.volume.state);
+  key("Escape");
+  r = await p.until((d) => d.popovers[0].open === "", 2000);
+  check("plain popover: Esc closes", r.ms !== null);
+
+  // One component switched to debug through the config: it draws its own white ground.
+  p.writeConfig(Object.assign({}, cfg, { presentation: { default: "plain", overrides: { volume: "debug" } } }));
+  r = await p.until((d) => d.presentation.overrides?.volume === "debug", 3000);
+  await sleep(600);
+  img = shot("plain-volume-debug", "HEADLESS-1");
+  const white = count(img, 0, T, ([a, b, c]) => a > 245 && b > 245 && c > 245);
+  check("plain: a debug override shows the debug item, readable on the dark bar", r.ms !== null && white > 1000, `${white} white px`);
+
+  // A scheme with no token file: dark, and the reason in the dump.
+  p.writeConfig(Object.assign({}, cfg, { appearance: { scheme: "light" } }));
+  r = await p.until((d) => /no tokens for scheme "light"/.test(d.skin.error), 3000);
+  check("plain: missing scheme → dark tokens, reason given", r.ms !== null && r.d.skin.ok === true, r.d?.skin.error);
+
+  // The right edge, for the record (and the popover follows it).
+  p.writeConfig(Object.assign({}, cfg, { bar: { edge: "right", thickness: T } }));
+  await p.until((d) => d.edge === "right", 3000);
+  ipc(p, "popover", "battery", "HEADLESS-1");
+  await sleep(700);
+  img = shot("plain-right-battery", "HEADLESS-1");
+  const rightPop = count(img, W - T - TOKENS.popover.width - 20, W - T, (px) => near(px, rgb(TOKENS.colors.popover)));
+  check("plain: right edge, popover on the bar's left", rightPop > 10000, `${rightPop} px`);
+  ipc(p, "popover", "battery", "HEADLESS-1");
+
+  const bad = p.badLogLines([/shellf skin: no tokens for scheme/, /Ignoring unexpected wl_keyboard\.leave/]);
+  check("plain: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await p.quit();
+
+  // No icon theme reachable: every item falls back to its label, without icon warnings.
+  const n = new Shell("plain-noicons", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_DATA_DIRS: join(OUT, "no-data-dirs"), HOME: join(OUT, "no-home") });
+  r = await n.until((d) => d.volume.state === "ok", 8000);
+  await sleep(500);
+  img = shot("plain-noicons", "HEADLESS-1");
+  const txt = count(img, 0, T, light);
+  check("plain, no icon theme: labels drawn instead", r.ms !== null && txt > 200, `${txt} light px`);
+  const badN = n.badLogLines();
+  check("plain, no icon theme: no warnings (missing icons aren't requested)", badN.length === 0, badN.slice(0, 5).join(" | "));
+  await n.quit();
+}
+
 // ---- 8. Missing tools: no wpctl, brightnessctl, pavucontrol or udevadm on PATH, and no
 // PipeWire. Each says so in its contract.
 async function missingTools() {
@@ -728,6 +821,7 @@ Promise.resolve()
   .then(tray)
   .then(controls)
   .then(stage3b)
+  .then(plain)
   .then(missingTools)
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
