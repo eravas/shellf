@@ -1,0 +1,12 @@
+#!/bin/sh
+# Test stub for brightnessctl (headless harness): one backlight, percent kept in
+# $SHELLF_STUB_DIR/brightness, every call recorded.
+d=${SHELLF_STUB_DIR:?}
+echo "brightnessctl $*" >> "$d/calls.log"
+pct=$(cat "$d/brightness" 2>/dev/null || echo 50)
+last=""; for a; do [ "$a" = set ] && setting=1; last=$a; done
+if [ -n "$setting" ]; then
+    echo "${last%\%}" > "$d/brightness"
+    pct=${last%\%}
+fi
+echo "stub_backlight,backlight,$pct,$pct%,100"

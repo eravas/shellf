@@ -1,0 +1,6 @@
+#!/bin/sh
+# Test stub: power actions must never run in tests (they are dry-run). If one gets here,
+# it is recorded, refused, and the harness fails on the record.
+echo "systemctl $*" >> "${SHELLF_STUB_DIR:?}/power-calls.log"
+echo "stub systemctl: refused (tests run dry)" >&2
+exit 1

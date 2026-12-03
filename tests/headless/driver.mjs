@@ -5,7 +5,7 @@
 //   and run.sh's outer `timeout` (exit 124) = something hung.
 // Env: REPO (repo root), OUT (artifact dir), QUICK=1 skips the minute-boundary clock check.
 import { spawn, execFileSync } from "node:child_process";
-import { writeFileSync, readFileSync, renameSync, mkdirSync } from "node:fs";
+import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 
 const REPO = process.env.REPO;
@@ -19,6 +19,9 @@ function sh(cmd, args, timeout = 5000) {
   return execFileSync(cmd, args, { timeout, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 const swaymsg = (...args) => JSON.parse(sh("swaymsg", ["-r", ...args]));
+const QS = sh("sh", ["-c", "command -v qs"]).trim(); // absolute: an instance may get a minimal PATH
+const STUBS = join(REPO, "tests/headless/stubs"), STUBS_MIXER = join(REPO, "tests/headless/stubs-mixer");
+const udevadmMonitors = () => { try { return sh("pgrep", ["-cf", "udevadm monitor --kernel --subsystem-match=backlight"]).trim(); } catch { return "0"; } };
 
 function check(name, ok, msg = "") {
   results.push({ name, ok, msg });
@@ -26,16 +29,28 @@ function check(name, ok, msg = "") {
   return ok;
 }
 
+// Every instance runs with:
+//   SHELLF_DRY_RUN=1, always (not overridable here): session actions and power-profile
+//     changes are logged, never done. Nothing in a test may suspend, lock or reboot.
+//   stubs first on PATH: wpctl and brightnessctl with fake state in stub-<tag>/, and
+//     loginctl/systemctl that refuse and record (checked empty at the end: a second guard).
+//   PIPEWIRE_REMOTE pointing nowhere: Quickshell can't reach the host's PipeWire, so no
+//     test can change the real volume; the audio model falls back to the wpctl stub.
 class Shell {
   constructor(tag, config, env = {}, cfgPath = null) {
     this.tag = tag;
     this.cfgPath = cfgPath ?? join(OUT, `${tag}.config.json`);
     this.logPath = join(OUT, `${tag}.qs.log`);
+    this.stubDir = join(OUT, `stub-${tag}`);
+    mkdirSync(this.stubDir, { recursive: true });
     if (config !== null) writeFileSync(this.cfgPath, JSON.stringify(config));
-    const childEnv = Object.assign({}, process.env, { SHELLF_CONFIG: this.cfgPath }, env);
+    const childEnv = Object.assign({}, process.env, {
+      SHELLF_CONFIG: this.cfgPath, SHELLF_STUB_DIR: this.stubDir, PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
+      PATH: `${STUBS}:${STUBS_MIXER}:${process.env.PATH}`,
+    }, env, { SHELLF_DRY_RUN: "1" });
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete childEnv[k];
     this.started = Date.now();
-    this.proc = spawn("qs", ["-p", REPO], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    this.proc = spawn(QS, ["-p", REPO], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
     this.logText = "";
     const add = (d) => { this.logText += d.toString(); };
     this.proc.stdout.on("data", add);
@@ -82,7 +97,8 @@ class Shell {
 
   // Log lines at WARN/ERROR that aren't on the allow-list.
   badLogLines(allow = []) {
-    const known = [/built against Qt/, /register with host portal/, ...allow];
+    // The PipeWire line follows from PIPEWIRE_REMOTE pointing nowhere (on purpose, above).
+    const known = [/built against Qt/, /register with host portal/, /Failed to connect pipewire context/, ...allow];
     return this.logText.split("\n")
       .filter((l) => /\b(WARN|ERROR|CRIT)\b/.test(l))
       .filter((l) => !known.some((re) => re.test(l)));
@@ -150,8 +166,8 @@ async function main() {
     check(`main: ${k} non-blank`, c && c.label.length > 0 && c.state !== "" && c.state !== "loading",
       c ? `${c.state} / ${c.level}` : "missing");
   }
-  check("main: no actions on the read-only contracts",
-    [d0.clock, d0.battery, d0.network, d0.config, ...d0.workspaces].every((c) => c.actions.length === 0));
+  check("main: no actions on the status-only contracts (clock, network, config)",
+    [d0.clock, d0.network, d0.config].every((c) => c.actions.length === 0));
 
   // Workspace follows sway.
   sh("swaymsg", ["workspace", "3"]);
@@ -372,8 +388,239 @@ async function tray() {
   await nobus.quit();
 }
 
-main()
+
+// ---- 7. Controls (Stage 3a): volume, brightness, battery profile, power, workspace switch,
+// all through IPC `invoke` (the same contract.invoke() a click or key press uses), then the
+// popovers by keyboard (wtype). Every instance is dry-run with stubs (see Shell).
+const ipc = (s, ...args) => sh("qs", ["ipc", "--pid", String(s.proc.pid), "call", "shellf", ...args]).trim();
+const inv = (s, comp, action, arg = {}) => ipc(s, "invoke", comp, action, JSON.stringify(arg));
+// Each wtype run is a new virtual keyboard; Sway moves keyboard focus away and back, and a key
+// sent at once can be lost (probe: the first of three was). -s 300 waits before typing.
+const key = (k) => sh("wtype", ["-s", "300", "-k", k]);
+const stubText = (s, f) => { try { return readFileSync(join(s.stubDir, f), "utf8"); } catch { return ""; } };
+const focusedWs = () => swaymsg("-t", "get_workspaces").find((w) => w.focused)?.name;
+
+async function controls() {
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 },
+    power: { dryRun: false, confirmMs: 1500 } };
+  const c = new Shell("controls", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await c.until((d) => d.volume.state !== "loading" && d.brightness.state !== "loading"
+    && d.battery.detail.profileState !== "loading", 10000);
+  check("controls: all settle (volume, brightness, profile)", r.ms !== null,
+    r.d ? `${r.d.volume.state} ${r.d.brightness.state} ${r.d.battery.detail?.profileState}` : "no dump");
+  if (!r.d) { await c.quit(); return; }
+  check("controls: dry run is on, forced by the harness over power.dryRun false", r.d.dryRun === true && r.d.power.label === "dry",
+    `dryRun ${r.d.dryRun}, label ${r.d.power.label}`);
+
+  // Volume: Quickshell can't reach PipeWire here, so the wpctl fallback (stub) is used.
+  const v = r.d.volume;
+  check("volume: no PipeWire → wpctl fallback reads level and sink", v.state === "ok" && v.label === "40%"
+    && v.detail.backend === "wpctl" && v.detail.sink === "Stub Sink", JSON.stringify(v.detail));
+  check("volume: pavucontrol found → openMixer enabled", v.actions.find((a) => a.id === "openMixer")?.enabled === true);
+  let ans = inv(c, "volume", "step", { delta: 5 });
+  r = await c.until((d) => d.volume.label === "45%", 3000);
+  check("volume: step +5 → 45% (wpctl set-volume 0.45)", ans === "ok" && r.ms !== null && /set-volume @DEFAULT_AUDIO_SINK@ 0\.45/.test(stubText(c, "calls.log")),
+    `ipc ${ans}, label ${r.d?.volume.label}`);
+  inv(c, "volume", "toggleMute");
+  r = await c.until((d) => d.volume.state === "muted", 3000);
+  check("volume: toggleMute → muted", r.ms !== null, r.d?.volume.state);
+  inv(c, "volume", "toggleMute");
+  r = await c.until((d) => d.volume.state === "ok", 3000);
+  check("volume: toggleMute again → ok", r.ms !== null, r.d?.volume.state);
+  check("volume: an unlisted step (+7) is refused", inv(c, "volume", "step", { delta: 7 }) === "refused");
+  ans = inv(c, "volume", "openMixer");
+  check("volume: openMixer launches pavucontrol (stub)", ans === "ok" && await waitFor(() => /^pavucontrol/m.test(stubText(c, "calls.log")), 3000) !== null, ans);
+  writeFileSync(join(c.stubDir, "wpctl.fail"), "");
+  inv(c, "volume", "step", { delta: 5 });
+  r = await c.until((d) => d.volume.state === "error", 3000);
+  check("volume: wpctl failing → error with its message, retry offered", r.ms !== null && /failing on purpose/.test(r.d.volume.detail.error)
+    && r.d.volume.actions.some((a) => a.id === "retry" && a.enabled), JSON.stringify(r.d?.volume.detail));
+  execFileSync("rm", ["-f", join(c.stubDir, "wpctl.fail")]);
+  inv(c, "volume", "retry");
+  r = await c.until((d) => d.volume.state === "ok", 3000);
+  check("volume: retry recovers", r.ms !== null, r.d?.volume.state);
+
+  // Brightness (stub): steps, and the 1 % floor (never 0, which would blank the panel).
+  const b = r.d.brightness;
+  check("brightness: brightnessctl (stub) read", b.state === "ok" && b.label === "50%" && b.detail.device === "stub_backlight"
+    && typeof b.detail.live === "boolean", JSON.stringify(b.detail));
+  inv(c, "brightness", "step", { delta: -5 });
+  r = await c.until((d) => d.brightness.label === "45%", 3000);
+  check("brightness: step −5 → 45%", r.ms !== null, r.d?.brightness.label);
+  for (let i = 0; i < 12 && c.dump().brightness.label !== "1%"; i++) {
+    const before = c.dump().brightness.label;
+    inv(c, "brightness", "step", { delta: -5 });
+    await c.until((d) => d.brightness.label !== before, 2000);
+  }
+  const calls = stubText(c, "calls.log");
+  check("brightness: steps down stop at 1%, never 0%", c.dump().brightness.label === "1%" && /set 1%$/m.test(calls) && !/set 0%$/m.test(calls),
+    c.dump().brightness.label);
+
+  // Power profile: dry run (the harness shares the host's system bus).
+  const bat = c.dump().battery;
+  if (bat.detail.profileState === "ready") {
+    const a = bat.actions.find((x) => x.id === "setProfile" && x.enabled);
+    ans = inv(c, "battery", "setProfile", a.arg);
+    const ms = await waitFor(() => /dry run, not setting power profile/.test(c.logText), 3000);
+    r = await c.until(() => true, 500);
+    check("battery: setProfile is logged, not applied (dry run)", ans === "ok" && ms !== null && r.d.battery.detail.profile === bat.detail.profile,
+      `ipc ${ans}, profile ${r.d.battery.detail.profile}`);
+  } else {
+    check("battery: no power-profiles-daemon here → profileState says so, no actions",
+      ["absent", "error"].includes(bat.detail.profileState) && bat.actions.length === 0, bat.detail.profileState);
+  }
+
+  // Power: immediate, confirm, cancel, expiry, popover close.
+  const last = (d) => d.power.detail.last;
+  ans = inv(c, "power", "lock");
+  r = await c.until((d) => last(d)?.action === "lock", 2000);
+  check("power: lock runs at once (dry run, recorded)", ans === "ok" && r.ms !== null && last(r.d).dryRun === true, JSON.stringify(last(r.d ?? c.dump())));
+  inv(c, "power", "reboot");
+  r = await c.until((d) => d.power.state === "confirm", 2000);
+  check("power: reboot asks first (confirm state, cancel listed first)", r.ms !== null && r.d.power.label === "reboot?"
+    && r.d.power.actions.map((a) => a.id).join() === "cancel,confirm" && last(r.d).action === "lock", r.d?.power.label);
+  inv(c, "power", "confirm");
+  r = await c.until((d) => last(d)?.action === "reboot" && d.power.state === "idle", 2000);
+  check("power: confirm runs it (dry run)", r.ms !== null && last(r.d).dryRun === true && /systemctl.*reboot/.test(JSON.stringify(last(r.d).argv)));
+  inv(c, "power", "poweroff");
+  inv(c, "power", "cancel");
+  r = await c.until((d) => d.power.state === "idle", 2000);
+  check("power: cancel → idle, nothing run", r.ms !== null && last(r.d).action === "reboot");
+  inv(c, "power", "logout");
+  r = await c.until((d) => d.power.state === "confirm", 2000);
+  const r2 = await c.until((d) => d.power.state === "idle", 4000);
+  check("power: an unanswered confirm expires (confirmMs 1500) without running", r.ms !== null && r2.ms !== null && last(r2.d).action === "reboot",
+    `expired after ${r2.ms} ms`);
+  check("power: confirm with nothing pending is refused", inv(c, "power", "confirm") === "refused");
+  ipc(c, "popover", "power", "");
+  inv(c, "power", "poweroff");
+  await c.until((d) => d.power.state === "confirm", 2000);
+  ans = ipc(c, "popover", "power", "");
+  r = await c.until((d) => d.power.state === "idle", 2000);
+  check("power: closing the popover cancels a pending confirm", ans === "closed" && r.ms !== null && last(r.d).action === "reboot", ans);
+
+  // Workspace switch through ext-workspace. Sway drops an empty workspace once left, so a
+  // throwaway window (a second qs with a FloatingWindow) keeps workspace 2 alive.
+  const dummyDir = join(OUT, "dummy-window");
+  mkdirSync(dummyDir, { recursive: true });
+  writeFileSync(join(dummyDir, "shell.qml"), "import Quickshell\nFloatingWindow { implicitWidth: 200; implicitHeight: 150 }\n");
+  // Sway puts a new window on the workspace its launcher was exec'd from (the driver's: 1),
+  // so it is moved to 2 by pid once mapped.
+  const dummy = spawn(QS, ["-p", dummyDir], { stdio: "ignore", env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
+  const mapped = await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${dummy.pid},`), 8000);
+  if (mapped !== null) sh("swaymsg", [`[pid=${dummy.pid}]`, "move", "container", "to", "workspace", "2"]);
+  check("workspace: test window mapped and moved to workspace 2", mapped !== null);
+  sh("swaymsg", ["workspace", "1"]);
+  r = await c.until((d) => ws(d, "HEADLESS-1")?.detail.existingSlots.includes(2) && ws(d, "HEADLESS-1")?.detail.slot === 1, 3000);
+  check("workspace: slot 2 exists (window) → activate 2 enabled", r.ms !== null
+    && ws(r.d, "HEADLESS-1").actions.find((a) => a.arg.slot === 2)?.enabled === true, JSON.stringify(ws(r.d, "HEADLESS-1")?.detail.existingSlots));
+  ans = inv(c, "workspace@HEADLESS-1", "activate", { slot: 2 });
+  r = await c.until((d) => ws(d, "HEADLESS-1")?.detail.slot === 2, 3000);
+  check("workspace: activate 2 switches Sway to workspace 2", ans === "ok" && r.ms !== null && focusedWs() === "2", `ipc ${ans}, sway ${focusedWs()}`);
+  check("workspace: a slot with no workspace (4) is refused", inv(c, "workspace@HEADLESS-1", "activate", { slot: 4 }) === "refused");
+  sh("swaymsg", ["workspace", "1"]);
+
+  // ---- Keyboard: every popover opens (IPC, as a compositor key bind would) and works by keys.
+  const open = (d) => d.popovers.find((p) => p.output === "HEADLESS-1")?.open ?? "";
+  await c.until((d) => d.volume.state === "ok", 2000);
+  ans = ipc(c, "popover", "volume", "HEADLESS-1");
+  r = await c.until((d) => open(d) === "volume", 2000);
+  await sleep(400); // mapped and focused
+  shot("popover-volume", "HEADLESS-1");
+  check("keyboard: popover opens over IPC", ans === "open" && r.ms !== null, ans);
+  key("Return");
+  r = await c.until((d) => d.volume.state === "muted", 2000);
+  check("keyboard: Return presses the first button (mute)", r.ms !== null, r.d?.volume.state);
+  const lvl = c.dump().volume.label;
+  key("Up");
+  r = await c.until((d) => d.volume.label !== lvl, 2000);
+  check("keyboard: Up steps the volume up", r.ms !== null && parseInt(r.d.volume.label) === parseInt(lvl) + 5, `${lvl} → ${r.d?.volume.label}`);
+  key("Tab"); key("Return"); // focus stayed on the same row of buttons: Tab from mute → +5%
+  r = await c.until((d) => parseInt(d.volume.label) === parseInt(lvl) + 10, 2000);
+  check("keyboard: Tab moves to the next button, focus kept across updates", r.ms !== null, r.d?.volume.label);
+  key("Escape");
+  r = await c.until((d) => open(d) === "", 2000);
+  check("keyboard: Esc closes", r.ms !== null);
+
+  ipc(c, "popover", "workspace", "HEADLESS-1");
+  await c.until((d) => open(d) === "workspace", 2000);
+  await sleep(400);
+  key("Return"); // first enabled: slot 2 (1 is current)
+  r = await c.until((d) => ws(d, "HEADLESS-1")?.detail.slot === 2 && open(d) === "", 3000);
+  check("keyboard: workspace popover → Return switches and closes", r.ms !== null && focusedWs() === "2", `sway ${focusedWs()}, open ${r.d && open(r.d)}`);
+  sh("swaymsg", ["workspace", "1"]);
+
+  ipc(c, "popover", "power", "HEADLESS-1");
+  await c.until((d) => open(d) === "power", 2000);
+  await sleep(400);
+  for (let i = 0; i < 4; i++) key("Tab"); // lock → suspend → logout… → reboot… → poweroff…
+  key("Return");
+  r = await c.until((d) => d.power.state === "confirm", 2000);
+  await sleep(300);
+  shot("popover-power-confirm", "HEADLESS-1");
+  check("keyboard: power → poweroff… asks first", r.ms !== null && r.d.power.label === "poweroff?", r.d?.power.label);
+  key("Return"); // focus moved to cancel (the list changed)
+  r = await c.until((d) => d.power.state === "idle", 2000);
+  check("keyboard: Return on the confirm screen hits cancel first (safe default)", r.ms !== null && last(r.d).action === "reboot",
+    JSON.stringify(last(r.d ?? c.dump())));
+  for (let i = 0; i < 4; i++) key("Tab");
+  key("Return");
+  await c.until((d) => d.power.state === "confirm", 2000);
+  await sleep(200);
+  key("Tab"); key("Return"); // cancel → confirm
+  r = await c.until((d) => last(d)?.action === "poweroff" && open(d) === "", 2000);
+  check("keyboard: Tab, Return confirms and closes (dry run)", r.ms !== null && last(r.d).dryRun === true, JSON.stringify(last(r.d ?? c.dump())));
+
+  check("power: no power command reached the system (stub log empty)", stubText(c, "power-calls.log") === "", stubText(c, "power-calls.log"));
+  // The keyboard.leave line comes from wtype's per-run virtual keyboard (see key()); it shows
+  // with a bare layer surface too (probe), so it isn't the popover's.
+  const bad = c.badLogLines([/shellf: \w+ \w+: .*(does not take|no action|disabled)/, /shellf power: dry run/,
+    /Ignoring unexpected wl_keyboard\.leave/]);
+  check("controls: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await c.quit();
+  dummy.kill();
+}
+
+// ---- 8. Missing tools: no wpctl, brightnessctl, pavucontrol or udevadm on PATH, and no
+// PipeWire. Each says so in its contract.
+async function missingTools() {
+  const minPath = join(OUT, "minpath");
+  mkdirSync(minPath, { recursive: true });
+  for (const t of ["sh", "busctl"]) {
+    const real = sh("sh", ["-c", `command -v ${t}`]).trim();
+    if (!existsSync(join(minPath, t))) symlinkSync(real, join(minPath, t));
+  }
+  const m = new Shell("missing-tools", { deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
+    { HYPRLAND_INSTANCE_SIGNATURE: undefined, PATH: minPath });
+  const r = await m.until((d) => d.volume.state !== "loading" && d.brightness.state !== "loading", 8000);
+  const d = r.d;
+  check("missing: brightness unavailable, says brightnessctl isn't installed", d?.brightness.state === "unavailable"
+    && /brightnessctl is not installed/.test(d.brightness.detail.error), JSON.stringify(d?.brightness.detail));
+  check("missing: no udevadm → brightness not live", d?.brightness.detail.live === false);
+  check("missing: volume error names wpctl", d?.volume.state === "error" && /wpctl.*not installed/.test(d.volume.detail.error), d?.volume.detail.error);
+  const mix = d?.volume.actions.find((a) => a.id === "openMixer");
+  check("missing: openMixer disabled, reason given", mix && !mix.enabled && /pavucontrol is not installed/.test(mix.reason), JSON.stringify(mix));
+  const bad = m.badLogLines();
+  check("missing: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await m.quit();
+}
+
+// Guards over the whole run: no power command reached a stub, no udevadm left behind.
+async function guards(udevBefore) {
+  const hits = readdirSync(OUT).filter((f) => f.startsWith("stub-")).filter((f) => existsSync(join(OUT, f, "power-calls.log")));
+  check("all instances: no power command was ever run (dry run everywhere)", hits.length === 0, hits.join(", "));
+  await waitFor(() => udevadmMonitors() === udevBefore, 3000);
+  check("all instances: no udevadm monitor left behind after quit", udevadmMonitors() === udevBefore, `before ${udevBefore}, after ${udevadmMonitors()}`);
+}
+
+let UDEV_BEFORE = "0";
+Promise.resolve()
+  .then(() => { UDEV_BEFORE = udevadmMonitors(); })
+  .then(main)
   .then(tray)
+  .then(controls)
+  .then(missingTools)
+  .then(() => guards(UDEV_BEFORE))
   .catch((e) => { log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {
     const failed = results.filter((x) => !x.ok);

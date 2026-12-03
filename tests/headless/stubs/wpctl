@@ -1,0 +1,15 @@
+#!/bin/sh
+# Test stub for wpctl (headless harness): keeps the default sink's volume and mute in
+# $SHELLF_STUB_DIR and records every call. `touch $SHELLF_STUB_DIR/wpctl.fail` makes it fail.
+d=${SHELLF_STUB_DIR:?}
+echo "wpctl $*" >> "$d/calls.log"
+[ -f "$d/wpctl.fail" ] && { echo "stub wpctl: failing on purpose" >&2; exit 1; }
+vol=$(cat "$d/volume" 2>/dev/null || echo 0.40)
+mute=$(cat "$d/mute" 2>/dev/null || echo 0)
+case "$1" in
+    get-volume) if [ "$mute" = 1 ]; then echo "Volume: $vol [MUTED]"; else echo "Volume: $vol"; fi ;;
+    inspect) printf 'id 42, type PipeWire:Interface:Node\n  * node.description = "Stub Sink"\n    node.name = "stub.sink"\n' ;;
+    set-volume) echo "$3" > "$d/volume" ;;
+    set-mute) [ "$3" = toggle ] && echo $((1 - mute)) > "$d/mute" ;;
+    *) echo "stub wpctl: unsupported: $*" >&2; exit 2 ;;
+esac
