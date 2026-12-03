@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 
 cat > "$OUT/sway.cfg" <<EOF
 output HEADLESS-1 resolution 1280x720
-exec sh -c 'REPO="$REPO" OUT="$OUT" QUICK="${QUICK:-0}" node "$REPO/tests/headless/driver.mjs" > "$OUT/driver.log" 2>&1; echo \$? > "$OUT/driver.rc"; swaymsg exit'
+exec sh -c 'REPO="$REPO" OUT="$OUT" QUICK="${QUICK:-0}" ONLY="${ONLY:-}" node "$REPO/tests/headless/driver.mjs" > "$OUT/driver.log" 2>&1; echo \$? > "$OUT/driver.rc"; swaymsg exit'
 EOF
 
 rm -f "$OUT/driver.rc"

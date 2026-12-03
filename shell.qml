@@ -46,7 +46,12 @@ ShellRoot {
         terminal: shell.cfg.apps.terminal
     }
     StorageModel { id: storageModel; processMs: shell.cfg.deadlines.processMs; terminal: shell.cfg.apps.terminal }
-    LauncherModel { id: launcherModel; processMs: shell.cfg.deadlines.processMs; argv: shell.cfg.apps.launcher }
+    LauncherModel {
+        id: launcherModel
+        processMs: shell.cfg.deadlines.processMs
+        terminal: shell.cfg.apps.terminal
+        externalArgv: shell.cfg.apps.launcher
+    }
     LayoutModel {
         id: layoutModel
         kind: compositor.kind
@@ -152,11 +157,26 @@ ShellRoot {
         screen: shell.focusScreen
         suppressed: bars.instances.some(i => i.bar.popoverName === "notifications")
     }
-    // The dialog takes the keyboard; an open popover (also exclusive) must not compete.
+    LauncherWindow {
+        contract: launcherC
+        modes: shell.cfg.presentation
+        skin: plainSkin
+        screen: shell.focusScreen
+    }
+    // The dialog, the launcher and a popover each take the keyboard (exclusive): only one
+    // is open at a time. Polkit wins over both; the launcher closes popovers.
     Connections {
         target: polkitC
         function onStateChanged() {
-            if (["waiting", "prompt", "retry", "checking"].includes(polkitC.state))
+            if (!["waiting", "prompt", "retry", "checking"].includes(polkitC.state)) return;
+            for (const i of bars.instances) i.bar.closePopover();
+            if (launcherC.state === "open") launcherC.invoke("close", {});
+        }
+    }
+    Connections {
+        target: launcherC
+        function onStateChanged() {
+            if (launcherC.state === "open")
                 for (const i of bars.instances) i.bar.closePopover();
         }
     }
@@ -261,7 +281,18 @@ ShellRoot {
             const b = shell.barFor(output);
             if (!b) return "refused";
             if (b.bar.popoverName === component) { b.bar.closePopover(); return "closed"; }
+            if (launcherC.state === "open") launcherC.invoke("close", {});
             return b.bar.openPopover(component) ? "open" : "refused";
+        }
+
+        // Toggle the launcher, for the compositor key bind (SUPER+SPACE):
+        //   qs ipc -p ~/.local/share/shellf-live call shellf launcher
+        // It opens on the focused output. Returns "open", "closed" or "refused" (still
+        // loading, or a polkit prompt is up).
+        function launcher(): string {
+            if (launcherC.state === "open") return launcherC.invoke("close", {}) ? "closed" : "refused";
+            if (["waiting", "prompt", "retry", "checking"].includes(polkitC.state)) return "refused";
+            return launcherC.invoke("open", {}) ? "open" : "refused";
         }
 
         // Clean exit for the harness (Qt.quit works once startup has finished).

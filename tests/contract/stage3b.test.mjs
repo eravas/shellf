@@ -5,7 +5,6 @@ import * as network from "../../contract/network.mjs";
 import * as bluetooth from "../../contract/bluetooth.mjs";
 import * as storage from "../../contract/storage.mjs";
 import * as layout from "../../contract/layout.mjs";
-import * as launcher from "../../contract/launcher.mjs";
 import { normalizeNetwork, parseLsblk, parseHyprLayout } from "../../model/normalize.mjs";
 
 const ids = (c) => c.actions.map((a) => a.id + (a.arg ? JSON.stringify(a.arg) : "") + (a.enabled ? "" : "-"));
@@ -139,7 +138,7 @@ test("storage: actions per device; LUKS look different; one eject per disk", () 
   assert.equal(storage.derive({ status: "unavailable", error: "lsblk is not installed" }).state, "unavailable");
 });
 
-// ---- layout, launcher
+// ---- layout
 test("layout: click switches to the next in the cycle; Hyprland-only", () => {
   const cfg = { cycle: ["dwindle", "scrolling"] };
   const c = layout.derive({ status: "ready", layout: "dwindle", lastError: "" }, cfg);
@@ -153,8 +152,4 @@ test("layout: click switches to the next in the cycle; Hyprland-only", () => {
   assert.equal(parseHyprLayout("no such option"), null);
 });
 
-test("launcher: click runs it; missing → unavailable", () => {
-  const c = launcher.derive({ status: "ok", name: "fuzzel" });
-  assert.equal(c.actions[0].role, "primary");
-  assert.equal(launcher.derive({ status: "absent", name: "fuzzel" }).state, "unavailable");
-});
+// The launcher's contract changed in Stage 6 (the shell's own launcher): tests/contract/launcher.test.mjs.

@@ -79,7 +79,7 @@ export const TOKEN_KEYS = {
   radii: ["popover", "button", "meter", "attention"],
   type: ["label", "time", "date", "workspace", "popoverTitle", "popoverBody", "popoverDim", "button"],
   icon: ["bar", "popover", "tray"],
-  popover: ["width", "buttonHeight", "meterHeight", "dialogWidth", "cardWidth", "cardIcon"],
+  popover: ["width", "buttonHeight", "meterHeight", "dialogWidth", "cardWidth", "cardIcon", "launcherWidth", "launcherRows", "rowHeight", "rowIcon"],
 };
 
 export function checkTokens(t) {

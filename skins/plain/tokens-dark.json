@@ -22,5 +22,5 @@
   "radii": { "popover": 10, "button": 6, "meter": 3, "attention": 6 },
   "type": { "label": 13, "time": 18, "date": 10, "workspace": 20, "popoverTitle": 15, "popoverBody": 12, "popoverDim": 11, "button": 12 },
   "icon": { "bar": 26, "popover": 22, "tray": 22 },
-  "popover": { "width": 300, "buttonHeight": 28, "meterHeight": 6, "dialogWidth": 420, "cardWidth": 340, "cardIcon": 32 }
+  "popover": { "width": 300, "buttonHeight": 28, "meterHeight": 6, "dialogWidth": 420, "cardWidth": 340, "cardIcon": 32, "launcherWidth": 560, "launcherRows": 10, "rowHeight": 36, "rowIcon": 24 }
 }

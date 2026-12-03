@@ -309,3 +309,56 @@ locked due to 3 failed logins" and "(N minutes left to unlock)".
   they need the promoted Stage 5 shell).
 - Notifications from real apps (browser downloads with actions, media players replacing
   their own).
+
+## Stage 6: the launcher
+
+### What promoting Stage 6 changes on its own
+- **Every app shellf starts now gets its own systemd scope** (`app-shellf-<name>-<hex>.scope`
+  in app.slice): pavucontrol, the nmtui/bluetoothctl/LUKS terminals, blueman, xdg-open, and
+  the launcher's apps. Apps started this way survive `scripts/promote` (it restarts
+  shellf). Apps started *before* this promotion are still in shellf's cgroup, so the
+  promote's own restart closes them: close or save them first. If `systemd-run` ever
+  fails, the button's popover shows the error and nothing is started.
+- **The launcher exists but nothing opens it yet** except the bar's search button (which
+  ran fuzzel until now) and IPC. Fuzzel stays installed and bound until the handover.
+
+### Handover: fuzzel → shellf (you run it)
+One line in `~/.config/hypr/hyprland.lua` (the agent doesn't edit it). Today, line 291:
+```lua
+hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd(menu))
+```
+1. Back it up: `cp ~/.config/hypr/hyprland.lua ~/.config/hypr/hyprland.lua.pre-launcher-$(date +%Y%m%d-%H%M%S)`
+2. Replace that line with:
+   ```lua
+   -- shellf Stage 6: the shell's launcher; fuzzel if shellf isn't running (qs ipc exits 255).
+   hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("qs ipc -p ~/.local/share/shellf-live call shellf launcher || " .. menu))
+   ```
+   Hyprland normally reloads its config on save (*inference* for the Lua config: if the bind
+   doesn't change, `hyprctl reload`). `hyprctl configerrors` should print nothing.
+3. Press SUPER+SPACE: shellf's launcher opens on the focused screen with the cursor in the
+   field. Type, Enter launches; Esc closes; a click outside closes.
+
+Left as they are, on purpose:
+- **SUPER+R** stays fuzzel (line 289), a second way in while you get used to it. Change
+  it the same way, or remove it, once you trust the new one.
+- **SUPER+SHIFT+Q** (the power menu) is fuzzel `--dmenu` (line 295), unrelated to the
+  launcher: keep it.
+- `apps.launcher` stays `["fuzzel"]`: the launcher's `external` action (its popover) still
+  runs it.
+
+### Undo
+Put the old line back (or copy the backup over the file):
+```lua
+hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd(menu))
+```
+That's all: nothing else was changed, and shellf's launcher just stays closed. If shellf is
+down or broken, the `||` already gives you fuzzel without undoing anything. One case it
+doesn't cover: a shellf that runs but hangs would make the IPC call hang too (not seen;
+SUPER+R still works).
+
+### Still unverified (Stage 6)
+- The launcher on Hyprland: focus, typing, outside click with a real mouse, the GPU path's
+  latency (all checked only under headless Sway).
+- Icon lookup for your real apps on Hyprland (Adwaita/hicolor); an absolute `Icon=` path.
+- An app started from shellf surviving the real `scripts/promote` (the mechanism is
+  checked live with a throwaway unit: `tests/live/scoped-launch-survives.sh`).

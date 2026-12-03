@@ -218,6 +218,24 @@ own colors):
   `plain-right-battery.ppm`, `plain-noicons.ppm`.
 - The bar-geometry checks count "not the black background", so they hold for both modes.
 
+Stage 6 specifics (launcher; instances `launcher` and `launcher-debug`). Own XDG dirs with
+fixture entries and stub programs (`launcherFixture()`), `XDG_CURRENT_DESKTOP=ShellfTest`:
+- The list is exactly alpha, override, sub-nested, termy: NoDisplay, Hidden, OnlyShowIn,
+  NotShowIn and TryExec (missing program) entries left out; the user copy of `override`
+  wins over a system copy with OnlyShowIn=XFCE; a subdir entry gets id `sub-nested`.
+- IPC `launcher` opens; typing (wtype) reaches the field; Enter launches the top result
+  through the systemd-run stub (field codes stripped) and closes; the desktop action sits
+  right under its app and Down, Enter runs it; Esc closes with nothing launched; IPC
+  toggles; Terminal=true runs as `kitty termy-app --flag`; an unknown id is refused.
+- Outside click (virtual pointer) closes it and is consumed (the window under it gets
+  nothing). A popover opening closes the launcher and the reverse.
+- A desktop file added at runtime appears; an OnlyShowIn=XFCE one added with it is never
+  listed, not even between the list change and the key re-read (polled through the wait).
+- The debug presentation: type, Enter launches. Screenshots `launcher-plain.ppm`,
+  `launcher-debug.ppm` in the artifacts (headless output only).
+- `ONLY=launcher tests/headless/run.sh` runs just this section while developing; only a
+  full run counts.
+
 Stage 6 specifics (launching):
 - Hand-offs go through a `systemd-run` stub (`stubs-handoff/systemd-run`: records the scope
   request, then runs the program), so no test creates real scopes. Controls: pavucontrol is
@@ -418,6 +436,18 @@ Stage 6 (launching; live, by the agent):
   child died. Run it again after changes to `scoped-launch.sh`.
 - After promotion: open pavucontrol or an nmtui hand-off, then `systemctl --user restart
   shellf`: the window stays.
+- Launcher latency and memory: architecture, "Launcher (Stage 6)" (headless Sway on the
+  Inspiron).
+
+Stage 6 (launcher; manual, owner, after the handover in cutover.md):
+- SUPER+SPACE opens it on the focused output with the cursor in the field; type, Enter
+  launches; Esc closes; a click outside closes and doesn't reach the window under it.
+- A Terminal=true entry (e.g. htop, nvim) opens in kitty; a desktop action (e.g. a
+  browser's "New Private Window") is listed under its app.
+- Open latency on Hyprland with the GPU path feels immediate (headless measured ~100 ms
+  warm, key to frame).
+- Apps started from it survive `scripts/promote` (it restarts shellf).
+- With shellf stopped, SUPER+SPACE falls back to fuzzel.
 
 Stage 5x: the external agent (docs/cutover.md, "Polkit: the external agent"):
 - After enabling hyprpolkitagent: `pkexec true` from a launcher shows its dialog; your

@@ -710,8 +710,9 @@ async function stage3b() {
   inv(c, "microphone", "toggleMute");
   r = await c.until((d) => d.microphone.state === "muted", 3000);
   check("microphone: mute (volume untouched)", r.ms !== null && r.d.volume.label === vol0 && r.d.volume.state === "ok");
-  inv(c, "launcher", "open");
-  check("launcher: click runs fuzzel", await waitFor(() => /^fuzzel/m.test(calls()), 3000) !== null);
+  // Stage 6: fuzzel (apps.launcher) is the launcher's `external` action, through its own scope.
+  check("launcher: external action runs fuzzel", inv(c, "launcher", "external") === "ok"
+    && await waitFor(() => /^fuzzel/m.test(calls()), 3000) !== null);
   const l = c.dump().layout;
   check("layout: Hyprland-only → unavailable under Sway, says so", l.state === "unavailable" && /Hyprland-only/.test(l.detail.error), l.detail.error);
 
@@ -1230,7 +1231,8 @@ async function missingTools() {
   check("missing: volume error names wpctl", d?.volume.state === "error" && /wpctl.*not installed/.test(d.volume.detail.error), d?.volume.detail.error);
   const mix = d?.volume.actions.find((a) => a.id === "openMixer");
   check("missing: openMixer disabled, reason given", mix && !mix.enabled && /pavucontrol is not installed/.test(mix.reason), JSON.stringify(mix));
-  check("missing: no launcher → unavailable", d?.launcher.state === "unavailable" && /fuzzel is not installed/.test(d.launcher.detail.error), d?.launcher.detail.error);
+  const ext = d?.launcher.actions.find((a) => a.id === "external");
+  check("missing: no fuzzel → the launcher's external action disabled, reason given", ext && !ext.enabled && /fuzzel is not installed/.test(ext.reason), JSON.stringify(ext));
   check("missing: no lsblk → storage unavailable", d?.storage.state === "unavailable" && /lsblk/.test(d.storage.detail.error), d?.storage.detail.error);
   const nmtui = d?.network.actions.find((a) => a.id === "nmtui");
   check("missing: no terminal → nmtui hand-off disabled, reason given", nmtui && !nmtui.enabled && /no terminal/.test(nmtui.reason), JSON.stringify(nmtui));
@@ -1259,6 +1261,166 @@ async function missingTools() {
   await n.quit();
 }
 
+// ---- Stage 6: the launcher. Its own XDG data dirs with fixture entries, so the list is
+// exactly known; stub programs record their launch. Keyboard through wtype, outside click
+// through the virtual pointer.
+function launcherFixture() {
+  const root = join(OUT, "launcher-fixture");
+  const home = join(root, "home/applications"), sys = join(root, "sys/applications"), bin = join(root, "bin");
+  for (const d of [home, join(sys, "sub"), bin]) mkdirSync(d, { recursive: true });
+  const entry = (dir, file, lines) => writeFileSync(join(dir, file), ["[Desktop Entry]", "Type=Application", ...lines, ""].join("\n"));
+  entry(sys, "alpha.desktop", ["Name=Alpha Editor", "GenericName=Text Editor", "Exec=alpha-app %F", "Keywords=write;notes;",
+    "Actions=new;", "", "[Desktop Action new]", "Name=New Window", "Exec=alpha-app --new"]);
+  entry(sys, "termy.desktop", ["Name=Termy", "Exec=termy-app --flag", "Terminal=true"]);
+  entry(sys, "nodisplay.desktop", ["Name=Nodisplay App", "Exec=alpha-app", "NoDisplay=true"]);
+  entry(sys, "hidden.desktop", ["Name=Hidden App", "Exec=alpha-app", "Hidden=true"]);
+  entry(sys, "onlyxfce.desktop", ["Name=Xfce Only", "Exec=alpha-app", "OnlyShowIn=XFCE;"]);
+  entry(sys, "notshow.desktop", ["Name=Not Here", "Exec=alpha-app", "NotShowIn=ShellfTest;"]);
+  entry(sys, "tryexec.desktop", ["Name=Try Missing", "Exec=alpha-app", "TryExec=no-such-binary-xyz"]);
+  entry(sys, "override.desktop", ["Name=Override System", "Exec=alpha-app", "OnlyShowIn=XFCE;"]);
+  entry(home, "override.desktop", ["Name=Override User", "Exec=alpha-app --user"]);   // the user's copy wins
+  entry(join(sys, "sub"), "nested.desktop", ["Name=Nested App", "Exec=alpha-app --nested"]);
+  for (const b of ["alpha-app", "termy-app"]) {
+    writeFileSync(join(bin, b), `#!/bin/sh\necho "${b} $*" >> "\${SHELLF_STUB_DIR:?}/calls.log"\n`, { mode: 0o755 });
+  }
+  return { root, home, sys, bin };
+}
+
+async function launcher() {
+  const fx = launcherFixture();
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
+  const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_DATA_HOME: join(fx.root, "home"), XDG_DATA_DIRS: join(fx.root, "sys"),
+    XDG_CURRENT_DESKTOP: "ShellfTest", PATH: `${fx.bin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
+  const l = new Shell("launcher", cfg, env);
+  const want = ["alpha", "override", "sub-nested", "termy"];
+  const ids = (d) => d.launcher.actions.filter((a) => a.id === "launch" && !a.arg.action).map((a) => a.arg.id).sort();
+  let r = await l.until((d) => d.launcher.state === "closed" && JSON.stringify(ids(d)) === JSON.stringify(want), 10000);
+  check("launcher: settles closed with exactly the visible fixture apps (NoDisplay, Hidden, OnlyShowIn, NotShowIn, TryExec out; user copy wins; subdir id)",
+    r.ms !== null, r.d ? `${r.d.launcher.state} ${JSON.stringify(ids(r.d))} ${r.d.launcher.detail.filterError}` : "no dump");
+  if (!r.d) { await l.quit(); return; }
+  check("launcher: desktop action listed as its own launch target", r.d.launcher.actions.some((a) => a.id === "launch" && a.arg.id === "alpha" && a.arg.action === "new"));
+  check("launcher: closed → bar button opens it; nothing ranked", r.d.launcher.actions.find((a) => a.role === "primary")?.id === "open"
+    && r.d.launcher.detail.results.length === 0);
+
+  // Keyboard: open by IPC (the bind), type, Enter.
+  check("launcher: IPC `launcher` opens it", ipc(l, "launcher") === "open");
+  r = await l.until((d) => d.launcher.state === "open", 2000);
+  await sleep(500);   // mapped, keyboard focus taken
+  sh("wtype", ["-s", "300", "alp"]);
+  r = await l.until((d) => d.launcher.detail.query === "alp", 3000);
+  check("launcher: typing goes to the search field (query alp; Alpha Editor first)", r.ms !== null && r.d.launcher.detail.results[0]?.id === "alpha",
+    r.d ? `query "${r.d.launcher.detail.query}", first ${JSON.stringify(r.d.launcher.detail.results[0])}` : "");
+  key("Return");
+  r = await l.until((d) => d.launcher.state === "closed" && d.launcher.detail.last?.id === "alpha", 4000);
+  await waitFor(() => /^alpha-app $/m.test(stubText(l, "calls.log")), 2000);
+  check("launcher: Enter launches the first result (field codes stripped) and closes", r.ms !== null && /^alpha-app $/m.test(stubText(l, "calls.log")),
+    stubText(l, "calls.log").trim().split("\n").join(" | "));
+  check("launcher: the launch went through systemd-run in its own scope", /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-alpha-[0-9a-f]+ --collect --quiet$/m.test(stubText(l, "calls.log")));
+
+  // A desktop action: a secondary entry, picked with Down.
+  ipc(l, "launcher");
+  await l.until((d) => d.launcher.state === "open", 2000);
+  await sleep(500);
+  sh("wtype", ["-s", "300", "alpha"]);
+  r = await l.until((d) => d.launcher.detail.query === "alpha", 3000);
+  const res = r.d?.launcher.detail.results ?? [];
+  check("launcher: an app's desktop action ranks right after it, as a secondary entry", res[0]?.kind === "app" && res[1]?.kind === "action"
+    && res[1]?.action === "new" && res[1]?.sub === "Alpha Editor", JSON.stringify(res.slice(0, 2)));
+  sh("wtype", ["-s", "300", "-k", "Down", "-k", "Return"]);   // one virtual keyboard, so no key is lost
+  r = await l.until((d) => d.launcher.state === "closed", 3000);
+  await waitFor(() => /^alpha-app --new$/m.test(stubText(l, "calls.log")), 2000);
+  check("launcher: Down, Enter runs the desktop action", /^alpha-app --new$/m.test(stubText(l, "calls.log")));
+
+  // Esc closes without launching.
+  const before = stubText(l, "calls.log");
+  ipc(l, "launcher");
+  await l.until((d) => d.launcher.state === "open", 2000);
+  await sleep(500);
+  key("Escape");
+  r = await l.until((d) => d.launcher.state === "closed", 3000);
+  check("launcher: Esc closes, nothing launched", r.ms !== null && stubText(l, "calls.log") === before);
+  check("launcher: IPC toggles (open, then closed)", ipc(l, "launcher") === "open" && (await l.until((d) => d.launcher.state === "open", 2000)).ms !== null
+    && ipc(l, "launcher") === "closed");
+
+  // Terminal=true runs inside apps.terminal (kitty stub).
+  inv(l, "launcher", "open");
+  check("launcher: Terminal=true app runs in apps.terminal", inv(l, "launcher", "launch", { id: "termy" }) === "ok"
+    && await waitFor(() => /^kitty termy-app --flag$/m.test(stubText(l, "calls.log")), 3000) !== null, stubText(l, "calls.log").trim().split("\n").slice(-2).join(" | "));
+  check("launcher: an unknown id is refused", inv(l, "launcher", "launch", { id: "nope" }) === "refused");
+
+  // Outside click closes and is consumed, as with popovers.
+  const rec = clickRecorder();
+  const vp = virtualPointer();
+  const mapped = await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${rec.pid},`), 8000);
+  await sleep(500);
+  await vp.click(1200, 680);
+  await waitFor(() => rec.presses() > 0, 2000);
+  const p0 = rec.presses();
+  ipc(l, "launcher");
+  await l.until((d) => d.launcher.state === "open", 2000);
+  await sleep(500);
+  await vp.click(1200, 680);   // the launcher is centred, 560 wide: this is outside it
+  r = await l.until((d) => d.launcher.state === "closed", 2000);
+  await sleep(300);
+  check("launcher: outside click closes it", mapped !== null && r.ms !== null);
+  check("launcher: outside click consumed (the window under it got nothing)", rec.presses() === p0, `${rec.presses()} presses, ${p0} before`);
+  rec.kill();
+  vp.kill();
+
+  // A popover opening closes the launcher (one keyboard owner at a time), and the reverse.
+  ipc(l, "launcher");
+  await l.until((d) => d.launcher.state === "open", 2000);
+  ipc(l, "popover", "volume", "");
+  r = await l.until((d) => d.launcher.state === "closed" && d.popovers[0]?.open === "volume", 2000);
+  check("launcher: opening a popover closes the launcher", r.ms !== null);
+  ipc(l, "launcher");
+  r = await l.until((d) => d.launcher.state === "open" && d.popovers[0]?.open === "", 2000);
+  check("launcher: opening the launcher closes the popover", r.ms !== null);
+  ipc(l, "launcher");
+
+  // The list follows the application dirs; a new OnlyShowIn=XFCE file never shows.
+  writeFileSync(join(fx.sys, "fresh.desktop"), "[Desktop Entry]\nType=Application\nName=Fresh App\nExec=alpha-app --fresh\n");
+  writeFileSync(join(fx.sys, "freshxfce.desktop"), "[Desktop Entry]\nType=Application\nName=Fresh Xfce\nExec=alpha-app\nOnlyShowIn=XFCE;\n");
+  let sawXfce = false;
+  r = await l.until((d) => { if (ids(d).includes("freshxfce")) sawXfce = true; return ids(d).includes("fresh"); }, 8000);
+  await sleep(1000);
+  const after = l.dump();
+  check("launcher: a new desktop file appears (DesktopEntries watches the dirs)", r.ms !== null, r.d ? JSON.stringify(ids(r.d)) : "");
+  check("launcher: a new OnlyShowIn=XFCE file is never listed, not even briefly", !sawXfce && !ids(after).includes("freshxfce"), JSON.stringify(ids(after)));
+
+  // A look for the reviewer: the plain launcher with a query (headless output only).
+  ipc(l, "launcher");
+  await l.until((d) => d.launcher.state === "open", 2000);
+  await sleep(500);
+  sh("wtype", ["-s", "300", "a"]);
+  await l.until((d) => d.launcher.detail.query === "a", 3000);
+  await sleep(400);
+  shot("launcher-plain", "HEADLESS-1");
+  ipc(l, "launcher");
+
+  const bad = l.badLogLines([/Ignoring unexpected wl_keyboard\.leave/, /shellf: launcher \w+: .*(does not take|no app)/]);
+  check("launcher: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await l.quit();
+
+  // The debug presentation: same keyboard path.
+  const g = new Shell("launcher-debug", Object.assign({}, cfg, { presentation: { default: "debug", overrides: {} } }), env);
+  r = await g.until((d) => d.launcher.state === "closed" && ids(d).length === want.length, 10000);
+  ipc(g, "launcher");
+  await g.until((d) => d.launcher.state === "open", 2000);
+  await sleep(500);
+  sh("wtype", ["-s", "300", "nest"]);
+  r = await g.until((d) => d.launcher.detail.query === "nest", 3000);
+  await sleep(400);
+  shot("launcher-debug", "HEADLESS-1");
+  key("Return");
+  await waitFor(() => /^alpha-app --nested$/m.test(stubText(g, "calls.log")), 3000);
+  check("launcher (debug presentation): type, Enter launches", r.ms !== null && /^alpha-app --nested$/m.test(stubText(g, "calls.log")),
+    stubText(g, "calls.log").trim().split("\n").slice(-2).join(" | "));
+  const badG = g.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+  check("launcher (debug): no unexpected warnings or errors in the log", badG.length === 0, badG.slice(0, 5).join(" | "));
+  await g.quit();
+}
+
 // Guards over the whole run: no power command reached a stub, no udevadm left behind.
 async function guards(udevBefore) {
   const hits = readdirSync(OUT).filter((f) => f.startsWith("stub-")).filter((f) => existsSync(join(OUT, f, "power-calls.log")));
@@ -1268,8 +1430,10 @@ async function guards(udevBefore) {
 }
 
 let UDEV_BEFORE = "0";
+const ONLY = { launcher }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
 Promise.resolve()
   .then(() => { UDEV_BEFORE = udevadmMonitors(); })
+  .then(() => ONLY ? ONLY().then(() => { throw "only"; }) : null)
   .then(main)
   .then(tray)
   .then(controls)
@@ -1279,8 +1443,9 @@ Promise.resolve()
   .then(notifications)
   .then(notificationsProbe)
   .then(polkit)
+  .then(launcher)
   .then(() => guards(UDEV_BEFORE))
-  .catch((e) => { log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
+  .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {
     const failed = results.filter((x) => !x.ok);
     writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 1));

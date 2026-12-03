@@ -53,7 +53,9 @@ model/
   BluetoothModel.qml          BlueZ: busctl probe, then Quickshell.Bluetooth; act()
   StorageModel.qml            lsblk + udisksctl; udevadm (block) and findmnt --poll for changes; act()
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
-  LauncherModel.qml           apps.launcher hand-off
+  LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
+  apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
+  lib/desktop-keys.sh         reads the three keys DesktopEntries doesn't expose (bounded)
   PolkitModel.qml             Quickshell PolkitAgent + request deadline, helper-failure stop,
                               outcome, registration deadline, cancels flows Quickshell drops
   NotificationModel.qml       Quickshell NotificationServer + popups, dnd, history cap,
@@ -77,6 +79,7 @@ contract/
   clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs
   volume.mjs (volume + microphone) brightness.mjs power.mjs
   bluetooth.mjs storage.mjs layout.mjs launcher.mjs
+  fuzzy.mjs                   pure: the launcher's fuzzy matcher and ranking
   notifications.mjs polkit.mjs                     pure derive() (+ tray, polkit validate())
   <Name>Contract.qml          one per component; TrayContract and PolkitContract keep their own validate()
 presentation/
@@ -88,6 +91,7 @@ presentation/
   plain/skin.mjs              pure: rules → icon/tint/text, popover lines and meter, token check
   plain/PlainItem.qml         generic plain bar item; PlainPopover.qml; TrayPlain.qml
   PolkitDialog.qml            the dialog while a request is open: debug/PolkitDebug or plain/PolkitPlain
+  LauncherWindow.qml          the launcher while open (debug/LauncherDebug or plain/LauncherPlain), plus its outside-click catcher
   NotificationPopups.qml      popups at the bar's edge: debug/NotificationsDebug or plain/NotificationsPlain
   modes.mjs                   pure: a component's presentation mode (as Bar.modeFor)
   real/                       empty until visuals are in scope
@@ -293,9 +297,58 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   → `udisksctl unlock -b <dev>` in the terminal (passphrase). Real devices untested here:
   nothing removable was plugged in (Tier B).
 
-### Launcher button (Stage 3b)
-Contract `launcher`: a click runs `apps.launcher` (default fuzzel), as Illuminated's
-launcher icon did. The shell's own launcher is a later stage.
+### Launcher (Stage 6)
+- **Data:** Quickshell's `DesktopEntries.applications` (chosen over Elephant; see
+  requirements). It scans the XDG application dirs on a thread, watches them (100 ms
+  debounce), masks `Hidden=true`, leaves out `NoDisplay=true`, strips `%f`/`%u` field codes
+  and exposes `runInTerminal` and desktop actions. It does **not** expose `OnlyShowIn`,
+  `NotShowIn` or `TryExec`, so `model/lib/desktop-keys.sh` reads just those (awk over the
+  same dirs, in XDG order; `command -v` for TryExec). It runs at start and whenever the
+  list changes, one run at a time, bounded by `processMs`. `model/apps.mjs` applies them
+  against `$XDG_CURRENT_DESKTOP` (exact names, per the spec); the first file per id wins,
+  as in Quickshell. While a re-read is pending, ids the keys don't know yet are held back,
+  so a new `OnlyShowIn=XFCE` file never flashes into the list. If the script fails, the
+  list is shown unfiltered and `filterError` says so (level notice). This machine: 38
+  apps, the script 93 ms.
+- **Contract `launcher`:** state `loading | closed | open`. The bar button toggles (primary
+  `open` while closed, `close` while open). While open, `detail.results` is the ranked
+  list (`contract/fuzzy.mjs`, at most 50), so a presentation only lists it. Actions:
+  `query {text}` (free text up to 200 characters, its own check in `launcher.mjs`
+  `validate`), `launch {id}` / `launch {id, action}` for every listed app and desktop action
+  (exact, hidden), and `external`: apps.launcher (fuzzel), disabled with a reason if
+  missing. `lastError` (a failed launch) and `filterError` raise the level to notice.
+- **Ranking** (`fuzzy.mjs`, pure, unit-tested): per query word, the best of name (×1),
+  generic name (×0.7), keywords (×0.6), the Exec program's name (×0.5) and comment (×0.3).
+  Per text: exact 1000, prefix 900, word-start substring 800, substring 600, subsequence
+  ~100 plus bonuses for letters in a row and at word starts. Every word must match. Desktop
+  actions are secondary entries (matched on their own name and the app's, ×0.9) placed
+  right under their app when it's listed. Empty query: all apps, alphabetical. No launch
+  history (not yet asked for).
+- **Launching:** through `ScopedLaunch` (own scope in app.slice; above), in the entry's
+  `Path=`. `Terminal=true` runs as `apps.terminal + command`. The launcher closes once the
+  launch is accepted; a failure arrives in `lastError`.
+- **Presentation:** `LauncherWindow.qml` creates the window only while open (LazyLoader:
+  no surface or timer at rest), on the focused output, centred, layer Overlay, keyboard
+  Exclusive. The search field keeps focus: type to search; Up/Down, Ctrl+P/N, Tab/Shift+Tab
+  move; PageUp/PageDown move a page; Enter launches; Esc closes. A click on a row launches
+  it. Outside click closes and is consumed, as with popovers: a transparent layer-Top
+  surface under the launcher takes the press. One keyboard owner at a time: opening the
+  launcher closes popovers, opening a popover closes it, and a polkit prompt closes it
+  (`shellf launcher` is refused while one is up). The selection resets when the query
+  changes (the contract re-derives a new results array on any launcher change, so it can't
+  follow the array).
+- **IPC:** `qs ipc -p ~/.local/share/shellf-live call shellf launcher` toggles it (prints
+  open / closed / refused); bound to SUPER+SPACE in the handover (cutover.md, Stage 6).
+- **Open latency** (Inspiron, headless Sway 1920×1080 with the real 38 apps and icons, so
+  software rendering; the GPU path on Hyprland is Tier B). From the request reaching the
+  shell to the window's first frame: first open after start 240 ms, then 44–48 ms (10
+  opens). The `qs ipc` client call adds 44–69 ms (181 ms the first time), so key to frame
+  is about 100 ms warm. Logged by `--log-rules "shellf.launcher.debug=true"`.
+- **Memory** (same setup, settled): idle +4.6 MB RSS / +4.4 MB PSS against main (276.7 MB
+  / 119.2 MB vs 272.1 / 114.8). Use adds a bounded amount: plain +17 MB over the first 40
+  opens, then flat to 120; debug +9 MB. A bare LazyLoader `PanelWindow` toggled 60 times
+  didn't grow, so this is the content's caches (decoded icons, glyphs, compiled
+  delegates), not window churn. *Inference:* mostly Qt's image cache; not traced further.
 
 ### Plain presentation (Stage 4)
 - **Data, not QML:** `skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
@@ -868,6 +921,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `findmnt --poll`, `udevadm monitor --udev` | **verified** (run as the user) | Both start and wait. No orphan after any instance quit (Process kills its child). |
 | Icon theme: `//@ pragma IconTheme <name>`, `QS_ICON_THEME`, `Quickshell.iconPath`/`hasThemeIcon` | **verified** ([launch.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/launch/launch.cpp); probe under headless Sway; live) | With neither set, Qt has no theme and nothing resolves (`hasThemeIcon` false, "Could not load icon"). The pragma is read at launch only and overrides the env var. With `IconTheme Adwaita`, `iconPath(name)` gives `image://icon/<name>`. Installed themes: Adwaita (588 symbolic icons, the configured GTK theme), AdwaitaLegacy, hicolor; Adwaita has every icon the plain skin uses except `battery-level-100-charging-symbolic` (100 uses `-charged`). |
 | `MultiEffect` (QtQuick.Effects) colorization | **verified** (probe; screenshots) | Adwaita symbolic SVGs are filled `#2e3436`; `brightness: 1` then `colorization: 1` with `colorizationColor` gives the token color. Static: re-renders only when its inputs change. |
+| `DesktopEntries` / `DesktopEntry` / `DesktopAction` | **verified** (types file; [desktopentry.cpp @ v0.3.2](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/core/desktopentry.cpp); headless fixtures) | `applications` leaves out `noDisplay`; `Hidden=true` masks the id (and so a lower-priority file of that id). Ids have no `.desktop`; a file in a subdir gets `sub-name`. A user copy in `$XDG_DATA_HOME` beat the system file in the fixture run. `command` is the parsed `Exec` without field codes. `OnlyShowIn`, `NotShowIn` and `TryExec` are not exposed (only in the private `entries` map). `execute()` uses `execDetached`, i.e. our cgroup, so it isn't used. |
+| `Quickshell.iconPath(name, true)` | **verified** (types file overload `icon, check`); fixtures without icons showed an empty slot and logged nothing | Returns "" when the theme lacks the icon. An absolute `Icon=` path is passed as `file://…`: *inference*, not exercised. |
+| `qs ipc -p <path> call …` with no instance | **observed** (0.3.2) | Exits 255 ("No running instances"), so a bind can fall back with `||`. A shell that runs but hangs would make the call hang instead (not tried). |
 | `Loader.visible` bound to `item.visible` | **observed** (0.3.2 / Qt 6.12.1) | `visible` reads effective visibility, which depends on the Loader itself: once false it stays false (every plain item vanished in the first smoke run). Items expose `hiddenBySkin` instead. |
 | MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
 

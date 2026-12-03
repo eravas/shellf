@@ -83,6 +83,10 @@ hour and minute hands. Every view is a camera position on this scene:
   contract. Where the boundary sits is open (Stage 4's plain skin findings: architecture,
   "The skin boundary").
 - Notification, OSD, tray menu and launcher designs in this direction.
+- Launcher back end: Quickshell's `DesktopEntries` plus our own reading of OnlyShowIn,
+  NotShowIn and TryExec (Stage 6). Elephant (Walker's back end; AUR only, a binary socket
+  protocol that changed in a minor release) is deferred: an option again if clipboard
+  history or other providers come back.
 - Typography, palette tokens, motion curves.
 - Switching between dwindle, scrolling and floating modes, and Windows-like
   drag-to-float and resize.

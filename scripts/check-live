@@ -38,6 +38,13 @@ else:
     good = n["state"] in ("ok", "dnd", "unavailable", "off")
     bad |= not good
     print("ok  " if good else "FAIL", f"notifications: {n['state']} / {n['label']}" + (f" ({n['detail'].get('error')})" if n["detail"].get("error") else ""))
+# Stage 6: the launcher's app list was read (closed/open), and no launch or filter error.
+la = d.get("launcher") or {}
+if la.get("state") not in ("closed", "open"): print("info", f"launcher: {la.get('state')} (not the shell's own launcher in this build, or still loading)")
+else:
+    det = la.get("detail", {})
+    errs = "; ".join(x for x in (det.get("lastError"), det.get("filterError")) if x)
+    print("ok  " if not errs else "info", f"launcher: {la['state']} / {det.get('count')} apps" + (f" ({errs})" if errs else ""))
 print("info", f"compositor {d['compositor']}, edge {d['edge']}, thickness {d['thickness']}, screens {d['screens']}")
 sys.exit(bad)
 EOF
