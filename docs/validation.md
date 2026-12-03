@@ -73,6 +73,12 @@ Always:
   with no `shell.qml`) and once the stack is empty. It runs from a cwd outside the repo:
   that caught `--git-common-dir` printing a relative `.git`, which made both scripts
   refuse when not run from `~/src/shellf` (fixed with `--path-format=absolute`).
+- `tests/scripts/cutover-uncutover.sh` (run by `static.sh`): the real `cutover` and
+  `uncutover` in a throwaway HOME with fixture configs; `hyprctl`, `systemctl`, `qs` and
+  `illuminated` are stubs, and "Illuminated" is a perl process with the exact command
+  line. With and without `hypridle.conf`: backup set and checksums, `AFTER`, restore,
+  files edited after the cutover kept in `changed-since/`, unit/mako/Illuminated state.
+  The old `cutover` (no `hypridle.conf`) fails it.
 - `node --test tests/config`: `parse.mjs` on valid JSON, a comment (rejected), empty text,
   a non-object, and an invalid value next to valid ones (only that key falls back).
 - The shell starts and loads its config with no warnings or errors in the log (allow-list:
@@ -252,11 +258,15 @@ Stage 2 (after the cutover; docs/cutover.md has the commands):
 - `scripts/check-live` after every login: all `ok`.
 - **Tray menu by a real click:** right-click a tray icon. The menu opens beside the bar,
   and choosing an entry works. (Over IPC Wayland refuses the popup; see API notes.)
-- **Lock without Illuminated:** SUPER+L, and lid close, must lock with swaylock (the
-  `illuminated lock` fallback). Unlock with your password. Not run by the agent: it would
-  lock the owner's screen, and the headless probe was blocked.
+- **Lock without Illuminated:** SUPER+L, lid close and the idle timeout each lock with
+  swaylock (all through `loginctl lock-session` → hypridle's `lock_cmd`; after a fresh
+  login, so hypridle has read the new `lock_cmd`). While locked, `pgrep -c swaylock` from
+  a TTY is 1 (the `pidof` guard: idle and lid can both ask to lock). Unlock with your password.
+  Not run by the agent: it would lock the owner's screen.
 - **Notifications:** `notify-send test` shows a mako popup.
-- **Launcher:** SUPER+R opens fuzzel.
+- **Launcher:** SUPER+R and SUPER+SPACE open fuzzel. SUPER+SHIFT+Q opens the power menu;
+  Esc closes it, `lock` locks (don't try reboot/poweroff unless you mean it).
+- **Wallpaper:** after login, hyprpaper shows `~/wallpapers/wallpaper_forest_1.jpg`.
 - **Readability:** the debug bar is legible from your normal seat.
 - `UseQApplication` memory cost: measured on the Inspiron, +2.2 MB RSS (architecture,
   API notes). Tier C judges it.

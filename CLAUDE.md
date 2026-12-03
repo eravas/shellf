@@ -61,8 +61,9 @@ Don't treat timings measured here as numbers for the primary target (Intel iGPU 
 - Dev instances only via `qs -p ~/src/shellf` (or the harness). Address them by PID
   (`qs ipc --pid <pid> ...`, `kill <pid>` of a PID you started), never by config name
   or path, which could reach the live instance.
-- End each stage with: what to read first, the manual checks to run, and what is still
-  unverified. Then stop.
+- End each stage with: what to read first, the manual checks to run, what is still
+  unverified, and shellf's RSS/PSS at idle (a dev instance, settled: `VmRSS` from
+  `/proc/<pid>/status`, `Pss` from `/proc/<pid>/smaps_rollup`). Then stop.
 
 ## Working style
 - The owner merges only code they can explain. Keep changes small, explain the
