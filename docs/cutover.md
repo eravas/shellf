@@ -36,21 +36,23 @@ or the start limit), it prints the `reset-failed` and `start` commands to run. F
 reboot, the expected result is `check-live: all good` with `restarts since boot: 0`.
 
 ## The first day: what to watch
-- **Lock.** SUPER+L and lid close go through `illuminated lock`, which now finds no
-  Illuminated and runs `swaylock --daemonize`. SUPER+L **checked by you**: swaylock
-  appears and unlocks. Lid close and the 300 s idle lock take the same path
-  (`loginctl lock-session` → hypridle's `lock_cmd`) but haven't been tried.
+- **Lock.** Since the follow-ups, every path is `loginctl lock-session` → hypridle's
+  `lock_cmd` = `pidof swaylock || swaylock --daemonize`: SUPER+L (bound in hyprland.lua),
+  the 300 s idle lock, and lid close (logind suspends; `before_sleep_cmd` locks first).
+  hypridle reads its config only at start (*inference*: no reload code in 0.1.8), so until
+  your next login its `lock_cmd` is still `illuminated lock`, which also ends in swaylock.
+  Before the follow-ups SUPER+L was **checked by you** (swaylock appeared and unlocked).
 - **Crashes.** `journalctl --user -u shellf -b`. The Qt ABI warning still prints on every
   launch (risk 1 in architecture). systemd restarts shellf ~2 s after a crash, at most 5
   times in 60 s; after that the unit stays `failed` (`systemctl --user reset-failed
   shellf && systemctl --user start shellf`).
-- **Notifications** are mako's now: plain popups, no history (SUPER+N is dead).
-- **Keys that now do nothing:** SUPER+SPACE, SUPER+A (levels cards), SUPER+N (history),
-  SUPER+SHIFT+Q (power cards). They call Illuminated over IPC, which fails quietly.
-  SUPER+R is fuzzel. Volume, brightness and media keys work (hyprland.lua's own binds) but
-  show no OSD. SUPER+M still exits Hyprland.
-- **Wallpaper:** Hyprland's default. Illuminated drew its own. `hyprpaper` and
-  `~/.config/hypr/hyprpaper.conf` are still there if you want one before a later stage.
+- **Notifications** are mako's now: plain popups, no history.
+- **Keys:** SUPER+R and SUPER+SPACE open fuzzel. SUPER+SHIFT+Q opens a fuzzel power menu
+  (lock, suspend, logout, reboot, poweroff; Esc does nothing). SUPER+A (Levels cards) and
+  SUPER+N (history) are unbound until their stage. Volume, brightness and media keys work
+  (hyprland.lua's own binds) but show no OSD. SUPER+M still exits Hyprland.
+- **Wallpaper:** your forest image through hyprpaper (`hyprpaper.conf` unchanged), started
+  by hyprland.lua at login. Illuminated drew its own image; that isn't used.
 - **Tray menus:** right-click a tray icon once; the menu should open beside the bar
   (unverified, see below).
 - **Readability** of the debug bar from your normal seat.
@@ -65,6 +67,15 @@ has the same checksums as the first, pre-Stage-2 backup `20261203T050750/`):
 | `~/.config/illuminated/generated/resolved.json` | regenerated (same three values) |
 | `~/.config/illuminated/generated/foot.ini`, `gtk.css`, `kitty.conf` | rewritten by `apply`, contents unchanged |
 | `~/.config/hypr/hyprland.lua` | your commented-out `hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))` enabled again; the comment above it now says why |
+
+Follow-ups, same day (approved by you; uncutover undoes them too, keeping the edited
+versions in `changed-since/`):
+| file | change |
+|---|---|
+| `~/.config/illuminated/config.toml` | `"SUPER+L" = ""` (was `"lock"`), new `"SUPER+A"`, `"SUPER+N"`, `"SUPER+SHIFT+Q"` = `""`, each with a `shellf followups` comment; then `illuminated apply` (previewed: the generated Hyprland and Mango snippets lost exactly those four binds) |
+| `~/.config/hypr/hyprland.lua` | `hl.exec_cmd("hyprpaper")` at start; SUPER+SPACE → `menu`; SUPER+L → `loginctl lock-session`; SUPER+SHIFT+Q → the fuzzel power menu (`local powerMenu`) |
+| `~/.config/hypr/hypridle.conf` | `lock_cmd = pidof swaylock \|\| swaylock --daemonize` (was `illuminated lock`) |
+| active backup `20261203T050933/` | `hypridle.conf` (as it was before the follow-ups) added to `files/`, `MANIFEST` and `AFTER`; the old lists kept as `*.pre-hypridle`. `scripts/cutover` now backs it up too |
 
 Units and processes:
 - `~/.config/systemd/user/shellf.service`: installed (copy of `dist/shellf.service`) and
@@ -97,7 +108,7 @@ before the cutover and are harmless while the unit is disabled.
   one reversible step.
 - **Launcher: fuzzel** (your `menu` variable, the pre-Illuminated SUPER+R). SUPER+SPACE is
   unbound rather than pointing at something new.
-- **Lock: Illuminated's swaylock fallback**, unchanged config. `swaylock` and
+- **Lock: Illuminated's swaylock fallback**, unchanged config (replaced by the follow-ups). `swaylock` and
   `/etc/pam.d/swaylock` are installed; `illuminated lock` falls back when IPC fails, and
   IPC to the stopped Illuminated fails at once (exit 255, checked with `qs ipc … show`).
 - **Debug bar readability:** 16 px bold label, 11 px state, default thickness 56 px
@@ -110,15 +121,15 @@ before the cutover and are harmless while the unit is disabled.
 | Bar: clock, battery, connectivity, workspace | covered by shellf |
 | Tray | covered by shellf (new). Illuminated had `tray: true` but **no process owned the watcher** before |
 | Notifications (popups) | mako (separate daemon) |
-| Lock (SUPER+L, hypridle, lid) | swaylock via `illuminated lock`'s fallback |
-| Launcher (SUPER+R/SPACE) | fuzzel on SUPER+R |
+| Lock (SUPER+L, hypridle, lid) | swaylock, through hypridle's `lock_cmd` |
+| Launcher (SUPER+R/SPACE) | fuzzel on both |
 | Polkit agent | none, as before (`features.polkit` was false) |
 | Volume/brightness/media keys | hyprland.lua binds (wpctl, brightnessctl, playerctl), no OSD: can wait |
 | Notification history, DnD | can wait |
-| Cards (levels, power) | can wait (power: `systemctl suspend/poweroff`, SUPER+M exits) |
+| Cards (levels, power) | levels can wait; power: fuzzel menu on SUPER+SHIFT+Q |
 | Dock / minimize | dropped by design (no taskbar); nothing was minimized at cutover |
 | Clipboard history, removable media | can wait |
-| Wallpaper | can wait (Hyprland default; hyprpaper available) |
+| Wallpaper | hyprpaper, your forest image |
 | hypridle (idle, dim, DPMS, suspend) | unchanged, started by hyprland.lua |
 
 ## Validation evidence (real switch, 05:09–05:11)
@@ -146,7 +157,11 @@ their old mtimes, so Hyprland didn't reload until touched; check-live's Illumina
 matched any shell whose command line mentioned the path.
 
 ## Still unverified
-- **Lock on lid close and idle** (SUPER+L works; see "The first day").
+- **Lock after the follow-ups:** SUPER+L through `loginctl lock-session`, lid close, idle,
+  and the new `lock_cmd` (live only after hypridle restarts, i.e. next login).
+- **SUPER+SHIFT+Q power menu** by a real key press. Its command was run under `sh` with
+  stubbed fuzzel/loginctl/systemctl/hyprctl: each choice ran the right command, Esc and
+  unknown input ran nothing.
 - **Tray menu opening on a real right-click** on Hyprland. Over IPC, Wayland refuses the
   popup (no input event); the menu's layout was fetched, so the D-Bus side works.
 - **A reboot** (`check-live` after login is the check). Also whether
