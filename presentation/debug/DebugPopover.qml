@@ -19,6 +19,7 @@ PanelWindow {
     property real atY: 0
 
     readonly property var actions: contract ? (contract.actions ?? []) : []
+    readonly property var shown: actions.filter(a => !a.hidden)   // hidden: run by role only
 
     visible: contract !== null
     screen: host.screen
@@ -51,18 +52,20 @@ PanelWindow {
     // Focus the first enabled button (actions are ordered so that it is the safe one).
     function focusAt(i) {
         const b = buttons.itemAt(i);
-        if (b && actions[i] && actions[i].enabled) b.forceActiveFocus();
+        if (b && shown[i] && shown[i].enabled) b.forceActiveFocus();
         else focusFirst();
     }
     function focusFirst() {
         for (let i = 0; i < buttons.count; i++) {
             const b = buttons.itemAt(i);
-            if (b && actions[i].enabled) { b.forceActiveFocus(); return; }
+            if (b && shown[i].enabled) { b.forceActiveFocus(); return; }
         }
         scope.forceActiveFocus();
     }
-    // A detail value as one short line.
+    // A detail value as one short line. Lists of objects (networks, devices) show as a
+    // count: the buttons below list them.
     function show(v) {
+        if (Array.isArray(v) && v.length > 0 && typeof v[0] === "object") return `${v.length} entries`;
         const s = v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v);
         return s.length > 90 ? s.slice(0, 89) + "…" : s;
     }
@@ -72,8 +75,8 @@ PanelWindow {
     // confirm), it goes to the first, which is the safe choice (cancel).
     property int focusIndex: 0
     property string actionsKey: ""
-    onActionsChanged: {
-        const key = actions.map(a => a.id + JSON.stringify(a.arg ?? null)).join("|");
+    onShownChanged: {
+        const key = shown.map(a => a.id + JSON.stringify(a.arg ?? null)).join("|");
         const same = key === actionsKey;
         actionsKey = key;
         if (visible) Qt.callLater(() => same ? focusAt(focusIndex) : focusFirst());
@@ -127,7 +130,7 @@ PanelWindow {
                 spacing: 4
                 Repeater {
                     id: buttons
-                    model: pop.actions
+                    model: pop.shown
                     Rectangle {
                         id: btn
                         required property var modelData
@@ -158,7 +161,7 @@ PanelWindow {
             }
             Text {   // why buttons are disabled, each reason once
                 width: body.width
-                text: pop.actions.filter(a => !a.enabled && a.reason && a.reason !== "current").map(a => a.reason).filter((v, i, xs) => xs.indexOf(v) === i).slice(0, 3).join("\n")
+                text: pop.shown.filter(a => !a.enabled && a.reason && a.reason !== "current").map(a => a.reason).filter((v, i, xs) => xs.indexOf(v) === i).slice(0, 3).join("\n")
                 visible: text !== ""
                 font.pixelSize: 10
                 opacity: 0.7

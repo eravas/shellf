@@ -42,19 +42,21 @@ PanelWindow {
         const slotItem = slots.itemAt(i);
         popoverY = slotItem ? slotItem.mapToItem(null, 0, 0).y : 0;
         popoverName = name;
+        // Role "open": what a component wants while its popover shows (network: scan).
+        const c = contracts[i];
+        for (const a of (c.actions ?? []).filter(a => a.role === "open" && a.enabled)) c.invoke(a.id, a.arg);
         return true;
     }
     function togglePopover(name) {
         if (popoverName === name) closePopover();
         else openPopover(name);
     }
-    // Closing runs the contract's "dismiss" action first, if it has one (a pending power
-    // confirm is cancelled, never left armed behind a closed popover).
+    // Closing runs the contract's "dismiss" actions first (a pending power confirm is
+    // cancelled, never left armed behind a closed popover; network scanning stops).
     function closePopover() {
         const c = popoverContract;
-        const d = c ? (c.actions ?? []).find(a => a.role === "dismiss" && a.enabled) : null;
-        if (d) c.invoke(d.id, d.arg);
         popoverName = "";
+        for (const d of c ? (c.actions ?? []).filter(a => a.role === "dismiss" && a.enabled) : []) c.invoke(d.id, d.arg);
     }
 
     DebugPopover {
