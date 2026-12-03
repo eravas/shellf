@@ -44,6 +44,14 @@ else
 fi
 rm -f /tmp/shellf-cutover-test.$$
 
+# scripts/notify-handover and scripts/notify-undo, in a sandbox HOME with stubbed tools.
+if tests/scripts/notify-handover.sh >/tmp/shellf-notify-test.$$ 2>&1; then
+    say "ok   notify-handover/undo ($(tail -1 /tmp/shellf-notify-test.$$))"
+else
+    say "FAIL notify-handover/undo:"; grep -A1 '^FAIL' /tmp/shellf-notify-test.$$; fail=1
+fi
+rm -f /tmp/shellf-notify-test.$$
+
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then

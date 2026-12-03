@@ -1,0 +1,81 @@
+#!/bin/sh
+# Hand org.freedesktop.Notifications from mako to shellf (Stage 5). No arguments.
+#   scripts/notify-handover      Undo: ~/.local/state/shellf/notify-undo (or scripts/notify-undo)
+# Precondition: the live shellf runs Stage 5 (promoted), so its notification server is up,
+# waiting in standby while mako holds the name. Quickshell takes the name the moment its
+# owner leaves (it watches for that), so the switch is only about mako:
+#   1. mask mako.service: D-Bus activation can't bring it back (without this, a
+#      notification sent while shellf restarts after a crash would start mako, and mako
+#      would keep the name from then on);
+#   2. stop mako: shellf owns the name within milliseconds.
+# No config file is edited. Backed up first: mako's state, and shellf's config file if any.
+# Exit: 0 switched, 1 a step failed (undone), 2 refused (nothing changed), 3 failed and
+# the undo failed too (read the output; run notify-undo by hand).
+set -u
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/shellf
+ACTIVE=$STATE/notify-handover-active
+BK=$STATE/notify-backup/$(date +%Y%m%dT%H%M%S)
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}/shellf/config.json
+UNIT=shellf.service
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+
+say() { printf 'notify-handover: %s\n' "$*"; }
+die() { printf 'notify-handover: %s\n' "$2" >&2; exit "$1"; }
+owner_pid() { timeout 5 busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^PID=//p'; }
+owner_comm() { timeout 5 busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^Comm=//p'; }
+shellf_pid() { systemctl --user show -p MainPID --value $UNIT; }
+# A contract's state from the live shell's dump ("" if the build has no such contract).
+state_of() { timeout 5 qs ipc --pid "$1" call shellf dump 2>/dev/null |
+    python3 -I -c 'import json,sys; print((json.load(sys.stdin).get(sys.argv[1]) or {}).get("state", ""))' "$2" 2>/dev/null; }
+undo() {
+    say "FAILED: $1. Undoing."
+    sh "$BK/notify-undo" || die 3 "undo failed too; see above. Backup: $BK"
+    exit 1
+}
+
+# ---- Preconditions: refuse (exit 2) before touching anything.
+[ -e "$ACTIVE" ] && die 2 "a handover is already active ($(cat "$ACTIVE")). Run notify-undo first."
+systemctl --user is-active -q $UNIT || die 2 "$UNIT is not running."
+pid=$(shellf_pid)
+st=$(state_of "$pid" notifications)
+case "$st" in
+    unavailable|ok|dnd) ;;
+    off) die 2 "shellf's notification server is off (notifications.enabled false in $CFG, as notify-undo leaves it). Remove that key (or set it true), let shellf reload, and run this again." ;;
+    "") die 2 "the live shellf (pid $pid) has no notification server: promote Stage 5 first." ;;
+    *) die 2 "shellf's notifications contract is '$st'; expected unavailable (standby) or ok." ;;
+esac
+[ "$(systemctl --user show -p LoadState --value mako.service)" = loaded ] ||
+    [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" = masked ] || die 2 "mako.service is not installed."
+
+# ---- Backup: how things were, the undo, and shellf's config file.
+mkdir -p "$BK" || die 2 "cannot create $BK"
+{   echo "MAKO_ENABLED=$(systemctl --user is-enabled mako.service 2>/dev/null)"
+    echo "MAKO_ACTIVE=$(systemctl --user is-active mako.service 2>/dev/null)"
+    echo "OWNER=$(owner_comm) $(owner_pid)"
+    echo "SHELLF_PID=$pid"
+    echo "SHELLF_NOTIFICATIONS=$st"
+} > "$BK/state"
+if [ -f "$CFG" ]; then
+    cp -p "$CFG" "$BK/config.json" && (cd "$(dirname "$CFG")" && sha256sum config.json) > "$BK/config.sha256" ||
+        die 2 "cannot back up $CFG"
+fi
+cp "$REPO/scripts/notify-undo" "$BK/notify-undo" && cp "$REPO/scripts/notify-undo" "$STATE/notify-undo" ||
+    die 2 "cannot copy notify-undo into $BK"
+echo "$BK" > "$ACTIVE"
+say "backup: $BK"
+
+# ---- 1. mask, 2. stop. shellf takes the name when mako lets go.
+if [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" != masked ]; then
+    systemctl --user mask mako.service >/dev/null 2>&1 || undo "systemctl --user mask mako.service"
+fi
+say "1/2 mako masked (D-Bus activation can't start it)"
+timeout 10 systemctl --user stop mako.service >/dev/null 2>&1 || undo "systemctl --user stop mako.service"
+i=0; while [ "$(owner_pid)" != "$pid" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+[ "$(owner_pid)" = "$pid" ] || undo "shellf (pid $pid) did not take org.freedesktop.Notifications within 5 s (owner: $(owner_comm) $(owner_pid))"
+i=0; while [ "$(state_of "$pid" notifications)" != ok ] && [ $i -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
+[ "$(state_of "$pid" notifications)" = ok ] || undo "shellf owns the name but its contract says '$(state_of "$pid" notifications)'"
+say "2/2 mako stopped; shellf (pid $pid) owns org.freedesktop.Notifications"
+timeout 5 notify-send -a shellf "Notifications: shellf" "mako is masked. Undo: $STATE/notify-undo" >/dev/null 2>&1 ||
+    say "(the confirmation notification could not be sent; the switch itself is done)"
+say "done. Check: $REPO/scripts/check-live   Undo: $STATE/notify-undo"

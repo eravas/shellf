@@ -24,6 +24,20 @@ for w in d.get("workspaces", []):
     good = w["state"] not in ("", "loading", "error")
     bad |= not good
     print("ok  " if good else "FAIL", f"workspace {w['output']}: {w['state']} slot {w['detail'].get('slot')}")
+# Stage 5: the polkit agent must be registered (no agent = every password prompt fails);
+# notifications are shellf's or, before the handover, in standby behind mako.
+p = d.get("polkit")
+if p is None: print("info", "polkit: not in this build")
+else:
+    good = p["state"] in ("idle", "waiting", "prompt", "retry", "checking")
+    bad |= p["state"] == "error"
+    print("ok  " if good else ("FAIL" if p["state"] == "error" else "info"), f"polkit agent: {p['state']}" + (f" ({p['detail'].get('error')})" if p["detail"].get("error") else ""))
+n = d.get("notifications")
+if n is None: print("info", "notifications: not in this build")
+else:
+    good = n["state"] in ("ok", "dnd", "unavailable", "off")
+    bad |= not good
+    print("ok  " if good else "FAIL", f"notifications: {n['state']} / {n['label']}" + (f" ({n['detail'].get('error')})" if n["detail"].get("error") else ""))
 print("info", f"compositor {d['compositor']}, edge {d['edge']}, thickness {d['thickness']}, screens {d['screens']}")
 sys.exit(bad)
 EOF
@@ -95,15 +109,24 @@ pgrep -u "$(id -u)" -f -x "quickshell -p $HOME/.local/share/illuminated/quickshe
 w=$(busctl --user status org.kde.StatusNotifierWatcher 2>/dev/null | sed -n 's/^PID=//p')
 [ -n "$w" ] && [ "$w" = "$pid" ] && ok "tray watcher owned by shellf" || bad "tray watcher owner: ${w:-nobody} (shellf is $pid)"
 n=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^Comm=//p')
-case "$n" in
-    mako) ok "notifications: mako running" ;;
-    "") if [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" = masked ]; then bad "notifications: no daemon, and mako is masked"
-        else ok "notifications: mako not started yet (starts on the first notification)"; fi ;;
-    *) info "notifications owned by $n" ;;
-esac
+np=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^PID=//p')
+if [ -e "$STATE/notify-handover-active" ]; then   # after scripts/notify-handover: shellf, mako masked
+    [ -n "$np" ] && [ "$np" = "$pid" ] && ok "notifications: shellf owns them (handover active)" ||
+        bad "notifications owned by ${n:-nobody} ${np:+(pid $np)}, not shellf (handover active; undo: $STATE/notify-undo)"
+    [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" = masked ] && ok "mako masked" || bad "mako is not masked (handover active)"
+else
+    case "$n" in
+        mako) ok "notifications: mako running" ;;
+        "") if [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" = masked ]; then bad "notifications: no daemon, and mako is masked"
+            else ok "notifications: mako not started yet (starts on the first notification)"; fi ;;
+        *) if [ "$np" = "$pid" ]; then ok "notifications: shellf owns them (it started before mako; no handover yet)"
+           else info "notifications owned by $n (pid $np)"; fi ;;
+    esac
+fi
 j=$(journalctl --user -u $UNIT -b -p warning -o cat --no-pager 2>/dev/null | grep -v 'built against Qt' | grep -c .)
 [ "$j" = 0 ] && ok "journal: no warnings this boot (Qt ABI warning excepted)" || info "journal: $j warning lines this boot: journalctl --user -u shellf -b -p warning"
 [ -e "$STATE/cutover-active" ] && info "cutover active; undo: $STATE/uncutover"
+[ -e "$STATE/notify-handover-active" ] && info "notification handover active; undo: $STATE/notify-undo"
 
 [ $fail = 0 ] && echo "check-live: all good" || echo "check-live: FAILED (undo: $STATE/uncutover)"
 exit $fail
