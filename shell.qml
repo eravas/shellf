@@ -73,7 +73,7 @@ ShellRoot {
                 battery: batteryC.snapshot(),
                 network: networkC.snapshot(),
                 config: configC.snapshot(),
-                workspaces: bars.instances.map(i => i.workspace.snapshot()),
+                workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
             });
         }
 

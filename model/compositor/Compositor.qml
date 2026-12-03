@@ -21,6 +21,7 @@ Scope {
     property string phase: "idle" // idle | hypr | ext | done
     property string reason: ""
     property var hyprDirs: []
+    property int hyprAttempt: 0
 
     readonly property var value: {
         if (kind === "") return { status: "loading", kind: "", focusedOutput: null, workspaces: [], error: "" };
@@ -47,23 +48,27 @@ Scope {
         if (sig === "") return probeExt("HYPRLAND_INSTANCE_SIGNATURE unset");
         // The same two places Quickshell's own Hyprland IPC looks.
         hyprDirs = [`${Quickshell.env("XDG_RUNTIME_DIR")}/hypr/${sig}`, `/tmp/hypr/${sig}`];
+        hyprAttempt = 0;
         probeHypr();
     }
 
     function probeHypr() {
         phase = "hypr";
-        const dir = hyprDirs.shift();
         probe.answered = false;
-        probe.path = `${dir}/.socket.sock`;
-        probe.connected = true;
+        probe.path = `${hyprDirs[hyprAttempt]}/.socket.sock`;
+        // Arm first: a missing socket fails synchronously inside `connected = true`.
         hyprDeadline.arm();
+        probe.connected = true;
     }
 
-    function hyprFailed(why) {
-        if (phase !== "hypr") return;
+    // Called on the next event-loop turn (Qt.callLater), never from inside the Socket's
+    // own signal, so the probe isn't restarted re-entrantly.
+    function hyprFailed(attempt, why) {
+        if (phase !== "hypr" || attempt !== hyprAttempt) return;
         probe.connected = false;
         hyprDeadline.stop();
-        if (hyprDirs.length > 0) return probeHypr();
+        hyprAttempt += 1;
+        if (hyprAttempt < hyprDirs.length) return probeHypr();
         probeExt(`Hyprland socket: ${why}`);
     }
 
@@ -91,7 +96,9 @@ Scope {
             }
         }
         // Hyprland closes the socket after replying (error 1, PeerClosed); that's expected.
-        onError: e => { if (!answered) root.hyprFailed(`socket error ${e}`); }
+        onError: e => {
+            if (!answered) Qt.callLater(root.hyprFailed, root.hyprAttempt, `socket error ${e}`);
+        }
         parser: SplitParser {
             splitMarker: ""
             onRead: data => {
@@ -106,7 +113,7 @@ Scope {
     Deadline {
         id: hyprDeadline
         ms: root.processMs
-        onExpiredChanged: if (expired) root.hyprFailed(`no reply within ${ms} ms`)
+        onExpiredChanged: if (expired) root.hyprFailed(root.hyprAttempt, `no reply within ${ms} ms`)
     }
 
     Deadline {
