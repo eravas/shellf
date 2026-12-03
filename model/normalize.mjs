@@ -11,6 +11,11 @@ export const NM_DEVICE_TYPES = ["None", "Wifi", "Wired"];
 export const NM_CONNECTION_STATES = ["Unknown", "Connecting", "Connected", "Disconnecting", "Disconnected"];
 export const NM_CONNECTIVITY = ["Unknown", "None", "Portal", "Limited", "Full"];
 export const NM_BACKENDS = ["None", "NetworkManager"];
+// Quickshell 0.3.2 WifiSecurityType and ConnectionFailReason, in enum order (types file).
+export const WIFI_SECURITY = ["Wpa3SuiteB192", "Sae", "Wpa2Eap", "Wpa2Psk", "WpaEap", "WpaPsk",
+  "StaticWep", "DynamicWep", "Leap", "Owe", "Open", "Unknown"];
+export const NM_FAIL_REASONS = ["Unknown", "NoSecrets", "WifiClientDisconnected", "WifiClientFailed",
+  "WifiAuthTimeout", "WifiNetworkLost"];
 
 function enumName(table, n) {
   return table[n] ?? "Unknown";
@@ -36,7 +41,10 @@ export function normalizeBattery(raw) {
 }
 
 // raw: { backend, wifiEnabled, connectivity, canCheckConnectivity, connectivityCheckEnabled,
-//        devices: [{ type, name, state, connected, hasLink, networks: [{ name, connected, signalStrength }] }] }
+//        devices: [{ type, name, state, connected, hasLink,
+//                    networks: [{ name, connected, signalStrength, known, security, state }] }] }
+// Also returns `networks`: every Wi-Fi network seen, one per name (the strongest), sorted
+// connected first, then known, then by signal.
 export function normalizeNetwork(raw) {
   const devices = (raw.devices ?? []).map((d) => {
     const type = enumName(NM_DEVICE_TYPES, d.type);
@@ -52,7 +60,25 @@ export function normalizeNetwork(raw) {
         ? Math.round(net.signalStrength * 100) : null,
     };
   });
+  const byName = new Map();
+  for (const d of raw.devices ?? []) {
+    if (enumName(NM_DEVICE_TYPES, d.type) !== "Wifi") continue;
+    for (const n of d.networks ?? []) {
+      if (!n.name) continue; // hidden networks have no SSID to show or pick
+      const e = {
+        name: n.name, connected: n.connected === true, known: n.known === true,
+        signal: typeof n.signalStrength === "number" ? Math.round(n.signalStrength * 100) : null,
+        secure: enumName(WIFI_SECURITY, n.security) !== "Open",
+        state: enumName(NM_CONNECTION_STATES, n.state),
+      };
+      const old = byName.get(e.name);
+      if (!old || e.connected || (!old.connected && (e.signal ?? 0) > (old.signal ?? 0))) byName.set(e.name, e);
+    }
+  }
+  const networks = [...byName.values()].sort((a, b) =>
+    (b.connected - a.connected) || (b.known - a.known) || ((b.signal ?? 0) - (a.signal ?? 0)));
   return {
+    networks,
     backend: enumName(NM_BACKENDS, raw.backend),
     wifiEnabled: raw.wifiEnabled === true,
     connectivity: enumName(NM_CONNECTIVITY, raw.connectivity),
@@ -117,8 +143,50 @@ export function parseBrightnessctl(text) {
   return { device, percent: Math.round((r / m) * 100) };
 }
 
+// `hyprctl -j getoption general:layout` → {"option": "general:layout", "str": "dwindle", "set": true}
+export function parseHyprLayout(text) {
+  try {
+    const o = JSON.parse(text);
+    return typeof o.str === "string" && o.str !== "" ? o.str : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 // `udevadm monitor --kernel --subsystem-match=backlight`: one line per uevent, e.g.
 // "KERNEL[1234.567890] change   /devices/.../backlight/intel_backlight (backlight)".
 export function isBacklightChange(line) {
   return /^KERNEL\[[^\]]*\]\s+change\s+\S+\s+\(backlight\)/.test(line ?? "");
+}
+
+// ---- Stage 3b: removable storage
+// `lsblk -J -o NAME,PATH,LABEL,SIZE,RM,HOTPLUG,TYPE,FSTYPE,MOUNTPOINTS,MODEL` → the
+// filesystems on removable or hot-plugged disks (USB sticks, SD cards), never internal ones.
+// A LUKS partition is one entry with encrypted: true; unlocked when it has a crypt child,
+// whose filesystem and mountpoint are reported (the mapper path is what gets mounted).
+export function parseLsblk(text) {
+  let tree;
+  try {
+    tree = JSON.parse(text).blockdevices ?? [];
+  } catch (e) {
+    return null;
+  }
+  const mp = (d) => (d.mountpoints ?? []).find((m) => m) ?? "";
+  const out = [];
+  for (const disk of tree) {
+    if (disk.type !== "disk" || !(disk.rm || disk.hotplug)) continue;
+    const parts = (disk.children ?? []).filter((p) => p.type === "part");
+    for (const p of parts.length ? parts : [disk]) {
+      const encrypted = p.fstype === "crypto_LUKS";
+      const inner = encrypted ? (p.children ?? []).find((c) => c.type === "crypt") ?? null : null;
+      const fs = encrypted ? inner : p;
+      if (!encrypted && !p.fstype) continue; // no filesystem: nothing to mount
+      out.push({
+        path: p.path, disk: disk.path, label: p.label || disk.model || p.name, size: p.size ?? "",
+        encrypted, unlocked: encrypted ? inner !== null : null,
+        fsPath: fs ? fs.path : null, fstype: fs ? fs.fstype ?? "" : "", mountpoint: fs ? mp(fs) : "",
+      });
+    }
+  }
+  return out;
 }

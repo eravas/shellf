@@ -9,6 +9,8 @@ const intIn = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi
 const oneOf = (...xs) => (v) => xs.includes(v) ? null : `must be one of ${xs.map((x) => `"${x}"`).join(", ")}`;
 const str = (v) => typeof v === "string" ? null : "must be a string";
 const bool = (v) => typeof v === "boolean" ? null : "must be true or false";
+const argv = (v) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === "string" && s !== "")
+  ? null : "must be a non-empty list of strings (a command and its arguments)";
 
 // Leaf keys and their validators. A validator returns null when the value is fine.
 const SCHEMA = {
@@ -27,8 +29,12 @@ const SCHEMA = {
   "battery.criticalPercent": intIn(0, 100),
   "volume.step": intIn(1, 50),
   "brightness.step": intIn(1, 50),
-  "power.dryRun": bool,
   "power.confirmMs": intIn(1000, 120000),
+  "dryRun": bool,
+  "apps.terminal": argv,
+  "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => /^[a-z]+$/.test(s))
+    ? null : "must be a list of layout names (lowercase letters)",
+  "apps.launcher": argv,
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),
 };

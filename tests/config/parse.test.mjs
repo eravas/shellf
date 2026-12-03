@@ -59,11 +59,14 @@ test("the result never aliases DEFAULTS", () => {
 });
 
 test("Stage 3a keys: steps, dry run, confirm time", () => {
-  const r = parseConfig(JSON.stringify({ volume: { step: 2 }, brightness: { step: 10 }, power: { dryRun: true, confirmMs: 5000 } }));
+  const r = parseConfig(JSON.stringify({ volume: { step: 2 }, brightness: { step: 10 }, power: { confirmMs: 5000 }, dryRun: true,
+    apps: { terminal: ["alacritty", "-e"] } }));
   assert.deepEqual(r.errors, []);
   assert.equal(r.config.volume.step, 2);
-  assert.equal(r.config.power.dryRun, true);
-  const bad = parseConfig(JSON.stringify({ power: { dryRun: "yes", confirmMs: 10 }, volume: { step: 0 } }));
-  assert.deepEqual(bad.errors.map((e) => e.key).sort(), ["power.confirmMs", "power.dryRun", "volume.step"]);
-  assert.equal(bad.config.power.dryRun, false);
+  assert.equal(r.config.dryRun, true);
+  assert.deepEqual(r.config.apps.terminal, ["alacritty", "-e"]);
+  assert.deepEqual(r.config.apps.launcher, ["fuzzel"]);
+  const bad = parseConfig(JSON.stringify({ dryRun: "yes", power: { confirmMs: 10 }, volume: { step: 0 }, apps: { terminal: [] } }));
+  assert.deepEqual(bad.errors.map((e) => e.key).sort(), ["apps.terminal", "dryRun", "power.confirmMs", "volume.step"]);
+  assert.equal(bad.config.dryRun, false);
 });
