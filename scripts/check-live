@@ -52,10 +52,17 @@ pid=${SHELLF_PID:-$(systemctl --user show -p MainPID --value $UNIT)}   # SHELLF_
 info "pid $pid, restarts since boot: $(systemctl --user show -p NRestarts --value $UNIT), worktree at $(git -C "$HOME/.local/share/shellf-live" log -1 --format='%h %s' 2>/dev/null)"
 
 dump=$( [ "${pid:-0}" != 0 ] && timeout 5 qs ipc --pid "$pid" call shellf dump 2>/dev/null )
-if [ -n "$dump" ]; then
+# `qs ipc` prints its own errors on stdout ("No instance found for pid N", or an unknown
+# function on an old generation), so an answer that isn't JSON is a failure, not a dump.
+if [ -n "$dump" ] && ! printf '%s' "$dump" | python3 -I -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
+    bad "shellf IPC answered without a dump: $(printf '%s' "$dump" | head -c 160)"; dump=""; edge=""
+elif [ -n "$dump" ]; then
     # Every component present and settled (not loading), workspace on every screen.
     printf '%s' "$dump" | python3 -I -c "$PY_DUMP" || fail=1
-    edge=$(printf '%s' "$dump" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["edge"], d["thickness"])')
+    # Guarded too: once, on a shell stuck on an old generation after a failed reload, this
+    # parse crashed while the one above passed (cause not found; not reproduced).
+    edge=$(printf '%s' "$dump" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["edge"], d["thickness"])' 2>/dev/null)
+    [ -n "$edge" ] || bad "could not read edge/thickness from the dump"
 else
     bad "shellf does not answer IPC (pid ${pid:-none})"; edge=""
 fi
