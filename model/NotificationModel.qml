@@ -216,7 +216,10 @@ Scope {
     Process {
         id: watcher
         running: root.enabled
-        command: ["sh", "-c", "command -v dbus-monitor >/dev/null || exit 127; exec dbus-monitor --session \"type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.Notifications'\""]
+        // No sender='org.freedesktop.DBus' in the match: dbus-broker (the live session bus)
+        // delivers nothing to a monitor whose rule has both sender= and arg0= (either alone
+        // works; dbus-daemon accepts both). A forged signal only causes an extra probe.
+        command: ["sh", "-c", "command -v dbus-monitor >/dev/null || exit 127; exec dbus-monitor --session \"type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.Notifications'\""]
         stdout: SplitParser {
             onRead: (line) => { if (/member=NameOwnerChanged/.test(line)) root.probe(); }
         }
