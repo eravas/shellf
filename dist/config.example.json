@@ -1,0 +1,160 @@
+// shellf configuration: ~/.config/shellf/config.json (or $SHELLF_CONFIG).
+// Every key is optional: delete what you don't change. Values here are the defaults.
+// JSON plus // comments. An invalid value falls back to its default and is reported in
+// the bar's config item; shellf reloads the file when it changes.
+// Generated from config/defaults.mjs and config/doc.mjs: node scripts/gen-config.mjs
+{
+
+  // The bar: one per screen, on the left or right edge.
+  "bar": {
+    // The screen edge the bar sits on. Allowed: "left" or "right".
+    "edge": "left",
+    // The bar's width. Allowed: 8–400 (px).
+    "thickness": 56
+  },
+
+  // How each component is drawn. plain uses the plain skin; debug is the plain-text
+  // fallback every component keeps.
+  "presentation": {
+    // The presentation for every component. plain falls back to debug when its skin can't
+    // be read; real falls back to debug until real/ files exist. Allowed: "plain", "debug"
+    // or "real".
+    "default": "plain",
+    // Per-component exceptions, e.g. { "clock": "debug" }. Allowed: an object: component
+    // name → "plain", "debug" or "real".
+    "overrides": {}
+  },
+
+  // The plain skin's look.
+  "appearance": {
+    // Reads skins/plain/tokens-<scheme>.json; a missing file falls back to dark. Allowed: a
+    // scheme name (lowercase), e.g. "dark".
+    "scheme": "dark"
+  },
+
+  // Which compositor back end reads workspaces.
+  // auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace
+  // protocol (MangoWC, Sway). Allowed: "auto", "hyprland" or "ext-workspace".
+  "compositor": "auto",
+
+  // The workspace indicator.
+  "workspaces": {
+    // How many workspace slots the indicator shows. Allowed: 1–20.
+    "count": 6,
+    // Names for the slots, in order; empty uses the numbers. Allowed: a list of strings.
+    "names": []
+  },
+
+  // The clock (ticks once a minute, on the minute).
+  "clock": {
+    // The time on the bar (Qt.formatDateTime). Allowed: a Qt time format.
+    "format": "HH:mm",
+    // The date under it. Allowed: a Qt date format.
+    "dateFormat": "ddd d MMM"
+  },
+
+  // Battery thresholds (the item's level).
+  "battery": {
+    // At or below this, the battery item warns. Allowed: 0–100.
+    "warnPercent": 20,
+    // At or below this, it is critical. Allowed: 0–100, not above warnPercent.
+    "criticalPercent": 10
+  },
+
+  // Volume buttons and scroll.
+  "volume": {
+    // One scroll notch or button press. Allowed: 1–50 (%).
+    "step": 5
+  },
+
+  // Brightness buttons and scroll.
+  "brightness": {
+    // One scroll notch or button press. Allowed: 1–50 (%).
+    "step": 5
+  },
+
+  // Hyprland's layout button.
+  "layout": {
+    // The layouts the button switches between, in order. Allowed: a list of Hyprland layout
+    // names.
+    "cycle": ["dwindle","scrolling"]
+  },
+
+  // The power menu (logout, reboot, power off).
+  "power": {
+    // How long a logout, reboot or power-off confirm waits. Allowed: 1000–120000 (ms).
+    "confirmMs": 10000
+  },
+
+  // Development switch.
+  // Actions on system services (session, power profile, Wi-Fi, Bluetooth, layout) are
+  // logged, not done. The test harness forces it on (SHELLF_DRY_RUN=1). Allowed: true or
+  // false.
+  "dryRun": false,
+
+  // Programs shellf hands off to. Each is a command and its arguments, as a list.
+  "apps": {
+    // An argv prefix that runs the rest as a command: ["kitty"], ["foot"], ["alacritty",
+    // "-e"]. nmtui and bluetoothctl run in it. Allowed: a command (list of strings).
+    "terminal": ["kitty"],
+    // An external launcher, offered next to shellf's own (its `external` action). Allowed:
+    // a command (list of strings).
+    "launcher": ["fuzzel"]
+  },
+
+  // The notification server (org.freedesktop.Notifications).
+  "notifications": {
+    // Run the server. SHELLF_NOTIFICATIONS=off in the environment turns it off whatever
+    // this says. Allowed: true or false.
+    "enabled": true,
+    // Start in do-not-disturb (the bar toggles it at runtime; critical notifications still
+    // pop up). Allowed: true or false.
+    "dnd": false,
+    // How long a popup shows when the sender leaves it to the server. Allowed: 1000–600000
+    // (ms).
+    "timeoutMs": 5000,
+    // The history keeps at most this many; older ones expire. Allowed: 1–500.
+    "historyMax": 50,
+    // At most this many popups at once; the oldest go to history. Allowed: 1–10.
+    "popupsMax": 4,
+    // The history kept across restarts ($XDG_STATE_HOME/shellf/notifications.json); 0 =
+    // don't save. Allowed: 0–500.
+    "savedMax": 50,
+    // Saved notifications older than this are dropped. Allowed: 1–365.
+    "savedDays": 7
+  },
+
+  // The polkit authentication agent.
+  "polkit": {
+    // shellf's own polkit agent. Off by default: an external agent (hyprpolkitagent) keeps
+    // working through a shell crash or reload. Allowed: true or false.
+    "enabled": false,
+    // One password prompt waits this long, then the request is cancelled. Allowed:
+    // 2000–600000 (ms).
+    "timeoutMs": 120000
+  },
+
+  // Removable storage (UDisks2).
+  "storage": {
+    // Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS
+    // volumes are never unlocked on their own. Allowed: true or false.
+    "automount": false
+  },
+
+  // The session lock.
+  "lock": {
+    // The locker started when shellf can't take or keep the lock (refused, not confirmed
+    // within 3 s, no PAM service). Allowed: a command (list of strings).
+    "fallback": ["swaylock"]
+  },
+
+  // Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine.
+  "deadlines": {
+    // How long a service may take to answer at start before it is shown as unavailable.
+    // Allowed: 100–120000 (ms).
+    "serviceReadyMs": 8000,
+    // The default bound on one helper process (busctl, gdbus, hyprctl …). Allowed:
+    // 100–120000 (ms).
+    "processMs": 3000
+  }
+}

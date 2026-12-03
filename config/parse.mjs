@@ -1,5 +1,6 @@
 // Pure: config file text → { ok, config, errors } or { ok: false, parseError }.
-// Plain JSON only (no comments). Invalid values fall back to their default, one key at a time.
+// JSON plus `//` line comments (outside strings; the example config uses them). Invalid
+// values fall back to their default, one key at a time.
 import { DEFAULTS } from "./defaults.mjs";
 
 const MODES = ["debug", "plain", "real"];
@@ -13,7 +14,7 @@ const argv = (v) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s 
   ? null : "must be a non-empty list of strings (a command and its arguments)";
 
 // Leaf keys and their validators. A validator returns null when the value is fine.
-const SCHEMA = {
+export const SCHEMA = {
   "bar.edge": oneOf("left", "right"),
   "bar.thickness": intIn(8, 400),
   "presentation.default": oneOf(...MODES),
@@ -56,10 +57,35 @@ function clone(v) {
   return JSON.parse(JSON.stringify(v));
 }
 
+// Removes `//` comments that are outside strings; everything else (line breaks included,
+// so JSON.parse's positions still point at the right line) is kept.
+export function stripComments(text) {
+  const s = String(text ?? "");
+  let out = "", inStr = false, esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) {
+      out += c;
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') {
+      inStr = true;
+      out += c;
+    } else if (c === "/" && s[i + 1] === "/") {
+      while (i < s.length && s[i] !== "\n") i++;
+      if (i < s.length) out += "\n";
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
 export function parseConfig(text) {
   let raw;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(stripComments(text));
   } catch (e) {
     return { ok: false, parseError: String(e.message ?? e) };
   }

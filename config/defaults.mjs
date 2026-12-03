@@ -1,4 +1,6 @@
 // Every config key with its default. The single source for QML and the node tests.
+// What each key means is in doc.mjs; docs/config.md and dist/config.example.json are
+// generated from both (node scripts/gen-config.mjs). Comments here are for code readers.
 export const DEFAULTS = {
   bar: { edge: "left", thickness: 56 },
   // debug | plain | real, per component through overrides. plain falls back to debug when
@@ -20,7 +22,7 @@ export const DEFAULTS = {
   // Bluetooth, layout. Tests force it on with SHELLF_DRY_RUN=1 (they share the system bus).
   dryRun: false,
   // Hand-offs. terminal: an argv prefix that runs the rest as a command (["kitty"],
-  // ["foot"], ["alacritty", "-e"]); nmtui, bluetoothctl and LUKS unlock run in it.
+  // ["foot"], ["alacritty", "-e"]); nmtui and bluetoothctl run in it.
   apps: { terminal: ["kitty"], launcher: ["fuzzel"] },
   // The notification server (org.freedesktop.Notifications). dnd: start in do-not-disturb
   // (the bar toggles it at runtime; critical notifications still pop up). timeoutMs: popup

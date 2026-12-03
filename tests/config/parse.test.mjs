@@ -13,8 +13,11 @@ test("valid JSON is taken as is", () => {
   assert.deepEqual(r.config.clock, DEFAULTS.clock); // missing keys take defaults
 });
 
-test("comments are a parse error (no JSONC)", () => {
-  const r = parseConfig('{ // edge\n "bar": { "edge": "right" } }');
+// Stage 9: // line comments are allowed (the example config uses them); block comments
+// are not (still a parse error, said so).
+test("// comments are allowed; /* */ comments are a parse error", () => {
+  assert.equal(parseConfig('{ // edge\n "bar": { "edge": "right" } }').config.bar.edge, "right");
+  const r = parseConfig('{ /* edge */ "bar": { "edge": "right" } }');
   assert.equal(r.ok, false);
   assert.match(r.parseError, /./);
 });

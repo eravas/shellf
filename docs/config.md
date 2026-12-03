@@ -1,0 +1,170 @@
+# Configuration reference
+
+Generated from `config/defaults.mjs` (the defaults) and `config/doc.mjs` (the words) by
+`node scripts/gen-config.mjs`; `tests/static.sh` fails if this file is out of date. Don't
+edit it by hand.
+
+The file is `~/.config/shellf/config.json` (or `$SHELLF_CONFIG`): JSON, plus `//` comments.
+Every key is optional. A missing file means all defaults; an invalid value falls back to its
+default and is reported in the bar's config item (never a silent blank); an unknown key is
+reported and ignored. shellf reloads the file when it changes. A commented example with
+every key: `dist/config.example.json` (packaged as
+`/usr/share/doc/shellf/config.example.json`).
+
+## `bar`
+
+The bar: one per screen, on the left or right edge.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `bar.edge` | `"left"` | "left" or "right" | The screen edge the bar sits on. |
+| `bar.thickness` | `56` | 8–400 (px) | The bar's width. |
+
+## `presentation`
+
+How each component is drawn. plain uses the plain skin; debug is the plain-text fallback every component keeps.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `presentation.default` | `"plain"` | "plain", "debug" or "real" | The presentation for every component. plain falls back to debug when its skin can't be read; real falls back to debug until real/ files exist. |
+| `presentation.overrides` | `{}` | an object: component name → "plain", "debug" or "real" | Per-component exceptions, e.g. { "clock": "debug" }. |
+
+## `appearance`
+
+The plain skin's look.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `appearance.scheme` | `"dark"` | a scheme name (lowercase), e.g. "dark" | Reads skins/plain/tokens-<scheme>.json; a missing file falls back to dark. |
+
+## `compositor`
+
+Which compositor back end reads workspaces.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `compositor` | `"auto"` | "auto", "hyprland" or "ext-workspace" | auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway). |
+
+## `workspaces`
+
+The workspace indicator.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `workspaces.count` | `6` | 1–20 | How many workspace slots the indicator shows. |
+| `workspaces.names` | `[]` | a list of strings | Names for the slots, in order; empty uses the numbers. |
+
+## `clock`
+
+The clock (ticks once a minute, on the minute).
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `clock.format` | `"HH:mm"` | a Qt time format | The time on the bar (Qt.formatDateTime). |
+| `clock.dateFormat` | `"ddd d MMM"` | a Qt date format | The date under it. |
+
+## `battery`
+
+Battery thresholds (the item's level).
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `battery.warnPercent` | `20` | 0–100 | At or below this, the battery item warns. |
+| `battery.criticalPercent` | `10` | 0–100, not above warnPercent | At or below this, it is critical. |
+
+## `volume`
+
+Volume buttons and scroll.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `volume.step` | `5` | 1–50 (%) | One scroll notch or button press. |
+
+## `brightness`
+
+Brightness buttons and scroll.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `brightness.step` | `5` | 1–50 (%) | One scroll notch or button press. |
+
+## `layout`
+
+Hyprland's layout button.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `layout.cycle` | `["dwindle","scrolling"]` | a list of Hyprland layout names | The layouts the button switches between, in order. |
+
+## `power`
+
+The power menu (logout, reboot, power off).
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `power.confirmMs` | `10000` | 1000–120000 (ms) | How long a logout, reboot or power-off confirm waits. |
+
+## `dryRun`
+
+Development switch.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `dryRun` | `false` | true or false | Actions on system services (session, power profile, Wi-Fi, Bluetooth, layout) are logged, not done. The test harness forces it on (SHELLF_DRY_RUN=1). |
+
+## `apps`
+
+Programs shellf hands off to. Each is a command and its arguments, as a list.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `apps.terminal` | `["kitty"]` | a command (list of strings) | An argv prefix that runs the rest as a command: ["kitty"], ["foot"], ["alacritty", "-e"]. nmtui and bluetoothctl run in it. |
+| `apps.launcher` | `["fuzzel"]` | a command (list of strings) | An external launcher, offered next to shellf's own (its `external` action). |
+
+## `notifications`
+
+The notification server (org.freedesktop.Notifications).
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `notifications.enabled` | `true` | true or false | Run the server. SHELLF_NOTIFICATIONS=off in the environment turns it off whatever this says. |
+| `notifications.dnd` | `false` | true or false | Start in do-not-disturb (the bar toggles it at runtime; critical notifications still pop up). |
+| `notifications.timeoutMs` | `5000` | 1000–600000 (ms) | How long a popup shows when the sender leaves it to the server. |
+| `notifications.historyMax` | `50` | 1–500 | The history keeps at most this many; older ones expire. |
+| `notifications.popupsMax` | `4` | 1–10 | At most this many popups at once; the oldest go to history. |
+| `notifications.savedMax` | `50` | 0–500 | The history kept across restarts ($XDG_STATE_HOME/shellf/notifications.json); 0 = don't save. |
+| `notifications.savedDays` | `7` | 1–365 | Saved notifications older than this are dropped. |
+
+## `polkit`
+
+The polkit authentication agent.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `polkit.enabled` | `false` | true or false | shellf's own polkit agent. Off by default: an external agent (hyprpolkitagent) keeps working through a shell crash or reload. |
+| `polkit.timeoutMs` | `120000` | 2000–600000 (ms) | One password prompt waits this long, then the request is cancelled. |
+
+## `storage`
+
+Removable storage (UDisks2).
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `storage.automount` | `false` | true or false | Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own. |
+
+## `lock`
+
+The session lock.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `lock.fallback` | `["swaylock"]` | a command (list of strings) | The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service). |
+
+## `deadlines`
+
+Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine.
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `deadlines.serviceReadyMs` | `8000` | 100–120000 (ms) | How long a service may take to answer at start before it is shown as unavailable. |
+| `deadlines.processMs` | `3000` | 100–120000 (ms) | The default bound on one helper process (busctl, gdbus, hyprctl …). |
