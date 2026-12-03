@@ -51,10 +51,13 @@ Don't treat timings measured here as numbers for the primary target (Intel iGPU 
 - A stage is done only when `tests/static.sh` and `tests/headless/run.sh` both pass on
   its last commit.
 - The owner's daily shell runs from the worktree `~/.local/share/shellf-live` (branch
-  `live`, systemd user unit `shellf`). Never edit, restart or kill that instance, and
-  never touch that directory, the `live` branch or its `.promote.log`. Never run
-  `scripts/promote` or `scripts/rollback`; the owner does. See docs/validation.md,
-  "Dogfooding".
+  `live`, systemd user unit `shellf.service`). That worktree, the `live` branch, its
+  `.promote.log` and `shellf.service` change **only** through `scripts/promote`,
+  `scripts/rollback` and `uncutover`, and the owner runs those, not you. Never edit,
+  start, stop, restart, disable or kill the live instance or its unit, and never touch
+  that directory. Read-only checks are fine (`scripts/check-live`, `systemctl --user
+  status|show`, `journalctl --user -u shellf`). The Stage 2 cutover exception is closed.
+  See docs/validation.md, "Dogfooding".
 - Dev instances only via `qs -p ~/src/shellf` (or the harness). Address them by PID
   (`qs ipc --pid <pid> ...`, `kill <pid>` of a PID you started), never by config name
   or path, which could reach the live instance.
