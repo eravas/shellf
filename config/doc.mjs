@@ -35,7 +35,7 @@ export const KEYS = {
   "compositor": { allowed: '"auto", "hyprland" or "ext-workspace"', text: "auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway)." },
   "workspaces.count": { allowed: "1–20", text: "How many workspace slots the indicator shows." },
   "workspaces.names": { allowed: "a list of strings", text: "Names for the slots, in order; empty uses the numbers." },
-  "clock.format": { allowed: "a Qt time format", text: "The time on the bar (Qt.formatDateTime)." },
+  "clock.format": { allowed: "a Qt time format", text: "The time on the bar, in the format of Qt's formatDateTime (e.g. HH:mm)." },
   "clock.dateFormat": { allowed: "a Qt date format", text: "The date under it." },
   "battery.warnPercent": { allowed: "0–100", text: "At or below this, the battery item warns." },
   "battery.criticalPercent": { allowed: "0–100, not above warnPercent", text: "At or below this, it is critical." },

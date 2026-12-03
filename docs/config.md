@@ -60,7 +60,7 @@ The clock (ticks once a minute, on the minute).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `clock.format` | `"HH:mm"` | a Qt time format | The time on the bar (Qt.formatDateTime). |
+| `clock.format` | `"HH:mm"` | a Qt time format | The time on the bar, in the format of Qt's formatDateTime (e.g. HH:mm). |
 | `clock.dateFormat` | `"ddd d MMM"` | a Qt date format | The date under it. |
 
 ## `battery`
