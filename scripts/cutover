@@ -1,0 +1,147 @@
+#!/bin/sh
+# Switch the daily shell from Illuminated to shellf (Stage 2). No arguments.
+#   scripts/cutover            Undo: scripts/uncutover, or ~/.local/state/shellf/uncutover
+# What it changes (each file is backed up first; docs/cutover.md has the reasoning):
+#   1. ~/.config/illuminated/config.toml: [integration] autostart = false, and SUPER+R /
+#      SUPER+SPACE no longer bound to the Illuminated launcher. Then `illuminated apply`
+#      regenerates ~/.config/illuminated/generated/ (the Hyprland and Mango snippets lose
+#      the start hook and the two launcher binds; nothing else changes).
+#   2. ~/.config/hypr/hyprland.lua: the commented-out fuzzel bind for SUPER+R is enabled.
+#      After each of 1 and 2, `hyprctl -j configerrors` must be empty, or that file is
+#      restored at once and the cutover stops.
+#   3. mako is unmasked, so D-Bus activation starts it for the first notification.
+#   4. Illuminated is stopped (`illuminated stop`), shellf.service enabled and started.
+# Exit: 0 switched, 1 a step failed (everything already undone), 2 refused (state isn't
+# what this script expects; nothing changed), 3 failed and the undo failed too (read the
+# output; run uncutover by hand).
+set -u
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/shellf
+ACTIVE=$STATE/cutover-active
+BK=$STATE/cutover-backup/$(date +%Y%m%dT%H%M%S)
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+ILL=$HOME/.local/bin/illuminated
+ILL_QML=$HOME/.local/share/illuminated/quickshell/shell.qml
+ILL_TOML=.config/illuminated/config.toml          # paths relative to $HOME
+ILL_GEN=.config/illuminated/generated
+HYPR=.config/hypr/hyprland.lua
+MAKO_LINK=.config/systemd/user/mako.service
+UNIT=shellf.service
+
+say() { printf 'cutover: %s\n' "$*"; }
+die() { printf 'cutover: %s\n' "$2" >&2; exit "$1"; }
+hc() { timeout 5 hyprctl "$@"; }                    # every hyprctl call is bounded
+cfg_errors() { hc -j configerrors | tr -d ' \n\t'; } # "[]" or '[""]' mean none
+no_cfg_errors() { e=$(cfg_errors) || return 1; [ "$e" = '[]' ] || [ "$e" = '[""]' ]; }
+has_super_space() { hc -j binds | python3 -I -c 'import json,sys; sys.exit(0 if any(b.get("modmask") == 64 and b.get("key") == "SPACE" for b in json.load(sys.stdin)) else 1)'; }
+ill_pid() { pgrep -u "$(id -u)" -f -x "quickshell -p $ILL_QML --no-duplicate" | head -1; }
+undo() {  # $1 = why. Runs the uncutover saved in the backup.
+    say "FAILED: $1. Undoing."
+    sh "$BK/uncutover" || die 3 "undo failed too; see above. Backup: $BK"
+    exit 1
+}
+
+# ---- Preconditions: refuse (exit 2) before touching anything.
+[ -e "$ACTIVE" ] && die 2 "a cutover is already active ($(cat "$ACTIVE")). Run uncutover first."
+hc -j version >/dev/null 2>&1 || die 2 "Hyprland is not answering (run this inside the Hyprland session)."
+no_cfg_errors || die 2 "Hyprland already reports config errors: $(cfg_errors). Fix those first."
+for f in "$ILL_TOML" "$HYPR" "$ILL_GEN/hyprland.lua"; do [ -f "$HOME/$f" ] || die 2 "missing ~/$f"; done
+[ -x "$ILL" ] || die 2 "missing $ILL"
+[ -f "$HOME/.local/share/shellf-live/shell.qml" ] || die 2 "no live worktree (~/.local/share/shellf-live)."
+[ "$(systemctl --user show -p LoadState --value $UNIT)" = loaded ] || die 2 "$UNIT is not installed."
+systemctl --user is-active -q $UNIT && die 2 "$UNIT is already running."
+old=$(ill_pid); [ -n "$old" ] || die 2 "Illuminated isn't running; nothing to switch from."
+# The exact lines this script edits must each be there once, as the preview showed.
+L_BIND='"SUPER+R" = "launcher"          # was fuzzel in hyprland.lua'
+L_FUZ1='-- SUPER+R opens the Illuminated launcher (config.toml [binds]); fuzzel stays installed'
+L_FUZ2='-- hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))'
+[ "$(grep -cxF "$L_BIND" "$HOME/$ILL_TOML")" = 1 ] || die 2 "~/$ILL_TOML: the SUPER+R line isn't as expected."
+grep -q '^\[integration\]' "$HOME/$ILL_TOML" && die 2 "~/$ILL_TOML already has [integration]; edit by hand."
+[ "$(grep -cxF "$L_FUZ1" "$HOME/$HYPR")" = 1 ] && [ "$(grep -cxF "$L_FUZ2" "$HOME/$HYPR")" = 1 ] ||
+    die 2 "~/$HYPR: the commented fuzzel bind isn't as expected."
+
+# ---- Backup: files, their checksums, and how things were running.
+mkdir -p "$BK/files" || die 2 "cannot create $BK"
+( cd "$HOME" && for f in "$ILL_TOML" "$HYPR" "$ILL_GEN"/*; do
+      mkdir -p "$BK/files/$(dirname "$f")" && cp -p "$f" "$BK/files/$f" && sha256sum "$f"; done ) > "$BK/MANIFEST" ||
+    die 2 "backup failed; nothing changed. ($BK)"
+{   echo "ILLUMINATED_PID=$old"
+    echo "ILLUMINATED_PARENT=$(ps -o comm= -p "$(ps -o ppid= -p "$old" | tr -d ' ')")"
+    echo "ILLUMINATED_CMD=$(tr '\0' ' ' < /proc/$old/cmdline)"
+    echo "MAKO=$(systemctl --user is-enabled mako.service 2>/dev/null)"
+    echo "SHELLF_ENABLED=$(systemctl --user is-enabled $UNIT 2>/dev/null)"
+    echo "HYPRLAND=$(hc -j version | tr -d '\n' | sed 's/.*"tag": *"\([^"]*\)".*/\1/')"
+} > "$BK/state"
+# The undo travels with the backup, so it works whatever is checked out in the repo.
+cp "$REPO/scripts/uncutover" "$BK/uncutover" && cp "$REPO/scripts/uncutover" "$STATE/uncutover" ||
+    die 2 "cannot copy uncutover into $BK"
+echo "$BK" > "$ACTIVE"
+say "backup: $BK"
+
+# ---- 1. Illuminated: no autostart, no launcher binds; regenerate its compositor snippets.
+python3 -I - "$HOME/$ILL_TOML" "$L_BIND" <<'EOF' || undo "editing config.toml"
+import sys
+path, old = sys.argv[1], sys.argv[2]
+s = open(path).read()
+assert s.count(old + "\n") == 1
+s = s.replace(old + "\n",
+    '"SUPER+R" = ""                  # shellf cutover: fuzzel again, bound in hyprland.lua (was "launcher")\n'
+    '"SUPER+SPACE" = ""              # shellf cutover: the Illuminated launcher isn\'t running\n')
+s += ("\n# ── shellf cutover (~/src/shellf scripts/cutover; scripts/uncutover restores the backup) ──\n"
+      "[integration]\nautostart = false               # shellf runs as the systemd user unit shellf.service now\n")
+open(path + ".shellf-tmp", "w").write(s)
+import os; os.replace(path + ".shellf-tmp", path)
+EOF
+"$ILL" apply >/dev/null || undo "illuminated apply"
+grep -q 'illuminated start' "$HOME/$ILL_GEN/hyprland.lua" && undo "the regenerated snippet still starts Illuminated"
+sleep 1
+no_cfg_errors || undo "Hyprland config errors after step 1: $(cfg_errors)"
+say "1/4 Illuminated autostart off, launcher binds dropped (configerrors empty)"
+
+# ---- 2. hyprland.lua: fuzzel on SUPER+R again (uncomment, keep a note).
+python3 -I - "$HOME/$HYPR" "$L_FUZ1" "$L_FUZ2" <<'EOF' || undo "editing hyprland.lua"
+import sys, os
+path, c1, c2 = sys.argv[1:4]
+s = open(path).read()
+old = c1 + "\n" + c2 + "\n"
+assert s.count(old) == 1
+s = s.replace(old, "-- shellf cutover: SUPER+R is fuzzel again (Illuminated's launcher bind is off in its config.toml)\n"
+                   + c2[3:] + "\n")
+open(path + ".shellf-tmp", "w").write(s)
+os.replace(path + ".shellf-tmp", path)
+EOF
+# Hyprland reloads on its own (misc:disable_autoreload is false). Wait for it: the reload
+# drops SUPER+SPACE (modmask 64), bound only by the old snippet. Bounded; not fatal.
+i=0; reloaded=no
+while [ $i -lt 30 ]; do
+    has_super_space || { reloaded=yes; break; }
+    sleep 0.2; i=$((i + 1))
+done
+no_cfg_errors || undo "Hyprland config errors after step 2: $(cfg_errors)"
+say "2/4 hyprland.lua: fuzzel on SUPER+R (configerrors empty; autoreload seen: $reloaded)"
+
+# ---- 3. Notifications: mako, by D-Bus activation once Illuminated lets the name go.
+if [ "$(sed -n 's/^MAKO=//p' "$BK/state")" = masked ]; then
+    systemctl --user unmask mako.service >/dev/null 2>&1 || undo "unmasking mako"
+fi
+say "3/4 mako unmasked (starts on the first notification)"
+
+# ---- 4. Stop Illuminated; start shellf under systemd.
+timeout 5 "$ILL" stop >/dev/null 2>&1
+i=0; while [ -n "$(ill_pid)" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+[ -n "$(ill_pid)" ] && { kill "$old" 2>/dev/null; sleep 2; }
+[ -n "$(ill_pid)" ] && undo "Illuminated (pid $old) did not stop"
+systemctl --user enable --now $UNIT >/dev/null 2>&1 || undo "systemctl --user enable --now $UNIT"
+# Cold start from the HDD can be slow: allow 30 s for the first IPC answer.
+i=0; ok=no
+while [ $i -lt 60 ]; do
+    pid=$(systemctl --user show -p MainPID --value $UNIT)
+    [ "${pid:-0}" != 0 ] && timeout 3 qs ipc --pid "$pid" call shellf dump >/dev/null 2>&1 && { ok=yes; break; }
+    sleep 0.5; i=$((i + 1))
+done
+[ $ok = yes ] || undo "shellf did not answer IPC within 30 s"
+hc -j layers | grep -q '"namespace": *"shellf"' || undo "no shellf layer surface in hyprctl layers"
+no_cfg_errors || undo "Hyprland config errors at the end: $(cfg_errors)"
+echo "SHELLF_PID=$pid" >> "$BK/state"
+( cd "$HOME" && sha256sum "$ILL_TOML" "$HYPR" "$ILL_GEN"/* ) > "$BK/AFTER"
+say "4/4 Illuminated stopped (was pid $old); shellf running (pid $pid)"
+say "done. Check: $REPO/scripts/check-live   Undo: $STATE/uncutover"

@@ -101,6 +101,20 @@ Stage 1 specifics:
 - **Not testable under Sway:** `auto` with no supported compositor → `unavailable`, since
   Sway always offers ext-workspace. That path is covered by the `derive()` tests only.
 
+Stage 2 specifics (tray; the harness's private session bus, `tests/headless/sni-item.py`):
+- An item started **before** the shell registers once the shell's watcher appears; the
+  shell's pid owns `org.kde.StatusNotifierWatcher`; item fields come through; the probe
+  leaves no error.
+- The item's red 24×24 pixmap is drawn inside the bar (pixel count).
+- `activate`, `secondaryActivate`, `scroll` and `menu` (over IPC `invoke`, the same
+  `contract.invoke()` a click uses) reach the item; an unknown key and a menu without
+  coordinates are refused.
+- NeedsAttention → level `notice`; a second item appears; an exiting item disappears; no
+  items → `empty`.
+- No session bus (`DBUS_SESSION_BUS_ADDRESS` bogus) → `error` naming the watcher.
+- Allowed in the log: the two popup warnings from opening a menu with no input event (see
+  architecture, API notes), and the refusal warnings the test provokes.
+
 Last full run (Stage 1, this machine): 45/45, exit 0.
 
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
@@ -167,6 +181,19 @@ Video feasibility (open question; not tied to a stage; scratch QML, never the li
   clip, during playback and for 30 s after it stops. After playback it must fall back to
   idle. These numbers rank as second-class. They flag problems but don't set the budget.
 
+Stage 2 (after the cutover; docs/cutover.md has the commands):
+- `scripts/check-live` after every login: all `ok`.
+- **Tray menu by a real click:** right-click a tray icon. The menu opens beside the bar,
+  and choosing an entry works. (Over IPC Wayland refuses the popup; see API notes.)
+- **Lock without Illuminated:** SUPER+L, and lid close, must lock with swaylock (the
+  `illuminated lock` fallback). Unlock with your password. Not run by the agent: it would
+  lock the owner's screen, and the headless probe was blocked.
+- **Notifications:** `notify-send test` shows a mako popup.
+- **Launcher:** SUPER+R opens fuzzel.
+- **Readability:** the debug bar is legible from your normal seat.
+- `UseQApplication` memory cost: RSS of the shellf `qs` before vs after Stage 2 (Tier C
+  judges it).
+
 Later stages (listed now so they aren't forgotten):
 - Hyprland Lua dispatcher syntax: the owner runs a candidate `dispatch` string once and
   records the result in architecture "API notes". This comes before any workspace action.
@@ -206,8 +233,9 @@ scripts/promote             # tests main, fast-forwards live (rollback never ret
 cp dist/shellf.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now shellf.service
 ```
-Then remove the old bar's `exec-once` from the Hyprland config (owner only). Until then,
-both bars run side by side; Stage 1 owns no D-Bus names, so they don't conflict.
+*Done in Stage 2 by the agent, under an explicit exception:* the `live` branch and worktree
+(at `b34fe24`, then promoted), and the unit copied in. Switching from the old bar is
+`scripts/cutover` (undo: `scripts/uncutover`); see docs/cutover.md.
 
 **`scripts/promote` (owner runs it):** resolves `main` to one commit, checks it out into a
 throwaway worktree, and runs `tests/static.sh` and `tests/headless/run.sh` there (not in

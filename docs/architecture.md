@@ -1,8 +1,9 @@
 # Architecture
 
-Status: **Stage 1 built** (branch `stage-1-core`): clock, battery, connectivity and
-current workspace, read-only, debug presentation only. Later sections still describing
-future stages are marked as such.
+Status: **Stage 2** (branch `stage-2-cutover`): Stage 1 (clock, battery, connectivity,
+current workspace, read-only) plus the SNI tray host, the first component with actions.
+Debug presentation only. shellf is the daily shell (docs/cutover.md). Later sections still
+describing future stages are marked as such.
 
 ## Layers
 ```
@@ -41,6 +42,7 @@ model/
   ClockModel.qml              SystemClock (minute precision)
   BatteryModel.qml            UPower.displayDevice
   NetworkModel.qml            Networking singleton
+  TrayModel.qml               SystemTray (SNI watcher + host), one bounded busctl probe, act()
   compositor/
     Compositor.qml            the workspace model: probes, picks an adapter (LazyLoader),
                               re-exposes its `value`; kind "none" → unavailable
@@ -51,14 +53,18 @@ model/
 contract/
   Contract.qml                base type: level, state, label, detail, actions, invoke(), snapshot()
   shape.mjs format.mjs        common shape and shared states; Qt-style date tokens
-  clock.mjs battery.mjs network.mjs workspace.mjs config.mjs   pure derive() functions
+  clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs   pure derive() (+ tray validate())
   ClockContract.qml BatteryContract.qml NetworkContract.qml WorkspaceContract.qml ConfigContract.qml
+  TrayContract.qml            invoke(): validate() in the contract, then the model's act()
 presentation/
   Bar.qml                     PanelWindow per screen; edge from config; one Loader slot per contract
   debug/DebugItem.qml         generic: renders any Contract as text (level marker, label, state)
+  debug/TrayDebug.qml         tray: icons and clicks (the generic view can't show either)
   real/                       empty until visuals are in scope
 tests/
-  static.sh                   layer/pure/rest checks, node tests, qmllint count
+  static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
+  scripts/promote-rollback.sh promote/rollback in a throwaway repo
+  headless/sni-item.py        a test SNI item (PyGObject) for the tray checks
   contract/ model/ config/    node tests (*.test.mjs)
   headless/run.sh driver.mjs  Tier A under headless Sway (see validation)
 ```
@@ -74,7 +80,7 @@ gets its own debug file only if the generic view hides something it needs to sho
 | `level` | `normal` \| `notice` \| `warning` \| `critical` | how loudly the presentation may speak |
 | `label` | string | shortest glanceable text (what the debug bar prints) |
 | `detail` | object | named fields below; always has `error` (string, empty unless `state` is `error` or `unavailable`) |
-| `actions` | list of `{id, label, enabled}` | invoked via `contract.invoke(id, arg)`; empty for every Stage 1 component |
+| `actions` | list of `{id, label, enabled}` | invoked via `contract.invoke(id, arg)`; empty for every Stage 1 component; the tray has four |
 
 Shared states, which never overlap:
 - **`loading`**: started, with no usable answer yet. This includes startup emptiness: the
@@ -198,6 +204,33 @@ unit-tested like `derive()`.
   the dispatcher-syntax check.
 - **Trigger:** compositor events through the adapter. No polling.
 
+### Tray (Stage 2)
+- **Host:** `Quickshell.Services.SystemTray`. Touching the singleton registers
+  `org.kde.StatusNotifierWatcher` if the name is free, and a host with whoever owns it
+  (headless: the shell owned the watcher; items started before it registered once it
+  appeared). Items arrive by D-Bus signals; no polling.
+- **States:** `loading` (no items and the probe hasn't answered), `ok` (≥ 1 item),
+  `empty` (none), `error` (the probe failed: no watcher, no host registered, or no answer
+  by `processMs`). No `unavailable`: Quickshell can't report "SNI unsupported".
+- **Probe:** Quickshell only logs watcher/host failures. So 1.5 s after start (the
+  registration is asynchronous), one `busctl --user get-property
+  org.kde.StatusNotifierWatcher … IsStatusNotifierHostRegistered` with a deadline of
+  `processMs` (busctl's own timeout is half that). `b true` → fine; anything else → `error`
+  naming the cause. Once only: if the watcher's owner changes later, nothing notices
+  (*known gap*; a restart re-probes).
+- **Fields:** `items: [{key, id, title, status (active|passive|needsAttention), icon,
+  tooltip, hasMenu, onlyMenu}]`. `key` is `<id>#<n>` (n counts repeats of an id), so a
+  stale key from a click fails explicitly instead of hitting another item.
+- **Label:** the item count. **Level:** `notice` if any item needs attention.
+- **Actions:** `activate`, `secondaryActivate`, `scroll {delta, horizontal}`, `menu
+  {window, x, y}`, each with `{key}`. `menu` is enabled only if some item has one. The
+  pure `validate()` (tested in node) checks id, enablement, key and arguments; then
+  `TrayModel.act()` calls the item. `menu` needs the bar's window, which the presentation
+  passes in: the one place a visual object crosses into the model, as an opaque handle.
+- **Debug view:** `TrayDebug.qml`, one 24 px icon per item. Left click activates (opens
+  the menu for menu-only items), right click opens the menu, middle is secondary, wheel
+  scrolls. With no items it shows the generic text.
+
 ## Compositor adapter
 Each adapter exposes one plain `value` (what the workspace contract reads), plus
 `canActivate`:
@@ -282,7 +315,7 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 - Nothing fails silently; the debug bar shows the `config` contract.
 ```json
 {
-  "bar":        { "edge": "left", "thickness": 40 },
+  "bar":        { "edge": "left", "thickness": 56 },
   "presentation": { "default": "debug", "overrides": { "clock": "debug" } },
   "compositor": "auto",
   "workspaces": { "count": 6, "names": [] },
@@ -349,7 +382,11 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | UPower (`UPower.displayDevice`, `devices`, `onBattery`; `PowerProfiles`) | **verified** (types file, probe) | **`percentage` is 0–1** (the probe read `1` at 100 %). `timeToEmpty` read `1522799` while fully charged on AC, so it is ignored unless discharging. `ready` is false until `GetAll` returns. |
 | Networking (`Networking.devices`, `backend`, `wifiEnabled` (rw), `connectivity`, `canCheckConnectivity`; `WifiDevice`, `WiredDevice`, `WifiNetwork.signalStrength`) | **verified** (types file, probe) | NM backend only (`NetworkBackendType`: `None`, `NetworkManager`). Lazy: devices are empty until NM answers. |
 | PipeWire (`Pipewire.defaultAudioSink`, `PwNodeAudio.volume`/`muted`, `PwObjectTracker`) | **verified** (types file, probe) | Node audio properties need a `PwObjectTracker` binding. |
-| SystemTray (`SystemTray.items`, `SystemTrayItem`, `menu` via DBusMenu, `QsMenuAnchor`) | **verified** (types file, probe saw 1 item) | |
+| SystemTray (`SystemTray.items`, `SystemTrayItem`, `menu` via DBusMenu, `QsMenuAnchor`) | **verified** (types file; headless runs, Stage 2) | Item: `id`, `title`, `status` (`Status.Passive/Active/NeedsAttention`), `category`, `icon` (a URL, e.g. `image://qspixmap/…` for an IconPixmap), `tooltipTitle`, `tooltipDescription`, `hasMenu`, `onlyMenu`, `menu`; `activate()`, `secondaryActivate()`, `scroll(int delta, bool horizontal)`, `display(QObject parentWindow, int relativeX, int relativeY)`. The shell owned the watcher on a private bus; an item that started first registered when it appeared. Activate/SecondaryActivate/Scroll and the menu's GetLayout reached a PyGObject test item. |
+| `//@ pragma UseQApplication` | **verified** (headless run, 0.3.2) | Needed for `display()`: without it Quickshell logs "Cannot display PlatformMenuEntry as quickshell was not started in QApplication mode". With it, the menu is fetched. *Cost not measured* (QtWidgets is loaded). |
+| Tray menu popup on a layer surface | **not verified** | Opened over IPC (no input event), Qt logs "Failed to create grabbing popup … parent window has received input", then "Cannot attach popup … not an xdg_popup". Wayland grants a grabbing popup only right after input, so this is expected over IPC. Whether a real right-click opens it on Hyprland: manual check. |
+| Process `exited` vs `StdioCollector` | **verified** ([process.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/process.cpp), [datastream.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/io/datastream.cpp)) | `Process::onFinished` calls the stdout/stderr parsers' `streamEnded()` before `emit exited`, so `text` is final in `onExited`. *Inference:* Qt has drained the pipe before `finished`. |
+| Types in files loaded by `Loader.setSource` | **observed** (0.3.2) | Inside `presentation/debug/TrayDebug.qml` (reached only via `setSource` from `Bar.qml`), the sibling `DebugItem` was "not a type", with or without `import "."`. *Inference:* Quickshell's scanner resolves types for files it scanned at load. Workaround: load siblings by URL (`Loader.setSource("DebugItem.qml")`). |
 | `NotificationServer` | **verified** (types file only) | Not instantiated: the running Illuminated shell owns `org.freedesktop.Notifications`. |
 | `PolkitAgent` / `AuthFlow` | **verified** (types file only) | Not instantiated; registering one would compete with the live session's agent. |
 | `WlSessionLock` / `WlSessionLockSurface`, `PamContext` | **verified** (types file, probe on Sway) | `secure` turns true once the compositor confirms the lock. Lock and unlock by property work. |
@@ -389,13 +426,17 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 1. **The Qt ABI mismatch is live.** Quickshell 0.3.2 warns on every start: "built against Qt
    6.12.0 but the system has updated to Qt 6.12.1… likely to cause crashes". It needs a
    package rebuild by the owner. Until then, a crash may be the package rather than our code.
+   (Stage 2: `qs --version` doesn't print it, but every launch still logs it. The daily
+   shell runs under systemd with crash restarts for this reason.)
 2. **Hyprland switching:** ext-workspace refuses activation on Hyprland
    (`canActivate: false`), and the Lua-mode dispatcher syntax is unverified. Stage 1 is
    read-only on every compositor. Hyprland switching waits for a manual syntax check.
 3. **MangoWC is untested.** It isn't installed here, and Codex's cloud can't run it. The
    ext-workspace path is exercised on Sway, which only stands in for it.
-4. **Session-bus singletons collide with the running shell.** Notifications, the SNI
-   watcher/host and the polkit agent are owned by the Illuminated shell (pid 555). Testing
+4. **Session-bus singletons collide with the running shell.** *Stage 2:* after the cutover
+   shellf owns the SNI watcher and host; notifications are mako's (interim, see
+   docs/cutover.md); nothing runs a polkit agent (Illuminated's was off too). Before it,
+   notifications were owned by the Illuminated shell. Testing
    these needs `dbus-run-session` under headless Sway. Polkit is per logind session, so a
    real test means swapping shells: a manual, owner-run check.
 5. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides

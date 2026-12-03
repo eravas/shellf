@@ -1,0 +1,93 @@
+#!/bin/sh
+# Read-only health check of the live shell. Run it after logging in (and whenever in doubt).
+#   scripts/check-live        Exit 0 all good, 1 something failed (each line says what).
+# Changes nothing: systemctl/journalctl queries, `qs ipc ... dump`, `hyprctl -j` queries.
+set -u
+UNIT=shellf.service
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/shellf
+fail=0
+ok() { printf 'ok   %s\n' "$*"; }
+bad() { printf 'FAIL %s\n' "$*"; fail=1; }
+info() { printf 'info %s\n' "$*"; }
+
+# Python snippets, quoted heredocs so nothing in them needs shell escaping.
+PY_DUMP=$(cat <<'EOF'
+import json, sys
+d = json.load(sys.stdin); bad = 0
+for k in ("clock", "battery", "network", "tray", "config"):
+    c = d.get(k) or {}
+    good = c.get("state") not in (None, "", "loading") and c.get("label", "") != ""
+    bad |= not good
+    err = c.get("detail", {}).get("error")
+    print("ok  " if good else "FAIL", f"{k}: {c.get('state')} / {c.get('label')}" + (f" ({err})" if err else ""))
+for w in d.get("workspaces", []):
+    good = w["state"] not in ("", "loading", "error")
+    bad |= not good
+    print("ok  " if good else "FAIL", f"workspace {w['output']}: {w['state']} slot {w['detail'].get('slot')}")
+print("info", f"compositor {d['compositor']}, edge {d['edge']}, thickness {d['thickness']}, screens {d['screens']}")
+sys.exit(bad)
+EOF
+)
+PY_MONITORS=$(cat <<'EOF'
+import json, sys
+edge, t = sys.argv[1], int(sys.argv[2]); bad = 0
+for m in json.load(sys.stdin):
+    l, top, r, b = m["reserved"]
+    good = (l if edge == "left" else r) == t and (r if edge == "left" else l) == 0
+    bad |= not good
+    print("ok  " if good else "FAIL", f"{m['name']} reserved {m['reserved']} (want {t} px on the {edge})")
+sys.exit(bad)
+EOF
+)
+
+if systemctl --user is-active -q $UNIT; then ok "$UNIT active"; else bad "$UNIT is $(systemctl --user is-active $UNIT) (journalctl --user -u shellf -b)"; fi
+[ "$(systemctl --user is-enabled $UNIT 2>/dev/null)" = enabled ] && ok "$UNIT enabled" || bad "$UNIT not enabled"
+pid=${SHELLF_PID:-$(systemctl --user show -p MainPID --value $UNIT)}   # SHELLF_PID: check a dev instance
+info "pid $pid, restarts since boot: $(systemctl --user show -p NRestarts --value $UNIT), worktree at $(git -C "$HOME/.local/share/shellf-live" log -1 --format='%h %s' 2>/dev/null)"
+
+dump=$( [ "${pid:-0}" != 0 ] && timeout 5 qs ipc --pid "$pid" call shellf dump 2>/dev/null )
+if [ -n "$dump" ]; then
+    # Every component present and settled (not loading), workspace on every screen.
+    printf '%s' "$dump" | python3 -I -c "$PY_DUMP" || fail=1
+    edge=$(printf '%s' "$dump" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["edge"], d["thickness"])')
+else
+    bad "shellf does not answer IPC (pid ${pid:-none})"; edge=""
+fi
+
+if timeout 5 hyprctl -j version >/dev/null 2>&1; then
+    e=$(timeout 5 hyprctl -j configerrors | tr -d ' \n\t')
+    { [ "$e" = '[]' ] || [ "$e" = '[""]' ]; } && ok "hyprctl configerrors empty" || bad "hyprctl configerrors: $e"
+    # One shellf layer per monitor, and each monitor's reserved area on the configured edge.
+    timeout 5 hyprctl -j layers | python3 -I -c '
+import json, sys
+layers = json.load(sys.stdin); bad = 0
+for mon, v in layers.items():
+    names = [l["namespace"] for lvl in v["levels"].values() for l in lvl]
+    good = "shellf" in names; bad |= not good
+    print(("ok  " if good else "FAIL"), f"layer shellf on {mon}" + ("" if good else f" (layers: {names})"))
+    old = [n for n in names if n.startswith("illuminated")]
+    if old: print("FAIL", f"Illuminated layers still on {mon}: {old}"); bad = 1
+sys.exit(bad)' || fail=1
+    if [ -n "$edge" ]; then
+        timeout 5 hyprctl -j monitors | python3 -I -c "$PY_MONITORS" $edge || fail=1
+    fi
+else
+    info "Hyprland not answering; compositor checks skipped"
+fi
+
+pgrep -u "$(id -u)" -f "illuminated/quickshell/shell.qml" >/dev/null && bad "Illuminated is running too" || ok "Illuminated not running"
+w=$(busctl --user status org.kde.StatusNotifierWatcher 2>/dev/null | sed -n 's/^PID=//p')
+[ -n "$w" ] && [ "$w" = "$pid" ] && ok "tray watcher owned by shellf" || bad "tray watcher owner: ${w:-nobody} (shellf is $pid)"
+n=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^Comm=//p')
+case "$n" in
+    mako) ok "notifications: mako running" ;;
+    "") if [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" = masked ]; then bad "notifications: no daemon, and mako is masked"
+        else ok "notifications: mako not started yet (starts on the first notification)"; fi ;;
+    *) info "notifications owned by $n" ;;
+esac
+j=$(journalctl --user -u $UNIT -b -p warning -o cat --no-pager 2>/dev/null | grep -v 'built against Qt' | grep -c .)
+[ "$j" = 0 ] && ok "journal: no warnings this boot (Qt ABI warning excepted)" || info "journal: $j warning lines this boot: journalctl --user -u shellf -b -p warning"
+[ -e "$STATE/cutover-active" ] && info "cutover active; undo: $STATE/uncutover"
+
+[ $fail = 0 ] && echo "check-live: all good" || echo "check-live: FAILED (undo: $STATE/uncutover)"
+exit $fail
