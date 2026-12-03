@@ -9,7 +9,7 @@ Owns org.freedesktop.PolicyKit1 and exports the Authority calls an agent makes
 (RegisterAuthenticationAgent[WithOptions], UnregisterAuthenticationAgent, the two
 AuthenticationAgentResponse calls) plus its properties. Every event is appended to
 <events-log> as one JSON line. Reads commands from stdin, one per line:
-  begin <cookie> <uid> <action-id> <message...>   BeginAuthentication on the agent (async;
+  begin <cookie> <uid|g:gid> <action-id> <message...>   BeginAuthentication on the agent (async;
                                                   its reply or error is logged as "reply")
   cancel <cookie>                                 CancelAuthentication on the agent
   quit                                            exit
@@ -104,8 +104,11 @@ def on_stdin(channel, cond):
         return False
     words = line.split(maxsplit=4)
     if words[0] == "begin" and len(words) >= 5:
-        cookie, uid, action = words[1], int(words[2]), words[3]
-        identity = ("unix-user", {"uid": GLib.Variant("u", uid)})
+        cookie, who, action = words[1], words[2], words[3]
+        # "g:<gid>" sends a unix-group identity (polkitd itself expands groups to users;
+        # only for the upstream repro of Quickshell's synchronous-failure recursion).
+        uid = int(who[2:]) if who.startswith("g:") else int(who)
+        identity = ("unix-group", {"gid": GLib.Variant("u", uid)}) if who.startswith("g:") else ("unix-user", {"uid": GLib.Variant("u", uid)})
         call_agent("BeginAuthentication",
                    GLib.Variant("(sssa{ss}sa(sa{sv}))",
                                 (action, words[4].strip(), "dialog-password", {}, cookie, [identity])),
