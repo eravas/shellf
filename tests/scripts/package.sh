@@ -36,8 +36,10 @@ check "wrapper: ipc → qs ipc -p /usr/share/shellf …" 'grep -qx "qs ipc -p /u
 PATH="$T/bin:$PATH" SHELLF_ROOT=/x/checkout sh "$D/usr/bin/shellf" ipc call shellf dump
 check "wrapper: SHELLF_ROOT points it at another tree" 'grep -qx "qs ipc -p /x/checkout call shellf dump" "$T/qs.log"'
 check "wrapper: --help, and an unknown argument → 2" 'sh "$D/usr/bin/shellf" --help | grep -q "shellf ipc" && { sh "$D/usr/bin/shellf" bogus 2>/dev/null; [ $? = 2 ]; }'
-PATH="$T/bin:$PATH" sh "$D/usr/share/shellf/scripts/lock-cmd"; rc=$?
-check "lock-cmd (installed): asks the tree it lives in, exit 0 on locking" '[ $rc = 0 ] && grep -qx "qs ipc -p $D/usr/share/shellf call shellf lock" "$T/qs.log"'
+# lock-cmd also waits for the confirmed marker (Stage 10e): a confirmed one is already there.
+mkdir -p "$T/run" && echo locked > "$T/run/locked"
+PATH="$T/bin:$PATH" SHELLF_RUNTIME_DIR="$T/run" sh "$D/usr/share/shellf/scripts/lock-cmd"; rc=$?
+check "lock-cmd (installed): asks the tree it lives in, exit 0 on a confirmed lock" '[ $rc = 0 ] && grep -qx "qs ipc -p $D/usr/share/shellf call shellf lock" "$T/qs.log"'
 
 # ---- a real build of the committed HEAD
 if command -v makepkg >/dev/null 2>&1; then

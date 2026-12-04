@@ -66,8 +66,13 @@ systemctl --user daemon-reload
 sig=$(hypr_sig)
 if [ -n "$(ill_pid)" ]; then
     say "Illuminated is already running (pid $(ill_pid))"
+elif [ -z "$sig" ] && command -v mmsg >/dev/null 2>&1 && timeout 3 mmsg get version >/dev/null 2>&1; then
+    # MangoWC (the same probe as scripts/lib/compositor.sh; this copy must stay standalone).
+    # Starting Illuminated as mango's child isn't automated (mmsg's spawn isn't verified):
+    # its restored snippet starts it at the next mango login.
+    warn "MangoWC session: Illuminated isn't started now. Next login, or from a terminal: $ILL start &"
 elif [ -z "$sig" ]; then
-    say "Hyprland isn't running here; the restored autostart starts Illuminated at the next login."
+    say "Neither Hyprland nor MangoWC answers here; the restored autostart starts Illuminated at the next login."
 else
     export HYPRLAND_INSTANCE_SIGNATURE=$sig
     # cp -p restored the old mtimes, and Hyprland's autoreload ignores that (seen in the

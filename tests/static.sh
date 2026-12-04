@@ -117,11 +117,16 @@ else say "FAIL deps:"; echo "$out" | grep -E '^kind|MISSING|STALE|UNRESOLVED|^de
 if out=$(bash tests/scripts/install-sandbox.sh 2>&1); then say "ok   install.sh sandbox ($(echo "$out" | tail -1))"
 else say "FAIL install.sh sandbox:"; echo "$out" | grep -A1 '^FAIL'; fail=1; fi
 
+# scripts/lib/compositor.sh: the dev scripts pick the compositor as the shell does (Stage 10e).
+if out=$(sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   compositor lib ($(echo "$out" | tail -1))"
+else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi
+
 # shellcheck (warnings and errors) on the install script, the package scripts and the
 # shell scripts shellf ships. Skipped when shellcheck isn't installed.
 if command -v shellcheck >/dev/null 2>&1; then
     if out=$(shellcheck -S warning -x install.sh scripts/build-package scripts/lock-cmd dist/shellf dist/install-tree.sh \
-            model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
+            model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh \
+            scripts/check-live scripts/cutover scripts/lib/compositor.sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
     else say "FAIL shellcheck:"; echo "$out" | head -30; fail=1; fi
 else
     say "info shellcheck not installed (install.sh and the shipped scripts not linted)"

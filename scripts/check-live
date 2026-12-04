@@ -1,8 +1,13 @@
 #!/bin/sh
 # Read-only health check of the live shell. Run it after logging in (and whenever in doubt).
 #   scripts/check-live        Exit 0 all good, 1 something failed (each line says what).
-# Changes nothing: systemctl/journalctl queries, `qs ipc ... dump`, `hyprctl -j` queries.
+# Changes nothing: systemctl/journalctl queries, `qs ipc ... dump`, and read-only compositor
+# queries (`hyprctl -j` on Hyprland, `mmsg get` and `mango -c … -p` on MangoWC). Which
+# compositor: scripts/lib/compositor.sh, the shell's own table; with none or an unknown one
+# the compositor checks are skipped and the output says so.
 set -u
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+. "$REPO/scripts/lib/compositor.sh"
 UNIT=${SHELLF_UNIT:-shellf.service}   # SHELLF_UNIT: point the unit checks at another unit (tests)
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/shellf
 fail=0
@@ -97,9 +102,12 @@ else
     bad "shellf does not answer IPC (pid ${pid:-none})"; edge=""
 fi
 
-if timeout 5 hyprctl -j version >/dev/null 2>&1; then
-    e=$(timeout 5 hyprctl -j configerrors | tr -d ' \n\t')
-    { [ "$e" = '[]' ] || [ "$e" = '[""]' ]; } && ok "hyprctl configerrors empty" || bad "hyprctl configerrors: $e"
+from_dump=$( [ -n "$dump" ] && printf '%s' "$dump" | python3 -I -c 'import json,sys; w=json.load(sys.stdin).get("workspaces") or [{}]; print(w[0].get("detail", {}).get("compositor", ""))' 2>/dev/null)
+kind=$(compositor_kind "$from_dump")
+info "compositor: $kind${from_dump:+ (shellf selected $from_dump)}"
+case $kind in
+hyprland)
+    if e=$(compositor_config_errors hyprland); then ok "hyprctl configerrors empty"; else bad "hyprctl configerrors: $e"; fi
     # One shellf layer per monitor, and each monitor's reserved area on the configured edge.
     timeout 5 hyprctl -j layers | python3 -I -c '
 import json, sys
@@ -114,9 +122,19 @@ sys.exit(bad)' || fail=1
     if [ -n "$edge" ]; then
         timeout 5 hyprctl -j monitors | python3 -I -c "$PY_MONITORS" $edge || fail=1
     fi
-else
-    info "Hyprland not answering; compositor checks skipped"
-fi
+    ;;
+mango)
+    e=$(compositor_config_errors mango); r=$?
+    if [ $r = 0 ]; then ok "mango -c … -p: config parses"; elif [ $r = 1 ]; then bad "mango config errors: $e"; else info "mango config not checked"; fi
+    compositor_has_layer mango shellf; r=$?
+    if [ $r = 0 ]; then ok "layer shellf listed by mmsg get all-layers"
+    elif [ $r = 1 ]; then bad "no layer shellf in mmsg get all-layers (the format is unverified: read its output)"
+    else info "mmsg get all-layers did not answer; layer check skipped"; fi
+    info "MangoWC: the reserved-area check is Hyprland-only here (not checked)"
+    ;;
+none) info "compositor none (shellf has no workspace IPC: the dwl path): compositor checks skipped" ;;
+*) info "compositor $kind: no compositor checks for it; skipped" ;;
+esac
 
 # Exact command line, as cutover/uncutover match it: a loose -f pattern also matched any
 # shell whose own command line merely mentioned the path (a false FAIL, seen in Stage 2).
