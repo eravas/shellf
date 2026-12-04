@@ -3,6 +3,8 @@
 //
 // Enum numbers are from the Quickshell 0.3.2 source (see architecture.md, API notes).
 
+import { stepTarget } from "./levels.mjs";
+
 export const UPOWER_STATES = [
   "Unknown", "Charging", "Discharging", "Empty",
   "FullyCharged", "PendingCharge", "PendingDischarge",
@@ -113,10 +115,9 @@ export const POWER_PROFILES = ["power-saver", "balanced", "performance"];
 
 // A level step in whole percent, for volume and brightness. Clamped to [min, max], except
 // that a step up never lowers a level already above max (PipeWire volume can exceed 100 %).
+// Kept for its callers and tests; the rule itself is levels.mjs stepTarget().
 export function stepPercent(current, delta, min = 0, max = 100) {
-  const cur = Math.round(current);
-  if (delta > 0 && cur >= max) return cur;
-  return Math.min(max, Math.max(min, cur + delta));
+  return stepTarget(current, delta, { min, max });
 }
 
 // `wpctl get-volume <node>` → "Volume: 0.47" or "Volume: 0.47 [MUTED]".

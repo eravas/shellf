@@ -1,6 +1,7 @@
 #!/bin/sh
 # Test stub for wpctl (headless harness): keeps the default sink's volume and mute in
 # $SHELLF_STUB_DIR and records every call. `touch $SHELLF_STUB_DIR/wpctl.fail` makes it fail.
+# `echo 6 > $SHELLF_STUB_DIR/slow-set` makes set-volume take 6 s (the coalescing test).
 d=${SHELLF_STUB_DIR:?}
 echo "wpctl $*" >> "$d/calls.log"
 [ -f "$d/wpctl.fail" ] && { echo "stub wpctl: failing on purpose" >&2; exit 1; }
@@ -11,7 +12,7 @@ mute=$(cat "$d/mute$sfx" 2>/dev/null || echo 0)
 case "$1" in
     get-volume) if [ "$mute" = 1 ]; then echo "Volume: $vol [MUTED]"; else echo "Volume: $vol"; fi ;;
     inspect) printf 'id 42, type PipeWire:Interface:Node\n  * node.description = "%s"\n' "$desc" ;;
-    set-volume) echo "$3" > "$d/volume$sfx" ;;
+    set-volume) [ -f "$d/slow-set" ] && sleep "$(cat "$d/slow-set")"; echo "$3" > "$d/volume$sfx" ;;
     set-mute) [ "$3" = toggle ] && echo $((1 - mute)) > "$d/mute$sfx" ;;
     *) echo "stub wpctl: unsupported: $*" >&2; exit 2 ;;
 esac

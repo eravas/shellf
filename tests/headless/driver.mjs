@@ -825,6 +825,14 @@ function virtualPointer() {
     await waitFor(() => (p.out.match(/^ok$/gm) ?? []).length > n, 3000);
     await sleep(250);
   };
+  const cmd = async (line, ms = 5000) => {
+    const n = (p.out.match(/^ok$/gm) ?? []).length;
+    p.stdin.write(line + "\n");
+    await waitFor(() => (p.out.match(/^ok$/gm) ?? []).length > n, ms);
+    await sleep(250);
+  };
+  p.drag = (x1, y1, x2, y2, steps = 10) => cmd(`drag ${x1} ${y1} ${x2} ${y2} ${steps}`);
+  p.wheel = (x, y, notches) => cmd(`wheel ${x} ${y} ${notches}`);
   return p;
 }
 
@@ -2284,6 +2292,106 @@ async function frameEqualUpdate() {
   }
 }
 
+// ---- Stage 10c item 10: the absolute level set. Volume and microphone through the wpctl
+// fallback (PipeWire is unreachable here), brightness through brightnessctl; both stubbed.
+// processMs 15 s, so the slowed stub (8 s per write) isn't cut off by Command's deadline.
+async function levelSet() {
+  const T = 56;
+  const cfg = { bar: { edge: "left", thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 15000 }, presentation: { default: "debug" } };
+  const s = new Shell("level-set", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await s.until((d) => d.volume.state === "ok" && d.brightness.state === "ok" && d.microphone.state === "ok", 10000);
+  if (!check("level: volume, microphone and brightness ready (stubs)", r.ms !== null)) { await s.quit(); return; }
+  const calls = () => stubText(s, "calls.log").split("\n").filter(Boolean);
+  const since = (m, re) => calls().slice(m).filter((l) => re.test(l));
+  const SINK = /^wpctl set-volume @DEFAULT_AUDIO_SINK@ /, SOURCE = /^wpctl set-volume @DEFAULT_AUDIO_SOURCE@ /, BL = /^brightnessctl .* set /;
+  const one = async (comp, action, arg, label, re, want) => {
+    const m = calls().length;
+    const ans = inv(s, comp, action, arg);
+    const r1 = await s.until((d) => d[comp].label === label, 4000);
+    await sleep(300);
+    const got = since(m, re);
+    check(`level: ${comp} ${action} ${JSON.stringify(arg)} → ${label}, one set-to-N call`, ans === "ok" && r1.ms !== null && got.length === 1 && got[0].endsWith(want),
+      `${ans} ${r1.d?.[comp].label} ${JSON.stringify(got)}`);
+  };
+  await one("volume", "set", { percent: 33 }, "33%", SINK, " 0.33");
+  await one("volume", "step", { delta: 5 }, "38%", SINK, " 0.38");
+  await one("microphone", "set", { percent: 10 }, "10%", SOURCE, " 0.10");
+  await one("brightness", "set", { percent: 20 }, "20%", BL, " set 20%");
+  await one("brightness", "step", { delta: 5 }, "25%", BL, " set 25%");
+  const refused = [["volume", { percent: 33.5 }], ["volume", { percent: 101 }], ["volume", { percent: "50" }], ["volume", {}], ["volume", { percent: 5, x: 1 }],
+    ["brightness", { percent: 0 }]].filter(([c, a]) => inv(s, c, "set", a) !== "refused");
+  check("level: set refuses floats, strings, out-of-range, missing and extra keys (brightness: 0 below its floor)", refused.length === 0, JSON.stringify(refused));
+
+  // Coalescing: 50 sets while one slowed write runs → the last value, at most two writes.
+  for (const [comp, re, file, conv] of [["volume", SINK, "volume", (v) => (v / 100).toFixed(2)], ["brightness", BL, "brightness", (v) => String(v)]]) {
+    writeFileSync(join(s.stubDir, "slow-set"), "8");
+    const m = calls().length, t0 = Date.now();
+    for (let i = 1; i <= 50; i++) inv(s, comp, "set", { percent: 10 + i });
+    const sent = Date.now() - t0;
+    r = await s.until((d) => d[comp].label === "60%", 25000);
+    rmSync(join(s.stubDir, "slow-set"), { force: true });
+    await sleep(300);
+    const writes = since(m, re);
+    const state = readFileSync(join(s.stubDir, file), "utf8").trim();
+    check(`level: ${comp}: 50 sets in ${sent} ms during one 8 s write → ${writes.length} writes, the last value applied`,
+      r.ms !== null && sent < 8000 && writes.length <= 2 && writes.at(-1).endsWith(conv(60).replace(/^/, file === "volume" ? " " : " set ") + (file === "volume" ? "" : "%"))
+      && state === conv(60), `${JSON.stringify(writes)} state ${state}`);
+  }
+
+  // The debug slider (common/LevelSlider): keys, click, drag, wheel, and an outside change.
+  inv(s, "volume", "set", { percent: 40 });
+  await s.until((d) => d.volume.label === "40%", 4000);
+  ipc(s, "popover", "volume", "HEADLESS-1");
+  r = await s.until((d) => popInfo(d).open === "volume" && popInfo(d).body, 3000);
+  await sleep(500);
+  const pi = popInfo(r.d);
+  const sx = T + pi.side + Math.round(pi.body.x), sy = Math.round(pi.top + pi.body.y), sw = Math.round(pi.body.width), shh = 22;
+  // Where the handle is drawn: the black run on a row above the track line.
+  const handle = (name) => {
+    const img = shot(name, "HEADLESS-1");
+    let a = -1, b = -1;
+    for (let x = sx + 4; x < sx + sw - 4; x++) { const [R, G, B] = img.px(x, sy + 6); if (R + G + B < 150) { if (a < 0) a = x; b = x; } }
+    return a < 0 ? null : ((a + b) / 2 + 4 - (sx + 4)) / (sw - 8);
+  };
+  const at = async (label, how, name) => {
+    const r2 = await s.until((d) => d.volume.label === `${label}%`, 4000);
+    await sleep(400);
+    const f = handle(`level-${name}`);
+    check(`level slider: ${how} → ${label}%, handle drawn at ${f === null ? "?" : f.toFixed(2)}`, r2.ms !== null && f !== null && Math.abs(f - label / 100) < 0.03, r2.d?.volume.label);
+  };
+  await at(40, "opens at the contract's level", "open");
+  sh("wtype", ["-s", "300", "-M", "shift", "-k", "Tab", "-m", "shift"]);   // from the first button back to the slider
+  await sleep(300);
+  key("Home"); await at(0, "Home", "home");
+  key("Up"); await at(5, "Up (the up role)", "up");
+  key("Right"); await at(6, "Right (+1 through set)", "right");
+  key("Left"); await at(5, "Left (−1)", "left");
+  key("End"); await at(100, "End", "end");
+  key("Down"); await at(95, "Down (the down role)", "down");
+  const vp = virtualPointer();
+  await waitFor(() => /ready/.test(vp.out), 5000);
+  const px = (f) => Math.round(sx + 4 + (sw - 8) * f);
+  await vp.click(px(0.25), sy + shh / 2);
+  await at(25, "click at a quarter", "click");
+  await vp.drag(px(0.25), sy + shh / 2, px(0.75), sy + shh / 2, 12);
+  await at(75, "drag to three quarters", "drag");
+  await vp.wheel(px(0.5), sy + shh / 2, 2);
+  await at(85, "wheel up two notches (the up role, 5 % each)", "wheel");
+  vp.stdin.end();
+  // An outside change: the stub's level edited, then re-read (the wpctl fallback reads after
+  // its own actions; toggling mute twice is one). The slider follows: it keeps no copy.
+  writeFileSync(join(s.stubDir, "volume"), "0.42\n");
+  inv(s, "volume", "toggleMute");
+  await s.until((d) => d.volume.state === "muted", 4000);
+  inv(s, "volume", "toggleMute");
+  await s.until((d) => d.volume.state === "ok", 4000);
+  await at(42, "an outside change moves it", "outside");
+  ipc(s, "popover", "volume", "HEADLESS-1");
+  const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/, /shellf: (volume|brightness) set: /]);
+  check("level: no unexpected warnings or errors", bad.length === 0, bad.slice(0, 4).join(" | "));
+  await s.quit();
+}
+
 // Motion policy: after every transition once, a skin settles back to its idle cost.
 // Voluntary context switches of all the instance's threads over 30 s (as the Timer note in
 // the API notes): idle baseline first, then the transitions, a pause, then 30 s again.
@@ -2435,7 +2543,7 @@ async function guards(udevBefore) {
 
 let UDEV_BEFORE = "0";
 const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverExpand, popoverCompare,
-  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate };
+  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet };
 // ONLY=a,b: those sections, in that order.
 const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(() => SECTIONS[n]()), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
 Promise.resolve()
@@ -2462,6 +2570,7 @@ Promise.resolve()
   .then(unlockHold)
   .then(lockContainment)
   .then(frameEqualUpdate)
+  .then(levelSet)
   .then(() => process.env.QUICK === "1" ? null : motionPolicy())
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })

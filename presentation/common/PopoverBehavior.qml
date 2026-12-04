@@ -108,6 +108,10 @@ PanelWindow {
         const key = P.actionsKey(ordered);
         const same = key === actionsKey;
         actionsKey = key;
+        // Focus in the body (a look's slider, Stage 10c) stays there while the list is the same:
+        // a slider's own `set` re-derives the contract on every step. `focus`, not activeFocus
+        // (the window loses the keyboard briefly; see info()).
+        if (same && bodyLd.focus) return;
         if (visible) Qt.callLater(() => focusRow(P.focusAfter(ordered, same, focusIndex)));
     }
     onVisibleChanged: if (visible) { idle.restart(); Qt.callLater(() => focusRow(P.focusAfter(ordered, false, 0))); } else idle.stop()
@@ -124,6 +128,8 @@ PanelWindow {
             placement: placement, anchor: anchorRect, top: at.top, side: at.side,
             width: implicitWidth, height: implicitHeight, contentHeight: col.implicitHeight,
             viewHeight: flick.height, scrollY: flick.contentY,
+            // The body delegate's rect in window coordinates (tests: where a look put a slider).
+            body: (() => { const b = bodyLd.mapToItem(null, 0, 0); return { x: b.x, y: b.y, width: bodyLd.width, height: bodyLd.height }; })(),
             focus: focused ? focused.id + (focused.arg !== undefined ? " " + JSON.stringify(focused.arg) : "") : "",
             focusInView: focused !== null && y >= flick.contentY && y + b.height <= flick.contentY + flick.height,
         };

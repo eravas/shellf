@@ -4,12 +4,14 @@ no input devices (so its seat has no pointer and `seat … cursor press` reaches
 
   vpointer.py <width> <height>      (reads commands on stdin; WAYLAND_DISPLAY from the env)
     click <x> <y> [left|right|middle]   move there (absolute, in layout pixels) and click
+    drag <x1> <y1> <x2> <y2> [steps]   press at 1, move to 2 in steps (default 10), release
+    wheel <x> <y> <notches>            move there, then scroll: notches > 0 up (away), < 0 down
     quit
 
 Speaks the Wayland wire protocol directly (no client library): binds wl_seat and
 zwlr_virtual_pointer_manager_v1 (wlr-protocols, version 1), creates one virtual pointer
-and sends motion_absolute / button / frame. Prints "ready" once the pointer exists, and
-"ok" after each click.
+and sends motion_absolute / button / axis / frame. Prints "ready" once the pointer exists,
+and "ok" after each command.
 """
 import os
 import socket
@@ -111,4 +113,38 @@ for line in sys.stdin:
         send(pointer, 2, struct.pack("<III", ms(), button, 0))     # released
         send(pointer, 4)
         roundtrip()
+        print("ok", flush=True)
+    elif words[0] == "drag":
+        x1, y1, x2, y2 = (int(w) for w in words[1:5])
+        steps = int(words[5]) if len(words) > 5 else 10
+        def move(x, y):
+            send(pointer, 1, struct.pack("<IIIII", ms(), x, y, W, H))
+            send(pointer, 4)
+            roundtrip()
+        move(x1, y1)
+        time.sleep(0.15)
+        send(pointer, 2, struct.pack("<III", ms(), 0x110, 1))
+        send(pointer, 4)
+        roundtrip()
+        for i in range(1, steps + 1):
+            time.sleep(0.04)
+            move(x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps)
+        time.sleep(0.05)
+        send(pointer, 2, struct.pack("<III", ms(), 0x110, 0))
+        send(pointer, 4)
+        roundtrip()
+        print("ok", flush=True)
+    elif words[0] == "wheel":
+        x, y, n = int(words[1]), int(words[2]), int(words[3])
+        send(pointer, 1, struct.pack("<IIIII", ms(), x, y, W, H))
+        send(pointer, 4)
+        roundtrip()
+        time.sleep(0.15)
+        for _ in range(abs(n)):
+            d = -1 if n > 0 else 1   # Wayland: negative is up (away); Qt reports it as +120
+            send(pointer, 5, struct.pack("<I", 0))                                      # axis_source: wheel
+            send(pointer, 7, struct.pack("<IIii", ms(), 0, d * 15 * 256, d))            # axis_discrete (vertical)
+            send(pointer, 4)
+            roundtrip()
+            time.sleep(0.1)
         print("ok", flush=True)

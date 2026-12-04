@@ -5,12 +5,15 @@ import Quickshell
 import Quickshell.Io
 import "lib"
 import "normalize.mjs" as N
+import "levels.mjs" as L
 
 // The backlight, through brightnessctl (bounded runs). No polling: `udevadm monitor`
 // (long-running, kernel uevents only) reports every brightness change, since the kernel
 // emits a `change` uevent on each sysfs write (backlight.c, backlight_generate_event), and
 // each one triggers a re-read. Without udevadm, it re-reads only after its own actions.
 // The floor is 1 %, so a step down never blanks the panel.
+// Levels (Stage 10c): `set {percent}` and `step {delta}` share one path, setPercent(): one
+// `brightnessctl set` in flight, only the newest target waiting (LatestWins), a re-read after.
 Scope {
     id: root
     required property int processMs
@@ -40,15 +43,26 @@ Scope {
             read();
             return "";
         }
-        if (id !== "step") return `unknown brightness action ${id}`;
+        if (id !== "step" && id !== "set") return `unknown brightness action ${id}`;
         if (reading.status !== "ready") return "brightness isn't ready";
-        if (set.busy) return "brightnessctl is busy";
-        const argv = ["brightnessctl", "-m", "--class=backlight", "-d", reading.device, "set", `${N.stepPercent(reading.percent, arg.delta, 1, 100)}%`];
-        set.run(argv, r => {
-            if (r.code !== 0 || r.timedOut) root.lastError = r.timedOut ? `brightnessctl set: no answer within ${set.ms} ms` : `brightnessctl set: ${r.err || "exit " + r.code}`;
-            root.read();
-        });
+        return setPercent(id === "set" ? arg.percent : L.stepTarget(reading.percent, arg.delta, L.BRIGHTNESS));
+    }
+
+    // The one write path for the level, from `set` and from `step`.
+    function setPercent(p) {
+        levelWriter.submit(p);
         return "";
+    }
+    LatestWins {
+        id: levelWriter
+        writer: (t, done) => {
+            const argv = ["brightnessctl", "-m", "--class=backlight", "-d", root.reading.device, "set", `${t}%`];
+            if (!set.run(argv, r => {
+                if (r.code !== 0 || r.timedOut) root.lastError = r.timedOut ? `brightnessctl set: no answer within ${set.ms} ms` : `brightnessctl set: ${r.err || "exit " + r.code}`;
+                done();
+            })) { root.lastError = "brightnessctl set is busy"; done(); }
+        }
+        onSettled: root.read()
     }
 
     Component.onCompleted: read()
