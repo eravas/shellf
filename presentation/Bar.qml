@@ -598,6 +598,7 @@ PanelWindow {
 
                 function load(useDebug) {
                     triedDebug = useDebug;
+                    takesExpanded = false;   // until the new view says (onLoaded)
                     const debugOwn = bar.debugFiles[name];
                     const skin = !useDebug && mode === "skin" && skinUrl !== "";
                     const file = skin ? skinUrl : (debugOwn ?? "debug/DebugItem.qml");
