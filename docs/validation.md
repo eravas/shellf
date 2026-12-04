@@ -5,10 +5,12 @@ can't judge is passed down explicitly, never assumed.
 
 ## Tier A: automatic (headless Sway; Codex cloud or this machine)
 Run: `tests/static.sh` (static checks and node tests), then `tests/headless/run.sh [out-dir]`
-(`QUICK=1` skips the minute-boundary wait, about a minute).
+(`QUICK=1` skips the minute-boundary wait, about a minute, and the motion-policy section, about
+six; `ONLY=a,b` runs those sections only).
 
 Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK
-dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 420 sway`.
+dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 1200 sway`
+(`HEADLESS_TIMEOUT`; 420 until Stage 10b's motion test).
 The sway config `exec`s `tests/headless/driver.mjs`, so the driver and every `qs` it
 starts inherit the nested `WAYLAND_DISPLAY`. Unsetting `HYPRLAND_INSTANCE_SIGNATURE` is
 required: when run from a Hyprland session it is inherited. This tier never touches the
@@ -61,6 +63,10 @@ Always:
     kinds; `Bar.qml` gains `screen.width` (the right bar's x for the anchor rect; same
     opaque `QuickshellScreenInfo` as `height`). The count had drifted to 43 on main since
     the list above was written; the kinds are unchanged.
+  - Stage 10b (39 → 40): `BackgroundHost.qml` `PanelWindow` not creatable (as Bar.qml).
+    Bar.qml's `hiddenBySkin` on `QObject` is gone (the region reads `hidden`); its
+    `screen.width` stays. shell.qml's ids are `activeSkin`, `hooks`, `barPresentation`, not
+    the property names they're passed as (qmllint's id-shadows-member).
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -349,6 +355,58 @@ own private `dbus-daemon`. The plain instance checks both read `off`.
 
 Last full run (stage-5x-polkit-external, this machine): 219/219, exit 0 (clock flip +199 ms).
 
+Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
+every instance):
+- **Static:** the layer rule covers `skins/` and `tests/skins/` (no service, model or
+  `Quickshell.Hyprland` import); no skin file (shipped, test, plain, debug) mentions the
+  session lock, assigns `locked`, `armed` or `held`, or names the unlock action. Node tests:
+  manifests (every error kind, switcher as a warning), layouts, the shipped and test skins'
+  files, the chain (fallback, plain, debug, cycles), bar geometry, `stack()`, `direction()`,
+  config keys (`appearance.skin`, `bar.compact`, `lock.transitionMaxMs` clamped with a
+  notice, `plain` as an alias with a notice).
+- **Fallbacks** (`skinFallbacks`): `bad-manifest` (version 2), `scene-stub-missing` (requires
+  `Shellf.NoSuchModule`), `scene-stub-broken` (a view that doesn't compile), `no-such-skin`:
+  each ends on plain with its reason as the first chain step, and the config contract is
+  `notice`, naming it. The missing-module one: plain's bar, no background, only the skin's
+  own log lines. `presentation: "plain"` → `skin` with one notice per key.
+- **scene-stub** (`skinSceneStub`): its layout's order and groups (power, clock, workspace at
+  the top; volume, battery, network centred; storage, config at the bottom, flush with its
+  padding); every region's rect from its regions object; 48/24 px from its manifest, said in
+  the dump; one background surface in its colour, under the transparent bar. **Compact**
+  (IPC `bar compact`): the exclusive zone goes 48 → 24, a tiled test window's x 48 → 24 and
+  24 px wider; regions move only as the skin sets them (x + 4); toggle/expand back, a bad
+  argument refused. **Hooks:** workspaces 1 → 2 → 6 → 1 of 6 log clockwise,
+  counterclockwise (2 steps), clockwise, equal to `transitions.mjs`; the background marker
+  ends one step right of centre and stays; popoverOpened (with its anchor) then
+  popoverClosed; compactChanged both ways. **Plain:** no background surface (Sway's black
+  shows), today's order, compact keeps 56 (nothing declared).
+- **Unlock hold** (`unlockHold`, the lock test's PAM stack): scene-stub at 1000 ms: released
+  by the view at ≥ 500 and < 1000 ms (seen: 501); scene-stub-stuck: by the deadline at
+  1000–1300 ms (seen: 1003); a lock request during that hold keeps it locked past the
+  deadline, then the password unlocks; `transitionMaxMs: 0` and plain: 0 ms. In the first
+  dump where the model says unlocked, a held unlock still shows `locked`, an unheld one
+  doesn't. In every case `surfacesBuilt` doesn't change between locking and unlocking: the
+  lock was never let go and taken again.
+- **Motion policy** (`motionPolicy`): for debug, plain, scene-stub and scene-stub-animating:
+  settle 15 s, voluntary context switches over 30 s summed per thread (a thread that starts
+  in the window counts in full; a plain sum of the live threads went negative when one
+  exited) (idle), then every
+  transition once (workspace 2 and back, compact and back, the volume popover open and
+  closed, lock and unlock with the test password), 3 s, then 30 s again. Pass: idle ≤ 300
+  (`MOTION_IDLE_CAP`; nothing animates at rest, before any transition either) and after ≤
+  idle + 100 (`MOTION_TOLERANCE`). scene-stub-animating starts an endless animation on its
+  first workspace change (a transition that never ends) and must fail: after > 10 × the
+  tolerance. **Calibration** (Inspiron, three runs of the section, idle → after, in 30 s):
+  debug 4 → 48, 31 → 29, 159 → 26; plain 20 → 29, 17 → 48, 5 → 45; scene-stub 18 → 31,
+  6 → 47, 18 → 21. Largest rise +44, so +100; idle at most 31 except one 159 (the
+  section's first, cold instance after an 8 s settle, since 15 s), so a cap of 300. A
+  running animation: about 22 000 (always-animating variant: 22 096 → 22 093, 21 806 →
+  21 989; the transition-leak variant: 25 → 22 316). The method can't see an animation
+  shorter than the 3 s pause, which is allowed anyway. A fourth run with the per-thread
+  count: debug 25 → 41, plain 53 → 31, scene-stub 24 → 46, transition leak 55 → 22 293.
+- **Unchanged plain:** the full suite as before (one assertion changed: the default mode
+  reads `skin`), and `popoverCompare` against the 10a commit (bar strip included).
+
 Stage 10a specifics (one popover behaviour, `presentation/common/PopoverBehavior.qml`; the
 dump's `popovers[]` now carries the open popover's `placement`, `anchor`, `top`, `side`,
 `height`, `contentHeight`, `viewHeight`, `scrollY`, `focus` (action id and argument) and
@@ -620,6 +678,24 @@ the polkit items apply only with shellf's agent turned on):
   closes and the window does *not* get that click; the next click does.
 - **dnd from the bar:** the bell's popover, "do not disturb": `notify-send x` shows nothing,
   `notify-send -u critical x` pops up; both are in the history.
+
+Stage 10b (skin API; dev instances as above, plus `SHELLF_SKIN_DIRS=~/src/shellf/tests/skins`):
+- **Compact on Hyprland:** with scene-stub (`"appearance": {"skin": "scene-stub"}` in the dev
+  instance's own config), `qs ipc --pid <pid> call shellf bar toggle`: tiled windows reflow to
+  the 24 px zone and back to 48; nothing else on screen moves.
+- **Background on Hyprland:** with scene-stub, the dev instance's flat blue covers hyprpaper's
+  wallpaper and sits under every window (both are Background-layer surfaces: which one is on
+  top between them is the compositor's order, unverified). Quit the dev instance: the
+  wallpaper is back. With plain: no `shellf-background` in `hyprctl -j layers`.
+- **Unlock hold with the real `login` stack** (a dev instance can lock the real session, so
+  only when you're at the machine; lift the idle/lock inhibitor first): scene-stub with
+  `"lock": {"transitionMaxMs": 1000}`, `qs ipc --pid <pid> call shellf lock`, type your
+  password: the screen fades for half a second, then unlocks. `dump` → `lockView.lastHoldMs`
+  about 500, `releasedBy` view.
+- **Suspend still waits for the lock:** with scene-stub on the dev instance standing in as
+  the locker is not possible without changing hypridle's lock_cmd (yours); instead, after the
+  next promotion, close the lid: Hyprland's lock-notify must hold suspend until the lock is
+  up (hypridle `inhibit_sleep = 3`), unchanged by the hold, which only acts after PAM.
 
 Stage 10a (popover behaviour in `common/`; a dev instance, `SHELLF_POLKIT=off
 SHELLF_NOTIFICATIONS=off SHELLF_DRY_RUN=1 qs -p ~/src/shellf`, addressed by its PID):
