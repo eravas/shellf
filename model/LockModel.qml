@@ -25,6 +25,9 @@ import "faillock.mjs" as F
 // - Marker: $XDG_RUNTIME_DIR/shellf/locked while locked (tmpfs, gone at logout). At start an
 //   existing marker re-locks at once: a shellf that restarted while locked takes the lock
 //   back (Hyprland: misc:allow_session_lock_restore). promote/rollback refuse while it exists.
+//   Its text: "locking" from the request, "locked" once the compositor confirmed the lock
+//   (scripts/lock-cmd waits for that, Stage 10e). One writer (LatestWins): writes and the
+//   removal land in order, each replaced atomically (write a temp file, rename).
 // - Caps lock: on Hyprland `hyprctl devices -j` (main keyboard's capsLock), at lock and on a
 //   Caps Lock press; elsewhere the presentation's inference from typed letters.
 // Overrides (tests only): SHELLF_RUNTIME_DIR (marker), SHELLF_LOCK_PAM_DIR +
@@ -81,9 +84,7 @@ Scope {
         lockState = "locking";
         // A lock request during a held unlock: the session lock never went away; keep the marker.
         releasePending = false;
-        markerCmd.run(["sh", "-c", 'mkdir -p "$1" && printf "locked\\n" > "$2"', "sh", runtimeDir, markerPath], r => {
-            if (r.code !== 0) console.warn(`shellf lock: cannot write ${root.markerPath}: ${r.err}`);
-        });
+        markerWriter.submit("locking");
         lockDeadline.restart();
         return "locking";
     }
@@ -102,7 +103,7 @@ Scope {
     function secured(ok) {
         if (ok) {
             lockDeadline.stop();
-            if (lockState === "locking") { lockState = "locked"; readFaillock(); readCaps(); }
+            if (lockState === "locking") { lockState = "locked"; markerWriter.submit("locked"); readFaillock(); readCaps(); }
             return "";
         }
         // Denied, or the compositor ended our lock: never just carry on unlocked. Hand the
@@ -158,7 +159,7 @@ Scope {
         else console.info(`shellf lock: ${why}, but locked again meanwhile; marker kept`);
     }
     function clearMarker() {
-        rmCmd.run(["rm", "-f", "--", markerPath], r => {});
+        markerWriter.submit("");
     }
 
     PamContext {
@@ -289,8 +290,19 @@ Scope {
         onTriggered: if (root.lockState === "locking") root.fallback("the compositor did not confirm the lock within 3 s")
     }
 
+    // The marker's one writer: "locking", "locked", or "" (remove). The newest wins; one at a time.
+    LatestWins {
+        id: markerWriter
+        writer: (text, done) => {
+            const argv = text === "" ? ["rm", "-f", "--", root.markerPath]
+                : ["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$3" > "$2.tmp" && mv -f "$2.tmp" "$2"', "sh", root.runtimeDir, root.markerPath, text];
+            markerCmd.run(argv, r => {
+                if (r.code !== 0 || r.timedOut) console.warn(`shellf lock: cannot ${text === "" ? "remove" : "write"} ${root.markerPath}: ${r.err || "timed out"}`);
+                done();
+            });
+        }
+    }
     Command { id: markerCmd; ms: root.processMs }
-    Command { id: rmCmd; ms: root.processMs }
     Command { id: failCmd; ms: root.processMs }
     Command { id: capsCmd; ms: root.processMs }
     ScopedLaunch { id: starter; ms: root.processMs }

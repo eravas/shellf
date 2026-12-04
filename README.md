@@ -66,7 +66,7 @@ And in the idle daemon, to lock with shellf (swaylock if shellf can't). swayidle
 
 ```
 lock 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize'
-before-sleep 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize; sleep 1'
+before-sleep 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize'
 ```
 
 hypridle instead: `lock_cmd =` the same command, `before_sleep_cmd = loginctl lock-session`.

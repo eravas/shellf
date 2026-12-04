@@ -9,9 +9,9 @@
 lock 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize'
 
 # Lid close and every other suspend: lock first. -w holds the suspend until this returns
-# (logind allows up to InhibitDelayMaxSec, default 5 s). sleep 1 is a stop-gap until
-# lock-cmd waits for the confirmed lock (hypridle had inhibit_sleep = 3 for that).
-before-sleep 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize; sleep 1'
+# (logind allows up to InhibitDelayMaxSec, default 5 s); lock-cmd returns once the lock is
+# confirmed shown, or after 3 s, when swaylock takes over.
+before-sleep 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize'
 
 # Screen back on after resume (hypridle: after_sleep_cmd, via hyprctl dpms on).
 after-resume 'wlopm --on "*"'

@@ -4,7 +4,7 @@
 //   exit 0 = all checks passed, 1 = a check failed, 2 = harness error,
 //   and run.sh's outer `timeout` (exit 124) = something hung.
 // Env: REPO (repo root), OUT (artifact dir), QUICK=1 skips the minute-boundary clock check.
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../presentation/common/popover.mjs";
@@ -1798,12 +1798,28 @@ async function lockScreen() {
   if (r.ms === null) { await l.quit(); return; }
   const before = px("lock-0-unlocked");
 
-  check("lock: IPC lock → locking", ipc(l, "lock") === "locking");
+  // Stage 10e: the idle daemon's lock command returns only once the lock is confirmed shown.
+  const lockCmd = (env2) => {
+    const t0 = Date.now();
+    const p = spawnSync("sh", [join(REPO, "scripts/lock-cmd")], { encoding: "utf8", timeout: 10000,
+      env: Object.assign({}, process.env, { SHELLF_PID: String(l.proc.pid), SHELLF_RUNTIME_DIR: fx.run }, env2) });
+    return { code: p.status, ms: Date.now() - t0, err: p.stderr };
+  };
+  const lc = lockCmd({});
+  const atReturn = l.dump();
+  check("lock-cmd: exit 0 only once the compositor confirmed the lock (state 'locked', marker 'locked' when it returns)",
+    lc.code === 0 && st(atReturn) === "locked" && readFileSync(marker, "utf8").trim() === "locked", JSON.stringify([lc, st(atReturn)]));
   r = await l.until((d) => st(d) === "locked", 4000);
   await sleep(400);
   check("lock: the compositor granted it (locked), the marker is written, the screen is the lock surface",
     r.ms !== null && existsSync(marker) && near(px("lock-1-locked"), BG) && !near(before, BG), JSON.stringify(px("lock-1b")));
   check("lock: a second request while locked does nothing ('already')", ipc(l, "lock") === "already");
+  // The timeout path: shellf answers "already", but the marker it would confirm is not where
+  // this lock-cmd looks (another runtime dir), so confirmation never comes.
+  mkdirSync(join(fx.root, "elsewhere"), { recursive: true });
+  const lt = lockCmd({ SHELLF_RUNTIME_DIR: join(fx.root, "elsewhere"), SHELLF_LOCK_TIMEOUT_MS: "800" });
+  check("lock-cmd: no confirmation → exit 1 after the bounded wait (800 ms here), with a log line",
+    lt.code === 1 && lt.ms >= 750 && lt.ms < 4000 && /not confirmed within 800 ms/.test(lt.err), JSON.stringify(lt));
   check("lock: no unlock action exists", !r.d.lock.actions.some((a) => /unlock/i.test(a.id)));
 
   // A notification while locked: history, no popup; the lock surface stays on top.
