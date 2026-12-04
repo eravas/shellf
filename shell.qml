@@ -37,7 +37,7 @@ ShellRoot {
         enabled: config.ready
     }
     // The transition hooks skins listen to (presentation state; not a model or a contract).
-    Transitions { id: hooks }
+    Transitions { id: hooks; motion: shell.cfg.appearance.motion }
 
     // The bar's presentation state, shared by every bar, the background and skins. compact
     // starts from the config's bar.compact and changes over IPC (`bar compact|expand|toggle`);
@@ -49,6 +49,10 @@ ShellRoot {
         readonly property int thickness: compact ? geometry.compact : geometry.expanded
         readonly property string ground: geometry.ground
         readonly property string edge: shell.cfg.bar.edge
+        // In-bar expansion (Stage 10c): the active skin's choice and tokens, and how much
+        // moves (config appearance.motion).
+        readonly property var expansion: activeSkin.ok && activeSkin.manifest ? activeSkin.manifest.bar : null
+        readonly property string motion: shell.cfg.appearance.motion
         onCompactChanged: hooks.compact(compact)
     }
     Connections {
@@ -205,9 +209,10 @@ ShellRoot {
         return b ? b.modelData : null;
     }
     PolkitDialog {
+        id: polkitDialog
         contract: polkitC
         modes: shell.cfg.presentation
-        skin: activeSkin.plainData
+        skinHost: activeSkin
         screen: shell.focusScreen
     }
     // The skin's background surface (only if the active skin provides one).
@@ -218,35 +223,38 @@ ShellRoot {
         transitions: hooks
     }
     NotificationPopups {
+        id: notificationPopups
         contract: notificationsC
         modes: shell.cfg.presentation
-        skin: activeSkin.plainData
+        skinHost: activeSkin
         edge: shell.cfg.bar.edge
         screen: shell.focusScreen
         // Never while locked (the compositor hides them anyway; nothing of them on the lock screen).
         suppressed: shell.locked || bars.instances.some(i => i.bar.popoverName === "notifications")
     }
     StorageUnlock {
+        id: storageUnlock
         contract: storageC
         modes: shell.cfg.presentation
-        skin: activeSkin.plainData
+        skinHost: activeSkin
         screen: shell.focusScreen
     }
     LauncherWindow {
+        id: launcherWindow
         contract: launcherC
         modes: shell.cfg.presentation
-        skin: activeSkin.plainData
+        skinHost: activeSkin
         screen: shell.focusScreen
     }
-    // The dialog, the launcher and a popover each take the keyboard (exclusive): only one
-    // is open at a time. Polkit wins over both; the launcher closes popovers.
-    Connections {
-        target: polkitC
-        function onStateChanged() {
-            if (!["waiting", "prompt", "retry", "checking"].includes(polkitC.state)) return;
-            for (const i of bars.instances) i.bar.closePopover();
-            if (launcherC.state === "open") launcherC.invoke("close", {});
-        }
+    // The dialogs, the launcher and a popover or expanded module each take the keyboard
+    // (exclusive): only one is open at a time. A polkit request or a storage prompt wins over
+    // both (closes the popover or collapses the module, closes the launcher); the launcher
+    // closes popovers and collapses modules, and isn't opened during either dialog.
+    readonly property bool dialogUp: polkitDialog.open || storageUnlock.open
+    onDialogUpChanged: {
+        if (!dialogUp) return;
+        for (const i of bars.instances) i.bar.closePopover();
+        if (launcherC.state === "open") launcherC.invoke("close", {});
     }
     Connections {
         target: launcherC
@@ -291,7 +299,6 @@ ShellRoot {
                 modes: shell.cfg.presentation
                 skinHost: activeSkin
                 transitions: hooks
-                popoverPlacementOverride: Quickshell.env("SHELLF_TEST_POPOVER_PLACEMENT") ?? ""
                 contracts: [clockC, notificationsC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
                     networkC, bluetoothC, storageC, powerC, trayC, polkitC, configC]
             }
@@ -337,13 +344,18 @@ ShellRoot {
                 skin: Object.assign(activeSkin.snapshot(), { scheme: shell.cfg.appearance.scheme }),
                 bar: { thickness: barPresentation.thickness, compact: barPresentation.compact, expanded: barPresentation.geometry.expanded,
                     compactThickness: barPresentation.geometry.compact, source: barPresentation.geometry.source, ground: barPresentation.geometry.ground },
-                regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo() })),
+                regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), frames: i.bar.frameInfo() })),
                 backgrounds: background.count,
                 lockView: lockScreen.snapshot(),
+                // The four windows (Stage 10d): open, mode, which view was loaded and why.
+                windows: { polkit: polkitDialog.snapshot(), storageUnlock: storageUnlock.snapshot(),
+                    launcher: launcherWindow.snapshot(), notificationPopups: notificationPopups.snapshot() },
                 transitions: hooks.log,
+                frames: FrameMeter.enabled ? FrameMeter.frames : null,   // SHELLF_FRAME_METER=1 only
+                frameTimes: FrameMeter.enabled ? FrameMeter.recent : null,
                 presentation: shell.cfg.presentation,
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
-                popovers: bars.instances.map(i => Object.assign({ output: i.modelData.name, open: i.bar.popoverName }, i.bar.popoverInfo())),
+                popovers: bars.instances.map(i => Object.assign({ output: i.modelData.name, open: i.bar.popoverName, notice: i.bar.expNotice, wide: i.bar.wide, width: i.bar.width }, i.bar.popoverInfo())),
             });
         }
 
@@ -380,10 +392,10 @@ ShellRoot {
         // Toggle the launcher, for the compositor key bind (SUPER+SPACE):
         //   qs ipc -p ~/.local/share/shellf-live call shellf launcher
         // It opens on the focused output. Returns "open", "closed" or "refused" (still
-        // loading, or a polkit prompt is up).
+        // loading, or a polkit or storage prompt is up).
         function launcher(): string {
             if (launcherC.state === "open") return launcherC.invoke("close", {}) ? "closed" : "refused";
-            if (["waiting", "prompt", "retry", "checking"].includes(polkitC.state)) return "refused";
+            if (shell.dialogUp) return "refused";
             return launcherC.invoke("open", {}) ? "open" : "refused";
         }
 

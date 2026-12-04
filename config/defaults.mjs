@@ -10,7 +10,7 @@ export const DEFAULTS = {
   presentation: { default: "skin", overrides: {} },
   // skin: skins/<skin>/skin.json (falls back along its manifest's fallback, then plain, then
   // debug). scheme: the plain skin's token file, skins/plain/tokens-<scheme>.json.
-  appearance: { skin: "plain", scheme: "dark" },
+  appearance: { skin: "plain", scheme: "dark", motion: "full" },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
   clock: { format: "HH:mm", dateFormat: "ddd d MMM" },

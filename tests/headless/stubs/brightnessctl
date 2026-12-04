@@ -1,11 +1,12 @@
 #!/bin/sh
 # Test stub for brightnessctl (headless harness): one backlight, percent kept in
-# $SHELLF_STUB_DIR/brightness, every call recorded.
+# $SHELLF_STUB_DIR/brightness, every call recorded. A `slow-set` file (seconds) slows `set`.
 d=${SHELLF_STUB_DIR:?}
 echo "brightnessctl $*" >> "$d/calls.log"
 pct=$(cat "$d/brightness" 2>/dev/null || echo 50)
 last=""; for a; do [ "$a" = set ] && setting=1; last=$a; done
 if [ -n "$setting" ]; then
+    [ -f "$d/slow-set" ] && sleep "$(cat "$d/slow-set")"
     echo "${last%\%}" > "$d/brightness"
     pct=${last%\%}
 fi

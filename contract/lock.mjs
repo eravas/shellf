@@ -4,7 +4,9 @@ import { make, action, validate as exact } from "./shape.mjs";
 //   { state: "unlocked" | "locking" | "locked" | "checking" | "wrong" | "lockedOut" | "error",
 //     faillock: { failures, attemptsLeft, lockedUntil, deny, unlockTime } | null,
 //     caps: "on" | "off" | "unknown", message (PAM's own text), messageIsError, error,
-//     prompt (a second PAM prompt, "" normally), lastError (outside the lock: fallback used …) }
+//     prompt (a second PAM prompt, "" normally), lastError (outside the lock: fallback used …),
+//     releasePending (PAM said yes; the marker stays until the presentation reports the
+//     session lock released, which a held unlock delays) }
 // There is no unlock action: the session unlocks only when PAM says Success (in the model).
 // detail.wantLocked is what the presentation binds WlSessionLock.locked to.
 const LOCKED = new Set(["locking", "locked", "checking", "wrong", "lockedOut", "error"]);
@@ -23,7 +25,7 @@ export function derive(input, now = Date.now()) {
     lockoutText: st !== "lockedOut" ? "" : lockedUntil === Infinity ? "Locked out until the failure count is reset (as root: faillock --reset)"
       : `Locked out until ${hhmm(lockedUntil)} (too many wrong passwords)`,
     message: i.message ?? "", messageIsError: !!i.messageIsError, prompt: i.prompt ?? "",
-    error: i.error ?? "", lastError: i.lastError ?? "",
+    error: i.error ?? "", lastError: i.lastError ?? "", releasePending: !!i.releasePending,
     hint: hintFor(st, f),
   };
   const level = st === "lockedOut" || st === "error" ? "critical" : st === "wrong" ? "warning" : "normal";
@@ -36,6 +38,9 @@ export function derive(input, now = Date.now()) {
     action("caps", "caps on", locked, { arg: { on: true }, hidden: true }),
     action("caps", "caps off", locked, { arg: { on: false }, hidden: true }),
     action("capsCheck", "check caps lock", locked, { hidden: true }),
+    // The presentation's report that WlSessionLock has let go (after any hold): only then is
+    // the marker removed. It unlocks nothing; the model is already unlocked.
+    action("released", "released", st === "unlocked" && !!i.releasePending, { hidden: true }),
   ];
   return c;
 }

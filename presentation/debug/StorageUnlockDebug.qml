@@ -1,54 +1,36 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 
 // Debug LUKS passphrase dialog: plain text, all from the storage contract's detail.unlock.
-// Shown while a prompt is open (StorageUnlock.qml decides). Keyboard first: it takes the
-// keyboard (Exclusive) and the field has focus.
+// The view only (Stage 10d): the host (StorageUnlock.qml, common/SecretDialog) keeps the
+// window, the keyboard and the field, drawn over `secretSlot`:
 //   Enter: unlock     Esc: cancel     Tab: field → cancel → unlock
 // A wrong passphrase clears the field and says so; the field stays focused.
-PanelWindow {
+Item {
     id: dlg
-    required property var contract   // storage
+    required property var contract   // storage (view contract: no invoke)
+    property var skin: null
+    required property var ui
+    required property var handle
+    readonly property Item secretSlot: slot
+    readonly property var secretStyle: ({ font: Qt.font({ pixelSize: 14 }), top: true })
     readonly property var u: contract.detail.unlock ?? { key: "", state: "", error: "" }
     readonly property var vol: (contract.detail.volumes ?? []).find(v => v.key === u.key) ?? null
-    readonly property bool canSubmit: u.state === "prompt" || u.state === "retry"
+    readonly property bool canSubmit: ui.canSubmit
 
     implicitWidth: 440
     implicitHeight: col.implicitHeight + 24
-    exclusionMode: ExclusionMode.Ignore
-    color: "white"
-    WlrLayershell.namespace: "shellf-unlock"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-
-    function submit() {
-        if (!canSubmit || field.text === "") return;
-        const text = field.text;
-        field.text = "";
-        contract.invoke("unlockSubmit", { key: u.key, passphrase: text });
-    }
-    function cancel() { contract.invoke("unlockCancel", { key: u.key }); }
-
-    // Clear and refocus only when the prompt's state changes (a retry), not on every new
-    // `u` object: the contract re-derives on any storage change, e.g. while you type.
-    readonly property string promptState: u.state
-    onPromptStateChanged: if (canSubmit) { field.text = ""; field.forceActiveFocus(); }
-    Component.onCompleted: field.forceActiveFocus()
 
     Rectangle {
         anchors.fill: parent
-        color: "transparent"
+        color: "white"
         border.width: 2
         border.color: "black"
     }
 
-    FocusScope {
+    Item {
         anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: dlg.cancel()
 
         Column {
             id: col
@@ -85,21 +67,13 @@ PanelWindow {
             Rectangle {
                 width: col.width
                 height: 30
-                border.width: field.activeFocus ? 3 : 1
+                border.width: dlg.ui.fieldFocused ? 3 : 1
                 border.color: "black"
                 opacity: dlg.canSubmit ? 1 : 0.5
-                TextInput {
-                    id: field
+                Item {
+                    id: slot
                     anchors.fill: parent
                     anchors.margins: 6
-                    focus: true
-                    activeFocusOnTab: true
-                    readOnly: !dlg.canSubmit
-                    echoMode: TextInput.Password
-                    font.pixelSize: 14
-                    clip: true
-                    Keys.onReturnPressed: dlg.submit()
-                    Keys.onEnterPressed: dlg.submit()
                 }
             }
             Row {
@@ -111,14 +85,10 @@ PanelWindow {
                         required property var modelData
                         width: t.implicitWidth + 16
                         height: 26
-                        activeFocusOnTab: true
-                        border.width: activeFocus ? 3 : 1
+                        border.width: dlg.ui.focus === modelData.id ? 3 : 1
                         border.color: "black"
                         opacity: modelData.id === "cancel" || dlg.canSubmit ? 1 : 0.4
-                        function press() { if (btn.modelData.id === "cancel") dlg.cancel(); else dlg.submit(); }
-                        Keys.onReturnPressed: press()
-                        Keys.onEnterPressed: press()
-                        Keys.onSpacePressed: press()
+                        function press() { if (btn.modelData.id === "cancel") dlg.handle.cancel(); else dlg.handle.submit(); }
                         Text {
                             id: t
                             anchors.centerIn: parent

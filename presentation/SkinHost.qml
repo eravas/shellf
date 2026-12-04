@@ -37,10 +37,12 @@ Scope {
     property var skinData: null             // the active skin's data object (plain: Skin.qml)
     // The lock view's skin: the active one if it provides lock, else plain (if usable).
     property var lockSkin: null             // { name, url, data } or null (debug)
-    // Plain's data (tokens), for the windows that aren't skin surfaces yet (polkit dialog,
-    // storage unlock, launcher, notification popups): plain's look or debug, whatever skin is
-    // active. `ok` false when plain is unusable.
-    property var plainData: ({ ok: false, tokens: null, icons: ({}), error: "" })
+    // The four windows' views (Stage 10d), per window (SM.WINDOWS):
+    //   { skin, url, data, reason, plain }: the active skin's file if it provides the window and the
+    //   file compiles, else plain's (reason says why), else skin "debug" with url "".
+    // A window file that fails to compile costs only that window, not the skin (probe skips
+    // them); the host falls back further at run time if loading still fails (SurfaceView).
+    property var windows: ({})
 
     // Usable right now: a skin is active and its data (if any) still says ok. Plain's token
     // files are watched; if they break while running, every view goes debug, as before.
@@ -122,7 +124,7 @@ Scope {
             if (why !== "") return { ok: false, fallback, reason: `QML module ${mod} unavailable: ${why}` };
         }
         const qmlDir = `file://${dir}${name}/${m.qml === "." ? "" : m.qml + "/"}`;
-        const files = Object.entries(m.files).filter(([k]) => k !== "items").map(([, f]) => f).concat(Object.values(m.files.items));
+        const files = Object.entries(m.files).filter(([k]) => k !== "items" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
         for (const f of files) {
             const why = compileError(qmlDir + f);
             if (why !== "") return { ok: false, fallback, reason: `${f} fails to load: ${why}` };
@@ -138,6 +140,27 @@ Scope {
             }
         }
         return { ok: true, reason: "", fallback, manifest: m, layout, qmlDir, data, warnings: v.warnings };
+    }
+
+    // One window's view: the active skin's, else plain's, else debug (see `windows`).
+    function windowView(win, a, pl, activeName) {
+        let reason = "";
+        // plain's view and data, for the host's run-time fallback (SurfaceView)
+        const plain = pl.ok && pl.manifest.provides.includes(win) ? { url: pl.qmlDir + pl.manifest.files[win], data: pl.data } : null;
+        if (a && a.manifest.provides.includes(win)) {
+            const url = a.qmlDir + a.manifest.files[win];
+            const why = compileError(url);
+            if (why === "") return { skin: activeName, url, data: a.data, reason, plain };
+            reason = `skin "${activeName}": ${a.manifest.files[win]} fails to load: ${why}; using plain`;
+            console.warn(`shellf skin: ${reason}`);
+        }
+        if (pl.ok && pl.manifest.provides.includes(win)) {
+            const url = pl.qmlDir + pl.manifest.files[win];
+            const why = compileError(url);
+            if (why === "") return { skin: "plain", url, data: pl.data, reason, plain: null };
+            reason = (reason ? reason + "; " : "") + `plain: ${pl.manifest.files[win]} fails to load: ${why}`;
+        }
+        return { skin: "debug", url: "", data: null, reason, plain: null };
     }
 
     function resolve() {
@@ -158,7 +181,9 @@ Scope {
         const pl = probe("plain");
         const lk = a && a.manifest.provides.includes("lock") ? a : pl;
         lockSkin = lk.ok && lk.manifest.provides.includes("lock") ? { name: lk.manifest.name, url: lk.qmlDir + lk.manifest.files.lock, data: lk.data, options: lk.manifest.options } : null;
-        plainData = pl.ok && pl.data ? pl.data : ({ ok: false, tokens: null, icons: ({}), error: pl.reason || "plain unusable" });
+        const w = {};
+        for (const win of SM.WINDOWS) w[win] = windowView(win, a, pl, c.active);
+        windows = w;
         // Data objects of skins that aren't in use are let go.
         for (const p of Object.values(probed)) if (p.data && p !== a && p !== lk && p !== pl) p.data.destroy();
         chain = c.steps;
@@ -173,7 +198,7 @@ Scope {
     onSchemeChanged: {
         if (!enabled) return;
         if (skinData && skinData.scheme !== undefined) skinData.scheme = scheme;
-        for (const d of [lockSkin ? lockSkin.data : null, plainData])
+        for (const d of [lockSkin ? lockSkin.data : null].concat(Object.values(windows).map(v => v.data)))
             if (d && d !== skinData && d.scheme !== undefined && d.scheme !== scheme) d.scheme = scheme;
     }
     Component.onCompleted: if (enabled) resolve()
@@ -182,6 +207,7 @@ Scope {
         return {
             requested, active, ok, error, chain, notices,
             provides: manifest ? manifest.provides : [], lock: lockSkin ? lockSkin.name : "debug",
+            windows: Object.keys(windows).reduce((m, k) => { m[k] = { skin: windows[k].skin, reason: windows[k].reason }; return m; }, {}),
             layout: layout.groups.map(g => `${g.name}: ${g.components.join(",")}`),
         };
     }

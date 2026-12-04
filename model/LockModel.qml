@@ -54,9 +54,14 @@ Scope {
     property string pamProblem: "checking the PAM service"
     property var conf: ({ deny: 3, failInterval: 900, unlockTime: 600 })
     property var pending: null           // the password between submit and PAM's prompt; then null
+    // PAM said yes, but the session lock may still be up (a skin's view holding the unlock for
+    // its transition, LockScreen): the marker stays until the presentation reports `released`,
+    // so a crash during the hold leaves a marker a restart re-locks from. Nothing else ever
+    // clears it: if a report were lost, the next start would lock again (the safe direction).
+    property bool releasePending: false
 
     readonly property var value: ({
-        state: lockState, faillock, caps, message, messageIsError, prompt, error, lastError,
+        state: lockState, faillock, caps, message, messageIsError, prompt, error, lastError, releasePending,
     })
 
     // ---- Requests
@@ -74,6 +79,8 @@ Scope {
         message = "";
         prompt = "";
         lockState = "locking";
+        // A lock request during a held unlock: the session lock never went away; keep the marker.
+        releasePending = false;
         markerCmd.run(["sh", "-c", 'mkdir -p "$1" && printf "locked\\n" > "$2"', "sh", runtimeDir, markerPath], r => {
             if (r.code !== 0) console.warn(`shellf lock: cannot write ${root.markerPath}: ${r.err}`);
         });
@@ -85,6 +92,7 @@ Scope {
     function act(id, arg) {
         if (id === "lock") { const r = lock(); return r.startsWith("refused") ? r : ""; }
         if (id === "secured") return secured(arg.ok);
+        if (id === "released") { released("the session lock is released"); return ""; }
         if (id === "caps") { caps = arg.on ? "on" : "off"; return ""; }
         if (id === "capsCheck") { capsTimer.restart(); return ""; }
         if (id === "submit") return submit(arg.password);
@@ -137,8 +145,17 @@ Scope {
         faillock = null;
         message = "";
         prompt = "";
+        // Before the state changes: the presentation reports `released` as soon as wantLocked
+        // turns false (an unheld unlock: in the same binding pass), and the action is enabled
+        // only while releasePending is true. Set after, the report was refused.
+        releasePending = true;
         lockState = "unlocked";
-        clearMarker();
+    }
+    function released(why) {
+        if (!releasePending) return;
+        releasePending = false;
+        if (lockState === "unlocked") clearMarker();
+        else console.info(`shellf lock: ${why}, but locked again meanwhile; marker kept`);
     }
     function clearMarker() {
         rmCmd.run(["rm", "-f", "--", markerPath], r => {});

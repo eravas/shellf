@@ -44,14 +44,14 @@ test("lock.transitionMaxMs: clamped to 0–3000 with a notice; non-integers refu
   assert.equal(bad.errors[0].key, "lock.transitionMaxMs");
 });
 
-test("config contract: notices → state notice (level notice); errors still win", () => {
+test("config contract: notices → state degraded (level notice); errors still win", () => {
   const n = [{ key: "appearance.skin", message: 'skin "x": broken; using plain' }];
   const c = derive({ status: "ok", path: "/c", errors: [], notices: n });
-  assert.equal(c.state, "notice");
+  assert.equal(c.state, "degraded");
   assert.equal(c.level, "notice");
   assert.deepEqual(c.detail.notices, n);
   assert.equal(derive({ status: "ok", path: "/c", errors: [{ key: "k", message: "m" }], notices: n }).state, "error");
-  assert.equal(derive({ status: "missing", path: "/c", errors: [], notices: n }).state, "notice");
+  assert.equal(derive({ status: "missing", path: "/c", errors: [], notices: n }).state, "degraded");
   assert.equal(derive({ status: "missing", path: "/c", errors: [] }).state, "absent");
   assert.equal(derive({ status: "ok", path: "/c", errors: [] }).state, "ok");
 });

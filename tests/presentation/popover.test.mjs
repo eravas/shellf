@@ -41,22 +41,18 @@ test("reasons: each once, at most three, never 'current' or a hidden action's", 
   assert.deepEqual(reasons(undefined), []);
 });
 
-test("fitHeight: content plus padding, capped by the output (beside keeps a margin)", () => {
-  assert.equal(fitHeight("beside", 200, 8, 720), 216);
-  assert.equal(fitHeight("beside", 2000, 8, 720), 704);
-  assert.equal(fitHeight("expandFromAnchor", 200, 8, 720), 216);
-  assert.equal(fitHeight("expandFromAnchor", 2000, 8, 720), 720);
+test("fitHeight: content plus padding, capped by the output less two paddings", () => {
+  assert.equal(fitHeight(200, 8, 720), 216);
+  assert.equal(fitHeight(2000, 8, 720), 704);
 });
 
-test("place: anchor top, clamped to the output; the side margin by mode", () => {
+test("place: anchor top, clamped to the output; the look's gap", () => {
   const at = (y) => ({ x: 0, y, width: 56, height: 40 });
-  assert.deepEqual(place("beside", at(100), 300, 720, 6), { top: 100, side: 6 });
-  assert.deepEqual(place("expandFromAnchor", at(100), 300, 720, 6), { top: 100, side: 0 });
-  assert.deepEqual(place("expandFromAnchor", at(600), 300, 720, 6), { top: 420, side: 0 });   // bottom clamp
-  assert.deepEqual(place("expandFromAnchor", at(-5), 300, 720, 6), { top: 0, side: 0 });
-  assert.deepEqual(place("expandFromAnchor", at(400), 720, 720, 0), { top: 0, side: 0 });    // full height
-  assert.deepEqual(place("beside", at(400), 900, 720, 0), { top: 0, side: 0 });              // taller: top
-  assert.deepEqual(place("beside", null, 300, 720, 0), { top: 0, side: 0 });
+  assert.deepEqual(place(at(100), 300, 720, 6), { top: 100, side: 6 });
+  assert.deepEqual(place(at(600), 300, 720, 6), { top: 420, side: 6 });   // bottom clamp
+  assert.deepEqual(place(at(-5), 300, 720, 0), { top: 0, side: 0 });
+  assert.deepEqual(place(at(400), 900, 720, 0), { top: 0, side: 0 });    // taller: top
+  assert.deepEqual(place(null, 300, 720, 0), { top: 0, side: 0 });
 });
 
 test("anchorRect: output coordinates on either edge; hidden items anchor at the column top", () => {

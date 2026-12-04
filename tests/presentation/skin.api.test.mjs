@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { validateManifest, validateLayout, resolveChain, chainNotices, barGeometry, COMPONENTS, DEFAULT_LAYOUT } from "../../presentation/common/skinmanifest.mjs";
+import { validateManifest, validateLayout, resolveChain, chainNotices, barGeometry, motionPlan, COMPONENTS, DEFAULT_LAYOUT, DEFAULT_MOTION, WINDOWS, HOSTED } from "../../presentation/common/skinmanifest.mjs";
 import { stack, order } from "../../presentation/common/regions.mjs";
 import { direction } from "../../presentation/common/transitions.mjs";
 
@@ -17,7 +17,8 @@ test("manifest: a minimal one is filled in", () => {
   assert.deepEqual(r.manifest.modules, []);
   assert.equal(r.manifest.qml, ".");
   assert.equal(r.manifest.fallback, "");
-  assert.deepEqual(r.manifest.bar, { thickness: { expanded: null, compact: null }, ground: "self" });
+  assert.deepEqual(r.manifest.bar, { thickness: { expanded: null, compact: null }, ground: "self",
+    expansion: "popover", expansionWidth: 360, motion: DEFAULT_MOTION });   // expansion, motion: Stage 10c
 });
 
 test("manifest: each kind of error is reported", () => {
@@ -52,6 +53,27 @@ test("manifest: switcher is a warning, not an error; versions and dotted modules
   assert.deepEqual(r.manifest.modules, ["QtQuick 2.15", "QtQuick3D.Helpers"]);
 });
 
+test("manifest: the four windows (Stage 10d): provided with their files, hosted; a missing file is an error", () => {
+  assert.deepEqual(WINDOWS, ["polkit", "storageUnlock", "launcher", "notificationPopups"]);
+  for (const w of WINDOWS) assert.ok(HOSTED.includes(w), w);
+  const files = { item: "Item.qml", polkit: "P.qml", storageUnlock: "S.qml", launcher: "L.qml", notificationPopups: "N.qml", groupFrame: "G.qml" };
+  const r = validateManifest(m({ provides: ["bar", ...WINDOWS], files }), "x");
+  assert.equal(r.ok, true, r.errors.join("; "));
+  assert.deepEqual(r.manifest.provides, ["bar", ...WINDOWS]);
+  assert.equal(r.manifest.files.launcher, "L.qml");
+  for (const w of WINDOWS) {
+    const f = Object.assign({}, files);
+    delete f[w];
+    const e = validateManifest(m({ provides: ["bar", w], files: f }), "x");
+    assert.equal(e.ok, false, w);
+    assert.ok(e.errors.includes(`provides ${w} but files.${w} is missing`), JSON.stringify(e.errors));
+  }
+  // A file without `provides` is allowed (not used), as for lock; a bad name is still an error.
+  assert.equal(validateManifest(m({ files: { item: "Item.qml", polkit: "P.qml" } }), "x").ok, true);
+  assert.equal(validateManifest(m({ files: { item: "Item.qml", launcher: "../L.qml" } }), "x").ok, false);
+  assert.equal(validateManifest(m({ provides: ["bar", "dialog"] }), "x").ok, false);
+});
+
 test("layout: valid groups; unknown or repeated components and groups are errors", () => {
   const ok = validateLayout({ groups: [{ name: "top", components: ["clock"] }, { name: "bottom", components: ["power"] }], gap: 4 });
   assert.equal(ok.ok, true, ok.errors.join("; "));
@@ -69,14 +91,15 @@ test("layout: valid groups; unknown or repeated components and groups are errors
 test("shipped skins: plain's manifest and layout are valid; its layout is today's bar", () => {
   const pm = validateManifest(json("skins/plain/skin.json"), "plain");
   assert.equal(pm.ok, true, pm.errors.join("; "));
-  assert.deepEqual(pm.manifest.provides, ["bar", "lock"]);
+  assert.deepEqual(pm.manifest.provides, ["bar", "lock", ...WINDOWS]);   // the four windows: Stage 10d
   const pl = validateLayout(json("skins/plain/layout.json"));
   assert.equal(pl.ok, true, pl.errors.join("; "));
   assert.deepEqual(order(pl.layout), COMPONENTS);
   assert.deepEqual(order(DEFAULT_LAYOUT), COMPONENTS);
   // Plain's QML is where it always was; every declared file exists.
   const dir = join(ROOT, "skins/plain", pm.manifest.qml);
-  for (const f of [pm.manifest.files.item, pm.manifest.files.popover, pm.manifest.files.lock, pm.manifest.files.data, ...Object.values(pm.manifest.files.items)])
+  for (const f of [pm.manifest.files.item, pm.manifest.files.popover, pm.manifest.files.lock, pm.manifest.files.data, ...Object.values(pm.manifest.files.items),
+    ...WINDOWS.map((w) => pm.manifest.files[w])])
     assert.ok(existsSync(join(dir, f)), f);
 });
 
@@ -144,4 +167,26 @@ test("direction: shortest way round, ties clockwise; 1→2→6→1 of 6", () => 
   assert.deepEqual(direction(3, 1, 9), { direction: "counterclockwise", steps: 2 });
   assert.deepEqual(direction(2, 2, 6), { direction: "none", steps: 0 });
   assert.deepEqual(direction(null, 2, 6), { direction: "none", steps: 0 });
+});
+
+// ---- Stage 10c: in-bar expansion and motion tokens
+test("manifest: bar.expansion, expansionWidth and motion tokens, checked", () => {
+  const m = (bar) => validateManifest({ name: "x", version: 1, provides: ["bar"], files: { item: "I.qml" }, bar }, "x");
+  const ok = m({ expansion: "inBar", expansionWidth: 400, motion: { expandMs: 220, easing: "outBack" } });
+  assert.equal(ok.ok, true, ok.errors.join("; "));
+  assert.deepEqual([ok.manifest.bar.expansion, ok.manifest.bar.expansionWidth], ["inBar", 400]);
+  assert.deepEqual(ok.manifest.bar.motion, { expandMs: 220, collapseMs: 140, fadeMs: 90, easing: "outBack" });
+  for (const [bar, re] of [[{ expansion: "inbar" }, /bar.expansion must be/], [{ expansionWidth: 50 }, /expansionWidth/],
+    [{ expansionWidth: 400.5 }, /expansionWidth/], [{ motion: [] }, /bar.motion must be an object/], [{ motion: { speed: 1 } }, /unknown key "speed"/],
+    [{ motion: { expandMs: -1 } }, /expandMs must be/], [{ motion: { collapseMs: 5000 } }, /collapseMs must be/], [{ motion: { easing: "bounce" } }, /easing must be one of/]])
+    assert.match(m(bar).errors.join("; "), re, JSON.stringify(bar));
+});
+
+test("motionPlan: full moves with the tokens, reduced only fades, none is instant", () => {
+  const t = { expandMs: 200, collapseMs: 120, fadeMs: 80, easing: "outCubic" };
+  assert.deepEqual(motionPlan("full", t, "expand"), { geometryMs: 200, fadeMs: 0, easing: "outCubic" });
+  assert.deepEqual(motionPlan("full", t, "collapse"), { geometryMs: 120, fadeMs: 0, easing: "outCubic" });
+  assert.deepEqual(motionPlan("reduced", t, "expand"), { geometryMs: 0, fadeMs: 80, easing: "linear" });
+  assert.deepEqual(motionPlan("none", t, "collapse"), { geometryMs: 0, fadeMs: 0, easing: "linear" });
+  assert.deepEqual(motionPlan("full", null, "expand"), { geometryMs: DEFAULT_MOTION.expandMs, fadeMs: 0, easing: DEFAULT_MOTION.easing });
 });

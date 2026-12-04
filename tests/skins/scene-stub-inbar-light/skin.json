@@ -1,0 +1,17 @@
+{
+  "name": "scene-stub-inbar-light",
+  "version": 1,
+  "provides": ["bar", "background"],
+  "requires": { "qmlModules": ["QtQuick"] },
+  "fallback": "plain",
+  "qml": "../scene-stub",
+  "files": { "item": "Item.qml", "background": "Background.qml", "groupFrame": "GroupFrame.qml" },
+  "bar": {
+    "thickness": { "expanded": 48, "compact": 24 },
+    "ground": "background",
+    "expansion": "inBar",
+    "expansionWidth": 340,
+    "motion": { "expandMs": 160, "collapseMs": 120, "fadeMs": 80, "easing": "outCubic" }
+  },
+  "options": { "light": true }
+}

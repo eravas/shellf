@@ -23,7 +23,7 @@ export const SCHEMA = {
   "presentation.default": oneOf(...MODES),
   "presentation.overrides": (v) => isObj(v) && Object.values(v).every((m) => MODES.includes(m))
     ? null : `must map component names to "debug" or "skin"`,
-  "compositor": oneOf("auto", "hyprland", "ext-workspace"),
+  "compositor": oneOf("auto", "hyprland", "ext-workspace", "none"),
   "workspaces.count": intIn(1, 20),
   "workspaces.names": (v) => Array.isArray(v) && v.every((s) => typeof s === "string")
     ? null : "must be a list of strings",
@@ -37,6 +37,7 @@ export const SCHEMA = {
   "dryRun": bool,
   // A scheme names skins/plain/tokens-<scheme>.json; a missing file falls back to dark.
   "appearance.skin": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a skin name (lowercase, e.g. \"plain\")",
+  "appearance.motion": (v) => ["full", "reduced", "none"].includes(v) ? null : 'must be "full", "reduced" or "none"',
   "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"dark\")",
   "apps.terminal": argv,
   "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => /^[a-z]+$/.test(s))

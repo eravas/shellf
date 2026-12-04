@@ -12,7 +12,14 @@ Column {
     property bool compact: false
     property string edge: "left"
     required property var barWindow
-    readonly property var vols: contract.detail.volumes ?? []
+    // The model re-derives on any UDisks2 change, even one that changes nothing here (an
+    // ignored device): a new array with the same volumes made the Repeater rebuild every cell,
+    // a repaint with nothing visible changed (Stage 10c's exemption; traced in 10d). The old
+    // array is kept while the content is the same.
+    readonly property var latest: contract.detail.volumes ?? []
+    property var vols: []
+    onLatestChanged: if (JSON.stringify(latest) !== JSON.stringify(vols)) vols = latest
+    Component.onCompleted: vols = latest
     readonly property var short: ({ usb: "USB", sd: "SD", disk: "HDD", optical: "CD", other: "DEV" })
     spacing: 4
 

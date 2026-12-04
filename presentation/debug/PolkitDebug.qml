@@ -1,57 +1,35 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 
-// Debug polkit dialog: plain text, everything the contract says. Shown while a request is
-// open (PolkitDialog.qml decides). Keyboard first: it takes the keyboard (Exclusive) and
-// the password field has focus.
+// Debug polkit dialog: plain text, everything the contract says. The view only (Stage 10d):
+// the host (PolkitDialog.qml, common/SecretDialog) keeps the window, the keyboard and the
+// password field, drawn over `secretSlot`:
 //   Enter: authenticate     Esc: cancel     Tab: field → cancel → authenticate
 // A wrong password clears the field and shows the retry line; the field stays focused.
-PanelWindow {
+Item {
     id: dlg
-    required property var contract   // polkit
+    required property var contract   // polkit (view contract: no invoke)
+    property var skin: null
+    required property var ui
+    required property var handle
+    readonly property Item secretSlot: slot
+    readonly property var secretStyle: ({ font: Qt.font({ pixelSize: 14 }), top: true })
     readonly property var d: contract.detail
-    readonly property bool canSubmit: contract.state === "prompt" || contract.state === "retry"
+    readonly property bool canSubmit: ui.canSubmit
 
-    // No anchors: the compositor centres the surface.
     implicitWidth: 460
     implicitHeight: col.implicitHeight + 24
-    exclusionMode: ExclusionMode.Ignore
-    color: "white"
-    WlrLayershell.namespace: "shellf-polkit"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-
-    function submit() {
-        if (!canSubmit) return;
-        const text = field.text;
-        field.text = "";
-        contract.invoke("submit", { response: text });
-    }
-    function cancel() { contract.invoke("cancel", {}); }
-
-    // A new attempt (retry) or a new prompt: empty field, focused.
-    Connections {
-        target: dlg.contract
-        function onStateChanged() {
-            if (dlg.canSubmit) { field.text = ""; field.forceActiveFocus(); }
-        }
-    }
-    Component.onCompleted: field.forceActiveFocus()
 
     Rectangle {
         anchors.fill: parent
-        color: "transparent"
+        color: "white"
         border.width: 2
         border.color: "black"
     }
 
-    FocusScope {
+    Item {
         anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: dlg.cancel()
 
         Column {
             id: col
@@ -101,21 +79,13 @@ PanelWindow {
             Rectangle {
                 width: col.width
                 height: 30
-                border.width: field.activeFocus ? 3 : 1
+                border.width: dlg.ui.fieldFocused ? 3 : 1
                 border.color: "black"
                 opacity: dlg.canSubmit ? 1 : 0.5
-                TextInput {
-                    id: field
+                Item {
+                    id: slot
                     anchors.fill: parent
                     anchors.margins: 6
-                    focus: true
-                    activeFocusOnTab: true
-                    readOnly: !dlg.canSubmit
-                    echoMode: dlg.d.echo ? TextInput.Normal : TextInput.Password
-                    font.pixelSize: 14
-                    clip: true
-                    Keys.onReturnPressed: dlg.submit()
-                    Keys.onEnterPressed: dlg.submit()
                 }
             }
             Row {
@@ -127,14 +97,10 @@ PanelWindow {
                         required property var modelData
                         width: t.implicitWidth + 16
                         height: 26
-                        activeFocusOnTab: true
-                        border.width: activeFocus ? 3 : 1
+                        border.width: dlg.ui.focus === modelData.id ? 3 : 1
                         border.color: "black"
                         opacity: modelData.id === "cancel" || dlg.canSubmit ? 1 : 0.4
-                        function press() { if (btn.modelData.id === "cancel") dlg.cancel(); else dlg.submit(); }
-                        Keys.onReturnPressed: press()
-                        Keys.onEnterPressed: press()
-                        Keys.onSpacePressed: press()
+                        function press() { if (btn.modelData.id === "cancel") dlg.handle.cancel(); else dlg.handle.submit(); }
                         Text {
                             id: t
                             anchors.centerIn: parent

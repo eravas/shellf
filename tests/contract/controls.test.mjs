@@ -56,7 +56,7 @@ test("volume: states and label", () => {
 
 test("volume: actions — click mutes, wheel steps, mixer only if installed", () => {
   const c = volume.derive(vol(), vcfg);
-  assert.deepEqual(ids(c), ["toggleMute", 'step{"delta":5}', 'step{"delta":-5}', "openMixer-"]);
+  assert.deepEqual(ids(c), ["toggleMute", 'step{"delta":5}', 'step{"delta":-5}', "openMixer-", "set"]);   // set: Stage 10c
   assert.equal(role(c, "primary").id, "toggleMute");
   assert.deepEqual(role(c, "up").arg, { delta: 5 });
   assert.deepEqual(role(c, "down").arg, { delta: -5 });
@@ -69,7 +69,7 @@ test("volume: actions — click mutes, wheel steps, mixer only if installed", ()
   assert.equal(validate("volume", err, "openMixer"), "");
   // Choosing the output (PipeWire): one action per device, the current one disabled.
   const two = volume.derive(vol({ devices: [{ name: "alsa", description: "Built-in" }, { name: "usb", description: "USB DAC" }] }), vcfg);
-  assert.deepEqual(ids(two).slice(4), ['setDevice{"name":"alsa"}-', 'setDevice{"name":"usb"}']);
+  assert.deepEqual(ids(two).slice(4), ['setDevice{"name":"alsa"}-', 'setDevice{"name":"usb"}', "set"]);
   assert.equal(two.actions[5].label, "USB DAC");
   // The step follows config.
   assert.deepEqual(role(volume.derive(vol(), { step: 2 }), "up").arg, { delta: 2 });
@@ -87,7 +87,7 @@ test("brightness: unavailable without brightnessctl, steps when ready", () => {
   const ok = shape(brightness.derive({ status: "ready", percent: 23, device: "intel_backlight", live: true, lastError: "" }, bcfg));
   assert.equal(ok.label, "23%");
   assert.equal(ok.detail.live, true);
-  assert.deepEqual(ids(ok), ['step{"delta":5}', 'step{"delta":-5}']);
+  assert.deepEqual(ids(ok), ['step{"delta":5}', 'step{"delta":-5}', "set"]);   // set: Stage 10c
   assert.equal(role(ok, "primary"), undefined); // a click opens the popover
 });
 

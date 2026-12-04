@@ -15,7 +15,7 @@ SRC=$1; DEST=$2
 share=$DEST/usr/share/shellf
 install -Dm644 "$SRC/shell.qml" "$share/shell.qml"
 for dir in config contract model presentation skins; do
-    (cd "$SRC" && find "$dir" -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' -o -name 'qmldir' \)) |
+    (cd "$SRC" && find "$dir" -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' -o -name '*.png' -o -name 'qmldir' \)) |
     while read -r f; do
         case "$f" in *.sh) mode=755 ;; *) mode=644 ;; esac
         install -Dm$mode "$SRC/$f" "$share/$f"

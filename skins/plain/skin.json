@@ -1,7 +1,7 @@
 {
   "name": "plain",
   "version": 1,
-  "provides": ["bar", "lock"],
+  "provides": ["bar", "lock", "polkit", "storageUnlock", "launcher", "notificationPopups"],
   "requires": { "qmlModules": ["QtQuick", "QtQuick.Effects", "Quickshell"] },
   "qml": "../../presentation/plain",
   "files": {
@@ -9,6 +9,10 @@
     "items": { "tray": "TrayPlain.qml", "storage": "StoragePlain.qml" },
     "popover": "PlainPopover.qml",
     "lock": "LockPlain.qml",
+    "polkit": "PolkitPlain.qml",
+    "storageUnlock": "StorageUnlockPlain.qml",
+    "launcher": "LauncherPlain.qml",
+    "notificationPopups": "NotificationsPlain.qml",
     "data": "Skin.qml"
   }
 }

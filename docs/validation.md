@@ -67,6 +67,19 @@ Always:
     Bar.qml's `hiddenBySkin` on `QObject` is gone (the region reads `hidden`); its
     `screen.width` stays. shell.qml's ids are `activeSkin`, `hooks`, `barPresentation`, not
     the property names they're passed as (qmllint's id-shadows-member).
+  - Stage 10c (40 → 47), one cause: qmllint doesn't know `FrameMeter` is a singleton
+    (Quickshell reads its `pragma Singleton` without a qmldir; a qmldir in `common/` would
+    have to list every type there). So: "not declared as singleton in qmldir" once, and
+    "member not found on type FrameMeter" for each use (FrameProbe 2, shell.qml 4). The
+    level, popover and in-bar changes add none.
+  - Stage 10d (47 → 35): `common/qmldir` declares the types in `common/` and FrameMeter as
+    a singleton, and static.sh passes it to qmllint (`-i`), which doesn't read a qmldir for
+    a file given by a relative path otherwise: the seven FrameMeter warnings go. The four
+    windows' views are Items now, their windows the hosts': the `PanelWindow` and
+    `margins.*` warnings of the eight old window files become those of `SecretDialog.qml`,
+    `LauncherWindow.qml` (2) and `NotificationPopups.qml`, the same kinds; and
+    `NotificationPopups.qml` reads the loader's item by name (`["layout"]`), as `QObject`
+    lacks it. Views are `var` in the hosts (they read the view's own properties).
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -355,6 +368,117 @@ own private `dbus-daemon`. The plain instance checks both read `off`.
 
 Last full run (stage-5x-polkit-external, this machine): 219/219, exit 0 (clock flip +199 ms).
 
+Stage 10c specifics:
+- **Lock marker** (`lockContainment`): kept while an unlock is held (`releasePending`);
+  `qs` killed during a held unlock → the marker survives and the restarted instance locks
+  again; removed when the lock lets go. The release report is never refused (it was, until
+  the model set `releasePending` before its state), and nothing else clears the marker: a
+  lost report leaves it, so the next start locks again. In `unlockHold`, after every unlock
+  the marker is gone within 1 s.
+- **Lock-view containment** (`lockContainment`, `tests/skins/lock-escape`): a careless view
+  tries every interface it is given (its lock contract, which takes only submit, caps and
+  capsCheck; the clock; the hold handle) to end the lock; all refused, the session stays
+  locked, the password still unlocks. The limit: a skin is the owner's code in the shell's
+  process and any QML can walk the item tree, so this guards against mistakes, not against
+  a skin written to attack the shell.
+- **Frames at rest** (`motionPolicy`, `SHELLF_FRAME_METER=1`): every shell window carries a
+  FrameProbe counting its `frameSwapped`; the dump has `frames` and the last 64 frame times.
+  Counted as repaints (each repaint here is two `frameSwapped` in the same millisecond; a
+  window's frames within 30 ms are one repaint). Allowed per 30 s window: one repaint per
+  visible window per minute boundary (the clock) plus 2 (live NetworkManager/UPower data).
+  Debug, plain, scene-stub pass, idle and after every transition. scene-stub-ticking (a 1 s
+  repeating timer bound to something visible) fails it: 31 repaints, while its context
+  switches (339) pass the coarse bound. The post-unlock repaints first seen came from the
+  5 s marker fallback (removed).
+- **Known exemption** (`frameEqualUpdate`): a UDisks2 change that leaves the storage
+  contract identical (an ignored device) still makes the bar repaint once, about 65 ms
+  later, in both looks; a control window repaints nothing. Unexplained: a probe showed the
+  storage contract's output unchanged on every re-derive, and making contract outputs
+  stable on equal content didn't change the count. Allowed: exactly that case, 1 repaint;
+  the idle allowance is unchanged.
+- **Level set** (`levelSet`; wpctl and brightnessctl stubs, PipeWire unreachable so volume
+  uses the wpctl path): `set` and `step` on volume, microphone and brightness each make one
+  set-to-N call at the stub (`… set-volume @DEFAULT_AUDIO_SINK@ 0.33`, `… set 20%`); `set`
+  refuses floats, strings, out of range (brightness 0), missing and extra keys. Coalescing:
+  with the stub's writes slowed to 8 s (`slow-set`), 50 sets sent in ~1.9 s → 2 writes (the
+  first, then the newest), the last value applied, for both back ends. The debug slider
+  (`vpointer.py` gains `drag` and `wheel`): opens at the level; Home 0, Up 5 (the up role),
+  Right 6, Left 5, End 100, Down 95; a click at a quarter 25, a drag to three quarters 75,
+  two wheel notches up 85; an outside change (stub file edited, re-read) moves it to 42.
+  Each step also checks where the handle is drawn (pixels, ±3 %). PipeWire's own write path
+  (one property write per event-loop turn) isn't reachable headless: Tier B.
+- **PopoverCore in a plain window** (`popoverCoreHost`, `tests/headless/popover-host`, no
+  shellf, a fake contract): focus starts on the first button; Up/Down run the roles; Tab
+  visits every button in order and scrolls; Shift+Tab; a list change puts focus on cancel;
+  Esc asks the host to close. The 10a popover checks pass unchanged on the split.
+- **In-bar expansion** (`inBarExpansion`, `tests/skins/scene-stub-inbar`): a right click on
+  volume expands it in the bar (no popover surface); the bar's window widened once to 1280
+  while the progress was still 0; the usable area and a tiled window are unchanged; the panel
+  is 340 across from the module's top and network is pushed down by what it adds; the look's
+  surface is drawn and the shadow image is loaded and shown (pixels can't show a black shadow
+  on Sway's black); Up steps the volume (it has the keyboard); a click off it closes it and
+  the window under it gets nothing, the next click goes through; the cycle was exactly two
+  resizes, narrowing at progress 0, and every region is back. Power (bottom group) grows
+  upward to its own bottom, brightness moves up by what it adds, config stays; the panel
+  stays on the output; Esc closes. Volume then the tall network (90 long) while open: one
+  widen, one narrow for the whole visit. `appearance.motion` reduced: the geometry never
+  moves, it fades; none: no fade; both two resizes a cycle. The motion test includes
+  scene-stub-inbar (its volume open and close is in-bar): nothing renders at rest after.
+
+Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 10b):
+- **Plain and debug unchanged** (dev-only, `ONLY=windowsCompare BASE=<a tree of a09d11a>`):
+  every state the tests reach, in debug and plain, from 10c's tree and this one, compared
+  pixel by pixel (tolerance 40 a channel, the bar strip apart): launcher empty, a query, a
+  query with a desktop action; storage prompt and wrong passphrase; polkit prompt, checking
+  and retry; popups normal, critical, stacked. Last run: 21 of 22 identical; debug's polkit
+  retry differed only by PAM's info line "(10 minutes left to unlock)": `nobody`'s faillock
+  count had risen between the two trees' runs, so the contract's `detail.info` differed, not
+  the view. The existing polkit (stand-in authority),
+  storage (fake UDisks2), launcher (fixtures) and notification (`notify-client.py`) checks
+  pass unchanged.
+- **The same behaviour against scene-stub's views** (`windowsSkinned`): those four sections
+  run again with every instance on scene-stub-inbar (its flat views for all four windows,
+  and in-bar expansion): keys, focus, outcomes at the stand-in authority and the fake
+  UDisks2, the popup mouse rules (now also a click on × and on an action button, found from
+  the view's `hitRole` areas in the dump), and the one-keyboard-owner rules: a polkit
+  request or a storage prompt closes the popover or collapses the expanded module, a storage
+  prompt closes the launcher, `shellf launcher` is refused during either.
+- **Secrets:** the typed polkit password, storage passphrases and the lock password appear in
+  no log, dump or IPC output, under plain and scene-stub. `secret-escape` (polkit, storage)
+  and `lock-escape` (lock) log every value their API and their own slot reach while a
+  secret is typed and after each state change; the test asserts the secret is in none.
+- **Fallbacks** (`windowsFallback`): a skin providing none of the four (scene-stub-ticking)
+  gets plain's view for each; `window-broken`: a launcher view that doesn't compile → plain's
+  for the launcher only (reason in `skin.windows` and `windows.launcher`), polkit keeps the
+  skin's; a card that compiles but can't be created (a required property no host gives) →
+  plain's at run time, reason in the dump.
+- **Widening timeout** (`widenTimeout`): the harness's Sway is stopped (SIGSTOP) while a
+  module is asked to open, for 1 s: the module didn't open, the bar is back to narrow, the
+  notice is in the dump and the log; after Sway resumes the bar is at its own width with
+  nothing expanded; the next open succeeds and clears the notice.
+- **Group frame, shadow, right edge** (`shadowFramesEdge`, `scene-stub-inbar-light`): the
+  bottom group's frame is around its regions (margin 3), under them, its colour in the gap
+  between two; it follows an expanding bottom module (up with the pushed regions, around
+  the panel) and returns after. Over the light background the pixel beside the open panel
+  darkens (232 → 185) while one far away doesn't. A right-edge bar keeps its regions at
+  the right while wide.
+- **Several active slots** (`activeSlots`, `SHELLF_WORKSPACE_FIXTURE`): two active slots on
+  one output, `slot` the focused one; a third becomes active live; plain, scene-stub and
+  scene-stub-inbar render it with no warnings.
+- **`compositor: "none"`** (`compositorNone`): the shell starts, workspace and layout are
+  unavailable, every other component works; then in-bar expansion, the lock screen and the
+  four windows' sections (on scene-stub-inbar) run again, all on compositor none.
+- **Storage repaint:** the exemption stays (1 repaint), now with a second pass where a stick
+  is shown. Traced further: both frames have no dirty item (`QT_LOGGING_RULES=
+  qt.quick.dirty=true`: `updateDirtyNodes` lists nothing) and no Wayland event comes before
+  them (`WAYLAND_DEBUG=client`): something asks the window for a frame without changing
+  anything; not found which.
+- **Memory** (on demand, not in the suite): `tests/memory/measure.sh [-r rounds] [-k skin]
+  [-e VAR=value] [-x launcher|expansion] label=commit…` is the one method for memory figures
+  from Stage 10d on (architecture, "Memory"). It measures commits (git archive), never the
+  working tree, in its own headless Sway with isolated inputs. Compare USS; PSS is reported
+  but moves between sessions.
+
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):
 - **Static:** the layer rule covers `skins/` and `tests/skins/` (no service, model or
@@ -427,13 +551,6 @@ dump's `popovers[]` now carries the open popover's `placement`, `anchor`, `top`,
   and the list has scrolled by the end; Shift+Tab goes back one; a click outside
   (`vpointer.py`) closes the popover and the window under it gets nothing. Plain only (the
   timer is shared): open with no input at 29 s, closed by 32 s.
-- **expandFromAnchor** (instance `popover-expand`, `SHELLF_TEST_POPOVER_PLACEMENT=
-  expandFromAnchor`, a harness-only override for the plain look; six fake sticks): clock
-  (top), volume (middle), power (bottom) and storage (tall, low) on a left and then a right
-  bar. Dump: `side` 0, `top` = the item's top clamped to `[0, 720 − height]`. Pixels
-  (`drawnBox`, what isn't Sway's black): the popover's near edge is the bar's inner edge
-  (x 56, or 1223 on the right), its top row is `top`, and power and storage end on the
-  output's last row (clamped). Screenshots `expand-<edge>-<item>.ppm`.
 - **Unchanged look, dev only:** `BASE=<an export of main> ONLY=popoverCompare
   tests/headless/run.sh` opens every component's popover in debug and plain, plus storage
   scrolled to its last button, first from BASE's tree and then from this one, and compares
@@ -705,12 +822,49 @@ SHELLF_NOTIFICATIONS=off SHELLF_DRY_RUN=1 qs -p ~/src/shellf`, addressed by its 
 - **Keyboard on Hyprland:** `qs ipc --pid <pid> call shellf popover volume ""`: the keys work
   at once without a click (Tab, Up/Down, Esc), in plain and with `"presentation":
   {"default": "debug"}`; power → poweroff… puts focus on cancel.
-- **expandFromAnchor at 1366×768:** start the dev instance with
-  `SHELLF_TEST_POPOVER_PLACEMENT=expandFromAnchor`; open clock, volume and power (IPC or
-  click): each popover touches the bar's inner edge with no gap, its top level with the
-  item's top, and the power one stays on screen. Then the same with `bar.edge: "right"` in
-  the dev instance's own config (`SHELLF_CONFIG`), never the live one. Screenshot the dev
-  instance's surfaces only (`hyprctl -j layers`, namespace `shellf-popover`).
+
+Stage 10c (dev instance as above with `SHELLF_SKIN_DIRS=~/src/shellf/tests/skins`; config
+changes only in the dev instance's own `SHELLF_CONFIG`):
+- **In-bar on Hyprland** (`"appearance": {"skin": "scene-stub-inbar"}`): right click volume.
+  Tiled windows don't move while the bar widens and narrows; the keyboard comes to the panel
+  at once (Up steps the volume) and goes back to the window you were in after Esc (the
+  runtime focus change is verified only under Sway); a click on a window while it is open
+  closes it and the window doesn't get that click. Repeat with `bar.edge: "right"`, and with
+  `"motion": "reduced"` and `"none"` under `appearance`. Screenshot only the dev bar
+  (`hyprctl -j layers`, namespace `shellf`; it is 1366 wide while open).
+- **Level slider with real back ends** (debug presentation, `"presentation": {"default":
+  "debug"}`): open volume, drag the slider quickly end to end: the level follows without
+  lag or a pile-up of late changes after you let go (PipeWire's path); `wpctl get-volume
+  @DEFAULT_AUDIO_SINK@` agrees. The same on brightness (the panel's real backlight; it never
+  goes below 1 %). Change the volume with the keyboard keys while the popover is open: the
+  slider follows.
+- **Lock marker on Hyprland:** with scene-stub and `"lock": {"transitionMaxMs": 1000}`, lock
+  the dev instance, type the password, and `kill` the dev `qs` during the half-second fade:
+  `$XDG_RUNTIME_DIR/shellf/locked` (or the dev instance's `SHELLF_RUNTIME_DIR`) is still
+  there; Hyprland shows its lockdead screen; starting the dev instance again locks at once.
+  Only when you're at the machine.
+
+Stage 10d (dev instance as for 10c, `SHELLF_POLKIT=off SHELLF_NOTIFICATIONS=off` except
+where a check needs one; config `"appearance": {"skin": "scene-stub-inbar"}`):
+- **Storage unlock:** with a LUKS stick plugged in, open volume (in-bar), then run the
+  stick's Unlock from the storage module: the prompt takes the keyboard (type, Enter) and
+  the volume module collapses. Esc cancels.
+- **Launcher:** SUPER+SPACE is bound to the live shell; call the dev one with `qs ipc --pid
+  <pid> call shellf launcher` while a module is expanded: the module collapses, the
+  launcher has the keyboard; type, Enter launches.
+- **Popups** (`SHELLF_NOTIFICATIONS=on` only if mako/the live shell isn't the notification
+  server at the time; skip otherwise and say so): `notify-send a b` shows scene-stub's card at
+  the bar's edge on the focused output; expanding the notifications module hides it.
+- **Group frame:** open config (bottom group): the frame around brightness, power and
+  config grows up with them and wraps the panel; it returns after.
+- **Polkit** with shellf's agent: only if you turn hyprpolkitagent off for it; note it and
+  skip if not.
+- **Long uptime:** start `tests/live/uptime-sample.sh 6 ~/shellf-uptime.csv &` on the live
+  shell (read-only: it reads /proc of shellf.service's main process every 10 minutes) and
+  leave it a few hours; attach the CSV. Columns: time, pid, uptime_s, pss_kb, rss_kb,
+  rss_anon_kb, uss_kb, qt_sharers. A changed pid means the unit restarted.
+- **MangoWC** (once installed): the same list, plus several active tags on one output (the
+  workspace item shows the focused one; nothing errors).
 
 Later stages (listed now so they aren't forgotten):
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.

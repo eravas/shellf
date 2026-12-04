@@ -1,72 +1,42 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Wayland
 
-// Debug launcher: plain text rows, everything from the launcher contract. Shown while the
-// contract is open (LauncherWindow.qml decides). It takes the keyboard (Exclusive); the
-// search field keeps the focus:
+// Debug launcher: plain text rows, everything from the launcher contract. The view only
+// (Stage 10d): the host (LauncherWindow.qml) keeps the window, the search field (drawn over
+// `querySlot`), the selection and the keys:
 //   type: search      Up/Down, Ctrl+P/N, Shift+Tab/Tab: move      PageUp/PageDown: a page
 //   Enter: launch the selected entry      Esc: close
 // Desktop actions are secondary rows ("↳ action (App)").
-PanelWindow {
+Item {
     id: win
-    required property var contract   // launcher
+    required property var contract   // launcher (view contract: no invoke)
+    property var skin: null
+    required property var ui
+    required property var handle
     readonly property var d: contract.detail
     readonly property var results: d.results ?? []
-    property int sel: 0
+    readonly property int sel: ui.selected
     readonly property int rows: 12
+    readonly property int pageRows: rows
     readonly property int rowH: 24
+    readonly property Item querySlot: slot
+    readonly property var queryStyle: ({ font: Qt.font({ pixelSize: 15 }), top: true })
 
     implicitWidth: 560
     implicitHeight: col.implicitHeight + 16
-    exclusionMode: ExclusionMode.Ignore
-    color: "white"
-    WlrLayershell.namespace: "shellf-launcher"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-    function move(by) {
-        if (results.length === 0) return;
-        sel = Math.max(0, Math.min(results.length - 1, sel + by));
-        list.positionViewAtIndex(sel, ListView.Contain);
-    }
-    function launch(i) {
-        const r = results[i];
-        if (r) contract.invoke("launch", r.kind === "action" ? { id: r.id, action: r.action } : { id: r.id });
-    }
-    // A new query starts at the top. The contract re-derives (a new results array) on any
-    // launcher change, so the selection follows the query, and is only clamped otherwise.
-    readonly property string query: d.query ?? ""
-    onQueryChanged: sel = 0
-    onResultsChanged: if (sel >= results.length) sel = Math.max(0, results.length - 1)
-    Component.onCompleted: field.forceActiveFocus()
-
-    // Open latency, logged once per window (debug category, off by default):
-    //   qs ... --log-rules "shellf.launcher.debug=true"
-    LoggingCategory { id: lcat; name: "shellf.launcher"; defaultLogLevel: LoggingCategory.Info }
-    property bool measured: false
-    Connections {
-        target: col.Window.window
-        function onFrameSwapped() {
-            if (win.measured) return;
-            win.measured = true;
-            console.debug(lcat, `debug launcher: open request → first frame ${Date.now() - win.d.openedAt} ms`);
-        }
-    }
+    onSelChanged: list.positionViewAtIndex(sel, ListView.Contain)
 
     Rectangle {
         anchors.fill: parent
-        color: "transparent"
+        color: "white"
         border.width: 2
         border.color: "black"
     }
 
-    FocusScope {
+    Item {
         anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: win.contract.invoke("close", {})
 
         Column {
             id: col
@@ -80,22 +50,10 @@ PanelWindow {
                 height: 30
                 border.width: 2
                 border.color: "black"
-                TextInput {
-                    id: field
+                Item {
+                    id: slot
                     anchors.fill: parent
                     anchors.margins: 6
-                    focus: true
-                    font.pixelSize: 15
-                    clip: true
-                    onTextChanged: win.contract.invoke("query", { text: text })
-                    Keys.onPressed: (e) => {
-                        const ctrl = e.modifiers & Qt.ControlModifier;
-                        if (e.key === Qt.Key_Down || e.key === Qt.Key_Tab || (ctrl && e.key === Qt.Key_N)) { win.move(1); e.accepted = true; }
-                        else if (e.key === Qt.Key_Up || e.key === Qt.Key_Backtab || (ctrl && e.key === Qt.Key_P)) { win.move(-1); e.accepted = true; }
-                        else if (e.key === Qt.Key_PageDown) { win.move(win.rows); e.accepted = true; }
-                        else if (e.key === Qt.Key_PageUp) { win.move(-win.rows); e.accepted = true; }
-                        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { win.launch(win.sel); e.accepted = true; }
-                    }
                 }
             }
             ListView {
@@ -126,7 +84,7 @@ PanelWindow {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: win.launch(row.index)
+                        onClicked: win.handle.launch(row.index)
                     }
                 }
             }

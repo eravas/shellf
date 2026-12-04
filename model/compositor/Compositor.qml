@@ -11,6 +11,11 @@ import "../lib"
 //      HYPRLAND_INSTANCE_SIGNATURE alone isn't enough).
 //   2. ext-workspace, if WindowManager lists workspaces before the deadline.
 //   3. none → `unavailable`.
+// Config `compositor: "none"` skips the probes (Stage 10d): dwl and other compositors with
+// neither IPC; the workspace contract says unavailable, everything else works.
+// Tests only: SHELLF_WORKSPACE_FIXTURE=<json file> replaces every adapter with
+// FixtureAdapter (the file's workspaces, followed live), e.g. several active slots on one
+// output as MangoWC's tags give.
 // Only the chosen adapter is loaded, so the Hyprland singleton is never touched otherwise.
 Scope {
     id: root
@@ -18,6 +23,7 @@ Scope {
     required property int readyMs
     required property int processMs
     required property var names
+    readonly property string fixture: Quickshell.env("SHELLF_WORKSPACE_FIXTURE") || ""
 
     property string kind: ""      // "" while detecting
     property string phase: "idle" // idle | hypr | ext | done
@@ -28,13 +34,13 @@ Scope {
     readonly property var value: {
         if (kind === "") return { status: "loading", kind: "", focusedOutput: null, workspaces: [], error: "" };
         if (kind === "none") return { status: "unavailable", kind: "none", focusedOutput: null, workspaces: [], error: reason };
-        const item = kind === "hyprland" ? hyprLoader.item : extLoader.item;
+        const item = kind === "hyprland" ? hyprLoader.item : kind === "fixture" ? fixLoader.item : extLoader.item;
         return item ? item.value : { status: "loading", kind, focusedOutput: null, workspaces: [], error: "" };
     }
 
     // A workspace action from one bar's contract. "" or an error.
     function activate(output, slot) {
-        const item = kind === "hyprland" ? hyprLoader.item : kind === "ext-workspace" ? extLoader.item : null;
+        const item = kind === "hyprland" ? hyprLoader.item : kind === "ext-workspace" ? extLoader.item : kind === "fixture" ? fixLoader.item : null;
         return item ? item.activate(output, slot) : "no workspace adapter";
     }
 
@@ -50,6 +56,8 @@ Scope {
 
     function start() {
         kind = "";
+        if (fixture !== "") return choose("fixture", `SHELLF_WORKSPACE_FIXTURE ${fixture}`);
+        if (mode === "none") return choose("none", "forced by config (compositor: none)");
         if (mode === "hyprland") return choose("hyprland", "forced by config");
         if (mode === "ext-workspace") return choose("ext-workspace", "forced by config");
         const sig = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || "";
@@ -149,5 +157,11 @@ Scope {
             readyMs: root.readyMs
             names: root.names
         }
+    }
+
+    LazyLoader {
+        id: fixLoader
+        active: root.kind === "fixture"
+        FixtureAdapter { path: root.fixture }
     }
 }

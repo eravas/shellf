@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "common"
 import Quickshell
 import Quickshell.Wayland
 
@@ -25,6 +26,8 @@ Scope {
         model: root.wanted ? Quickshell.screens : []
 
         PanelWindow {
+
+            FrameProbe { name: "background" }   // frames rendered, for the idle test (FrameMeter)
             id: win
             required property var modelData
             screen: modelData

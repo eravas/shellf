@@ -15,8 +15,6 @@ import "skin.mjs" as S
 PopoverBehavior {
     id: pop
     required property var skin
-    // "beside" (the plain look) unless the harness-only override says otherwise (Bar.qml).
-    property string placementOverride: ""
 
     readonly property var t: skin.tokens
     readonly property var entry: contract ? skin.icons[contract.name] : null
@@ -24,7 +22,6 @@ PopoverBehavior {
     readonly property var p: snap ? S.present(entry, snap) : null
     readonly property bool hasIcon: p !== null && p.icon !== "" && Quickshell.hasThemeIcon(p.icon)
 
-    placement: placementOverride || "beside"
     popWidth: t.popover.width
     padding: t.spacing.popoverPadding
     edgeGap: t.spacing.buttonGap

@@ -9,7 +9,6 @@ import "../common"
 PopoverBehavior {
     id: pop
 
-    placement: "beside"
     popWidth: 300
     padding: 8
     edgeGap: 0
@@ -42,6 +41,40 @@ PopoverBehavior {
             property var ctx: null
             readonly property var c: ctx ? ctx.contract : null
             spacing: 4
+            // A plain slider for any contract with a `set` action (Stage 10c): behaviour is
+            // common/LevelSlider; this is only its look (a track, a handle, a focus frame).
+            Loader {
+                active: lines.c !== null && (lines.c.actions ?? []).some(a => a.id === "set")
+                width: lines.width
+                height: active ? 22 : 0
+                sourceComponent: Component {
+                    LevelSlider {
+                        id: slider
+                        contract: lines.c
+                        inset: 4
+                        Rectangle {
+                            anchors.fill: parent
+                            border.width: slider.activeFocus ? 3 : 1
+                            border.color: "black"
+                            opacity: slider.usable ? 1 : 0.4
+                        }
+                        Rectangle {
+                            x: 4
+                            y: parent.height / 2 - 1
+                            width: (parent.width - 8) * slider.fraction
+                            height: 3
+                            color: "black"
+                        }
+                        Rectangle {
+                            x: 4 + (parent.width - 8) * slider.fraction - 4
+                            y: 3
+                            width: 8
+                            height: parent.height - 6
+                            color: slider.pressed ? "#555555" : "black"
+                        }
+                    }
+                }
+            }
             Repeater {
                 model: lines.c ? Object.keys(lines.c.detail).filter(k => !["items", "sections", "popups"].includes(k)) : []
                 Text {
