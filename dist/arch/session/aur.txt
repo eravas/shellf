@@ -1,0 +1,4 @@
+# AUR packages the desktop uses. install.sh installs them only with --with-aur (via yay);
+# otherwise it prints this list. One per line: name, then after the first space a note.
+# Note: the official package that would replace it, if one exists.
+mangowm-git  MangoWC session. Official replacement: extra/mangowm (already in shellf-session's depends; mangowm-git provides mangowm, so either satisfies it). Drop this line to use the release.

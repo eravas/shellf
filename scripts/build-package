@@ -1,17 +1,24 @@
 #!/bin/sh
-# Builds the Arch package from this repository's committed HEAD, as your user:
-#   scripts/build-package [out-dir]       → <out-dir>/shellf-<ver>-1-any.pkg.tar.zst (default: .)
-# Then: sudo pacman -U shellf-*.pkg.tar.zst
-# makepkg runs on a temporary copy of dist/arch (it rewrites the PKGBUILD's pkgver line), with
-# its build and source dirs there too: nothing in the repository changes. Dependencies aren't
-# checked here (-d); pacman checks them when installing.
+# Builds an Arch package from this repository's committed HEAD, as your user:
+#   scripts/build-package [out-dir]             → <out-dir>/shellf-<ver>-1-any.pkg.tar.zst (default: .)
+#   scripts/build-package --session [out-dir]   → <out-dir>/shellf-session-<ver>-1-any.pkg.tar.zst
+# Then: sudo pacman -U <the package>
+# makepkg runs on a temporary copy of dist/arch (or dist/arch/session) (it rewrites the
+# PKGBUILD's pkgver line), with its build and source dirs there too: nothing in the
+# repository changes. Dependencies aren't checked here (-d); pacman checks them when installing.
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
+name=shellf; dir=$REPO/dist/arch; files="PKGBUILD shellf.install"
+if [ "${1:-}" = --session ]; then
+    shift; name=shellf-session; dir=$REPO/dist/arch/session; files=PKGBUILD
+fi
 OUTDIR=$(mkdir -p "${1:-.}" && cd "${1:-.}" && pwd)
 T=$(mktemp -d "${TMPDIR:-/tmp}/shellf-build.XXXXXX")
 trap 'rm -rf "$T"' EXIT
-cp "$REPO/dist/arch/PKGBUILD" "$REPO/dist/arch/shellf.install" "$T/"
+for f in $files; do cp "$dir/$f" "$T/"; done
 cd "$T"
 SHELLF_SRC=$REPO BUILDDIR=$T/build SRCDEST=$T/src PKGDEST=$OUTDIR makepkg -d --noconfirm --nocolor >"$T/makepkg.log" 2>&1 ||
     { cat "$T/makepkg.log" >&2; echo "build-package: makepkg failed" >&2; exit 1; }
-ls -t "$OUTDIR"/shellf-*.pkg.tar.* | head -1
+# The version starts with r, so shellf-r* never matches shellf-session-*. The names are ours.
+# shellcheck disable=SC2012
+ls -t "$OUTDIR/$name"-r*.pkg.tar.* | head -1
