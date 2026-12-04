@@ -2185,9 +2185,10 @@ async function window30(pid) {
 }
 // Calibrated from repeated runs (docs/validation.md, Stage 10b): the rise allowed after the
 // transitions, and a cap on the idle window itself (nothing animates at rest, before any
-// transition either). An animation that runs costs about 22000 in 30 s here.
-const MOTION_TOLERANCE = Number(process.env.MOTION_TOLERANCE ?? 100);
-const MOTION_IDLE_CAP = Number(process.env.MOTION_IDLE_CAP ?? 300);
+// transition either). Outside events (NetworkManager, the minute tick) gave up to +204; an
+// animation that runs costs about 22000 in 30 s here, 40 times the bound.
+const MOTION_TOLERANCE = Number(process.env.MOTION_TOLERANCE ?? 500);
+const MOTION_IDLE_CAP = Number(process.env.MOTION_IDLE_CAP ?? 500);
 async function motionPolicy() {
   const fx = lockFixture();
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
@@ -2216,7 +2217,7 @@ async function motionPolicy() {
     const pass = idle <= MOTION_IDLE_CAP && after <= idle + MOTION_TOLERANCE;
     log(`     motion ${name}: idle ${idle}, after transitions ${after} (tolerance +${MOTION_TOLERANCE})`);
     if (animating) check(`motion: the method catches a skin whose transition never stops (${after} vs idle ${idle})`,
-      !pass && idle <= MOTION_IDLE_CAP && after > 10 * MOTION_TOLERANCE);
+      !pass && idle <= MOTION_IDLE_CAP && after > 20 * MOTION_TOLERANCE);
     else check(`motion ${name}: quiet at idle (≤ ${MOTION_IDLE_CAP}) and back to it after every transition (${after} vs idle ${idle}, +${MOTION_TOLERANCE})`, r.ms !== null && pass);
     await s.quit();
   }

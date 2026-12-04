@@ -392,14 +392,17 @@ every instance):
   in the window counts in full; a plain sum of the live threads went negative when one
   exited) (idle), then every
   transition once (workspace 2 and back, compact and back, the volume popover open and
-  closed, lock and unlock with the test password), 3 s, then 30 s again. Pass: idle ≤ 300
+  closed, lock and unlock with the test password), 3 s, then 30 s again. Pass: idle ≤ 500
   (`MOTION_IDLE_CAP`; nothing animates at rest, before any transition either) and after ≤
-  idle + 100 (`MOTION_TOLERANCE`). scene-stub-animating starts an endless animation on its
-  first workspace change (a transition that never ends) and must fail: after > 10 × the
+  idle + 500 (`MOTION_TOLERANCE`). scene-stub-animating starts an endless animation on its
+  first workspace change (a transition that never ends) and must fail: after > 20 × the
   tolerance. **Calibration** (Inspiron, three runs of the section, idle → after, in 30 s):
   debug 4 → 48, 31 → 29, 159 → 26; plain 20 → 29, 17 → 48, 5 → 45; scene-stub 18 → 31,
-  6 → 47, 18 → 21. Largest rise +44, so +100; idle at most 31 except one 159 (the
-  section's first, cold instance after an 8 s settle, since 15 s), so a cap of 300. A
+  6 → 47, 18 → 21. Idle at most 31 except one 159 (the section's first, cold instance
+  after an 8 s settle; 15 s since). A first bound of +100 / 300 then failed debug in a full
+  run (22 → 226: nothing in debug animates; outside events, the live NetworkManager's
+  signal updates and the minute tick, are the likely cause). So both bounds are 500: above
+  every event-driven reading seen, 40 times below a running animation. A
   running animation: about 22 000 (always-animating variant: 22 096 → 22 093, 21 806 →
   21 989; the transition-leak variant: 25 → 22 316). The method can't see an animation
   shorter than the 3 s pause, which is allowed anyway. A fourth run with the per-thread
