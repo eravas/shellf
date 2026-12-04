@@ -25,6 +25,9 @@ export function derive(input, cfg, output) {
     // Only Hyprland reports output focus; ext-workspace has no focus concept.
     outputFocused: input.focusedOutput == null ? null : input.focusedOutput === output,
     activeSlots, urgentSlots, slotCount: cfg.count, compositor: input.kind,
+    // Stage 10e: each slot's name from config (workspaces.names), "" where none is set, so a
+    // presentation can name the slots without reading config.
+    slotNames: Array.from({ length: cfg.count }, (_, i) => { const n = (cfg.names ?? [])[i]; return typeof n === "string" ? n : ""; }),
   };
   // Hyprland creates a numbered workspace on demand; ext-workspace can only activate one
   // that exists, and on MangoWC/Sway it has to be in this output's group.

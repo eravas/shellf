@@ -720,7 +720,8 @@ its own files, and drives everything through `actions` and their roles.
   - **Bar:** per component a view of its own (`Clock`, `Workspace`, `Storage`, `Tray`,
     `Notifications`, `DockRow` for the six levels, `Power`; `Small` for the rest), the dock
     monolith as the bottom group's frame (`overflow`, gap 0), the decal rail as the spacer.
-    Workspace slots come from `activeSlots`/`urgentSlots`/`existingSlots`, never the label;
+    Workspace slots come from `activeSlots`/`urgentSlots`/`existingSlots` (names from
+    `slotNames`), never the label;
     each draws its 5×5 glyph (`Glyph5x5`), or its number if the glyph is malformed.
 - **Transition hooks** (`presentation/common/Transitions.qml`, presentation state, not a
   model or contract): `workspaceChanged(output, fromSlot, toSlot, direction)` per output
@@ -1107,7 +1108,9 @@ unit-tested like `derive()`.
   `outputFocused` (whether this output holds focus), `activeSlots` (the set of active
   slots on this output; can hold more than one on MangoWC, because the model exposes every
   active tag), `urgentSlots` (on any output, so a bar can hint at urgency elsewhere),
-  `slotCount`, `compositor`. How a presentation shows several active slots is deferred.
+  `slotCount`, `compositor`, `existingSlots` (the slots with a workspace on this output),
+  `slotNames` (Stage 10e: each slot's configured name, `workspaces.names`, "" where none).
+  Several active slots: debug and plain show the label (`1+3`), brut marks each slot.
 - **Slot meaning differs by compositor** (verified, see API notes): on Hyprland and Sway a
   workspace number is global and lives on one output at a time, so slot 3 shows on at most
   one bar. On MangoWC tags are per output, so slot 3 can be active on two bars at once
