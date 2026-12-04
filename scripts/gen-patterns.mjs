@@ -61,6 +61,44 @@ function render(p, colors, vertical) {
   });
 }
 
+// brut's panel shadow (changes.md §3): two layers, contact and ambient, each a box shadow
+// (CSS: y offset, blur, alpha) in the shadow colour. A 9-slice image: the panel is the 2×2
+// centre, R px around it on every side (R = the largest blur + offset), the offsets baked in;
+// the host draws it R px larger than the panel (files.shadow). The blur is a gaussian of
+// sigma = blur / 2 across each edge (the CSS rule), corners the product of both edges.
+function erfc(x) {   // Abramowitz and Stegun 7.1.26, |error| < 1.5e-7
+  const z = Math.abs(x), t = 1 / (1 + 0.3275911 * z);
+  const y = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z);
+  return x >= 0 ? y : 2 - y;
+}
+export function shadowPng() {
+  const layers = [raw.shadow.contact, raw.shadow.ambient];
+  const R = Math.max(...layers.map((l) => l.blur + Math.abs(l.y)));
+  const N = 2 * R + 2;
+  const col = parseColor(raw.schemes.light.color.shadow);
+  // Coverage along one axis at pixel centre p. The stretched 2 px core stands for a panel L
+  // long: pixels before it are as they are, the core sits in the middle of the panel, pixels
+  // after it are moved by L − 2. The layer's own panel is moved by `off`; its coverage is the
+  // gaussian-blurred box, the product of its two edges.
+  const L = 10000;
+  const edge = (p, off, sigma) => {
+    const q = p < R ? p : p < R + 2 ? R + L / 2 : p + L - 2;
+    const lo = R + off, hi = R + L + off;
+    if (sigma <= 0) return q >= lo && q < hi ? 1 : 0;
+    const s = sigma * Math.SQRT2;
+    return 0.5 * erfc((lo - q) / s) * 0.5 * erfc((q - hi) / s);
+  };
+  return encodePng(N, N, (x, y) => {
+    let keep = 1;
+    for (const l of layers) {
+      const sg = l.blur / 2;
+      const fx = edge(x + 0.5, 0, sg), fy = edge(y + 0.5, l.y, sg);
+      keep *= 1 - l.alpha * fx * fy;
+    }
+    return [col.r, col.g, col.b, Math.round(255 * (1 - keep))];
+  });
+}
+
 export function all() {
   const out = new Map();   // relative path → bytes
   for (const s of SCHEMES) {
@@ -71,25 +109,29 @@ export function all() {
       if (p.kind === "bars" && p.vertical) out.set(`patterns/${s}/${name}-v.png`, render(p, colors, true));
     }
   }
+  out.set("shadow.png", shadowPng());
   return out;
 }
 
-const want = all();
-if (process.argv.includes("--check")) {
-  const bad = [];
-  for (const [rel, bytes] of want) {
-    let have = null;
-    try { have = readFileSync(join(SKIN, rel)); } catch { /* missing */ }
-    if (!have || !have.equals(bytes)) bad.push(rel);
+// Run as a script only (a test imports shadowPng).
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const want = all();
+  if (process.argv.includes("--check")) {
+    const bad = [];
+    for (const [rel, bytes] of want) {
+      let have = null;
+      try { have = readFileSync(join(SKIN, rel)); } catch { /* missing */ }
+      if (!have || !have.equals(bytes)) bad.push(rel);
+    }
+    for (const s of SCHEMES) {
+      const dir = join(SKIN, "patterns", s);
+      if (existsSync(dir)) for (const f of readdirSync(dir)) if (!want.has(`patterns/${s}/${f}`)) bad.push(`patterns/${s}/${f} (not generated)`);
+    }
+    if (bad.length > 0) { console.log(`skins/brut patterns out of date: ${bad.slice(0, 4).join(", ")}: run node scripts/gen-patterns.mjs`); process.exit(1); }
+    let bytes = 0; for (const b of want.values()) bytes += b.length;
+    console.log(`brut patterns current (${want.size} files, ${bytes} bytes)`);
+  } else {
+    for (const [rel, bytes] of want) { mkdirSync(dirname(join(SKIN, rel)), { recursive: true }); writeFileSync(join(SKIN, rel), bytes); }
+    console.log(`wrote ${want.size} files under skins/brut (patterns, shadow.png)`);
   }
-  for (const s of SCHEMES) {
-    const dir = join(SKIN, "patterns", s);
-    if (existsSync(dir)) for (const f of readdirSync(dir)) if (!want.has(`patterns/${s}/${f}`)) bad.push(`patterns/${s}/${f} (not generated)`);
-  }
-  if (bad.length > 0) { console.log(`skins/brut patterns out of date: ${bad.slice(0, 4).join(", ")}: run node scripts/gen-patterns.mjs`); process.exit(1); }
-  let bytes = 0; for (const b of want.values()) bytes += b.length;
-  console.log(`brut patterns current (${want.size} files, ${bytes} bytes)`);
-} else {
-  for (const [rel, bytes] of want) { mkdirSync(dirname(join(SKIN, rel)), { recursive: true }); writeFileSync(join(SKIN, rel), bytes); }
-  console.log(`wrote ${want.size} files under skins/brut/patterns`);
 }

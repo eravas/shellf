@@ -513,6 +513,17 @@ Stage 10e specifics (brut's foundation, milestone 3):
   workspace casing and the clock monolith in the scheme's colours. A copy of brut with a
   malformed glyph still loads and logs that glyph once. The bar strips are saved as PNG; the
   ones in `docs/design/brut/shots/` are from this section.
+- **Headless `brutExpand`** (milestone 4): at both edges and both widths every module
+  transforms in place: the panel starts at the module's plate inside its region, begins
+  where the module is (no header row), the collapsed view has faded out (row 0, content 1)
+  and is back after the close; the panel is 268 wide, lifted 2 out and 3 up, with brut's
+  shadow (border 40); no warnings. The level rows: focus on the slider, the content over the
+  row, the dock frame still the bar's width. `appearance.motion: none`: the hand-over is
+  instant. The volume control by keyboard (Right, Left, Home, End, Down; Shift+Tab to the
+  mute toggle, Space), Esc; power's reboot asks to confirm with cancel focused, Esc cancels.
+  Shots of every module expanded in both schemes, with two volumes (one LUKS) and two
+  notifications (one critical); `brut-transform-workspace.png` is a slowed (×6) open and
+  close, made with a throwaway section (not committed).
 
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):

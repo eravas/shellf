@@ -5,7 +5,8 @@ import "tokens.mjs" as K
 
 // A workspace glyph (changes.md §5): the 5×5 grid for workspace `number` from tokens.glyphs,
 // drawn as rectangles in `ink`. Nothing here knows the shapes: they are data the owner will
-// replace. A missing or malformed glyph draws the number instead and logs why, once.
+// replace. A missing or malformed glyph draws the number instead and logs why, once (only
+// for a real slot, number ≥ 1: a list row that isn't a workspace has number 0).
 Item {
     id: root
     property int number: 1
@@ -37,6 +38,6 @@ Item {
         color: root.ink
         text: String(root.number)
     }
-    onCellsChanged: if (Tokens.ok && cells === null) Tokens.once(K.glyphNote({ glyphs: Tokens.t.glyphs }, number))
-    Component.onCompleted: if (Tokens.ok && cells === null) Tokens.once(K.glyphNote({ glyphs: Tokens.t.glyphs }, number))
+    onCellsChanged: if (Tokens.ok && cells === null && number > 0) Tokens.once(K.glyphNote({ glyphs: Tokens.t.glyphs }, number))
+    Component.onCompleted: if (Tokens.ok && cells === null && number > 0) Tokens.once(K.glyphNote({ glyphs: Tokens.t.glyphs }, number))
 }

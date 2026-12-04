@@ -15,6 +15,12 @@ Item {
     property var skin: null
     property bool compact: false
     property string edge: "left"
+    // Host → view: this row is the open module. View → host: it transforms into its expanded
+    // form, starting at the row (expandFrom); the level rows' expanded form is their control
+    // (LevelControl in Popover.qml), the others' their details.
+    property bool expanded: false
+    readonly property bool expandedOverlay: true
+    readonly property var expandFrom: ({ x: bg.x, y: bg.y, width: bg.width, height: bg.height })
     readonly property string name: contract.name
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state

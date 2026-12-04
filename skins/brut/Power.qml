@@ -10,6 +10,10 @@ Item {
     property var skin: null
     property bool compact: false
     property string edge: "left"
+    // Transforms into its expanded form, starting at the button (expandFrom).
+    property bool expanded: false
+    readonly property bool expandedOverlay: true
+    readonly property var expandFrom: ({ x: face.x, y: face.y, width: face.width, height: face.height })
     readonly property bool hidden: contract.state === "absent"
     readonly property var sp: Tokens.ok ? Tokens.t.space.power : null
     readonly property real preferredLength: sp ? sp.gapTop + sp.height : 0
@@ -19,6 +23,7 @@ Item {
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
 
     Rectangle {
+        id: face
         anchors { fill: parent; topMargin: root.sp ? root.sp.gapTop : 0; leftMargin: root.pad; rightMargin: root.pad }
         radius: Tokens.ok ? Tokens.t.radius.plate : 0
         color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.power

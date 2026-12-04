@@ -12,6 +12,11 @@ Item {
     property var skin: null
     property bool compact: false
     property string edge: "left"
+    // Host → view: this module is the open one. View → host: it transforms into its expanded
+    // form (the panel starts at its plate, expandFrom, and covers it; the plate fades out).
+    property bool expanded: false
+    readonly property bool expandedOverlay: true
+    readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property string name: contract.name
     readonly property bool quiet: (name === "polkit" && contract.state === "off") || (name === "config" && contract.level === "normal")
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty" || quiet

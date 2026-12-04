@@ -96,4 +96,35 @@ test("skin.json and layout.json are valid, with no warnings, and repeat tokens.j
   assert.equal(b.motion.expandMs, raw.motion.grow.heightMs);
   assert.equal(b.motion.collapseMs, raw.motion.close.shrinkMs);
   assert.equal(b.motion.fadeMs, raw.motion.contentFadeIn.ms);
+  assert.deepEqual(b.motion.expandCurve, raw.motion.grow.curve);
+  assert.deepEqual(b.motion.collapseCurve, raw.motion.close.curve);
+  assert.deepEqual(b.motion.lift, [raw.motion.lift.dx, raw.motion.lift.dy]);
+  const m = raw.motion;
+  assert.deepEqual(b.motion.crossfade, { rowOutMs: m.rowFadeOutMs, contentInDelayMs: m.contentFadeIn.delayMs, contentInMs: m.contentFadeIn.ms,
+    contentOutMs: m.close.contentFadeOutMs, rowInDelayMs: m.close.rowFadeIn.delayMs, rowInMs: m.close.rowFadeIn.ms });
+});
+
+test("panels: every kind names existing colour roles; panelKind and powerButtons point at them", () => {
+  for (const [k, pal] of Object.entries(raw.panels)) {
+    if (k === "about") continue;
+    for (const [part, role] of Object.entries(pal)) assert.ok(ROLES.includes(role), `${k}.${part}: ${role}`);
+  }
+  for (const kind of Object.values(raw.panelKind)) assert.ok(raw.panels[kind], kind);
+  for (const [id, pair] of Object.entries(raw.powerButtons)) for (const role of pair) assert.ok(ROLES.includes(role), `${id}: ${role}`);
+});
+
+test("shadow.png: square, 2R + 2 with R the largest blur + offset, the panel's interior at both layers' combined alpha", async () => {
+  const { shadowPng } = await import("../../scripts/gen-patterns.mjs");
+  const png = shadowPng();
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+  const R = Math.max(raw.shadow.contact.blur + Math.abs(raw.shadow.contact.y), raw.shadow.ambient.blur + Math.abs(raw.shadow.ambient.y));
+  assert.equal(w, 2 * R + 2); assert.equal(h, w);
+  const { inflateSync } = await import("node:zlib");
+  let i = 8, idat = Buffer.alloc(0);
+  while (i < png.length) { const l = png.readUInt32BE(i), t = png.toString("ascii", i + 4, i + 8); if (t === "IDAT") idat = Buffer.concat([idat, png.subarray(i + 8, i + 8 + l)]); i += 12 + l; }
+  const raw8 = inflateSync(idat), alpha = (x, y) => raw8[y * (1 + 4 * w) + 1 + 4 * x + 3];
+  const want = 1 - (1 - raw.shadow.contact.alpha) * (1 - raw.shadow.ambient.alpha);
+  assert.ok(Math.abs(alpha(R, R) / 255 - want) < 0.01, `${alpha(R, R)}`);
+  assert.ok(alpha(R, w - 1) < 4 && alpha(0, R) < 4 && alpha(R, 0) < 4);          // fades out at the border
+  assert.ok(alpha(R, R + 6) > alpha(R, R - 6));                                       // offset down: more below than above
 });

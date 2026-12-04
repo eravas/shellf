@@ -5,7 +5,8 @@
 export const SCHEMES = ["light", "dark"];
 export const DEFAULT_SCHEME = "light";
 // Groups every scheme-independent consumer reads; a file missing one is unusable.
-export const GROUPS = ["type", "radius", "border", "space", "bar", "edge", "fill", "shadow", "motion", "glyphs", "codes", "icon", "patterns"];
+export const GROUPS = ["type", "radius", "border", "space", "bar", "edge", "fill", "shadow", "motion", "glyphs", "codes", "icon", "patterns",
+  "panels", "panelKind", "powerButtons"];
 // Colour roles brut's QML uses. Each scheme must define every one (the lint keeps QML to these).
 export const ROLES = [
   "bar", "barBorder", "plate", "plateHover", "plateRecess", "plateBorder", "divider",
@@ -20,7 +21,9 @@ export const ROLES = [
   "slotEmpty", "slotEmptyInk", "slotEmptyDash", "slotUrgent", "slotUrgentInk", "slotUrgentHatch", "slotUrgentMark",
   "storageRow", "storageEncrypted", "storageEdge", "storageEdgeLine", "count", "countInk",
   "power", "powerInk", "powerBorder", "panel", "panelInk", "panelSub", "panelItem", "panelItemBorder",
-  "railMark", "railTick", "railText", "shadow", "transparent",
+  "railMark", "railTick", "railText",
+  "controlFill", "controlMuted", "controlMarker", "controlTrack", "deviceRow", "deviceBorder", "deviceActive", "deviceInk",
+  "focus", "today", "todayInk", "shadow", "transparent",
 ];
 
 const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;

@@ -13,6 +13,11 @@ Item {
     property var skin: null
     property bool compact: false
     property string edge: "left"
+    // Host → view: this module is the open one. View → host: it transforms into its expanded
+    // form (the panel starts at its plate, expandFrom, and covers it; the plate fades out).
+    property bool expanded: false
+    readonly property bool expandedOverlay: true
+    readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var vols: contract.detail.volumes ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && vols.length === 0
@@ -66,6 +71,7 @@ Item {
                         pattern: "encrypted"
                     }
                     Row {
+                        id: rowLabel
                         anchors { left: parent.left; verticalCenter: parent.verticalCenter
                             leftMargin: root.sp ? (row.enc ? Tokens.pick(root.sp.encPad, root.compact) : Tokens.pick(root.sp.padX, root.compact)) : 0 }
                         spacing: root.sp ? root.sp.iconGap : 0
@@ -85,6 +91,10 @@ Item {
                     BText {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: root.sp ? Tokens.pick(root.sp.padX, root.compact) : 0 }
                         visible: !root.compact
+                        // The size takes what the label leaves, and elides rather than touch it.
+                        width: Math.max(0, row.width - rowLabel.x - rowLabel.width - (root.sp ? root.sp.iconGap + Tokens.pick(root.sp.padX, root.compact) : 0))
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
                         role: "mono"; size: "storage"
                         color: root.c ? root.c.inkMuted : "transparent"
                         text: row.modelData.busy ? "…" : (row.modelData.sizeText ?? "")

@@ -3347,6 +3347,12 @@ async function brutBar() {
   const dir = join(OUT, "skins-badglyph"), sk = join(dir, "brut-badglyph");
   rmSync(dir, { recursive: true, force: true });
   cpSync(join(REPO, "skins/brut"), sk, { recursive: true });
+  // The copy lives outside the repository: its relative import of the host's common/ is
+  // pointed back at the repository's.
+  for (const f of readdirSync(sk).filter((x) => x.endsWith(".qml"))) {
+    const t = readFileSync(join(sk, f), "utf8");
+    if (t.includes('"../../presentation/common"')) writeFileSync(join(sk, f), t.split('"../../presentation/common"').join(JSON.stringify(`file://${join(REPO, "presentation/common")}`)));
+  }
   const man = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); man.name = "brut-badglyph";
   writeFileSync(join(sk, "skin.json"), JSON.stringify(man));
   const tk = JSON.parse(readFileSync(join(sk, "tokens.json"), "utf8")); tk.glyphs[1] = "#####/#####";
@@ -3362,7 +3368,161 @@ async function brutBar() {
   await g.quit();
 }
 
-const SECTIONS = { brutBar, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+// ---- Stage 10e milestone 4: brut's expanded modules (in-bar, its Popover.qml). Every module
+// opens and closes at both edges and both widths: the panel is brut's width, nothing warns,
+// the bar narrows again. The level rows' content covers the row (overlay) with focus on the
+// slider; the dock frame keeps the bar's width (overflow). Keys on the volume control, the
+// mute toggle, power's confirm with cancel focused first, Esc. Each expanded module is
+// saved as PNG in both schemes (brut-open-<scheme>-<module>.png).
+function savePngRect(img, x0, y0, w, h, path) {
+  const W = Math.max(1, Math.min(w, img.w - x0)), H = Math.max(1, Math.min(h, img.h - y0));
+  writeFileSync(path, encodePng(W, H, (x, y) => img.px(x0 + x, y0 + y).concat([255])));
+}
+async function brutExpand() {
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const PW = tokens.bar.panelWidth, pad = tokens.space.panel.pad;
+  const allow = [/no tokens for scheme "light"; using dark/];
+  const mods = ["clock", "workspace", "notifications", "storage", "launcher", "layout", "config", "battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"];
+  const levels = ["volume", "microphone", "brightness"];
+  const cfg = (edge, scheme, extra = {}) => Object.assign({ bar: { edge }, appearance: { skin: "brut", scheme }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, extra);
+  const openOne = async (s, m) => {
+    ipc(s, "popover", m, "HEADLESS-1");
+    return s.until((d) => popInfo(d).component === m && popInfo(d).phase === "open", 4000);
+  };
+  const closeOne = async (s, m, T) => {
+    ipc(s, "popover", m, "HEADLESS-1");
+    return s.until((d) => popInfo(d).phase === undefined && d.bar.thickness === T, 4000);
+  };
+  for (const edge of ["left", "right"]) {
+    const s = new Shell(`brutx-${edge}`, cfg(edge, "light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+    if (!check(`brut expand ${edge}: brut active`, r.ms !== null, JSON.stringify(r.d?.skin ?? {}).slice(0, 200))) { await s.quit(); continue; }
+    for (const compact of [false, true]) {
+      if (compact) await (ipc(s, "bar", "compact"), s.until((d) => d.bar.compact === true, 3000));
+      const T = compact ? tokens.bar.compact : tokens.bar.expanded;
+      const bad = [];
+      for (const m of mods) {
+        const before = regionsOf(s.dump()).find((x) => x.name === m);
+        const o = await openOne(s, m);
+        const pi = popInfo(o.d);
+        await sleep(150);
+        const info = s.dump().regions.find((x) => x.output === "HEADLESS-1");
+        const frame = info.frames.find((f) => f.group === "bottom");
+        const lift = tokens.motion.lift;
+        const wantX = edge === "left" ? lift.dx : pi.barWidth - PW - lift.dx;
+        const okOpen = o.ms !== null && pi.mode === "inBar" && Math.round(pi.panel.width) === PW && !pi.notice
+          && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift.dy)
+          && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40;
+        const okLevel = !levels.includes(m) || (pi.bodyFocus === true && Math.abs(pi.body.y - (pi.panel.y + pad)) <= 1 && frame && frame.width === T);
+        // It transforms: the panel starts at the module's plate (inside its region, narrower
+        // than the bar), begins where the module is (no header row: top of a top-group
+        // module, bottom of a dock row, clamped to the bar), and the collapsed view has faded.
+        const reg = regionsOf(s.dump()).find((x) => x.name === m);
+        const f = pi.from, tg = pi.target;
+        const hidden = before && before.hidden;   // a hidden module (storage, config at normal) opens from the top of the bar
+        const okForm = pi.overlay === true && pi.content === 1 && pi.row === 0 && reg && reg.opacity === 0
+          && (hidden || (f && f.width < T && f.x > 0 && f.y >= before.y && f.y + f.height <= before.y + before.height + 0.5
+            && (before.group === "bottom" ? Math.abs(tg.y + tg.height - (before.y + before.height)) <= 1 || tg.y <= tokens.space.barPad.expanded + 1 : Math.abs(tg.y - before.y) <= 1 || tg.y + tg.height >= 720 - tokens.space.barPad.expanded - 1)));
+        const c = await closeOne(s, m, T);
+        const back = regionsOf(s.dump()).find((x) => x.name === m);
+        if (!(okOpen && okLevel && okForm && c.ms !== null && back && back.opacity === 1)) bad.push(`${m}: ${JSON.stringify({ okOpen, okLevel, okForm, from: f, target: tg, before, row: pi.row, content: pi.content, regOpacity: reg?.opacity, backOpacity: back?.opacity, open: o.ms, mode: pi.mode, w: pi.panel?.width, x: pi.panel?.x, y: pi.panel?.y, ty: pi.target?.y, shadow: pi.shadow, notice: pi.notice, bodyFocus: pi.bodyFocus, body: pi.body, panelY: pi.panel?.y, frame: frame?.width, closed: c.ms })}`);
+      }
+      check(`brut expand ${edge} ${T}: every module transforms in place (from its plate, no header row, the collapsed view faded) to ${PW} px, lifted (2 out, 3 up), with brut's shadow, and back to ${T}; level rows are the control (content over the row, focus on the slider, dock frame stays ${T} wide)`,
+        bad.length === 0, bad.slice(0, 3).join(" | "));
+    }
+    const badLog = s.badLogLines(allow);
+    check(`brut expand ${edge}: no warnings while opening and closing every module`, badLog.length === 0, badLog.slice(0, 3).join(" | "));
+    await s.quit();
+  }
+
+  // appearance.motion none: the hand-over is instant both ways.
+  {
+    const n = new Shell("brutx-none", Object.assign(cfg("left", "light"), { appearance: { skin: "brut", scheme: "light", motion: "none" } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    await n.until((d) => d.skin.active === "brut" && d.volume.state === "ok", 8000);
+    ipc(n, "popover", "battery", "HEADLESS-1");
+    const a = await n.until((d) => popInfo(d).phase === "open", 3000);
+    const at = popInfo(a.d ?? {});
+    ipc(n, "popover", "battery", "HEADLESS-1");
+    const b = await n.until((d) => popInfo(d).phase === undefined, 3000);
+    const bat = regionsOf(b.d ?? {}).find((x) => x.name === "battery");
+    check("brut, motion none: open → collapsed view gone and content shown at once; closed → back", a.ms !== null && at.row === 0 && at.content === 1 && at.progress === 1 && b.ms !== null && bat?.opacity === 1,
+      JSON.stringify({ row: at.row, content: at.content, progress: at.progress, back: bat?.opacity }));
+    await n.quit();
+  }
+
+  // Keys on the volume control, the mute toggle, power's confirm, Esc (left, 96, light).
+  const s = new Shell("brutx-keys", cfg("left", "light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await s.until((d) => d.skin.active === "brut" && d.volume.state === "ok", 8000);
+  inv(s, "volume", "set", { percent: 40 });
+  await s.until((d) => d.volume.label === "40%", 4000);
+  await openOne(s, "volume");
+  await sleep(400);
+  const lvl = async (want) => (await s.until((d) => d.volume.detail.percent === want, 3000)).ms !== null;
+  key("Right"); const k1 = await lvl(41);
+  key("Left"); const k2 = await lvl(40);
+  key("Home"); const k3 = await lvl(0);
+  key("End"); const k4 = await lvl(100);
+  key("Down"); const k5 = await lvl(95);
+  check("brut volume control: Right +1, Left −1, Home, End, Down (the step) — all through the slider", k1 && k2 && k3 && k4 && k5, JSON.stringify([k1, k2, k3, k4, k5]));
+  sh("wtype", ["-s", "300", "-M", "shift", "-k", "Tab", "-m", "shift"]);   // from the slider back to the mute toggle
+  await sleep(300);
+  key("space");
+  r = await s.until((d) => d.volume.detail.muted === true, 3000);
+  await sleep(400);
+  let img = shot("brut-volume-muted", "HEADLESS-1");
+  check("brut volume control: Shift+Tab reaches the mute toggle, Space mutes", r.ms !== null);
+  key("space");
+  await s.until((d) => d.volume.detail.muted === false, 3000);
+  key("Escape");
+  r = await s.until((d) => popInfo(d).phase === undefined, 3000);
+  check("brut: Esc closes the expanded control", r.ms !== null);
+
+  await openOne(s, "power");
+  await sleep(300);
+  inv(s, "power", "reboot");
+  r = await s.until((d) => d.power.detail.pending === "reboot" && popInfo(d).focus === "cancel", 3000);
+  check("brut power: reboot asks to confirm, focus on cancel first", r.ms !== null, JSON.stringify({ pending: r.d?.power.detail.pending, focus: popInfo(r.d ?? {}).focus }));
+  key("Escape");
+  r = await s.until((d) => popInfo(d).phase === undefined && d.power.detail.pending === "", 3000);
+  check("brut power: Esc closes and cancels the pending confirm", r.ms !== null, JSON.stringify(r.d?.power.detail));
+  await s.quit();
+
+  // Screenshots of every module expanded, both schemes (left, 96), with content: two volumes
+  // on the fake UDisks2 (one LUKS), two notifications (one critical).
+  fake("add sdb stick PHOTOS");
+  fake("add sdd luks");
+  for (const scheme of ["light", "dark"]) {
+    const names = ["web", "code", "", "mail"];
+    const v = new Shell(`brutx-shots-${scheme}`, cfg("left", scheme, { workspaces: { count: 6, names } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
+    const vr = await v.until((d) => d.skin.active === "brut" && d.volume.state === "ok" && ws(d, "HEADLESS-1")?.state === "ok", 8000);
+    check(`brut ${scheme}: the workspace contract names each slot from config (slotNames)`,
+      JSON.stringify(ws(vr.d, "HEADLESS-1")?.detail.slotNames) === JSON.stringify(["web", "code", "", "mail", "", ""]), JSON.stringify(ws(vr.d, "HEADLESS-1")?.detail.slotNames));
+    await v.until((d) => d.notifications.state !== "off" && d.notifications.state !== "loading", 4000);
+    sh("notify-send", ["-a", "mail", "Build finished", "stage-10e-brut: all checks passed"]);
+    sh("notify-send", ["-u", "critical", "-a", "power", "Battery low", "Plug in soon"]);
+    const nv = await v.until((d) => (d.notifications.detail.items ?? []).length >= 2 && (d.storage.detail.volumes ?? []).length >= 2, 5000);
+    check(`brut ${scheme}: notifications and storage have content for the shots`, nv.ms !== null,
+      JSON.stringify({ n: nv.d?.notifications.state, items: nv.d?.notifications.detail.items?.length, vols: nv.d?.storage.detail.volumes?.length }));
+    for (const m of mods) {
+      const o = await openOne(v, m);
+      await sleep(350);
+      const pi = popInfo(o.d);
+      if (pi.panel) {
+        img = shot(`brut-open-${scheme}-${m}`, "HEADLESS-1");
+        const y0 = Math.max(0, Math.round(pi.panel.y) - 24), h = Math.round(pi.panel.height) + 48;
+        savePngRect(img, 0, y0, PW + 24, h, join(OUT, `brut-open-${scheme}-${m}.png`));
+      }
+      await closeOne(v, m, tokens.bar.expanded);
+    }
+    const badLog = v.badLogLines(allow);
+    check(`brut expand shots ${scheme}: no warnings`, badLog.length === 0, badLog.slice(0, 3).join(" | "));
+    await v.quit();
+  }
+  fake("remove sdb");
+  fake("remove sdd");
+}
+
+const SECTIONS = { brutBar, brutExpand, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
