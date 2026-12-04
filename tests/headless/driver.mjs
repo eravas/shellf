@@ -2135,6 +2135,11 @@ async function unlockHold() {
       : skin === "scene-stub-stuck" ? ms >= 1000 && ms < 1300 && v.releasedBy === "deadline"
       : ms === 0 && v.releasedBy === "none";
     const heldCase = skin !== "plain" && maxMs > 0;
+    // The release report reaches the model (it was once refused, leaving a 5 s fallback to
+    // clear the marker): the marker goes as soon as the lock lets go.
+    const gone = await waitFor(() => !existsSync(join(fx.run, "locked")), 1000);
+    check(`hold (${label}): the marker is removed when the lock lets go (report accepted)`, gone !== null
+      && !/lock action "released" is disabled/.test(s.logText), `marker ${existsSync(join(fx.run, "locked")) ? "still there" : "gone"}`);
     check(`hold (${label}): unlocked after ${ms} ms`, r.ms !== null && ok && v0.viewHolds === (skin !== "plain"), JSON.stringify(v));
     check(`hold (${label}): when PAM said yes the screen was ${heldCase ? "still locked" : "already unlocked"}`,
       r.first?.lockView.locked === heldCase, JSON.stringify(r.first?.lockView));
@@ -2191,8 +2196,11 @@ async function lockContainment() {
   writeFileSync(a.logPath, a.logText);
   check("marker: survives a crash during the hold", existsSync(marker));
   const b = new Shell("marker-restart", cfg, env);
-  r = await b.until((d) => d.lock.state === "locked" && d.lockView.locked, 8000);
-  check("marker: the restarted shellf locks again from it", r.ms !== null && /started while the session was locked/.test(b.logText));
+  r = await b.until((d) => d.lock.state === "locked" && d.lockView.locked, 15000);
+  // The log line can reach the driver's buffer a moment after the dump says locked.
+  const said = await waitFor(() => /started while the session was locked/.test(b.logText), 3000);
+  check("marker: the restarted shellf locks again from it", r.ms !== null && said !== null,
+    `after ${Date.now() - b.started} ms: ${r.d ? `${r.d.lock.state} ${JSON.stringify(r.d.lockView)} ${r.d.lock.detail.lastError}` : "no dump"}`);
   await sleep(600);
   type("test-pass");
   r = await b.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 6000);

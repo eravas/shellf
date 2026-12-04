@@ -56,8 +56,8 @@ Scope {
     property var pending: null           // the password between submit and PAM's prompt; then null
     // PAM said yes, but the session lock may still be up (a skin's view holding the unlock for
     // its transition, LockScreen): the marker stays until the presentation reports `released`,
-    // so a crash during the hold leaves a marker a restart re-locks from. Bounded: cleared
-    // anyway 5 s after PAM's yes (the longest hold is 3 s).
+    // so a crash during the hold leaves a marker a restart re-locks from. Nothing else ever
+    // clears it: if a report were lost, the next start would lock again (the safe direction).
     property bool releasePending: false
 
     readonly property var value: ({
@@ -81,7 +81,6 @@ Scope {
         lockState = "locking";
         // A lock request during a held unlock: the session lock never went away; keep the marker.
         releasePending = false;
-        releaseDeadline.stop();
         markerCmd.run(["sh", "-c", 'mkdir -p "$1" && printf "locked\\n" > "$2"', "sh", runtimeDir, markerPath], r => {
             if (r.code !== 0) console.warn(`shellf lock: cannot write ${root.markerPath}: ${r.err}`);
         });
@@ -146,24 +145,17 @@ Scope {
         faillock = null;
         message = "";
         prompt = "";
-        lockState = "unlocked";
+        // Before the state changes: the presentation reports `released` as soon as wantLocked
+        // turns false (an unheld unlock: in the same binding pass), and the action is enabled
+        // only while releasePending is true. Set after, the report was refused.
         releasePending = true;
-        releaseDeadline.restart();
+        lockState = "unlocked";
     }
     function released(why) {
         if (!releasePending) return;
         releasePending = false;
-        releaseDeadline.stop();
         if (lockState === "unlocked") clearMarker();
         else console.info(`shellf lock: ${why}, but locked again meanwhile; marker kept`);
-    }
-    Timer {
-        id: releaseDeadline
-        interval: 5000
-        onTriggered: {
-            console.warn("shellf lock: the presentation never reported the lock released; clearing the marker anyway");
-            root.released("deadline");
-        }
     }
     function clearMarker() {
         rmCmd.run(["rm", "-f", "--", markerPath], r => {});
