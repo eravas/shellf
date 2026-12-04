@@ -4,7 +4,8 @@ import { make, loading } from "./shape.mjs";
 //          errors: [{ key, message }], usingLastGood,
 //          notices: [{ key, message }] (accepted, but worth saying: an old name, a clamp, a
 //          skin that fell back) }
-// State notice: the file is fine but there is something to say (level notice).
+// State degraded: the file is fine but there is something to say (level notice). Not named
+// after the level it carries, so a state and a level are never confused.
 export function derive(input) {
   if (!input || input.status === "loading") return loading();
   const base = { path: input.path, keyErrors: input.errors ?? [], notices: input.notices ?? [] };
@@ -19,6 +20,6 @@ export function derive(input) {
       error: base.keyErrors.map((e) => `${e.key}: ${e.message}`).join("; ") }));
   }
   const source = input.status === "missing" ? "defaults" : "file";
-  if (base.notices.length > 0) return make("notice", "notice", "cfg", Object.assign({}, base, { source }));
+  if (base.notices.length > 0) return make("degraded", "notice", "cfg", Object.assign({}, base, { source }));
   return make("ok", "normal", "cfg", Object.assign({}, base, { source }));
 }

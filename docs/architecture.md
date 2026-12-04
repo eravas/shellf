@@ -552,7 +552,7 @@ its own files, and drives everything through `actions` and their roles.
   `ok` (plain: its token files). Otherwise its `fallback` is tried, then `plain`, then
   `debug` (`resolveChain()`; a fallback already tried is skipped, so cycles end). Every step
   is logged, listed in the dump (`skin.chain`), and each failed step is a config notice
-  (`config` state `notice`, level notice). Skins are searched in the shipped `skins/`, then
+  (`config` state `degraded`, level notice; named apart from the level since 10c). Skins are searched in the shipped `skins/`, then
   in `SHELLF_SKIN_DIRS` (colon-separated; the tests' `tests/skins`, never installed). Skin
   QML is loaded by URL from its directory (no import of a skin anywhere in the shell).
 - **Modes:** `presentation.default`/`overrides` are `skin` or `debug`; `plain` is accepted as

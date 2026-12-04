@@ -2,17 +2,16 @@ import QtQuick
 
 // scene-stub's lock view: the time, and on the primary screen a password field (Enter
 // submits, Esc clears without touching PAM). It holds an unlock PAM has granted
-// (holdsUnlock) for options.holdMs while it fades out, then releases it through the host;
-// holdMs -1 (scene-stub-stuck) never releases, so the host's deadline has to.
+// (hold.hold()) for options.holdMs while it fades out, then lets it go (hold.release());
+// holdMs -1 (scene-stub-stuck) never releases, so the shell's deadline has to.
 Rectangle {
     id: root
     required property var contract   // lock
     required property var clock
     required property bool primary
     property var skin: null
-    property var host: null          // LockScreen: releaseUnlock(), transitions, options
-    readonly property int holdMs: host && host.options && typeof host.options.holdMs === "number" ? host.options.holdMs : 0
-    readonly property bool holdsUnlock: holdMs !== 0
+    property var hold: null          // LockScreen's hold handle: hold(), release(), signals, options
+    readonly property int holdMs: hold && typeof hold.options.holdMs === "number" ? hold.options.holdMs : 0
     color: "#203040"
 
     function submit() {
@@ -23,10 +22,13 @@ Rectangle {
     }
     readonly property string st: contract.state
     onStChanged: { field.text = ""; if (primary) field.forceActiveFocus(); }
-    Component.onCompleted: if (primary) field.forceActiveFocus()
+    Component.onCompleted: {
+        if (primary) field.forceActiveFocus();
+        if (hold && holdMs !== 0) hold.hold();
+    }
 
     Connections {
-        target: root.host ? root.host.transitions : null
+        target: root.hold
         function onUnlockRequested() {
             if (root.holdMs < 0) return;
             root.holdStart = Date.now();
@@ -45,7 +47,7 @@ Rectangle {
         onTriggered: {
             const left = root.holdMs - (Date.now() - root.holdStart);
             if (left > 0) { interval = left; restart(); }
-            else if (root.host) root.host.releaseUnlock();
+            else if (root.hold) root.hold.release();
         }
     }
 

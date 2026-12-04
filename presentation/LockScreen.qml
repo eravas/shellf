@@ -12,19 +12,27 @@ import "modes.mjs" as M
 // `locked` follows the lock contract's wantLocked, or stays true while an unlock is held
 // (below); this file never decides to unlock. It reports the compositor's answer back
 // (`secured`): granted, or the lock ended without the contract asking (denied, or taken
-// away), so the model can fall back to swaylock.
+// away), so the model can fall back to swaylock; and `released` once the lock has really let
+// go, so the model removes its marker only then (a crash during a hold re-locks on restart).
 // One surface per screen: the time on each, the password field on `focusName`'s screen (or
 // the first). The view is the lock skin's (SkinHost.lockSkin: the active skin if it provides
-// lock, else plain), loaded by URL, or LockDebug. Reads only the lock and clock contracts.
+// lock, else plain), loaded by URL, or LockDebug.
 //
-// Unlock hold (lock.transitionMaxMs, Stage 10b): when PAM has said yes, a view that declares
-// `holdsUnlock: true` may keep the screen locked to play a transition, until it calls
-// `host.releaseUnlock()` or `holdMaxMs` passes (a single-shot timer here, whatever the view
-// does), whichever is first. The presentation may delay an unlock, never cause one:
-// `locked` is `want || held`, and `held` can only add to it. `armed` is set when a lock
-// begins, so `held` is already true at the moment `want` turns false (no frame unlocked in
-// between), and cleared when the hold ends. A new lock request during the hold just keeps
-// `want` true; the hold is dropped.
+// Containment (Stage 10c): nothing inside the lock surfaces gets the lock contract, the
+// model, this object or WlSessionLock. Every view (LockDebug too) gets `viewContract` (state,
+// level, label, detail, actions; invoke() takes only submit, caps, capsCheck), `viewClock`
+// (label and detail) and `holdHandle` (hold(), release(), the lockShown/unlockRequested
+// signals, options). Their functions close over this file's scope, which JS in a view can't
+// reach. tests/skins/lock-escape tries every interface a view is given. This guards against
+// mistakes, not attacks: a skin is the owner's code in this process, and any QML can walk the
+// item tree, so no API can stop a skin written to attack the shell.
+//
+// Unlock hold (lock.transitionMaxMs, Stage 10b): when PAM has said yes, a view that called
+// `hold.hold()` keeps the screen locked to play a transition, until it calls `hold.release()`
+// or `holdMaxMs` passes (a single-shot timer here, whatever the view does), whichever is
+// first. The presentation may delay an unlock, never cause one: `locked` is
+// `want || armedHold`, where armedHold doesn't read `want` (one path only; see API notes),
+// and is set when a lock begins. A new lock request during the hold keeps `want` true.
 Scope {
     id: root
     required property var contract   // lock
@@ -39,27 +47,56 @@ Scope {
     readonly property var lockSkin: skinHost.lockSkin
     readonly property string mode: lockSkin ? M.modeFor(modes, "lock", lockSkin.data ? lockSkin.data.ok !== false : true) : "debug"
     readonly property string viewUrl: mode === "skin" && lockSkin ? lockSkin.url : ""
-    readonly property var options: lockSkin ? lockSkin.options : ({})   // the lock skin's manifest options
 
-    readonly property bool lockWanted: want || armedHold
-    property var primaryView: null
-    readonly property bool viewHolds: !!(primaryView && primaryView.holdsUnlock === true)
+    // ---- What views get (and nothing else).
+    QtObject {
+        id: viewContract
+        readonly property string name: "lock"
+        readonly property string state: root.contract.state
+        readonly property string level: root.contract.level
+        readonly property string label: root.contract.label
+        readonly property var detail: root.contract.detail
+        readonly property var actions: root.contract.actions.filter(a => ["submit", "caps", "capsCheck"].includes(a.id))
+        function invoke(id, arg) {
+            if (!["submit", "caps", "capsCheck"].includes(id)) {
+                console.warn(`shellf lock: a lock view asked for "${id}", which views can't do`);
+                return false;
+            }
+            return root.contract.invoke(id, arg);
+        }
+    }
+    QtObject {
+        id: viewClock
+        readonly property string state: root.clock.state
+        readonly property string label: root.clock.label
+        readonly property var detail: root.clock.detail
+    }
+    QtObject {
+        id: holdHandle
+        signal lockShown()
+        signal unlockRequested()
+        readonly property var options: root.lockSkin && root.lockSkin.options ? root.lockSkin.options : ({})
+        readonly property int maxMs: root.holdMaxMs
+        // Ask that the next unlock be held for this view's transition (call while locked).
+        function hold() { root.viewWantsHold = true; }
+        // Let a held unlock go now. Does nothing unless PAM has already said yes.
+        function release() { root.releaseUnlock(); }
+    }
+
+    property bool viewWantsHold: false
     property bool armed: false
-    // `locked` reads `want` along one path only. armedHold doesn't depend on `want`, so when
-    // `want` turns false it is still true (armed is only cleared in handlers, afterwards).
-    // A second path through `want` (an earlier version: held = armed && !want && …) let
-    // `locked` be evaluated false for one step before `held` caught up: Quickshell unlocked
-    // and locked again (new surfaces). surfacesBuilt in the dump guards against that.
-    readonly property bool armedHold: armed && holdMaxMs > 0 && viewHolds
+    readonly property bool armedHold: armed && holdMaxMs > 0 && viewWantsHold
     readonly property bool held: armedHold && !want       // for the dump: an unlock is being held now
+    readonly property bool lockWanted: want || armedHold
     property int surfacesBuilt: 0
+    // We let the lock go exactly when lockWanted turns false (`locked` is only ever it; and
+    // lockStateChanged isn't emitted for our own unlock, seen in 0.3.2): the model may remove
+    // its marker now, after any hold.
+    onLockWantedChanged: if (!lockWanted) { viewWantsHold = false; contract.invoke("released", {}); }
     property double heldSince: 0
-    // The last unlock, for the dump: ms from PAM's yes to the end of the hold (0 when not
-    // held: `locked` follows want at once), and what ended it ("view", "deadline", "none").
     property int lastHoldMs: -1
     property string releasedBy: ""
 
-    // For the view: the only thing it can do about the lock is let a held unlock go.
     function releaseUnlock() {
         if (!armed || want) return;
         lastHoldMs = Date.now() - heldSince;
@@ -77,6 +114,7 @@ Scope {
         }
         heldSince = Date.now();
         transitions.unlockAsked();
+        holdHandle.unlockRequested();
         if (armedHold) {
             holdTimer.interval = holdMaxMs;
             holdTimer.restart();
@@ -111,21 +149,25 @@ Scope {
         // Through lockWanted, a QML bool that notifies only on a real change, so `locked` is
         // assigned only when it changes.
         locked: root.lockWanted
-        onSecureChanged: { root.report(); if (secure) root.transitions.lockUp(); }
+        onSecureChanged: {
+            root.report();
+            if (secure) { root.transitions.lockUp(); holdHandle.lockShown(); }
+        }
         // Ended without the contract asking: denied while locking, or taken away later.
         onLockStateChanged: if (!locked && root.want) root.contract.invoke("secured", { ok: false })
 
         WlSessionLockSurface {
+
             id: surf
             color: "black"
             Component.onCompleted: root.surfacesBuilt++
             readonly property bool primary: root.focusName === "" ? Quickshell.screens[0] === screen : !!screen && screen.name === root.focusName
             Loader {
                 anchors.fill: parent
-                active: root.viewUrl === ""
+                active: root.viewUrl === "" || skinView.status === Loader.Error
                 sourceComponent: LockDebug {
-                    contract: root.contract
-                    clock: root.clock
+                    contract: viewContract
+                    clock: viewClock
                     primary: surf.primary
                 }
             }
@@ -137,22 +179,10 @@ Scope {
                 Component.onCompleted: load()
                 function load() {
                     if (url === "") { setSource(""); return; }
-                    setSource(url, { contract: root.contract, clock: root.clock, skin: root.lockSkin.data, primary: surf.primary, host: root });
+                    setSource(url, { contract: viewContract, clock: viewClock, skin: root.lockSkin.data, primary: surf.primary, hold: holdHandle });
                 }
                 Binding { target: skinView.item; property: "primary"; value: surf.primary; when: skinView.status === Loader.Ready }
                 onStatusChanged: if (status === Loader.Error) console.warn(`shellf lock: ${url} failed to load; using the debug view`)
-                readonly property bool isPrimaryView: status === Loader.Ready && surf.primary
-                onIsPrimaryViewChanged: if (isPrimaryView) root.primaryView = item
-            }
-            // A skin view that fails to load leaves the debug view, so the field is never missing.
-            Loader {
-                anchors.fill: parent
-                active: skinView.status === Loader.Error
-                sourceComponent: LockDebug {
-                    contract: root.contract
-                    clock: root.clock
-                    primary: surf.primary
-                }
             }
         }
     }
@@ -167,6 +197,6 @@ Scope {
 
     function snapshot() {
         return { view: viewUrl === "" ? "debug" : viewUrl.split("/").slice(-1)[0], skin: lockSkin ? lockSkin.name : "debug",
-            holdMaxMs, viewHolds, armed, held, locked: lock.locked, lastHoldMs, releasedBy, surfacesBuilt };
+            holdMaxMs, viewHolds: viewWantsHold, armed, held, locked: lock.locked, lastHoldMs, releasedBy, surfacesBuilt };
     }
 }

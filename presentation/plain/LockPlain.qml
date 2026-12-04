@@ -12,7 +12,7 @@ Rectangle {
     required property var clock
     required property var skin
     required property bool primary
-    property var host: null          // LockScreen: plain never holds an unlock (no holdsUnlock)
+    property var hold: null          // LockScreen's hold handle: plain never holds an unlock
     readonly property var t: skin.tokens
     readonly property var d: contract.detail
     readonly property bool wrong: contract.state === "wrong"

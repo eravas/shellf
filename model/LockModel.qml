@@ -54,9 +54,14 @@ Scope {
     property string pamProblem: "checking the PAM service"
     property var conf: ({ deny: 3, failInterval: 900, unlockTime: 600 })
     property var pending: null           // the password between submit and PAM's prompt; then null
+    // PAM said yes, but the session lock may still be up (a skin's view holding the unlock for
+    // its transition, LockScreen): the marker stays until the presentation reports `released`,
+    // so a crash during the hold leaves a marker a restart re-locks from. Bounded: cleared
+    // anyway 5 s after PAM's yes (the longest hold is 3 s).
+    property bool releasePending: false
 
     readonly property var value: ({
-        state: lockState, faillock, caps, message, messageIsError, prompt, error, lastError,
+        state: lockState, faillock, caps, message, messageIsError, prompt, error, lastError, releasePending,
     })
 
     // ---- Requests
@@ -74,6 +79,9 @@ Scope {
         message = "";
         prompt = "";
         lockState = "locking";
+        // A lock request during a held unlock: the session lock never went away; keep the marker.
+        releasePending = false;
+        releaseDeadline.stop();
         markerCmd.run(["sh", "-c", 'mkdir -p "$1" && printf "locked\\n" > "$2"', "sh", runtimeDir, markerPath], r => {
             if (r.code !== 0) console.warn(`shellf lock: cannot write ${root.markerPath}: ${r.err}`);
         });
@@ -85,6 +93,7 @@ Scope {
     function act(id, arg) {
         if (id === "lock") { const r = lock(); return r.startsWith("refused") ? r : ""; }
         if (id === "secured") return secured(arg.ok);
+        if (id === "released") { released("the session lock is released"); return ""; }
         if (id === "caps") { caps = arg.on ? "on" : "off"; return ""; }
         if (id === "capsCheck") { capsTimer.restart(); return ""; }
         if (id === "submit") return submit(arg.password);
@@ -138,7 +147,23 @@ Scope {
         message = "";
         prompt = "";
         lockState = "unlocked";
-        clearMarker();
+        releasePending = true;
+        releaseDeadline.restart();
+    }
+    function released(why) {
+        if (!releasePending) return;
+        releasePending = false;
+        releaseDeadline.stop();
+        if (lockState === "unlocked") clearMarker();
+        else console.info(`shellf lock: ${why}, but locked again meanwhile; marker kept`);
+    }
+    Timer {
+        id: releaseDeadline
+        interval: 5000
+        onTriggered: {
+            console.warn("shellf lock: the presentation never reported the lock released; clearing the marker anyway");
+            root.released("deadline");
+        }
     }
     function clearMarker() {
         rmCmd.run(["rm", "-f", "--", markerPath], r => {});

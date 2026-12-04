@@ -1999,7 +1999,7 @@ async function skinFallbacks() {
     const step = r.d?.skin.chain[0];
     check(`skin fallback: ${name} → plain, reason in the dump`, r.ms !== null && r.d.skin.active === "plain" && r.d.skin.chain.length === 2
       && step.skin === name && !step.ok && why.test(step.reason) && r.d.skin.chain[1].skin === "plain" && r.d.skin.chain[1].ok, JSON.stringify(r.d?.skin.chain));
-    check(`skin fallback: ${name} → config contract at level notice, naming it`, r.d?.config.state === "notice" && r.d.config.level === "notice"
+    check(`skin fallback: ${name} → config contract at level notice, naming it`, r.d?.config.state === "degraded" && r.d.config.level === "notice"
       && r.d.config.detail.notices.some((n) => n.key === "appearance.skin" && n.message.startsWith(`skin "${name}": `) && /using plain$/.test(n.message)),
       JSON.stringify(r.d?.config.detail.notices));
     if (name === "scene-stub-missing") {
@@ -2013,7 +2013,7 @@ async function skinFallbacks() {
   const a = new Shell("skin-alias", SKINCFG("plain", { presentation: { default: "plain", overrides: { clock: "plain" } } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   const r = await a.until((d) => d.config.state !== "loading" && d.skin.active === "plain", 8000);
   check("config: presentation \"plain\" → skin, with a notice per key", r.d?.presentation.default === "skin" && r.d.presentation.overrides.clock === "skin"
-    && r.d.config.state === "notice" && r.d.config.detail.notices.filter((n) => /alias/.test(n.message)).length === 2, JSON.stringify(r.d?.config.detail.notices));
+    && r.d.config.state === "degraded" && r.d.config.detail.notices.filter((n) => /alias/.test(n.message)).length === 2, JSON.stringify(r.d?.config.detail.notices));
   await a.quit();
 }
 
@@ -2164,6 +2164,67 @@ async function unlockHold() {
   }
 }
 
+// Stage 10c: the lock marker outlives a held unlock (a crash during the hold re-locks on
+// restart), and a skin's lock view can't end the lock through anything it is given.
+async function lockContainment() {
+  const fx = lockFixture();
+  const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
+    SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run };
+  const marker = join(fx.run, "locked");
+  const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
+  const cfg = SKINCFG("scene-stub-stuck", { lock: { transitionMaxMs: 3000 } });
+
+  // Marker kept during a hold; the instance killed mid-hold; a restart re-locks from it.
+  const a = new Shell("marker-hold", cfg, env);
+  let r = await a.until((d) => d.lock.state === "unlocked" && d.skin.active === "scene-stub-stuck", 8000);
+  ipc(a, "lock");
+  r = await a.until((d) => d.lock.state === "locked" && d.lockView.locked, 4000);
+  await sleep(400);
+  type("test-pass");
+  r = await a.until((d) => d.lock.state === "unlocked" && d.lockView.held, 4000);
+  await sleep(300);
+  const during = existsSync(marker);
+  check("marker: still there while the unlock is held (the model is already unlocked)", r.ms !== null && during && r.d.lock.detail.releasePending === true,
+    JSON.stringify(r.d?.lockView));
+  a.proc.kill("SIGKILL");
+  await a.exited;
+  writeFileSync(a.logPath, a.logText);
+  check("marker: survives a crash during the hold", existsSync(marker));
+  const b = new Shell("marker-restart", cfg, env);
+  r = await b.until((d) => d.lock.state === "locked" && d.lockView.locked, 8000);
+  check("marker: the restarted shellf locks again from it", r.ms !== null && /started while the session was locked/.test(b.logText));
+  await sleep(600);
+  type("test-pass");
+  r = await b.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 6000);
+  await waitFor(() => !existsSync(marker), 2000);
+  check("marker: removed once the lock is really released (after the 3 s deadline here)", r.ms !== null && !existsSync(marker)
+    && r.d.lockView.releasedBy === "deadline", JSON.stringify(r.d?.lockView));
+  await b.quit();
+
+  // A careless lock view (tests/skins/lock-escape) tries every interface it is given. Not the
+  // item tree: any QML can walk it, so that guarantee doesn't exist (see the skin's header).
+  const e = new Shell("lock-escape", SKINCFG("lock-escape"), env);
+  r = await e.until((d) => d.lock.state === "unlocked" && d.skin.active === "lock-escape", 8000);
+  ipc(e, "lock");
+  r = await e.until((d) => d.lock.state === "locked" && d.lockView.locked, 4000);
+  await waitFor(() => /ESCAPE lockShown: done/.test(e.logText), 8000);
+  await sleep(1500);
+  const d = e.dump();
+  const tries = e.logText.split("\n").filter((l) => /ESCAPE /.test(l));
+  writeFileSync(join(OUT, "lock-escape-attempts.txt"), tries.join("\n"));
+  const px = shot("lock-escape", "HEADLESS-1").px(900, 600);
+  check(`lock containment: ${tries.length} attempts through the interfaces a view is given (contract, clock, hold handle); still locked`,
+    tries.length > 8 && /ESCAPE lockShown: done/.test(e.logText) && d.lock.state === "locked" && d.lockView.locked === true
+    && d.lock.detail.lastError === "" && !/^swaylock/m.test(stubText(e, "calls.log")) && near(px, [0x40, 0x10, 0x10]),
+    `${d.lock.state} ${JSON.stringify(d.lockView)} ${d.lock.detail.lastError} px ${px}`);
+  check("lock containment: the view's contract refused secured, released, lock and unlock", ["secured", "released", "lock", "unlock"]
+    .every((id) => /which views can't do/.test(e.logText.split("\n").filter((l) => l.includes(`"${id}"`)).join(" "))));
+  type("test-pass");
+  r = await e.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 6000);
+  check("lock containment: the password still unlocks", r.ms !== null);
+  await e.quit();
+}
+
 // Motion policy: after every transition once, a skin settles back to its idle cost.
 // Voluntary context switches of all the instance's threads over 30 s (as the Timer note in
 // the API notes): idle baseline first, then the transitions, a pause, then 30 s again.
@@ -2286,7 +2347,7 @@ async function guards(udevBefore) {
 
 let UDEV_BEFORE = "0";
 const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverExpand, popoverCompare,
-  skinFallbacks, skinSceneStub, unlockHold, motionPolicy };
+  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment };
 // ONLY=a,b: those sections, in that order.
 const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(() => SECTIONS[n]()), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
 Promise.resolve()
@@ -2311,6 +2372,7 @@ Promise.resolve()
   .then(skinFallbacks)
   .then(skinSceneStub)
   .then(unlockHold)
+  .then(lockContainment)
   .then(() => process.env.QUICK === "1" ? null : motionPolicy())
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })

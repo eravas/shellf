@@ -1,0 +1,5 @@
+{
+  "name": "lock-escape", "version": 1, "provides": ["lock"], "fallback": "plain",
+  "files": { "lock": "Lock.qml" },
+  "options": { "note": "a hostile lock view: tries every path it is given to unlock (Stage 10c containment test)" }
+}
