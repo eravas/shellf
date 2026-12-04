@@ -101,3 +101,79 @@ are committed unchanged in `ae8475e`.
 
 Headless already covers steps 1–4 under Sway (`lockScreen`: SIGKILL while locked, then a
 new instance takes the lock over). The real compositors and systemd's restart are manual.
+
+## Milestone 2: mechanics left over from 10d, and test-suite health
+
+**Landed**
+- **Framed-group overflow mode** (`54ca525`). `layout.json` groups take `frame: "wrap" |
+  "overflow"`; the default is `wrap`. In `overflow` the frame keeps the bar's width and
+  grows only along the bar, and the panel overflows it sideways. The rows move as
+  `expand()` already says, so a bottom-anchored group grows upward.
+  - The host computes it: `regions.mjs` `frameRect` and `onEdge`, used by `Bar.qml`.
+  - Skins only declare the mode, and anything else is a validation error.
+- **Dev mode** (`444e0b9`). Configs call only `shellf <subcommand>`. The new `shellf lock`
+  runs the tree's lock-cmd, and session-env.sh fails on any path inside a tree.
+  - `install.sh --dev` links the configs plus `~/.local/bin/shellf`, a shim that runs the
+    live worktree's `dist/shellf`. It uses the same backup log and `--remove`, with no
+    packages, AUR or system steps.
+  - PATH: swayidle's unit sets `~/.local/bin` first itself. hyprland.lua prepends it, and
+    Hyprland imports PATH into the user manager. Mango's `env=` can't prepend (its source
+    expands only `~/` and its own `var=`s), so the dry run says a MangoWC session needs it
+    on the login PATH.
+  - Not run on this machine with `--apply`.
+- **Suite timeout** (`4718c65`). `HEADLESS_TIMEOUT` (seconds) defaults to 2400. The full
+  suite took 1266 s alone here and overran 1200 twice. Each section's time is logged as it
+  ends, listed at the end and written to `timings.json`; `run.sh` prints them on a hang.
+- **Clock** (`4718c65`). `model/clocktick.mjs` holds `ClockModel`'s decisions and is
+  node-tested with a fake clock: early tick, a timer firing early, resume, a clock stepping
+  back, DST both ways, a zone with a seconds offset.
+  - The tests found a bug. In the hour a DST change repeats, `setSeconds(0, 0)` chose the
+    first occurrence, one hour early; it's fixed.
+  - The live check stays "never early", allows up to 1500 ms, and logs a `WARN` above
+    500 ms.
+- **Launch parity** (`0a1ccda`). `model/exec.mjs` parses the raw `Exec` per the spec:
+  string escapes, then quoting, then field codes, with `%c %k %i` filled.
+  - Measured on Quickshell 0.3.2: `command` drops `%c` and `%k`, and turns `a\sb` into
+    `asb`.
+  - Launches still go through `systemd-run --user --scope`.
+- **Fonts audit** (`c503cff`).
+
+  | Font | Named by | Outcome |
+  |---|---|---|
+  | Alegreya Sans | the session's fontconfig | dropped: hand-installed, packaged only in `texlive-fontsextra` |
+  | Germania One | brut | vendored with its OFL in milestone 3 |
+  | Pirata One, UnifrakturCook | nothing | nothing to do |
+  | JetBrains Mono, Noto Sans | kitty, fontconfig | packaged |
+  | IBM Plex | brut | `ttf-ibm-plex` (extra), installed here with Sans Condensed and Mono |
+
+**Checks**
+- `tests/static.sh` passes: 198 node tests, deps (65 items), install sandbox (30, with
+  `--dev`), package (26), shellcheck. qmllint: 35, unchanged.
+- Headless, section by section:
+  - `main` 46/46 (clock +215 ms);
+  - `launcher` 25/25 (the spec's argv reaches the program);
+  - `shadowFramesEdge` 16/16 (overflow at both edges);
+  - `inBarExpansion` and `levelSet` 47/47.
+
+**Deviations**
+- Headless can't show a launch landing in its own scope. Tier A uses a stub `systemd-run`,
+  because a real `systemd-run --user` would reach the live user manager.
+  `tests/live/scoped-launch-survives.sh` remains the check.
+- `ONLY=` now also selects `main` and `controls`.
+
+**Stop item: `XDG_ACTIVATION_TOKEN` (2.5).** Quickshell 0.3.2 can't request an
+xdg-activation token:
+- its installed `quickshell-core.qmltypes` declares nothing with "activation";
+- `src/wayland` at v0.3.2 has no activation module (subdirectories: background_effect,
+  buffer, hyprland, idle_inhibit, idle_notify, screencopy, session_lock,
+  shortcuts_inhibit, toplevel, windowmanager, wlr_layershell);
+- `src/wayland/CMakeLists.txt` doesn't reference xdg-activation-v1;
+- the `DesktopEntry` and `Quickshell.execDetached` docs mention no token. `execute()` is
+  documented as "Currently ignores runInTerminal and field codes."
+
+Not worked around. Options are in the report.
+
+**Not validated (manual)**
+- A Chrome web app launched from shellf's launcher, compared with fuzzel: does the launched
+  window take focus without a token, under Hyprland and under MangoWC?
+- `install.sh --dev --apply` on a dev machine (dry run only here).
