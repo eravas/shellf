@@ -17,17 +17,23 @@ notes are in `docs/` (requirements, architecture, validation).
 
 - Arch Linux (the package below; other distributions: run it from a checkout, see
   "Development").
-- `quickshell` 0.3.x (in Arch's extra repository), Qt 6, systemd (user units), D-Bus,
-  udisks2, PAM.
+- `quickshell` 0.3.x (in Arch's extra repository), Qt 6, systemd (user units), D-Bus, PAM.
 - A compositor that starts `graphical-session.target` and imports `WAYLAND_DISPLAY` into the
   systemd user manager (Hyprland's `start-hyprland` does).
-- Optional, each for one feature: wireplumber (volume), brightnessctl, NetworkManager,
-  bluez + bluez-utils, upower, power-profiles-daemon, hypridle (idle, lock), swaylock (the lock
-  fallback: keep it installed), hyprpolkitagent (the polkit agent), xdg-utils, kitty
-  (terminal), fuzzel (external launcher), pavucontrol, blueman, adwaita-icon-theme (icons).
-  The PKGBUILD lists them; a missing one turns its feature off and says so.
+- Optional, each for one feature: hyprland (hyprctl), pipewire + wireplumber (volume),
+  brightnessctl, NetworkManager, bluez + bluez-utils, upower, power-profiles-daemon, udisks2 +
+  glib2 (removable storage), polkit, swaylock (the lock fallback: keep it installed),
+  xdg-utils, kitty (terminal), fuzzel (external launcher), pavucontrol, blueman,
+  adwaita-icon-theme (icons). The PKGBUILD lists them with reasons; a missing one turns its
+  feature off and says so.
+- Around it: an idle daemon to call the lock (swayidle or hypridle) and a polkit agent
+  (hyprpolkitagent). `docs/install.md` lists what a session must provide.
 
 ## Install
+
+The whole desktop (shellf, the packages around it, configs, services) is one script:
+`./install.sh` (a dry run; `--apply` to act, `--remove` to take it back out). See
+[`docs/install.md`](docs/install.md). shellf alone:
 
 ```sh
 git clone https://github.com/eravas/shellf.git && cd shellf
@@ -48,21 +54,22 @@ Then, in your compositor's config (Hyprland Lua shown; MangoWC: see its checklis
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf launcher || fuzzel"))
 -- The notification history.
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("shellf ipc call shellf popover notifications ''"))
--- Lock through logind, so this, idle and lid close all use hypridle's lock_cmd.
+-- Lock through logind, so this, idle and lid close all use the idle daemon's lock command.
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("loginctl lock-session"))
 -- If the lock client dies, a new one (shellf restarted, or swaylock) may take the lock over.
 -- misc = { allow_session_lock_restore = true }
 ```
 
-And in `~/.config/hypr/hypridle.conf`, to lock with shellf (swaylock if shellf can't):
+And in the idle daemon, to lock with shellf (swaylock if shellf can't). swayidle
+(`~/.config/swayidle/config`, run as `swayidle -w`; the full file is in
+`session/config/swayidle/`):
 
 ```
-general {
-    lock_cmd = sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize
-    before_sleep_cmd = loginctl lock-session
-    inhibit_sleep = 3
-}
+lock 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize'
+before-sleep 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize; sleep 1'
 ```
+
+hypridle instead: `lock_cmd =` the same command, `before_sleep_cmd = loginctl lock-session`.
 
 Notifications: shellf owns `org.freedesktop.Notifications`. Stop any other notification
 daemon (mako, dunst) first, or shellf waits in standby until it exits.
@@ -84,8 +91,9 @@ sudo pacman -R shellf
 ```
 
 Your config and state stay: `~/.config/shellf/`, `~/.local/state/shellf/`. To remove them too:
-`rm -rf ~/.config/shellf ~/.local/state/shellf`. If hypridle's `lock_cmd` points at shellf,
-point it back at swaylock, and restore your launcher binds.
+`rm -rf ~/.config/shellf ~/.local/state/shellf`. If your idle daemon's lock command points at
+shellf, point it back at swaylock, and restore your launcher binds. (`./install.sh --remove`
+puts back the configs it replaced, for the one-script install.)
 
 ## Recovery
 

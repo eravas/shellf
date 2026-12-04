@@ -1,0 +1,104 @@
+# Install
+
+Two ways in: the whole desktop with one script, or shellf alone as a package.
+
+## The whole desktop: `install.sh`
+
+```sh
+git clone https://github.com/eravas/shellf.git && cd shellf
+./install.sh                 # dry run: prints every action, changes nothing
+./install.sh --apply         # install
+./install.sh --remove        # dry run of the removal
+./install.sh --remove --apply
+```
+
+Both directions are safe to run twice. Without `--apply` nothing changes. Root commands go
+through `sudo`, and each system-level one is asked first.
+
+**No AUR by default.** Without `--with-aur` (or `--withAUR`) the script never installs yay or
+an AUR package. It prints `dist/arch/session/aur.txt`: what each package is for, which are
+installed, and the `yay` command to install them yourself. Everything else installs without
+them. A config for an AUR program (mango's) is still linked, and the summary says the
+program is missing. With `--with-aur` it installs yay from the AUR (git clone, `makepkg -si`)
+if it's missing, then everything in `aur.txt`.
+
+What it does, in order:
+1. Checks it's Arch with pacman, and installs `base-devel` and `git` if they're missing.
+2. AUR packages: only with `--with-aur` (above).
+3. Builds `shellf` and `shellf-session` from the **committed HEAD** (`scripts/build-package`,
+   `--session`) and installs both with `pacman -U`, which also installs their repository
+   dependencies. Skipped when the installed versions are HEAD's.
+4. Links each directory of `session/config/` into `$HOME` with `stow --no-folding` (files are
+   links; directories stay real, so nothing a program writes lands in the repository). A file
+   in the way is moved to `<name>.pre-shellf-<date>`.
+5. The root commands in `session/system.md` (enabling ly, NetworkManager, Bluetooth,
+   power-profiles-daemon), each after a prompt, skipped when already done.
+6. Enables the session's user units (swayidle, shellf, hyprpolkitagent) for the next login.
+
+Every change is recorded in `$XDG_STATE_HOME/shellf-install/install.log`. `--remove`
+disables the units it enabled, unlinks (only links that point into this repository) and
+puts back what it moved aside, undoes the system commands it ran (each asked first), then
+runs `pacman -Rns shellf-session shellf`. It leaves yay and AUR packages installed and lists
+them. It never touches what shellf writes (`~/.local/state/shellf`). `~/.config/shellf` holds
+only the config link.
+
+## The layers
+
+| layer | what | owned by | removal |
+|---|---|---|---|
+| `shellf` | the shell: `/usr/share/shellf`, `/usr/bin/shellf`, the user unit, docs | pacman (`dist/arch/PKGBUILD`) | `pacman -R shellf` |
+| `shellf-session` | a meta-package with no files: its `depends=` is the desktop (compositors, login, idle and lock, audio, network, fonts, tools) | pacman (`dist/arch/session/PKGBUILD`) | `pacman -Rns shellf-session` removes what it pulled in that nothing else needs |
+| configs | Hyprland, mango, swayidle (and its unit), kitty, fontconfig, shellf's config.json | `install.sh` (stow, `session/config/`) | `install.sh --remove` |
+| system | enabled system services | `install.sh` (`session/system.md`) | `install.sh --remove`, each asked |
+
+AUR packages are never in `depends=`, so the meta-package installs on a machine with no AUR
+packages. They're in `optdepends=` and `aur.txt`. Neither package writes into a home
+directory.
+
+## Dependency policy
+
+- **shellf `depends`**: only what shellf can't start or run its core without: Quickshell, the
+  Qt modules it imports (`qt6-declarative`), D-Bus, the systemd tools it always calls
+  (`systemd-run` for every launch, `loginctl`, `busctl`), PAM (the lock screen), and the shell
+  utilities its scripts need.
+- **shellf `optdepends`**, each with a reason: everything shellf does without, showing an
+  `unavailable`/`absent`/`error` state or disabling an action: UPower, NetworkManager,
+  PipeWire/WirePlumber, BlueZ, UDisks2 and glib2's gdbus, power-profiles-daemon,
+  brightnessctl, hyprctl, polkit, the hand-off programs (pavucontrol, blueman, bluetoothctl,
+  xdg-open), the terminal, fuzzel, swaylock as the lock fallback, the icon theme. The reason
+  names the model that degrades.
+- **`shellf-session` `depends`**: the full set the desktop uses, including those optional
+  ones, so the one-script install gets everything while shellf alone stays installable on a
+  leaner system. Nothing shellf already depends on is repeated.
+- **`makedepends`**: what building needs (`git`). The generated files (`docs/config.md`,
+  `shadow.png`) are committed, so the build doesn't run node.
+- Test-only tools go in no list: docs/validation.md names them.
+
+`tests/scripts/deps.sh` (run by `tests/static.sh`) extracts every program shellf runs, every
+D-Bus service, every QML import and every runtime file it reads from a package. It maps each
+to its owning package (`pacman -Qo`) and fails if one is in no list, or if shellf's lists name
+a package nothing uses. A change that adds any of these updates a PKGBUILD in the same commit.
+
+## shellf alone
+
+```sh
+scripts/build-package && sudo pacman -U shellf-r*.pkg.tar.zst
+systemctl --user enable --now shellf.service
+```
+
+What a session must provide for it:
+- A Wayland compositor with layer-shell that starts `graphical-session.target` and imports
+  `WAYLAND_DISPLAY` into the systemd user manager (Hyprland's `start-hyprland` and mango both
+  do). Workspaces need Hyprland's IPC or `ext-workspace-v1`; the lock needs
+  `ext-session-lock-v1`.
+- A user session with logind (lock, suspend, logout) and a session D-Bus.
+- Something that calls the lock: an idle daemon whose lock command is
+  `sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize` (swayidle's
+  `lock` and `before-sleep`, or hypridle's `lock_cmd`), and keybinds that call
+  `loginctl lock-session`, `shellf ipc call shellf launcher` and
+  `shellf ipc call shellf popover notifications ''`.
+- A polkit agent (hyprpolkitagent or similar), unless you turn on shellf's own
+  (`polkit.enabled`).
+- No other notification daemon (mako, dunst): shellf owns `org.freedesktop.Notifications`.
+- The services for whichever items you want (the optdepends above). The rest show as
+  unavailable.
