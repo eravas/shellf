@@ -23,7 +23,7 @@ export const ROLES = [
   "power", "powerInk", "powerBorder", "panel", "panelInk", "panelSub", "panelItem", "panelItemBorder",
   "railMark", "railTick", "railText",
   "controlFill", "controlMuted", "controlMarker", "controlTrack", "deviceRow", "deviceBorder", "deviceActive", "deviceInk",
-  "focus", "today", "todayInk", "shadow", "transparent",
+  "focus", "today", "todayInk", "lockGround", "lockMark", "shadow", "transparent",
 ];
 
 const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;

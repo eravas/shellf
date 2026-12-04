@@ -524,6 +524,13 @@ Stage 10e specifics (brut's foundation, milestone 3):
   Shots of every module expanded in both schemes, with two volumes (one LUKS) and two
   notifications (one critical); `brut-transform-workspace.png` is a slowed (×6) open and
   close, made with a throwaway section (not committed).
+- **Headless `brutSurfaces`** (milestone 5): the behaviour sections again with every
+  instance on brut (`WSKIN`, as `windowsSkinned` does for scene-stub-inbar): notifications,
+  polkit, launcher, storage and the lock screen (wrong and right password, Caps Lock,
+  lockout, a notification while locked, kill and takeover, reload). Under brut the lock
+  check reads the clock monolith (440, 300), because brut's background is the lock ground's
+  colour; the popup area is checked against the lock ground. brut's background: one per
+  screen, the lock ground where no window is, no frame rendered over 3 s at rest.
 
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):

@@ -733,6 +733,17 @@ its own files, and drives everything through `actions` and their roles.
     buttons with the contract's confirm; storage rows (encrypted: the striped edge) and
     notification cards as section heads. Motion from tokens: the grow and close curves, the
     crossfade, the lift; the two-layer shadow generated from `shadow` (`shadow.png`).
+  - **Other surfaces** (milestone 5; all views only, the hosts unchanged): the lock screen
+    (`Lock.qml`: the concrete ground with the decal marks, the clock monolith with the time
+    in Germania One, the pass plate on the primary screen stating checking, wrong + attempts
+    left, Caps Lock, locked out, error and PAM's text; it never holds an unlock), the polkit
+    and storage-unlock dialogs (`Dialog.qml`, one view for both: strip, title, what is asked,
+    the host's field, CANCEL and AUTHENTICATE/UNLOCK, the hazard edge on a retry), the
+    launcher (`Launcher.qml`), the notification cards (`NotificationCard.qml`: stipple edge,
+    critical stripe, actions and × marked by hitRole), and the background (`Background.qml`:
+    the lock ground's concrete with the decal marks, static). No switcher: it has no host,
+    and declaring it would warn on every start. qmllint warns once for Background's
+    `transitions` (the host's property name shadows `Item.transitions`).
 - **Transition hooks** (`presentation/common/Transitions.qml`, presentation state, not a
   model or contract): `workspaceChanged(output, fromSlot, toSlot, direction)` per output
   from its workspace contract (direction: `transitions.mjs`, the shortest way round the
