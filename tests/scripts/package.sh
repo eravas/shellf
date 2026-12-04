@@ -36,6 +36,16 @@ check "wrapper: ipc → qs ipc -p /usr/share/shellf …" 'grep -qx "qs ipc -p /u
 PATH="$T/bin:$PATH" SHELLF_ROOT=/x/checkout sh "$D/usr/bin/shellf" ipc call shellf dump
 check "wrapper: SHELLF_ROOT points it at another tree" 'grep -qx "qs ipc -p /x/checkout call shellf dump" "$T/qs.log"'
 check "wrapper: --help, and an unknown argument → 2" 'sh "$D/usr/bin/shellf" --help | grep -q "shellf ipc" && { sh "$D/usr/bin/shellf" bogus 2>/dev/null; [ $? = 2 ]; }'
+# `shellf ipc call` exit codes (Stage 10e): qs ipc exits 0 for refused and invalid calls too,
+# so the wrapper reads the reply. A stub qs that answers with whatever $T/reply says.
+mkdir -p "$T/bin2"
+printf '#!/bin/sh\n[ -f %s/noinst ] && { echo "No instance found"; exit 255; }\ncat %s/reply\n' "$T" "$T" > "$T/bin2/qs"; chmod +x "$T/bin2/qs"
+ipcrc() { printf '%s\n' "$1" > "$T/reply"; PATH="$T/bin2:$PATH" sh "$D/usr/bin/shellf" ipc call shellf x >/dev/null; echo $?; }
+check "wrapper: ipc call → 0 on a reply, 1 on refused, 2 on an invalid call" '[ "$(ipcrc ok)" = 0 ] && [ "$(ipcrc "")" = 0 ] && [ "$(ipcrc refused)" = 1 ] && [ "$(ipcrc "refused: no PAM")" = 1 ] && [ "$(ipcrc "Function not found.")" = 2 ] && [ "$(ipcrc "Target not found.")" = 2 ] && [ "$(ipcrc "Too few arguments provided (1 required but 0 were provided.)")" = 2 ]'
+: > "$T/noinst"
+check "wrapper: ipc call → qs's own code when no shell answers (255)" '[ "$(ipcrc ok)" = 255 ]'
+rm -f "$T/noinst"
+check "wrapper: the reply is still printed" '[ "$(printf "refused: x\n" > "$T/reply"; PATH="$T/bin2:$PATH" sh "$D/usr/bin/shellf" ipc call shellf x)" = "refused: x" ]'
 # lock-cmd also waits for the confirmed marker (Stage 10e): a confirmed one is already there.
 mkdir -p "$T/run" && echo locked > "$T/run/locked"
 PATH="$T/bin:$PATH" SHELLF_RUNTIME_DIR="$T/run" sh "$D/usr/share/shellf/scripts/lock-cmd"; rc=$?

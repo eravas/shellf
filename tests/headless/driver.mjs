@@ -532,6 +532,14 @@ async function controls() {
   ipc(c, "key", "volume", "toggleMute");
   await c.until((d) => d.volume.state === "ok", 3000);
   check("key: an unknown component or action → refused", ipc(c, "key", "nope", "up") === "refused" && ipc(c, "key", "volume", "sideways") === "refused");
+  // The binds use `shellf ipc call … || fallback`: the wrapper's exit code (0 ok, 1 refused,
+  // 2 invalid), against this real instance.
+  const wrap = (...args) => spawnSync("sh", [join(REPO, "dist/shellf"), "ipc", "call", "shellf", ...args],
+    { encoding: "utf8", timeout: 5000, env: Object.assign({}, process.env, { SHELLF_PID: String(c.proc.pid) }) }).status;
+  const codes = [wrap("key", "volume", "up"), wrap("key", "nope", "up"), wrap("nosuchfunction"), wrap("key", "volume")];
+  await c.until((d) => d.volume.state === "ok", 2000);
+  check("shellf ipc call: exit 0 ok, 1 refused, 2 unknown function, 2 too few arguments", JSON.stringify(codes) === "[0,1,2,2]", JSON.stringify(codes));
+  ipc(c, "key", "volume", "down");
   // Power menu: the active skin's power module on the focused output, toggled.
   ans = ipc(c, "powerMenu");
   await sleep(500);

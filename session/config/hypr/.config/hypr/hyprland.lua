@@ -310,7 +310,7 @@ hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("loginctl lock-session"))
 -- reboot, power off, with a confirm step). If shellf doesn't answer within a second, a fuzzel
 -- menu instead: "lock" is first, so a stray Enter only locks; Esc does nothing.
 local powerMenuFallback = [[case "$(printf 'lock\nsuspend\nlogout\nreboot\npoweroff\n' | fuzzel --dmenu --prompt 'power: ')" in lock) loginctl lock-session ;; suspend) systemctl suspend ;; logout) command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()' ;; reboot) systemctl reboot ;; poweroff) systemctl poweroff ;; esac]]
-hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd('[ "$(timeout 1 shellf ipc call shellf powerMenu)" = open ] || ' .. powerMenuFallback))
+hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf powerMenu || " .. powerMenuFallback))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 -- Notification history panel
@@ -343,9 +343,10 @@ hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- Laptop multimedia keys for volume and LCD brightness: through shellf (its configured step,
--- and the bar shows the change); the direct command if shellf doesn't answer "ok" in 1 s.
+-- and the bar shows the change); the direct command if `shellf ipc call` fails: no answer
+-- within 1 s, refused (exit 1) or invalid (exit 2).
 local function viaShellf(key, fallback)
-    return '[ "$(timeout 1 shellf ipc call shellf key ' .. key .. ')" = ok ] || ' .. fallback
+    return "timeout 1 shellf ipc call shellf key " .. key .. " || " .. fallback
 end
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(viaShellf("volume up", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+")), { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd(viaShellf("volume down", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-")),    { locked = true, repeating = true })
