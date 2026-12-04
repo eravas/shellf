@@ -692,6 +692,36 @@ its own files, and drives everything through `actions` and their roles.
   are now (`rectFor`, so it follows a push or an expansion), reaching `margin` beyond them
   (the view's). An expanded region and its panel draw above it. View API: `group`, `skin`,
   `expanded` (a region of this group is expanded). scene-stub-inbar frames its bottom group.
+  Since 10e a frame view that declares `rects` gets its group's shown regions relative to
+  itself, and one that declares `compact` the bar's compact state (brut's dock monolith ends
+  above the power button and drops its strip in compact).
+- **Group gap** (Stage 10e): a `layout.json` group may set `gap`, used between that group's
+  regions instead of the layout's (brut's dock rows touch: 0).
+- **Spacer** (Stage 10e, `files.spacer`): one view per bar in the free span after the top
+  group (`regions.mjs` `freeSpan`: to the next group's first shown region, else the far
+  padding), the bar's width, behind the regions, no input; it follows a push or an expansion.
+  View API: `skin`, `compact`, `edge`. brut's decal rail.
+- **brut** (Stage 10e, `skins/brut`; the design is `docs/design/brut/`, `changes.md` first):
+  - **Tokens:** every visual value is in `tokens.json` (`schemes.light|dark.color` by role;
+    type, radius, border, space, bar, edge, fill, shadow, motion, glyphs, codes, icons,
+    patterns). `tokens.mjs` checks and resolves it (node-tested); `Brut.qml`, the skin's data
+    object, reads it synchronously, watches it, and fills the `Tokens` singleton (the skin's
+    `qmldir`) that every view reads. `appearance.scheme` picks light or dark at once; an
+    unknown scheme is light, with a note.
+  - **Token lint** (`tests/scripts/brut-tokens.mjs`, in static.sh): no colour, number other
+    than 0/1, curve or font family in brut's QML; a line is exempt only by a comment that
+    gives its reason.
+  - **Patterns:** small tiles generated from the tokens per scheme by
+    `scripts/gen-patterns.mjs` (committed; static.sh fails if stale), drawn with
+    `Image.Tile`. Icons are token path data drawn by Qt Quick Shapes. No shaders.
+  - **Fonts:** IBM Plex Sans Condensed and Mono from `ttf-ibm-plex` (a hard dependency);
+    Germania One vendored unmodified in `skins/brut/fonts/` with its OFL, loaded by
+    `FontLoader`. Tabular figures from `font.features`.
+  - **Bar:** per component a view of its own (`Clock`, `Workspace`, `Storage`, `Tray`,
+    `Notifications`, `DockRow` for the six levels, `Power`; `Small` for the rest), the dock
+    monolith as the bottom group's frame (`overflow`, gap 0), the decal rail as the spacer.
+    Workspace slots come from `activeSlots`/`urgentSlots`/`existingSlots`, never the label;
+    each draws its 5×5 glyph (`Glyph5x5`), or its number if the glyph is malformed.
 - **Transition hooks** (`presentation/common/Transitions.qml`, presentation state, not a
   model or contract): `workspaceChanged(output, fromSlot, toSlot, direction)` per output
   from its workspace contract (direction: `transitions.mjs`, the shortest way round the
@@ -1485,6 +1515,12 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Loading skin QML by URL from outside the scanned tree (Stage 10b) | **verified** (probe) | A file under `tests/skins/` (not reached by Quickshell's scan) loads through `Loader.setSource(url)`, imports a relative directory of the shell (`import "../shell/common"`) and uses a sibling file as a type. `LazyLoader { source: url }` builds a `PanelWindow` from such a file. `Qt.createComponent(url)` gives `Component.Error` with the message for a file that doesn't parse or doesn't exist (the skin check). A live reload kept a changed `IpcHandler` function's old body until restart. Files outside the scan aren't watched for live reload. |
 | Two bindings on one change (Stage 10b) | **observed** (headless Sway) | When one property feeds two bindings, either may run first. A `Variants` whose model and a `url` property both followed `wanted` built its window before `url` had updated (the background loaded nothing), so loaders follow their URL (`onUrlChanged`). In LockScreen, `locked` read `want` along two paths and was evaluated `false` for one step: Quickshell unlocked and locked again (new surfaces). `locked` now depends on `want` along one path only; `lockView.surfacesBuilt` in the dump checks it. |
 | QML `Timer` accuracy (Stage 10b) | **measured** (headless Sway) | A 500 ms single-shot Timer started from a signal fired after 469 ms of wall time: it runs on the animation clock, which can lag. The unlock-hold deadline and scene-stub's hold check `Date.now()` and wait out the remainder. |
+| Singleton and sibling types in `skins/brut` (Stage 10e) | **observed** (0.3.2, headless Sway) | A skin directory inside the scanned tree with its own `qmldir` (`singleton Tokens 1.0 Tokens.qml`): every view loaded by `Loader.setSource(url)` from it reads `Tokens` and uses sibling files (`Plate`, `BText`, …) as types, without an import. Contrast `presentation/debug/TrayDebug.qml`, whose sibling wasn't a type (that directory has no `qmldir`; *inference:* the qmldir is what makes the difference). qmllint needs `-i skins/brut/qmldir`. |
+| `font.features` (Stage 10e) | **verified** (Qt 6.12.1, `/usr/lib/qt6/qml/QtQuick/plugins.qmltypes`) | `QQuickFontValueType` has `features: QVariantMap` (read `features`, write `setFeatures`). brut sets `{ "tnum": 1 }` from tokens for tabular figures. Not checked: that Plex's `tnum` changes the rendered advance widths (a screenshot comparison would). |
+| `FontLoader` (Stage 10e) | **verified** (same file: `QtQuick/FontLoader 6.0`, `source`, `name`, `status`) | brut loads its vendored Germania One by URL; `name` read "Germania One" once `Ready` (headless). |
+| Qt Quick Shapes (Stage 10e) | **verified** (`QtQuick/Shapes/plugins.qmltypes`: `preferredRendererType`, `CurveRenderer`; `QtQuick/PathSvg 6.0`) | brut's icons: SVG path data from tokens in a `ShapePath`, stroked in a token colour, scaled from a 16-unit box. The curve renderer antialiases without multisampling; no shader of the skin's. |
+| `Rectangle` per-corner radii (Stage 10e) | **verified** (`topLeftRadius` … `bottomRightRadius` in `QtQuick/plugins.qmltypes`) | A cargo strip follows only its plate's top corners. |
+| `Image.Tile` (Stage 10e) | **verified** (the `FillMode` enum's `Tile`), **observed** headless | brut's patterns (scripts/gen-patterns.mjs, a few px each) tile seamlessly at 1×; not checked at a fractional scale. |
 
 ## Risks
 1. **The Qt ABI mismatch is live.** Quickshell 0.3.2 warns on every start: "built against Qt

@@ -8,6 +8,7 @@ import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../presentation/common/popover.mjs";
+import { encodePng } from "../../scripts/lib/png.mjs";
 import { direction as transitionDirection } from "../../presentation/common/transitions.mjs";
 
 const REPO = process.env.REPO;
@@ -3281,7 +3282,87 @@ async function shadowFramesEdge() {
 }
 
 let UDEV_BEFORE = "0";
-const SECTIONS = { main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+// ---- Stage 10e milestone 3: brut's bar, static states. Loads at 96 and 56 px on both edges
+// with no warnings of its own; every region is brut's view; the dock monolith is the bottom
+// group's frame and stops above the power button; the decal rail fills the free span. A few
+// pixels per scheme are checked against tokens.json; the bar strip is saved as PNG
+// (brut-<scheme>-<width>-<edge>.png) for docs/design/brut/shots/.
+function savePng(img, x0, w, path) {
+  writeFileSync(path, encodePng(w, img.h, (x, y) => img.px(x0 + x, y).concat([255])));
+}
+async function brutBar() {
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const views = { clock: "Clock.qml", workspace: "Workspace.qml", volume: "DockRow.qml", power: "Power.qml", launcher: "Small.qml" };
+  // The plain skin is still probed as the fallback; its data warns that it has no light tokens
+  // (it only has dark). Known; milestone 6 decides the scheme default.
+  const allow = [/plain: no tokens for scheme "light"|no tokens for scheme "light"; using dark/];
+  for (const scheme of ["light", "dark"]) {
+    for (const edge of ["left", "right"]) {
+      const s = new Shell(`brut-${scheme}-${edge}`, { bar: { edge }, appearance: { skin: "brut", scheme },
+        deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+      let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+      if (!check(`brut ${scheme} ${edge}: active, no fallback, no skin notices`, r.ms !== null && r.d.skin.chain.length === 1 && r.d.skin.notices.length === 0,
+        JSON.stringify(r.d?.skin ?? {}).slice(0, 300))) { await s.quit(); continue; }
+      for (const compact of [false, true]) {
+        if (compact) { ipc(s, "bar", "compact"); r = await s.until((d) => d.bar.compact === true && d.bar.thickness === tokens.bar.compact, 3000); }
+        await sleep(700);
+        const d = s.dump();
+        const T = compact ? tokens.bar.compact : tokens.bar.expanded;
+        const tag = `brut ${scheme} ${edge} ${T}`;
+        const reg = (n) => regionsOf(d).find((x) => x.name === n);
+        check(`${tag}: thickness from the skin; every region brut's own view`, d.bar.thickness === T
+          && Object.entries(views).every(([n, v]) => reg(n)?.view === v && reg(n)?.mode === "skin"), JSON.stringify(Object.keys(views).map((n) => [n, reg(n)?.view, reg(n)?.hidden])));
+        const info = d.regions.find((x) => x.output === "HEADLESS-1");
+        const bottom = info.frames.find((f) => f.group === "bottom"), top = info.frames.find((f) => f.group === "top");
+        const pw = reg("power"), bat = reg("battery");
+        check(`${tag}: the dock frame is drawn for the bottom group only; the rail fills the span between the groups`,
+          bottom?.shown === true && top?.shown === false && info.spacer.shown === true && info.spacer.height > 0
+          && info.spacer.y + info.spacer.height <= bat.y && pw.y > bat.y, JSON.stringify({ bottom, top, spacer: info.spacer, bat, pw }));
+        const img = shot(`brut-${scheme}-${T}-${edge}`, "HEADLESS-1");
+        const x0 = edge === "left" ? 0 : img.w - T;
+        savePng(img, x0, T, join(OUT, `brut-${scheme}-${T}-${edge}.png`));
+        // Pixels: the ground in the rail's span (away from its marks), the workspace casing
+        // next to its slots, the clock monolith below its strip.
+        const C = tokens.schemes[scheme].color;
+        const ground = img.px(x0 + Math.round(T / 2) - 12, Math.round(info.spacer.y + info.spacer.height / 3));
+        const ws = reg("workspace"), ck = reg("clock");
+        // Inside the plate border, in its inner padding (left of the slot grid, left of the time),
+        // half way down: away from antialiased corners and from text.
+        const pad = (compact ? tokens.space.barPad.compact : tokens.space.barPad.expanded) + tokens.border.plate;
+        const inX = (o) => edge === "left" ? x0 + Math.round(pad + o) : x0 + T - 1 - Math.round(pad + o);
+        const casing = img.px(inX(compact ? 1 : 2), Math.round(ws.y + ws.height / 2));
+        const clockPx = img.px(inX(1), Math.round(ck.y + ck.height / 2));
+        check(`${tag}: ground, workspace casing and clock monolith in the scheme's colours`,
+          near(ground, hex(C.bar), 10) && near(casing, hex(C.workspace), 10) && near(clockPx, hex(C.clock), 10),
+          JSON.stringify({ ground, casing, clockPx, want: [C.bar, C.workspace, C.clock] }));
+      }
+      const bad = s.badLogLines(allow);
+      check(`brut ${scheme} ${edge}: no warnings at 96 or 56`, bad.length === 0, bad.slice(0, 4).join(" | "));
+      await s.quit();
+    }
+  }
+  // A malformed glyph: a copy of brut (renamed) whose glyph 2 is broken draws slot 2's number
+  // and logs why once; the skin stays usable, the other slots keep their glyphs.
+  const dir = join(OUT, "skins-badglyph"), sk = join(dir, "brut-badglyph");
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(join(REPO, "skins/brut"), sk, { recursive: true });
+  const man = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); man.name = "brut-badglyph";
+  writeFileSync(join(sk, "skin.json"), JSON.stringify(man));
+  const tk = JSON.parse(readFileSync(join(sk, "tokens.json"), "utf8")); tk.glyphs[1] = "#####/#####";
+  writeFileSync(join(sk, "tokens.json"), JSON.stringify(tk));
+  const g = new Shell("brut-badglyph", { bar: { edge: "left" }, appearance: { skin: "brut-badglyph", scheme: "light" },
+    deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
+  const gr = await g.until((d) => d.skin.active === "brut-badglyph" && regionsOf(d).length > 0, 8000);
+  await sleep(700);
+  const lines = g.logText.split("\n").filter((l) => /glyph for workspace 2 is malformed/.test(l));
+  check("brut: a malformed glyph → the skin still loads (its data says ok), slot 2's number drawn, one log line",
+    gr.ms !== null && gr.d.skin.chain.length === 1 && lines.length === 1 && g.badLogLines(allow.concat([/glyph for workspace 2 is malformed/])).length === 0,
+    JSON.stringify({ skin: gr.d?.skin?.chain, lines: lines.length, bad: g.badLogLines(allow).slice(0, 3) }));
+  await g.quit();
+}
+
+const SECTIONS = { brutBar, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by

@@ -497,6 +497,23 @@ Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 
   working tree, in its own headless Sway with isolated inputs. Compare USS; PSS is reported
   but moves between sessions.
 
+Stage 10e specifics (brut's foundation, milestone 3):
+- **Static** (`static.sh`): `node tests/scripts/brut-tokens.mjs`, the token lint (colour,
+  number other than 0/1, curve and font-family literals in `skins/brut/**/*.qml`; a line is
+  exempt only with `// token-lint: allow (reason)`; its own node tests in
+  `tests/skins/brut-lint.test.mjs`); `node scripts/gen-patterns.mjs --check` (the pattern
+  tiles match tokens.json); node tests for the tokens loader and glyph parser
+  (`tests/skins/brut.test.mjs`, which also keeps skin.json's thickness, panel width and
+  motion equal to tokens.json); deps.sh resolves each font family a skin names (vendored, or
+  its package).
+- **Headless `brutBar`**: brut active in light and dark, on both edges, at 96 and 56: no
+  fallback, no skin notices, no warnings of its own (the one allowed: plain, probed as the
+  fallback, has no light tokens); each region brut's own view; the dock frame for the bottom
+  group only, ending above power; the rail in the span between the groups; the ground, the
+  workspace casing and the clock monolith in the scheme's colours. A copy of brut with a
+  malformed glyph still loads and logs that glyph once. The bar strips are saved as PNG; the
+  ones in `docs/design/brut/shots/` are from this section.
+
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):
 - **Static:** the layer rule covers `skins/` and `tests/skins/` (no service, model or

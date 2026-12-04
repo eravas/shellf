@@ -1,0 +1,23 @@
+{
+  "name": "brut",
+  "version": 1,
+  "provides": ["bar"],
+  "requires": { "qmlModules": ["QtQuick", "QtQuick.Shapes", "Quickshell", "Quickshell.Io"] },
+  "fallback": "plain",
+  "qml": ".",
+  "files": {
+    "item": "Small.qml",
+    "items": { "clock": "Clock.qml", "workspace": "Workspace.qml", "storage": "Storage.qml", "tray": "Tray.qml",
+      "notifications": "Notifications.qml", "battery": "DockRow.qml", "volume": "DockRow.qml", "microphone": "DockRow.qml",
+      "brightness": "DockRow.qml", "network": "DockRow.qml", "bluetooth": "DockRow.qml", "power": "Power.qml" },
+    "data": "Brut.qml",
+    "groupFrame": "GroupFrame.qml",
+    "spacer": "Rail.qml"
+  },
+  "bar": {
+    "thickness": { "expanded": 96, "compact": 56 },
+    "expansion": "inBar",
+    "expansionWidth": 268,
+    "motion": { "expandMs": 260, "collapseMs": 170, "fadeMs": 120, "easing": "outCubic" }
+  }
+}

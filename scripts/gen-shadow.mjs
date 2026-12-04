@@ -8,7 +8,7 @@
 // drawn R px larger than the panel, so the corners stay round and the edges stretch.
 // Size: (2R + 2)² px; decoded RGBA, (2·16 + 2)² · 4 = 4624 bytes.
 import { readFileSync, writeFileSync } from "node:fs";
-import { deflateSync } from "node:zlib";
+import { encodePng } from "./lib/png.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,33 +26,8 @@ function alphaAt(x, y) {
   return Math.round(255 * PEAK * Math.exp(-(d * d) / (2 * SIGMA * SIGMA)) * Math.max(0, 1 - d / R));
 }
 
-function crc32(buf) {
-  let c, crc = 0xffffffff;
-  for (const b of buf) {
-    c = (crc ^ b) & 0xff;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    crc = (crc >>> 8) ^ c;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-function chunk(type, data) {
-  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-  const td = Buffer.concat([Buffer.from(type, "ascii"), data]);
-  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
-  return Buffer.concat([len, td, crc]);
-}
-
 export function png() {
-  const raw = Buffer.alloc(N * (1 + 4 * N));
-  for (let y = 0; y < N; y++) {
-    raw[y * (1 + 4 * N)] = 0;   // filter: none
-    for (let x = 0; x < N; x++) raw[y * (1 + 4 * N) + 1 + 4 * x + 3] = alphaAt(x, y);   // RGB stay 0
-  }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(N, 0); ihdr.writeUInt32BE(N, 4);
-  ihdr[8] = 8; ihdr[9] = 6;     // 8-bit RGBA
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+  return encodePng(N, N, (x, y) => [0, 0, 0, alphaAt(x, y)]);   // RGB stay 0
 }
 
 const want = png();

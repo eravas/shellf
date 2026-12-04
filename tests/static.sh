@@ -57,7 +57,7 @@ hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --incl
 if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel, LockModel)"; fi
 
 # Unit tests.
-if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
+if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" "tests/skins/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
     say "ok   node tests ($(grep -E '^ℹ pass' /tmp/shellf-node-test.$$))"
 else
     say "FAIL node tests:"; tail -30 /tmp/shellf-node-test.$$; fail=1
@@ -99,6 +99,8 @@ rm -f /tmp/shellf-lock-test.$$
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
 if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+if out=$(node scripts/gen-patterns.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+if out=$(node tests/scripts/brut-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
 # The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.
 if sh tests/scripts/package.sh >/tmp/shellf-package-test.$$ 2>&1; then
@@ -156,9 +158,9 @@ fi
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then
-    # -i: common/'s qmldir declares FrameMeter a singleton; qmllint doesn't read it for a file
+    # -i: common/'s qmldir declares FrameMeter a singleton, brut's Tokens; qmllint doesn't read it for a file
     # given by a relative path unless told (Stage 10d).
-    n=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 | grep -cE '^(Warning|Error)')
+    n=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir -i skins/brut/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 | grep -cE '^(Warning|Error)')
     say "info qmllint: $n warnings (tracked, not failing)"
 else
     say "info qmllint not found"

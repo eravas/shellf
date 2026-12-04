@@ -1,0 +1,61 @@
+import QtQuick
+
+// A small plate for the modules CARGO doesn't draw (launcher, keyboard layout, polkit,
+// config): its strip, an icon and the contract's label, with the level edge when not normal.
+// Status-only modules hide when there's nothing to say: polkit when off, config at level
+// normal. Anything unavailable or in error is stated (N/A, ERR), never blank.
+Item {
+    id: root
+    required property var contract
+    property var bar: null
+    property var barWindow: null
+    property var skin: null
+    property bool compact: false
+    property string edge: "left"
+    readonly property string name: contract.name
+    readonly property bool quiet: (name === "polkit" && contract.state === "off") || (name === "config" && contract.level === "normal")
+    readonly property bool hidden: contract.state === "absent" || contract.state === "empty" || quiet
+    readonly property real preferredLength: plate.implicitHeight
+    implicitHeight: preferredLength
+    visible: !hidden
+    readonly property var c: Tokens.ok ? Tokens.t.color : null
+    readonly property var sp: Tokens.ok ? Tokens.t.space.plateSmall : null
+    readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
+    readonly property bool unavailable: contract.state === "unavailable"
+    readonly property bool error: contract.state === "error"
+    readonly property string text: !Tokens.ok ? "" : error ? Tokens.t.codes.words.error : unavailable ? Tokens.t.codes.words.unavailable : contract.label
+
+    Press { host: root.bar ?? root.barWindow; contract: root.contract }
+    Plate {
+        id: plate
+        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        compact: root.compact
+        code: Tokens.ok ? (Tokens.t.codes[root.name] ?? null) : null
+        color: root.c ? (root.unavailable ? root.c.plateRecess : root.c.plate) : "transparent"
+        clip: true
+        Item {
+            width: parent.width
+            height: root.sp ? root.sp.height : 0
+            Tile {
+                visible: root.contract.level !== "normal"
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                width: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
+                pattern: root.error ? "error" : root.contract.level === "critical" ? "critical" : root.contract.level === "warning" ? "warning" : "notice"
+            }
+            Dashed { visible: root.unavailable; anchors.fill: parent; pattern: "unavailableDash" }
+            Row {
+                anchors.centerIn: parent
+                spacing: root.sp ? root.sp.padX : 0
+                Icon { anchors.verticalCenter: parent.verticalCenter; name: root.name; ink: root.c ? root.c.ink : "transparent" }
+                BText {
+                    visible: !root.compact
+                    width: Math.min(implicitWidth, plate.width - (root.sp ? root.sp.padX * 4 : 0) - (Tokens.ok ? Tokens.t.space.row.icon : 0))   // token-lint: allow (icon, gap and both pads)
+                    elide: Text.ElideRight
+                    role: "mono"; size: "rowState"
+                    color: root.c ? root.c.ink : "transparent"
+                    text: root.text
+                }
+            }
+        }
+    }
+}

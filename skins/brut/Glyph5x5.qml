@@ -1,0 +1,42 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "tokens.mjs" as K
+
+// A workspace glyph (changes.md §5): the 5×5 grid for workspace `number` from tokens.glyphs,
+// drawn as rectangles in `ink`. Nothing here knows the shapes: they are data the owner will
+// replace. A missing or malformed glyph draws the number instead and logs why, once.
+Item {
+    id: root
+    property int number: 1
+    property color ink: Tokens.ok ? Tokens.t.color.ink : "transparent"
+    property real size: Tokens.ok ? Tokens.t.space.workspace.glyph : 0
+    readonly property var cells: Tokens.ok ? K.glyphFor(Tokens.t.glyphCells, number) : null
+    readonly property int grid: 5                       // token-lint: allow (the glyph format is 5×5, changes.md §5)
+    readonly property real cell: size / grid
+    implicitWidth: size
+    implicitHeight: size
+
+    Repeater {
+        model: root.cells ? root.cells.length : 0
+        Rectangle {
+            required property int index
+            visible: root.cells[index] === true
+            x: (index % root.grid) * root.cell
+            y: Math.floor(index / root.grid) * root.cell
+            width: root.cell
+            height: root.cell
+            color: root.ink
+        }
+    }
+    BText {
+        visible: root.cells === null
+        anchors.centerIn: parent
+        role: "mono"
+        size: "slotMark"
+        color: root.ink
+        text: String(root.number)
+    }
+    onCellsChanged: if (Tokens.ok && cells === null) Tokens.once(K.glyphNote({ glyphs: Tokens.t.glyphs }, number))
+    Component.onCompleted: if (Tokens.ok && cells === null) Tokens.once(K.glyphNote({ glyphs: Tokens.t.glyphs }, number))
+}
