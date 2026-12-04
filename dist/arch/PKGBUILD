@@ -2,13 +2,13 @@
 # files): `scripts/build-package` as your user (makepkg in a temporary copy, so the pkgver
 # line here never changes), then `sudo pacman -U shellf-*.pkg.tar.zst`.
 # The layout is dist/install-tree.sh's. For an AUR package, replace prepare()'s `git archive`
-# with source=("git+https://github.com/eravas/tetrapod.git#tag=…") and build that.
+# with source=("git+https://github.com/eravas/shellf.git#tag=…") and build that.
 pkgname=shellf
 pkgver=r0
 pkgrel=1
 pkgdesc="A desktop shell (bar, launcher, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
 arch=('any')
-url="https://github.com/eravas/tetrapod"
+url="https://github.com/eravas/shellf"
 license=('LGPL-3.0-only')               # as Quickshell
 depends=(quickshell qt6-declarative glib2 dbus systemd pam udisks2 sh coreutils findutils gawk)
 optdepends=(
