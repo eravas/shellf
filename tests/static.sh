@@ -117,6 +117,23 @@ else say "FAIL deps:"; echo "$out" | grep -E '^kind|MISSING|STALE|UNRESOLVED|^de
 if out=$(bash tests/scripts/install-sandbox.sh 2>&1); then say "ok   install.sh sandbox ($(echo "$out" | tail -1))"
 else say "FAIL install.sh sandbox:"; echo "$out" | grep -A1 '^FAIL'; fail=1; fi
 
+# The session's compositor configs parse (Stage 10e). Neither command starts a compositor:
+# `mango -c FILE -p` and `Hyprland --verify-config` only parse and exit (a throwaway runtime
+# dir and no display, so nothing reaches the running session). Skipped when not installed.
+rt=$(mktemp -d "${TMPDIR:-/tmp}/shellf-cfgcheck.XXXXXX")
+if command -v mango >/dev/null 2>&1; then
+    if out=$(env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$rt" timeout 20 mango -c session/config/mango/.config/mango/config.conf -p 2>&1); then say "ok   mango config (mango -c … -p)"
+    else say "FAIL mango config:"; echo "$out" | tail -8; fail=1; fi
+    long=$(awk 'length($0) > 255 { print FILENAME ":" NR }' session/config/mango/.config/mango/config.conf)
+    if [ -n "$long" ]; then say "FAIL mango config: a line over mango's 255-character limit: $long"; fail=1; fi
+else say "info mango not installed (its config not checked)"; fi
+if command -v Hyprland >/dev/null 2>&1; then
+    out=$(env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR="$rt" timeout 30 Hyprland --verify-config -c session/config/hypr/.config/hypr/hyprland.lua 2>&1)
+    if echo "$out" | grep -qx 'config ok'; then say "ok   Hyprland config (Hyprland --verify-config)"
+    else say "FAIL Hyprland config:"; echo "$out" | sed -n '/Config parsing result/,$p' | tail -8; fail=1; fi
+else say "info Hyprland not installed (its config not checked)"; fi
+rm -rf "$rt"
+
 # scripts/lib/compositor.sh: the dev scripts pick the compositor as the shell does (Stage 10e).
 if out=$(sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   compositor lib ($(echo "$out" | tail -1))"
 else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi

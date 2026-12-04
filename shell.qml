@@ -389,6 +389,24 @@ ShellRoot {
             return b.bar.openPopover(component) ? "open" : "refused";
         }
 
+        // The power menu (Stage 10e), for SUPER+SHIFT+Q on both compositors: the active skin's
+        // power module (popover or in-bar expansion) on the focused output, as `popover power`.
+        //   shellf ipc call shellf powerMenu      "open" | "closed" | "refused"
+        function powerMenu(): string { return popover("power", ""); }
+
+        // A hardware key (Stage 10e): the component's action by role ("up", "down") or id
+        // ("toggleMute"), whatever step the config sets, so binds never hard-code an argument
+        // shape.validate would refuse:
+        //   shellf ipc call shellf key volume up | key microphone toggleMute | key brightness down
+        // "ok" | "refused" (no such component or action, or disabled).
+        function key(component: string, which: string): string {
+            const c = { volume: volumeC, microphone: micC, brightness: brightnessC }[component];
+            if (!c) return "refused";
+            const a = c.actions.find((x) => x.enabled && (x.role === which || x.id === which));
+            if (!a) return "refused";
+            return c.invoke(a.id, a.arg ?? {}) ? "ok" : "refused";
+        }
+
         // Toggle the launcher, for the compositor key bind (SUPER+SPACE):
         //   qs ipc -p ~/.local/share/shellf-live call shellf launcher
         // It opens on the focused output. Returns "open", "closed" or "refused" (still

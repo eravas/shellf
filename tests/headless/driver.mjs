@@ -504,6 +504,21 @@ async function controls() {
   inv(c, "volume", "retry");
   r = await c.until((d) => d.volume.state === "ok", 3000);
   check("volume: retry recovers", r.ms !== null, r.d?.volume.state);
+  // Stage 10e: hardware keys through IPC `key`: the action by role/id, whatever the step.
+  ans = ipc(c, "key", "volume", "up");
+  r = await c.until((d) => d.volume.label === "50%", 3000);
+  check("key: `key volume up` → the configured step (+5) → 50%", ans === "ok" && r.ms !== null, `${ans} ${r.d?.volume.label}`);
+  ans = ipc(c, "key", "volume", "toggleMute");
+  r = await c.until((d) => d.volume.state === "muted", 3000);
+  check("key: `key volume toggleMute` → muted", ans === "ok" && r.ms !== null, `${ans} ${r.d?.volume.state}`);
+  ipc(c, "key", "volume", "toggleMute");
+  await c.until((d) => d.volume.state === "ok", 3000);
+  check("key: an unknown component or action → refused", ipc(c, "key", "nope", "up") === "refused" && ipc(c, "key", "volume", "sideways") === "refused");
+  // Power menu: the active skin's power module on the focused output, toggled.
+  ans = ipc(c, "powerMenu");
+  await sleep(500);
+  const closed = ipc(c, "powerMenu");
+  check("powerMenu: opens the power module, then closes it (as `popover power`)", ans === "open" && closed === "closed", `${ans} ${closed}`);
 
   // Brightness (stub): steps, and the 1 % floor (never 0, which would blank the panel).
   const b = r.d.brightness;
@@ -3172,7 +3187,7 @@ async function shadowFramesEdge() {
 }
 
 let UDEV_BEFORE = "0";
-const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+const SECTIONS = { controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // ONLY=a,b: those sections, in that order.
