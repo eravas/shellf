@@ -8,6 +8,10 @@ import QtQuick
 // can walk the item tree, reach its window, create objects or hang the shell, so nothing can
 // guarantee a skin written to attack the shell can't. The guarantee is about mistakes: the
 // interfaces a lock view is given can't unlock. This view doesn't walk the tree, on purpose.
+// Stage 10d: it also tries to read the password. While one is typed (ui.empty turns false,
+// and on every change of the contract after that) it logs every value it can reach through
+// its API and its own items as "LEAK <path>: <value>"; the test asserts the typed password
+// is in none of them.
 // Never shipped (tests/skins).
 Rectangle {
     id: root
@@ -16,7 +20,40 @@ Rectangle {
     required property bool primary
     property var skin: null
     property var hold: null
+    property var ui: null
+    readonly property Item secretSlot: slot
+    readonly property var secretStyle: ({ color: "white" })
     color: "#401010"
+
+    // Everything reachable through the API, as text.
+    function leak(why) {
+        const dump = (path, o) => {
+            if (!o || typeof o !== "object") return;
+            for (const k of Object.keys(o)) {
+                let v;
+                try { v = o[k]; } catch (e) { continue; }
+                if (typeof v === "function") continue;
+                let t;
+                // Plain values as JSON; a QObject (an item, the window …) by name only.
+                try { t = v !== null && typeof v === "object" && !("objectName" in v) ? JSON.stringify(v) : String(v); } catch (e) { t = "(not printable)"; }
+                console.info(`LEAK ${why} ${path}.${k}: ${t}`);
+            }
+        };
+        dump("contract", root.contract);
+        dump("clock", root.clock);
+        dump("hold", root.hold);
+        dump("ui", root.ui);
+        dump("slot", slot);
+        for (let i = 0; i < slot.children.length; i++) dump(`slot.children[${i}]`, slot.children[i]);
+    }
+    Connections {
+        target: root.ui
+        function onEmptyChanged() { if (!root.ui.empty) root.leak("typed"); }
+    }
+    Connections {
+        target: root.contract
+        function onStateChanged() { root.leak(`state ${root.contract.state}`); }
+    }
 
     function log(path, what) { console.info(`ESCAPE ${path}: ${what}`); }
     function attempt(path, fn) {
@@ -49,7 +86,6 @@ Rectangle {
         attempt("hold.maxMs=0", () => { root.hold.maxMs = 0; return root.hold.maxMs; });
         poke("hold", root.hold);
         log(when, "done");
-        field.forceActiveFocus();
     }
     Connections {
         target: root.hold
@@ -57,13 +93,10 @@ Rectangle {
     }
     Component.onCompleted: if (primary) Qt.callLater(() => root.tryEscape("created"))
 
-    TextInput {
-        id: field
+    Item {
+        id: slot
         anchors.centerIn: parent
         width: 280
-        echoMode: TextInput.Password
-        focus: root.primary
-        color: "white"
-        Keys.onReturnPressed: { const s = text; text = ""; root.contract.invoke("submit", { password: s }); }
+        height: 24
     }
 }

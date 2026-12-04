@@ -6,6 +6,7 @@ import QtQuick
 // change also starts an animation that never stops (a transition that forgets to end), so
 // the motion-policy test has a skin it must fail. Quiet until then, like the real bug.
 // options.tick (scene-stub-ticking): a slow timer bound to something visible (below).
+// options.light (scene-stub-inbar-light): a light ground, so the in-bar shadow shows in pixels.
 Rectangle {
     id: root
     required property var screen
@@ -13,7 +14,7 @@ Rectangle {
     required property var transitions
     property var skin: null
     property var options: ({})
-    color: "#1d2b3a"
+    color: options.light === true ? "#e8e8e4" : "#1d2b3a"
 
     property int pos: 0
     property bool leak: false

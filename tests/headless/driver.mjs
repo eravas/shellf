@@ -25,7 +25,16 @@ const QS = sh("sh", ["-c", "command -v qs"]).trim(); // absolute: an instance ma
 const STUBS = join(REPO, "tests/headless/stubs"), STUBS_HANDOFF = join(REPO, "tests/headless/stubs-handoff");
 const udevadmMonitors = () => { try { return sh("pgrep", ["-cf", "udevadm monitor --kernel --subsystem-match=backlight"]).trim(); } catch { return "0"; } };
 
+// Stage 10d: the launcher, polkit, notification and storage sections run twice: as they
+// always did (plain), then with WSKIN set (scene-stub-inbar), every instance they start
+// taking that skin, so the same behaviour checks run against the skin's window views. Checks
+// that read plain's pixels run only without WSKIN; check names get the skin as a prefix.
+let WSKIN = null;
+// Stage 10d item 18: WCOMP ("none") sets `compositor` in every config the same way.
+let WCOMP = null;
 function check(name, ok, msg = "") {
+  if (WSKIN) name = `[${WSKIN}] ${name}`;
+  if (WCOMP) name = `[compositor ${WCOMP}] ${name}`;
   results.push({ name, ok, msg });
   log(`${ok ? "ok  " : "FAIL"} ${name}${msg ? `: ${msg}` : ""}`);
   return ok;
@@ -43,8 +52,18 @@ function check(name, ok, msg = "") {
 //   SHELLF_NOTIFICATIONS=off unless the test asks ("on"): instances share the private
 //     session bus, and only the notification tests want the name.
 let PRIVATE_SYSTEM_BUS = null;
+// A config with appearance.skin = WSKIN (unless it names a skin already) and compositor =
+// WCOMP.
+function withSkin(config) {
+  if (!config || typeof config !== "object") return config;
+  let c = config;
+  if (WSKIN && !c.appearance?.skin) c = Object.assign({}, c, { appearance: Object.assign({}, c.appearance ?? {}, { skin: WSKIN }) });
+  if (WCOMP) c = Object.assign({}, c, { compositor: WCOMP });
+  return c;
+}
 class Shell {
   constructor(tag, config, env = {}, cfgPath = null, repo = REPO) {
+    if (WSKIN || WCOMP) { tag = `${tag}${WSKIN ? "-" + WSKIN : ""}${WCOMP ? "-comp-" + WCOMP : ""}`; config = withSkin(config); }
     this.tag = tag;
     this.cfgPath = cfgPath ?? join(OUT, `${tag}.config.json`);
     this.logPath = join(OUT, `${tag}.qs.log`);
@@ -96,6 +115,7 @@ class Shell {
   }
 
   writeConfig(obj, { atomic = false } = {}) {
+    if ((WSKIN || WCOMP) && typeof obj !== "string") obj = withSkin(obj);
     const text = typeof obj === "string" ? obj : JSON.stringify(obj);
     if (atomic) { // like editors that write a temp file and rename it over
       writeFileSync(this.cfgPath + ".tmp", text);
@@ -134,6 +154,8 @@ function usableRect(output) {
 
 // grim's PPM is trivial to parse: "P6\n<w> <h>\n255\n" then RGB bytes.
 function shot(name, output) {
+  if (WSKIN) name = `${name}-${WSKIN}`;
+  if (WCOMP) name = `${name}-comp-${WCOMP}`;
   const path = join(OUT, `${name}.ppm`);
   sh("grim", ["-t", "ppm", "-o", output, path]);
   const buf = readFileSync(path);
@@ -877,8 +899,13 @@ async function notifications() {
     && r.d.notifications.detail.popups.includes(hello.id), JSON.stringify(hello));
   await sleep(500);
   let img = shot("notifications-popup", "HEADLESS-1");
-  const card = count(img, T, T + TOKENS.popover.cardWidth + 20, (px) => near(px, rgb(TOKENS.colors.popover)));
-  check("notifications: popup drawn beside the bar (plain)", card > 5000, `${card} px`);
+  if (!WSKIN) {
+    const card = count(img, T, T + TOKENS.popover.cardWidth + 20, (px) => near(px, rgb(TOKENS.colors.popover)));
+    check("notifications: popup drawn beside the bar (plain)", card > 5000, `${card} px`);
+  } else {
+    const w = n.dump().windows.notificationPopups;
+    check("notifications: the popup is the skin's card view", w.view === WSKIN && w.layout?.cards.length >= 1, JSON.stringify(w).slice(0, 300));
+  }
 
   const m = await notify({ tag: "markup", summary: "Markup <b>not</b> here",
     body: '<b>bold</b> <i>it</i> <a href="https://x">link</a> <script>s()</script> a < b' });
@@ -983,6 +1010,30 @@ async function notifications() {
   await vp.click(T + 120, 30, "right");
   r = await n.until((x) => item(x, hideMe) && !item(x, hideMe).popup, 2000);
   check("notifications: right click hides the popup, keeps it in history", r.ms !== null && !closed(hideMe));
+  // Stage 10d: × and an action button, wherever the view drew them (its hitRole areas, from
+  // the dump); the host's input wrapper decides what each does.
+  const roleAt = (d, role) => {
+    const lay = d.windows.notificationPopups.layout;
+    const a = lay?.cards[0]?.roles.find((q) => q.role === role);
+    return a ? [d.bar.thickness + lay.marginSide + Math.round(a.x + a.width / 2), lay.marginTop + Math.round(a.y + a.height / 2)] : null;
+  };
+  const actMe = await notify({ tag: "act-button", summary: "act on me", actions: ["default", "Open", "other", "Other"], timeout: 0 });
+  r = await n.until((x) => x.notifications.detail.popups[0] === actMe && x.windows.notificationPopups.layout?.cards[0]?.id === actMe, 2000);
+  await sleep(400);
+  const pa = r.d ? roleAt(r.d, "action:other") : null;
+  if (pa) await vp.click(pa[0], pa[1]);
+  await waitFor(() => closed(actMe), 2000);
+  check("notifications: a click on an action button runs that action (not the default)", pa !== null
+    && ev().some((e) => e.ev === "action" && e.id === actMe && e.action === "other") && !ev().some((e) => e.ev === "action" && e.id === actMe && e.action === "default"),
+    `${JSON.stringify(pa)} ${JSON.stringify(ev().filter((e) => e.id === actMe))}`);
+  const xMe = await notify({ tag: "x-button", summary: "dismiss me", actions: ["default", "Open"], timeout: 0 });
+  r = await n.until((x) => x.notifications.detail.popups[0] === xMe && x.windows.notificationPopups.layout?.cards[0]?.id === xMe, 2000);
+  await sleep(400);
+  const px = r.d ? roleAt(r.d, "dismiss") : null;
+  if (px) await vp.click(px[0], px[1]);
+  await waitFor(() => closed(xMe), 2000);
+  check("notifications: a click on × dismisses (no action runs)", px !== null && closed(xMe, 2)
+    && !ev().some((e) => e.ev === "action" && e.id === xMe), `${JSON.stringify(px)} ${JSON.stringify(ev().filter((e) => e.id === xMe))}`);
 
   // The history: SUPER+N's IPC call opens it; keyboard; a click outside closes it and is
   // consumed (the window under it gets nothing), the next click goes through.
@@ -998,14 +1049,23 @@ async function notifications() {
   await n.until((x) => x.notifications.detail.popups.includes(under), 2000);
   await sleep(400);
   const cardStrip = (im) => count(im, T + TOKENS.popover.width + 12, T + TOKENS.popover.cardWidth, (px) => near(px, rgb(TOKENS.colors.popover)));
-  const stripBefore = cardStrip(shot("notifications-before-history", "HEADLESS-1"));
+  const stripBefore = WSKIN ? 0 : cardStrip(shot("notifications-before-history", "HEADLESS-1"));
+  const shownBefore = n.dump().windows.notificationPopups.shown;
   ans = ipc(n, "popover", "notifications", "");
   r = await n.until((x) => open(x) === "notifications", 2000);
   await sleep(500);
   img = shot("notifications-history", "HEADLESS-1");
   check("history: opens over IPC (the SUPER+N bind)", ans === "open" && r.ms !== null, ans);
-  const stripDuring = cardStrip(img);
-  check("history: popups are hidden while it is open", stripBefore > 300 && stripDuring < 50, `card strip ${stripBefore} → ${stripDuring} px`);
+  const shownDuring = n.dump().windows.notificationPopups.shown;
+  if (!WSKIN) {
+    const stripDuring = cardStrip(img);
+    check("history: popups are hidden while it is open", stripBefore > 300 && stripDuring < 50 && shownBefore && !shownDuring, `card strip ${stripBefore} → ${stripDuring} px`);
+  } else {
+    // In-bar: the notifications module expanded in the bar hides them the same way.
+    const pm = n.dump().popovers[0]?.mode;
+    check("history: popups are hidden while the notifications module is expanded in the bar", shownBefore && !shownDuring && pm === "inBar",
+      `${shownBefore} → ${shownDuring}, ${pm}`);
+  }
   key("Return");   // first button: do not disturb
   r = await n.until((x) => x.notifications.state === "dnd", 2000);
   check("history: Return on the first button turns dnd on", r.ms !== null);
@@ -1123,14 +1183,27 @@ async function polkit() {
   const begin = (cookie, msg) => tell(`begin ${cookie} 65534 org.shellf.test.${cookie} ${msg}`);
   const asking = (d) => ["prompt", "retry"].includes(d.polkit.state);
 
+  // One keyboard owner (Stage 10d): a request closes the open popover (in-bar: collapses the
+  // expanded module); the launcher isn't opened while it is up.
+  ipc(p, "popover", "volume", "");
+  await p.until((d) => d.popovers[0]?.open === "volume", 3000);
+  await sleep(400);
   begin("c1", "Test c1 wants to change something");
   r = await p.until((d) => pam ? asking(d) : d.polkit.state !== "idle", 8000);
+  check("polkit: a request closes the open popover / collapses the expanded module", r.ms !== null && r.d.popovers[0]?.open === "",
+    JSON.stringify(r.d?.popovers[0] ?? {}).slice(0, 200));
+  check("polkit: `shellf launcher` is refused during a request", ipc(p, "launcher") === "refused");
   check("polkit: a request shows the prompt with action id and message", r.ms !== null && r.d.polkit.detail.actionId === "org.shellf.test.c1"
     && r.d.polkit.detail.message === "Test c1 wants to change something", `${r.d?.polkit.state} ${r.d?.polkit.detail.actionId}`);
   await sleep(600);
   let img = shot("polkit-dialog", "HEADLESS-1");
-  const dlg = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.popover)));
-  check("polkit: the dialog is drawn (plain, centred)", dlg > 20000, `${dlg} px`);
+  if (!WSKIN) {
+    const dlg = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.popover)));
+    check("polkit: the dialog is drawn (plain, centred)", dlg > 20000, `${dlg} px`);
+  } else {
+    const w = p.dump().windows.polkit;
+    check("polkit: the dialog is the skin's view", w.open && w.view === WSKIN && w.reason === "", JSON.stringify(w));
+  }
   if (pam) {
     sh("wtype", ["-s", "300", "wrong-pass-xyz"]);
     key("Return");
@@ -1139,8 +1212,10 @@ async function polkit() {
       `${r.d?.polkit.state} ${r.d?.polkit.detail.failures} info "${r.d?.polkit.detail.info}"`);
     await sleep(500);
     img = shot("polkit-retry", "HEADLESS-1");
-    const red = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.critical), 30));
-    check("polkit: the retry state is drawn (critical color in the dialog)", red > 200, `${red} px`);
+    if (!WSKIN) {
+      const red = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.critical), 30));
+      check("polkit: the retry state is drawn (critical color in the dialog)", red > 200, `${red} px`);
+    }
   }
   key("Escape");
   await waitFor(() => reply("c1"), 4000);
@@ -1192,6 +1267,9 @@ async function polkit() {
     /shellf polkit: org\.shellf\.test\.c4: cancelled; a second request arrived/]);
   check("polkit: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   check("polkit: no response text in the log at all", !p.logText.includes("secret-xyz") && !p.logText.includes("wrong-pass-xyz"));
+  if (WSKIN === "secret-escape" && pam) await waitFor(() => /LEAK typed /.test(p.logText), 4000);
+  if (WSKIN === "secret-escape" && pam) check("polkit secrecy: the view logged what its API reaches while a password was typed (none of it holds it)",
+    /LEAK typed /.test(p.logText) && !p.logText.includes("wrong-pass-xyz"), `${p.logText.split("\n").filter((l) => /LEAK /.test(l)).length} lines`);
 
   // A crash mid-request: the agent leaves the bus. (The real polkitd then cancels the
   // request: polkitbackendinteractiveauthority.c; the live check is in validation.)
@@ -1330,6 +1408,7 @@ async function notificationsSaved() {
 // through the virtual pointer.
 function launcherFixture() {
   const root = join(OUT, "launcher-fixture");
+  rmSync(root, { recursive: true, force: true });   // fresh for each run of the section (Stage 10d runs it again)
   const home = join(root, "home/applications"), sys = join(root, "sys/applications"), bin = join(root, "bin");
   for (const d of [home, join(sys, "sub"), bin]) mkdirSync(d, { recursive: true });
   const entry = (dir, file, lines) => writeFileSync(join(dir, file), ["[Desktop Entry]", "Type=Application", ...lines, ""].join("\n"));
@@ -1512,6 +1591,7 @@ const descendants = (pid) => { let kids = []; try { kids = sh("pgrep", ["-P", St
 const cmdline = (pid) => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").join(" "); } catch { return ""; } };
 
 async function storage() {
+  const fakeEv0 = fakeEv().length;   // the fake's events of this run only (Stage 10d runs it again)
   const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined };
   fake("add sda internal HOME");
@@ -1559,6 +1639,28 @@ async function storage() {
   r = await st.until((d) => vol(d, "sdb1")?.mountpoints.length === 0 && d.storage.detail.lastError === "", 4000);
   check("storage: unmount once free; the error clears", r.ms !== null);
 
+  // One keyboard owner (Stage 10d): a storage prompt closes an open popover (in-bar: collapses
+  // the expanded module) and the launcher, and the launcher isn't opened while it is up.
+  ipc(st, "popover", "volume", "");
+  r = await st.until((d) => d.popovers[0]?.open === "volume", 3000);
+  await sleep(400);
+  inv(st, "storage", "unlock", { key: "sdd1" });
+  r = await st.until((d) => d.storage.detail.unlock?.state === "prompt" && d.popovers[0]?.open === "", 3000);
+  const collapsed = r.ms !== null && (r.d.popovers[0]?.mode !== "inBar" || r.d.popovers[0]?.phase !== "open");
+  check("storage: a prompt closes the open popover / collapses the expanded module", r.ms !== null && collapsed, JSON.stringify(r.d?.popovers[0] ?? {}).slice(0, 200));
+  check("storage: `shellf launcher` is refused while the prompt is up", ipc(st, "launcher") === "refused" && st.dump().launcher.state !== "open");
+  inv(st, "storage", "unlockCancel", { key: "sdd1" });
+  await st.until((d) => !d.storage.detail.unlock, 2000);
+  ipc(st, "launcher");
+  await st.until((d) => d.launcher.state === "open", 2000);
+  await sleep(400);
+  inv(st, "storage", "unlock", { key: "sdd1" });
+  r = await st.until((d) => d.storage.detail.unlock?.state === "prompt" && d.launcher.state !== "open", 3000);
+  check("storage: a prompt closes the launcher", r.ms !== null, r.d?.launcher.state);
+  inv(st, "storage", "unlockCancel", { key: "sdd1" });
+  await st.until((d) => !d.storage.detail.unlock, 2000);
+  await sleep(300);
+
   // LUKS: our dialog, a wrong passphrase, then the right one (keyboard), mounted after.
   check("storage: unlock opens the passphrase dialog", inv(st, "storage", "unlock", { key: "sdd1" }) === "ok"
     && (await st.until((d) => d.storage.detail.unlock?.state === "prompt", 2000)).ms !== null);
@@ -1572,8 +1674,12 @@ async function storage() {
   r = await st.until((d) => vol(d, "sdd1")?.unlocked === true && vol(d, "sdd1")?.mountpoints.length === 1 && !d.storage.detail.unlock, 8000);
   check("storage: the right passphrase unlocks, the dialog closes, the volume is mounted", r.ms !== null, JSON.stringify(vol(r.d, "sdd1")));
   check("storage: unlock went through udisksctl --key-file (stdin), as the fake saw it",
-    fakeEv().filter((e) => e.method === "Encrypted.Unlock").map((e) => `${e.right}/${e.via}`).join(",") === "false/keyfile,true/keyfile");
+    fakeEv().slice(fakeEv0).filter((e) => e.method === "Encrypted.Unlock").map((e) => `${e.right}/${e.via}`).join(",") === "false/keyfile,true/keyfile");
   check("storage: no passphrase in the shell's log", !st.logText.includes("correct horse") && !st.logText.includes("wrong-pass-xyz"));
+  if (WSKIN === "secret-escape") await waitFor(() => /LEAK typed /.test(st.logText), 4000);
+  if (WSKIN === "secret-escape") check("storage secrecy: the view logged what its API reaches while a passphrase was typed (none of it holds it)",
+    /LEAK typed /.test(st.logText) && !st.logText.includes("correct horse") && !st.logText.includes("wrong-pass-xyz"),
+    `${st.logText.split("\n").filter((l) => /LEAK /.test(l)).length} lines`);
   check("storage: lock (unmount, then lock)", inv(st, "storage", "lock", { key: "sdd1" }) === "ok"
     && (await st.until((d) => vol(d, "sdd1")?.unlocked === false, 4000)).ms !== null);
   inv(st, "storage", "unlock", { key: "sdd1" });
@@ -2335,6 +2441,13 @@ async function lockContainment() {
   type("test-pass");
   r = await e.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 6000);
   check("lock containment: the password still unlocks", r.ms !== null);
+  // Stage 10d: the field is the host's (SecretField). The view logged everything its API and
+  // its own slot reach while the password was typed and after; none of it holds the password.
+  await waitFor(() => /LEAK typed /.test(e.logText), 4000);   // the instance's output comes in blocks
+  const leaks = e.logText.split("\n").filter((l) => /LEAK /.test(l));
+  writeFileSync(join(OUT, "lock-escape-leaks.txt"), leaks.join("\n"));
+  check(`lock secrecy: the view read ${leaks.length} values through its API while the password was typed; none holds it`,
+    leaks.some((l) => /LEAK typed /.test(l)) && !e.logText.includes("test-pass"), `${leaks.length} lines`);
   await e.quit();
 }
 
@@ -2344,8 +2457,13 @@ async function lockContainment() {
 // KNOWN EXEMPTION (unexplained, docs/validation.md): the bar renders 2 frames about 65 ms after
 // the UDisks2 change in both looks, although the storage contract's output is identical (a
 // probe saw "same" on every re-derive) and a control window draws none. Stabilizing contract
-// outputs on equal content didn't change the count, so that isn't it. Allowed: exactly this
-// case, 2 frames; the idle allowance is unchanged.
+// outputs on equal content didn't change the count, so that isn't it. Stage 10d traced it
+// further: both frames have no dirty item at all (qt.quick.dirty: updateDirtyNodes lists
+// nothing), and no Wayland event comes before them (WAYLAND_DEBUG): something asks the window
+// for a frame without changing anything. Not found which. The storage views did rebuild every
+// volume cell on each re-derive (a new array), fixed in 10d; the second pass below, with a
+// stick shown, covers that. Allowed: exactly this case, 1 repaint (the 2 frames); the idle
+// allowance is unchanged.
 const KNOWN_UDISKS_REDRAW = 1;   // repaints
 // Repaints, not frames: each repaint here shows up as two frameSwapped in the same
 // millisecond (the clock's minute repaint too). Frames of one window within 30 ms are one
@@ -2359,9 +2477,11 @@ function repaints(dumpNow, framesInWindow, t0, t1) {
   return n;
 }
 async function frameEqualUpdate() {
-  for (const look of (process.env.FRAME_LOOKS ?? "skin,debug").split(",")) {
+  for (const withStick of [false, true]) for (const look of (process.env.FRAME_LOOKS ?? "skin,debug").split(",")) {
+    // Second pass (Stage 10d): a stick shown on the bar, so the storage view's cells are there.
+    if (withStick) fake("add sdq stick KEEP");
     const s = new Shell(`frames-equal-${look}`, SKINCFG("plain", { presentation: { default: look } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1" });
-    await s.until((d) => d.storage.state !== "loading" && d.volume.state === "ok", 8000);
+    await s.until((d) => d.storage.state !== "loading" && d.volume.state === "ok" && (!withStick || (d.storage.detail.volumes ?? []).length === 1), 8000);
     await sleep(4000);
     const bar = () => (s.dump().frames ?? {}).bar ?? 0;
     // Control: the same wait with nothing changed.
@@ -2382,9 +2502,11 @@ async function frameEqualUpdate() {
     log(`     frames ${look}: storage fields that changed: ${changed.join(", ") || "none"}; state ${before.state}→${after.state}; actions equal ${JSON.stringify(after.actions) === JSON.stringify(before.actions)}`);
     log(`     frame times: ${JSON.stringify((s.dump().frameTimes ?? []).filter(([, t]) => t >= t0).map(([n, t]) => [n, t - t0]))}`);
     const minute = Math.floor(Date.now() / 60000) !== Math.floor(t0 / 60000);
-    check(`frames ${look}: storage re-derived with the same visible content (repaints ${df}; known exemption: ≤ ${KNOWN_UDISKS_REDRAW}${minute ? ", +1 minute boundary" : ""})`,
-      JSON.stringify(after.detail) === JSON.stringify(before.detail) && df <= KNOWN_UDISKS_REDRAW + (minute ? 1 : 0), `${df} repaints`);
+    check(`frames ${look}${withStick ? " (a stick shown)" : ""}: storage re-derived with the same visible content (repaints ${df}; known exemption: ≤ ${KNOWN_UDISKS_REDRAW}${minute ? ", +1 minute boundary" : ""})`,
+      JSON.stringify(after.detail) === JSON.stringify(before.detail) && df <= KNOWN_UDISKS_REDRAW + (minute ? 1 : 0)
+      && (!withStick || (after.detail.volumes ?? []).length === 1), `${df} repaints, ${(after.detail.volumes ?? []).length} volumes`);
     fake("remove sdz");
+    if (withStick) fake("remove sdq");
     await s.quit();
   }
 }
@@ -2688,8 +2810,354 @@ async function guards(udevBefore) {
   check("all instances: no udevadm monitor left behind after quit", udevadmMonitors() === udevBefore, `before ${udevBefore}, after ${udevadmMonitors()}`);
 }
 
+// Stage 10d: the four windows' behaviour sections again, every instance on scene-stub-inbar
+// (its views for all four windows, in-bar expansion for the one-keyboard-owner rules).
+async function windowsSkinned() {
+  WSKIN = "scene-stub-inbar";
+  try {
+    await notifications();
+    await polkit();
+    await launcher();
+    await storage();
+    // The secrecy test views (tests/skins/secret-escape): they log everything their API
+    // reaches while a secret is typed; the sections' own checks assert no secret is logged.
+    WSKIN = "secret-escape";
+    await polkit();
+    await storage();
+  } finally { WSKIN = null; }
+}
+
+// A notification client on the session bus (tests/headless/notify-client.py), for sections
+// other than notifications().
+function notifyClient(tag) {
+  const evFile = join(OUT, `notify-client-${tag}.log`);
+  writeFileSync(evFile, "");
+  const cl = spawn("python3", [join(REPO, "tests/headless/notify-client.py"), evFile], { stdio: ["pipe", "ignore", "pipe"] });
+  const ev = () => jsonLines(evFile);
+  return {
+    ev, stop: () => { cl.stdin.end(); cl.kill(); },
+    notify: async (o) => {
+      cl.stdin.write("notify " + JSON.stringify(o) + "\n");
+      const ms = await waitFor(() => ev().some((e) => e.ev === "id" && e.tag === o.tag), 3000);
+      return ms === null ? null : ev().find((e) => e.ev === "id" && e.tag === o.tag).id;
+    },
+  };
+}
+
+// Stage 10d fallbacks: a skin that provides none of the four windows gets plain's views; a
+// window view that doesn't compile, or can't be created, falls back to plain's for that
+// window only, with the reason in the dump.
+async function windowsFallback() {
+  const a = new Shell("windows-none", SKINCFG("scene-stub-ticking"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await a.until((d) => d.skin.active === "scene-stub-ticking" && d.launcher.state === "closed", 8000);
+  const w = r.d?.skin.windows ?? {};
+  check("windows fallback: a skin providing none of the four gets plain's view for each", ["polkit", "storageUnlock", "launcher", "notificationPopups"]
+    .every((k) => w[k]?.skin === "plain" && w[k]?.reason === ""), JSON.stringify(w));
+  ipc(a, "launcher");
+  r = await a.until((d) => d.windows.launcher.open && d.windows.launcher.view === "plain", 3000);
+  check("windows fallback: …and the launcher opens with plain's view", r.ms !== null, JSON.stringify(r.d?.windows.launcher));
+  await a.quit();
+
+  const b = new Shell("windows-broken", SKINCFG("window-broken"), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
+  r = await b.until((d) => d.skin.active === "window-broken" && d.launcher.state === "closed" && d.notifications.state === "ok", 8000);
+  const wb = r.d?.skin.windows ?? {};
+  check("windows fallback: the skin stays active; a launcher view that doesn't compile → plain's, reason given; polkit keeps the skin's",
+    r.d?.skin.active === "window-broken" && wb.launcher?.skin === "plain" && /BrokenWindow\.qml fails to load/.test(wb.launcher?.reason ?? "")
+    && wb.polkit?.skin === "window-broken" && wb.notificationPopups?.skin === "window-broken", JSON.stringify(wb));
+  ipc(b, "launcher");
+  r = await b.until((d) => d.windows.launcher.open && d.windows.launcher.view === "plain", 3000);
+  check("windows fallback: …the launcher opens with plain's view, the reason in the dump", r.ms !== null && /BrokenWindow/.test(r.d.windows.launcher.reason),
+    JSON.stringify(r.d?.windows.launcher));
+  ipc(b, "launcher");
+  const nc = notifyClient("windows-broken");
+  await nc.notify({ tag: "fb", summary: "fallback card", timeout: 0 });
+  r = await b.until((d) => d.windows.notificationPopups.shown && d.windows.notificationPopups.view === "plain", 3000);
+  check("windows fallback: a card view that can't be created falls back to plain's at run time, reason in the dump", r.ms !== null
+    && /MissingPropCard\.qml \(window-broken\) failed to load; using plain/.test(r.d.windows.notificationPopups.reason), JSON.stringify(r.d?.windows.notificationPopups).slice(0, 300));
+  nc.stop();
+  const bad = b.badLogLines([/BrokenWindow\.qml/, /MissingPropCard/, /nothingGivesThis/, /Required property/, /shellf surface:/, /shellf skin: window-broken/]);
+  check("windows fallback: no other warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+  await b.quit();
+}
+
+// Dev-only (ONLY=windowsCompare BASE=<a tree of a09d11a>): the four windows in debug and plain,
+// in every state the tests reach, from BASE's tree and from this one, compared pixel by pixel
+// (as popoverCompare). Not in the suite (needs BASE).
+async function windowsCompare() {
+  const BASE = process.env.BASE;
+  if (!BASE || !existsSync(join(BASE, "shell.qml"))) { check("compare: BASE names a checkout", false, String(BASE)); return; }
+  const shots = {};
+  const fx = launcherFixture();
+  const lenv = { XDG_DATA_HOME: join(fx.root, "home"), XDG_DATA_DIRS: join(fx.root, "sys"), XDG_CURRENT_DESKTOP: "ShellfTest",
+    PATH: `${fx.bin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
+  // polkit: the stand-in authority on a private system bus, as in polkit().
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  PRIVATE_SYSTEM_BUS = bus[0];
+  const evFile = join(OUT, "cmp-polkit-authority.log");
+  writeFileSync(evFile, "");
+  const mock = spawn("python3", [join(REPO, "tests/headless/polkit-authority.py"), evFile],
+    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS }) });
+  await waitFor(() => jsonLines(evFile).some((e) => e.ev === "started"), 3000);
+  let cookie = 0;
+  fake("add sdd luks");
+  for (const look of ["debug", "plain"]) for (const [tree, repo] of [["base", BASE], ["new", process.env.NEW || REPO]]) {
+    const mode = look === "plain" ? "skin" : "debug";
+    const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 3000, processMs: 3000 }, presentation: { default: mode },
+      polkit: { enabled: true, timeoutMs: 60000 }, notifications: { timeoutMs: 60000, popupsMax: 3 } };
+    const s = new Shell(`wcmp-${look}-${tree}`, cfg, Object.assign({ HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on",
+      DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS }, lenv), join(OUT, `wcmp-${look}.config.json`), repo);
+    await s.until((d) => d.polkit.state === "idle" && d.notifications.state === "ok" && d.storage.detail.count === 1 && d.launcher.state === "closed", 10000);
+    await sleep(1000);
+    const snap = async (name) => { await sleep(700); shots[`${look}-${name}-${tree}`] = shot(`wcmp-${look}-${name}-${tree}`, "HEADLESS-1"); };
+    // launcher: empty, a query, a query with a desktop action
+    ipc(s, "launcher");
+    await s.until((d) => d.launcher.state === "open", 2000);
+    await snap("launcher-empty");
+    sh("wtype", ["-s", "200", "t"]);
+    await s.until((d) => d.launcher.detail.query === "t", 2000);
+    await snap("launcher-query");
+    sh("wtype", ["-k", "BackSpace", "-s", "200", "alpha"]);
+    await s.until((d) => d.launcher.detail.query === "alpha", 2000);
+    await snap("launcher-actions");
+    key("Escape");
+    await s.until((d) => d.launcher.state === "closed", 2000);
+    // storage: prompt, wrong passphrase
+    inv(s, "storage", "unlock", { key: "sdd1" });
+    await s.until((d) => d.storage.detail.unlock?.state === "prompt", 2000);
+    await snap("storage-prompt");
+    sh("wtype", ["-s", "200", "wrong-pass", "-k", "Return"]);
+    await s.until((d) => d.storage.detail.unlock?.state === "retry", 6000);
+    await snap("storage-retry");
+    key("Escape");
+    await s.until((d) => !d.storage.detail.unlock, 2000);
+    // polkit: prompt, checking, retry (the helper runs PAM for nobody, as in polkit())
+    cookie++;
+    mock.stdin.write(`begin k${cookie} 65534 org.shellf.test.cmp Compare me\n`);
+    await s.until((d) => ["prompt", "retry"].includes(d.polkit.state), 6000);
+    await snap("polkit-prompt");
+    sh("wtype", ["-s", "100", "nope", "-k", "Return"]);
+    await s.until((d) => d.polkit.state === "checking", 2000);
+    shots[`${look}-polkit-checking-${tree}`] = shot(`wcmp-${look}-polkit-checking-${tree}`, "HEADLESS-1");
+    await s.until((d) => d.polkit.state === "retry", 10000);
+    await snap("polkit-retry");
+    key("Escape");
+    await s.until((d) => d.polkit.state === "idle", 3000);
+    // popups: normal, critical, stacked (three)
+    const nc = notifyClient(`wcmp-${look}-${tree}`);
+    const a = await nc.notify({ tag: "n1", app: "tester", summary: "Normal one", body: "a <b>body</b>", actions: ["default", "Open", "x", "Extra"], timeout: 0 });
+    await s.until((d) => d.notifications.detail.popups.includes(a), 2000);
+    await snap("popups-normal");
+    const b = await nc.notify({ tag: "n2", app: "tester", summary: "Critical one", hints: { urgency: 2 }, timeout: 0 });
+    await s.until((d) => d.notifications.detail.popups.includes(b), 2000);
+    await snap("popups-critical");
+    const c = await nc.notify({ tag: "n3", app: "tester", summary: "Third one", body: "stacked", timeout: 0 });
+    await s.until((d) => d.notifications.detail.popups.includes(c), 2000);
+    await snap("popups-stacked");
+    for (const id of [a, b, c]) inv(s, "notifications", "dismiss", { id });
+    nc.stop();
+    await s.quit();
+  }
+  fake("remove sdd");
+  mock.stdin.end();
+  try { process.kill(Number(bus[1])); } catch { /* gone */ }
+  PRIVATE_SYSTEM_BUS = null;
+  const names = ["launcher-empty", "launcher-query", "launcher-actions", "storage-prompt", "storage-retry", "polkit-prompt", "polkit-checking",
+    "polkit-retry", "popups-normal", "popups-critical", "popups-stacked"];
+  for (const look of ["debug", "plain"]) for (const name of names) {
+    const a = shots[`${look}-${name}-base`], b = shots[`${look}-${name}-new`];
+    if (!a || !b) { check(`compare ${look} ${name}: both shots taken`, false); continue; }
+    let diff = 0, barDiff = 0, box = { x0: 1e9, y0: 1e9, x1: -1, y1: -1 };
+    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+      const p = a.px(x, y), q = b.px(x, y);
+      if ([0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= 40)) continue;
+      if (x < 56) { barDiff++; continue; }
+      diff++; box = { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) };
+    }
+    check(`compare ${look} ${name}: identical to BASE (tolerance 40)`, diff === 0,
+      (diff ? `${diff} px differ in ${box.x0},${box.y0}..${box.x1},${box.y1}` : "") + (barDiff ? ` (bar strip: ${barDiff} px)` : ""));
+  }
+}
+
+// Stage 10d item 7: the compositor doesn't apply the wide bar within 500 ms. Sway itself is
+// stopped (SIGSTOP), a real stalled compositor: the module must not open, the bar stays as it
+// was, and the dump and log say why until the next open that succeeds.
+async function widenTimeout() {
+  const ppid = (pid) => Number(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ")[1]);
+  const sway = ppid(process.ppid);   // driver ← sh -c ← sway
+  if (!/sway/.test(cmdline(String(sway)))) { check("widen timeout: found the harness's sway", false, cmdline(String(sway))); return; }
+  const s = new Shell("widen-timeout", SKINCFG("scene-stub-inbar"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await s.until((d) => d.skin.active === "scene-stub-inbar" && d.volume.state === "ok" && (d.regions[0]?.regions ?? []).length > 0, 8000);
+  await sleep(800);
+  const w0 = r.d?.popovers[0]?.width;
+  let ans;
+  try {
+    process.kill(sway, "SIGSTOP");
+    ans = ipc(s, "popover", "volume", "");
+    await sleep(1000);
+    r = { d: s.dump() };
+  } finally { process.kill(sway, "SIGCONT"); }
+  const p = r.d.popovers[0];
+  check("widen timeout: the compositor stalled 1 s: the module didn't open, the bar went back to narrow (wide false, phase idle)",
+    ans === "open" && p.open === "" && p.wide === false && p.mode !== "inBar", JSON.stringify(p).slice(0, 300));
+  check("widen timeout: the notice says why (dump)", /did not apply the wide bar within 500 ms; volume was not opened/.test(p.notice), p.notice);
+  check("widen timeout: …and in the log", /shellf bar: the compositor did not apply the wide bar/.test(s.logText));
+  await sleep(1200);
+  r = { d: s.dump() };
+  const p2 = r.d.popovers[0];
+  const shotImg = shot("widen-timeout-after", "HEADLESS-1");
+  // Nothing of a panel: the bar's strip only (scene-stub's ground is its background surface).
+  const panelPx = count(shotImg, 60, 400, ([a, b, c]) => a > 200 && b > 200 && c > 200);
+  check("widen timeout: after the compositor resumes the bar is as it was (its own width, nothing expanded)", p2.open === "" && p2.width === w0
+    && p2.wide === false, `width ${w0} → ${p2.width}, ${JSON.stringify(p2).slice(0, 200)}, light px ${panelPx}`);
+  ipc(s, "popover", "volume", "");
+  r = await s.until((d) => d.popovers[0]?.phase === "open", 3000);
+  check("widen timeout: the next open succeeds and clears the notice", r.ms !== null && r.d.popovers[0].notice === "", r.d?.popovers[0]?.notice);
+  ipc(s, "popover", "volume", "");
+  await s.until((d) => d.popovers[0]?.open === "" && !d.popovers[0]?.wide, 3000);
+  const bad = s.badLogLines([/did not apply the wide bar/, /Ignoring unexpected wl_keyboard\.leave/]);
+  check("widen timeout: no other warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+  await s.quit();
+}
+
+// Stage 10d item 18: `compositor: "none"` (the dwl path) under headless Sway. The shell
+// starts, workspace is unavailable and every other component works; then in-bar expansion,
+// the lock and the four windows' sections again, every instance on compositor none.
+async function compositorNone() {
+  WCOMP = "none";
+  try {
+    const s = new Shell("main", { bar: { edge: "left", thickness: 40 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    const r = await s.until((d) => d.compositor === "none" && ["clock", "battery", "network", "config", "volume", "brightness", "storage", "launcher"]
+      .every((k) => d[k].state !== "loading"), 10000);
+    const d = r.d;
+    check("starts with compositor none; the workspace contract is unavailable, says why", d?.compositor === "none"
+      && /forced by config/.test(d.compositorReason) && ws(d, "HEADLESS-1")?.state === "unavailable", d ? `${d.compositor} ${d.compositorReason} ${ws(d, "HEADLESS-1")?.state}` : "no dump");
+    const others = ["clock", "volume", "brightness", "launcher", "power", "notifications", "config"].filter((k) => !["ok", "closed", "disabled", "off", "dnd"].includes(d?.[k]?.state));
+    check("every other component works (clock, volume, brightness, launcher, power, notifications, config)", d && others.length === 0,
+      others.map((k) => `${k} ${d[k].state}`).join(", "));
+    const layout = d?.layout?.state;
+    check("layout (Hyprland-only) says unavailable", layout === "unavailable", layout);
+    const bad = s.badLogLines([/UPower/, /Network will not work/]);
+    check("no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+    await s.quit();
+    await inBarExpansion();
+    await lockScreen();
+    WSKIN = "scene-stub-inbar";
+    await notifications();
+    await polkit();
+    await launcher();
+    await storage();
+  } finally { WCOMP = null; WSKIN = null; }
+}
+
+// Stage 10d item 19: several active slots on one output (MangoWC tags), from a fixture
+// adapter (SHELLF_WORKSPACE_FIXTURE). Plain, scene-stub and scene-stub-inbar render it with no
+// errors; the contract carries both, `slot` is the focused one.
+async function activeSlots() {
+  const fx = join(OUT, "workspaces-fixture.json");
+  const w = (index, active, focused = false) => ({ key: `w${index}`, index, name: String(index), output: "HEADLESS-1", active, focused, urgent: false });
+  writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
+  for (const skin of ["plain", "scene-stub", "scene-stub-inbar"]) {
+    const s = new Shell(`slots-${skin}`, SKINCFG(skin), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_WORKSPACE_FIXTURE: fx });
+    let r = await s.until((d) => d.compositor === "fixture" && ws(d, "HEADLESS-1")?.state === "ok" && d.skin.active === skin, 8000);
+    const det = ws(r.d, "HEADLESS-1")?.detail;
+    check(`active slots (${skin}): the contract carries both active slots; slot is the focused one`, r.ms !== null
+      && JSON.stringify(det.activeSlots) === "[1,3]" && det.slot === 3, JSON.stringify(det));
+    await sleep(800);
+    shot(`active-slots-${skin}`, "HEADLESS-1");
+    // Live: a third tag becomes active.
+    writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, true), w(3, true, true), w(4, false)] }));
+    r = await s.until((d) => JSON.stringify(ws(d, "HEADLESS-1")?.detail.activeSlots) === "[1,2,3]", 3000);
+    check(`active slots (${skin}): a change in the fixture follows live`, r.ms !== null);
+    writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
+    await sleep(500);
+    const bad = s.badLogLines();
+    check(`active slots (${skin}): rendered with no warnings or errors`, bad.length === 0, bad.slice(0, 4).join(" | "));
+    await s.quit();
+  }
+}
+
+// Stage 10d items 4 and 14, and the right edge: over a light background (scene-stub-inbar-
+// light) the in-bar shadow darkens the pixels beside an open panel; the bottom group's frame
+// sits around its regions, under them, and follows when a bottom module expands; a right-edge
+// bar keeps its regions at the right while wide.
+async function shadowFramesEdge() {
+  const s = new Shell("inbar-light", SKINCFG("scene-stub-inbar-light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await s.until((d) => d.skin.active === "scene-stub-inbar-light" && regionsOf(d).length > 0 && d.volume.state === "ok" && d.backgrounds > 0, 8000);
+  if (!check("light: the fixture skin is active, its background up", r.ms !== null, JSON.stringify(r.d?.skin ?? {}).slice(0, 200))) { await s.quit(); return; }
+  await sleep(1000);
+  const reg = (d, n) => regionsOf(d).find((x) => x.name === n);
+  const frames = (d) => d.regions[0]?.frames ?? [];
+  const fr = (d, g) => frames(d).find((f) => f.group === g);
+  let d = s.dump();
+  const bot = ["brightness", "power", "config"].map((n) => reg(d, n)).filter((x) => x && !x.hidden && x.height > 0);
+  const f0 = fr(d, "bottom");
+  const top0 = Math.min(...bot.map((x) => x.y)), end0 = Math.max(...bot.map((x) => x.y + x.height));
+  check("group frame: the bottom group is framed around its regions (margin 3), under them; top isn't", f0?.shown === true && f0.z < 0
+    && f0.y === top0 - 3 && f0.y + f0.height === end0 + 3 && fr(d, "top")?.shown === false, JSON.stringify({ f0, top0, end0, top: fr(d, "top") }));
+  // A gap between two bottom regions shows the frame's colour (#304860), not the light ground.
+  const a = bot[0], b = bot[1];
+  let img = shot("frame-bottom", "HEADLESS-1");
+  const gapPx = a && b ? img.px(24, Math.round((a.y + a.height + b.y) / 2)) : null;
+  check("group frame: drawn behind the group (its colour in the gap between two regions)", gapPx && near(gapPx, [0x30, 0x48, 0x60], 24), JSON.stringify(gapPx));
+
+  // Shadow: a pixel beside where the volume panel will be, before and while it's open.
+  const vol = reg(d, "volume");
+  const px = { x: 340 + 5, y: Math.round(vol.y + 40) };   // the panel spans x 0..340 (the bar's edge at 0); the shadow reaches 16 beyond
+  img = shot("light-before", "HEADLESS-1");
+  const before = img.px(px.x, px.y);
+  ipc(s, "popover", "volume", "");
+  r = await s.until((x) => x.popovers[0]?.phase === "open", 3000);
+  await sleep(400);
+  const pi = r.d?.popovers[0] ?? {};
+  img = shot("light-open", "HEADLESS-1");
+  const during = img.px(px.x, px.y), far = img.px(900, 500);
+  check("shadow: over a light background, the pixels beside the open panel darken (the shadow shows); far away they don't",
+    r.ms !== null && pi.panel?.width === 340 && before[0] - during[0] > 12 && near(far, before, 6),
+    `before ${before} during ${during} far ${far} at ${JSON.stringify(px)} panel ${JSON.stringify(pi.panel)}`);
+  ipc(s, "popover", "volume", "");
+  await s.until((x) => x.popovers[0]?.open === "" && !x.popovers[0]?.wide, 3000);
+
+  // A bottom module expands: the group's frame follows (earlier regions pushed up).
+  ipc(s, "popover", "config", "");
+  r = await s.until((x) => x.popovers[0]?.phase === "open", 3000);
+  await sleep(300);
+  d = s.dump();
+  const f1 = fr(d, "bottom");
+  const bot1 = ["brightness", "power", "config"].map((n) => reg(d, n)).filter((x) => x && !x.hidden && x.height > 0);
+  const top1 = Math.min(...bot1.map((x) => x.y));
+  const pp = d.popovers[0]?.panel ?? {};
+  check("group frame: follows an expanding bottom module (moves up with the pushed regions, wraps the panel; expanded flag set)", r.ms !== null
+    && f1?.expanded === true && top1 < top0 && f1.y === Math.min(top1, pp.y) - 3 && f1.width === 340 + 6 && f1.height > f0.height,
+    JSON.stringify({ f0, f1, top0, top1, panel: pp }));
+  ipc(s, "popover", "config", "");
+  r = await s.until((x) => x.popovers[0]?.open === "" && !x.popovers[0]?.wide, 3000);
+  await sleep(300);
+  const f2 = fr(s.dump(), "bottom");
+  check("group frame: back where it was after the collapse", f2 && f2.y === f0.y && f2.height === f0.height && f2.expanded === false, JSON.stringify(f2));
+  const bad = s.badLogLines();
+  check("light: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+  await s.quit();
+
+  // Right edge: while wide, the regions stay at the screen's right.
+  const e = new Shell("inbar-right", Object.assign(SKINCFG("scene-stub-inbar"), { bar: { edge: "right", thickness: 56 } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  r = await e.until((x) => x.skin.active === "scene-stub-inbar" && regionsOf(x).length > 0 && x.volume.state === "ok", 8000);
+  await sleep(800);
+  const v0 = reg(r.d, "volume");
+  ipc(e, "popover", "network", "");
+  r = await e.until((x) => x.popovers[0]?.phase === "open", 3000);
+  await sleep(300);
+  const v1 = reg(r.d, "volume"), p1 = r.d?.popovers[0] ?? {};
+  img = shot("inbar-right", "HEADLESS-1");
+  check("right edge: while wide, the regions stay at the screen's right (x = width − thickness), the panel too", r.ms !== null
+    && v0.x === 0 && v1.x === p1.width - 48 && p1.panel.x + p1.panel.width === 1280, JSON.stringify({ v0x: v0.x, v1x: v1.x, w: p1.width, panel: p1.panel }));
+  ipc(e, "popover", "network", "");
+  await e.until((x) => x.popovers[0]?.open === "" && !x.popovers[0]?.wide, 3000);
+  await e.quit();
+}
+
 let UDEV_BEFORE = "0";
-const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare,
+const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+  windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // ONLY=a,b: those sections, in that order.
 const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(() => SECTIONS[n]()), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
@@ -2719,6 +3187,12 @@ Promise.resolve()
   .then(frameEqualUpdate)
   .then(levelSet)
   .then(inBarExpansion)
+  .then(widenTimeout)
+  .then(activeSlots)
+  .then(shadowFramesEdge)
+  .then(windowsSkinned)
+  .then(windowsFallback)
+  .then(compositorNone)
   .then(() => process.env.QUICK === "1" ? null : motionPolicy())
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
