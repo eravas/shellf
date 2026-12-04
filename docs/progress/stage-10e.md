@@ -1,0 +1,103 @@
+# Stage 10e: MangoWC readiness, remaining mechanics, brut as the default skin
+
+Branch `stage-10e-brut`, from `main` at `ad6d187` (session-setup merged). The design inputs
+are committed unchanged in `ae8475e`.
+
+## Milestone 1: MangoWC readiness and the session's lock path
+
+**Landed**
+- **Lock confirmation** (`21d7095`). The lock marker now records what shellf knows:
+  `locking` when the lock is requested, `locked` once the compositor confirms
+  ext-session-lock. All marker changes go through one LatestWins writer, written to a temp
+  file and renamed. Before this, a write could be dropped while the command was busy, and
+  the removal could overtake a write.
+  - `scripts/lock-cmd` asks for the lock, then polls the marker every 50 ms until it reads
+    `locked` (exit 0). Otherwise it gives up after `SHELLF_LOCK_TIMEOUT_MS` (default 3000):
+    exit 1 and a line on stderr, then swaylock through the `||`.
+  - The swayidle `before-sleep` line no longer ends in `sleep 1`.
+- **Compositor-neutral dev scripts** (`b5124ec`). `scripts/lib/compositor.sh` follows the
+  shell's table:
+  1. the running shell's selection, read from its dump;
+  2. else Hyprland, but only if `hyprctl` answers;
+  3. else MangoWC, if `mmsg` answers;
+  4. else ext-workspace, none or unknown.
+
+  `check-live` and `cutover` use it. Sway, `none` and unknown compositors skip the compositor
+  step and say so. The standalone `uncutover` copy says what to do under MangoWC.
+- **Mango binds** (`fbaf923`) are the Hyprland key set with SUPER as the modifier. The
+  template's rofi/foot binds are now shellf's launcher and kitty.
+- **Power menu** (`fbaf923`). New IPC `powerMenu` opens the active skin's power module on
+  the focused output; SUPER+SHIFT+Q calls it on both compositors. On Hyprland the fuzzel
+  menu is used only when shellf doesn't answer.
+- **Hardware keys** (`fbaf923`). New IPC `key <component> <role|id>` runs the action by
+  role, whatever `volume.step` is. A hard-coded `{"delta":5}` would have been refused once
+  the step changed. Both compositors use it, with the direct `wpctl`/`brightnessctl` command
+  when shellf doesn't answer `ok`.
+- **Session environment** (`84b960a`). Hyprland's start hook imports `WAYLAND_DISPLAY
+  DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP`.
+  - Mango already imports the first four itself, before its session target. I read
+    `src/main.c` at mangowm-git `7941520` before adding anything. It now also imports
+    `XDG_SESSION_DESKTOP`, and the hard-coded `env=XDG_SESSION_TYPE,wayland` is gone.
+  - shellf warns once per missing `WAYLAND_DISPLAY`, `XDG_SESSION_TYPE` or
+    `XDG_CURRENT_DESKTOP`, and the config item shows `degraded` with a `session` notice.
+- **Several active tags** (`3e2c9c9`). The workspace label names every active slot
+  (`1+3`, `1+2+3`), and debug and plain both draw it. The focused slot stays in
+  `detail.slot`.
+
+**Checks**
+- Node tests pass:
+  - `lock-cmd` against a stub `qs` and a marker the test writes (6 cases);
+  - `sessionenv` (3);
+  - workspace labels for two and three tags.
+- Headless (Sway), section by section:
+  - `lockScreen`, 27/27: lock-cmd returned in 109 ms with state and marker `locked`; with
+    no confirmation it gave up after 865 ms on an 800 ms wait.
+  - `controls`, 47/47: `key`, `powerMenu`, and the session-environment notice.
+  - `activeSlots`, 16/16: debug, plain and two scene-stub variants. Screenshots of debug
+    and plain show `1+2+3`.
+- `tests/static.sh` passes, including four new checks:
+  - `compositor-lib.sh` (15 cases);
+  - `session-env.sh` (shown failing on a copy with a variable missing);
+  - `mango -c FILE -p`, plus no line over mango's 255-character limit;
+  - `Hyprland --verify-config`.
+
+  Neither config check starts a compositor; each prints a result and exits, 1 on a broken
+  file.
+- shellcheck at warning level: clean on every touched script, `cutover` included (its old
+  warnings are fixed).
+
+**Deviations**
+- `env=XDG_SESSION_TYPE,wayland` was removed from mango's config, as the brief requires.
+  It used to cover a start from a TTY, where `XDG_SESSION_TYPE` is `tty`; shellf's warning
+  now reports that case instead.
+- The workspace label change is a contract output change: label text only, no shape
+  change.
+- Only the commands this task needed were run. Settings deny any Bash command that
+  mentions `uncutover`, so I edited `scripts/uncutover` with the editor tools, and the
+  cutover sandbox test ran only inside `tests/static.sh`.
+
+**Not validated (manual checklist)**
+- MangoWC: the `mmsg get all-layers` output format (`check-live` looks for the word `shellf`
+  in it), and SUPER+SHIFT+1–6. Those binds use shifted keysyms (`exclam` …), as dwl does;
+  that mango matches them that way is an inference.
+- Ordering on Hyprland: this boot, the start hook ran ~3.5 s before
+  `hyprland-session.target` started shellf. That is observed, not guaranteed; the warning
+  catches a miss.
+- Chrome web app from shellf's launcher after login: `xwayland: 0`, and it tiles.
+
+**Crash takeover while locked (item 5, manual), on each compositor**
+1. Lock (SUPER+L). Wait for the lock screen.
+2. From another machine, SSH in (or Ctrl+Alt+F3 and log in) and kill the shell:
+   `kill -9 $(systemctl --user show -p MainPID --value shellf)`.
+3. Expected right away: the session stays locked. Hyprland shows its "lockdead" screen;
+   MangoWC is expected to keep the session lock with a blank or red screen (*inference*,
+   from ext-session-lock).
+4. Expected within ~2 s: systemd restarts shellf (`Restart=on-failure`). It finds
+   `$XDG_RUNTIME_DIR/shellf/locked`, takes the lock over (Hyprland needs
+   `misc:allow_session_lock_restore = true`, set in the session config) and shows the lock
+   screen again. The right password unlocks.
+5. If it doesn't come back: from the TTY, `XDG_RUNTIME_DIR=/run/user/$(id -u)
+   WAYLAND_DISPLAY=<socket> swaylock &`, as in the README's Recovery section.
+
+Headless already covers steps 1–4 under Sway (`lockScreen`: SIGKILL while locked, then a
+new instance takes the lock over). The real compositors and systemd's restart are manual.
