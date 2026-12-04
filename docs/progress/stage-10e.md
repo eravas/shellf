@@ -177,3 +177,28 @@ Not worked around. Options are in the report.
 - A Chrome web app launched from shellf's launcher, compared with fuzzel: does the launched
   window take focus without a token, under Hyprland and under MangoWC?
 - `install.sh --dev --apply` on a dev machine (dry run only here).
+
+## Between milestones 2 and 3 (the owner's review)
+
+- **Activation token:** deferred. Launches go without it, and a manual check compares focus
+  with fuzzel (docs/validation.md, "Stage 10e manual checks"). It's blocked on a Quickshell
+  xdg-activation API; once one exists it's feasible, because the launcher's own surface and
+  the launching key press provide what a token request needs.
+- **`shellf ipc call` exit codes** (`908f4d5`): 0 ok, 1 refused, 2 invalid, and qs's own
+  code when no shell answers. Measured: `qs ipc` itself exits 0 for refused and invalid calls
+  alike. The binds are now plain `timeout 1 shellf ipc call … || fallback`. The launcher
+  bind now also opens fuzzel when shellf refuses (still loading, or a prompt is up).
+- **Session variables** (`25db199`): shellf re-reads the user manager's environment when a
+  variable is missing; it doesn't force the import order on Hyprland, which starts its
+  session target itself with no hook before it.
+  - Each launch takes the missing variables from the manager (`scoped-launch.sh`), never
+    replacing ones shellf has.
+  - `SessionEnvModel` re-reads after start, 5 more tries 2 s apart. It reports recovered
+    variables once, and warns only about those missing in both places.
+- **`sameArg`** (`4d4c5a1`): it wasn't true that only a missing argument equalled `{}`.
+  `[]`, `""`, `0` and `false` did too, and `"ab"` equalled `["a","b"]` (`Object.keys`).
+  Fixed and tested through `validate`.
+- **Manual checklist:** the scope check, the MangoWC `~/.local/bin` note and the token
+  comparison are in docs/validation.md.
+- **For brut (milestones 3 and 4):** the workspace module draws several current slots from
+  `detail.activeSlots`, never from the label text.

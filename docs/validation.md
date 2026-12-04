@@ -882,7 +882,7 @@ where a check needs one; config `"appearance": {"skin": "scene-stub-inbar"}`):
   leave it a few hours; attach the CSV. Columns: time, pid, uptime_s, pss_kb, rss_kb,
   rss_anon_kb, uss_kb, qt_sharers. A changed pid means the unit restarted.
 - **MangoWC** (once installed): the same list, plus several active tags on one output (the
-  workspace item shows the focused one; nothing errors).
+  workspace item shows every active one, `1+3`, since Stage 10e; nothing errors).
 
 Later stages (listed now so they aren't forgotten):
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.
@@ -912,6 +912,41 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 | Dock | click focuses a window, Shift/middle brings it here, wheel scrolls | dropped by design (no taskbar) |
 | Cards, keyboard | Up/Down select, Return activate, Right/Left flip, PgUp/PgDn page, Esc back/close | popover: Tab/Shift+Tab, Return/Space, Up/Down (level or move), Esc |
 | Binds it owned | SUPER+SPACE launcher, SUPER+A Levels, SUPER+N history, SUPER+SHIFT+Q Power; XF86 volume/brightness/mic keys | XF86 keys: hyprland.lua (wpctl, brightnessctl); popovers: IPC `popover <name>`, for binds the owner adds |
+
+## Stage 10e manual checks (owner; each on Hyprland and on MangoWC unless it says)
+- **Launch focus without an activation token** (deferred). shellf launches with no
+  `XDG_ACTIVATION_TOKEN`: Quickshell 0.3.2 has no way to request one (no xdg-activation in
+  its types or in `src/wayland` at v0.3.2). Compare with fuzzel: with Chrome (fully quit),
+  kitty and Thunar, launch each from shellf's launcher and from fuzzel while another window
+  is focused. Expected, and to record: whether the new window takes focus and is raised the
+  same way both times. Blocked on a Quickshell xdg-activation API; with one it becomes
+  feasible (the launcher's own layer surface and the key press that launched give the
+  surface and serial a token request needs).
+- **A launch lands in its own scope and survives a shellf restart** (headless only checks
+  the systemd-run call, through a stub: Tier A never touches the live user manager). Run
+  `tests/live/scoped-launch-survives.sh`, or by hand: launch kitty from the launcher,
+  `systemctl --user status app-shellf-kitty-*.scope` shows it under `app.slice`, then
+  `systemctl --user restart shellf` (dev machine: after a promote) and kitty is still open.
+- **MangoWC and `~/.local/bin` (dev mode only).** After `install.sh --dev --apply`, mango's
+  binds call `shellf …` from mango's PATH, which comes from the login shell (ly sources
+  `~/.bash_profile`) and can't be extended from mango's config. Check: `tr '\0' '\n' <
+  /proc/$(pgrep -xo mango)/environ | grep ^PATH=` contains `~/.local/bin` (expanded);
+  SUPER+SPACE opens shellf's launcher (not fuzzel) and SUPER+N the notification history.
+  If not: `export PATH="$HOME/.local/bin:$PATH"` in `~/.bash_profile`, log out and in.
+  Packaged installs (`/usr/bin/shellf`) don't need this.
+- **Session environment:** after login, `hyprctl clients` for a Chrome web app launched from
+  shellf's launcher shows `xwayland: 0` and the window tiles. With the import order
+  reversed (Hyprland: comment out the start hook's import, log in), shellf's journal says
+  `XDG_SESSION_TYPE arrived in the user manager …` or warns, and launches still get it.
+- **Binds:** SUPER+SHIFT+Q opens shellf's power module; volume, mute, mic mute and brightness
+  keys change shellf's items; with shellf stopped they still work (the direct commands).
+  MangoWC: SUPER+SHIFT+1–6 move a window to tags 1–6 (shifted keysyms, as dwl does: an
+  inference). `scripts/check-live` under MangoWC lists the shellf layer from
+  `mmsg get all-layers` (its format is unverified).
+- **Lock:** idle lock; lid close (stop Remote Control first: its inhibitor blocks lid
+  suspend): the screen is locked before the machine sleeps (`shellf lock` waits for the
+  confirmed lock). Crash takeover while locked: the procedure in docs/progress/stage-10e.md,
+  milestone 1.
 
 ## MangoWC checklist (owner, after installing it)
 
