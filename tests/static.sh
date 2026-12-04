@@ -84,6 +84,7 @@ rm -f /tmp/shellf-lock-test.$$
 
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
+if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
 # The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.
 if sh tests/scripts/package.sh >/tmp/shellf-package-test.$$ 2>&1; then

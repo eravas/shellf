@@ -3,6 +3,7 @@ import QtQuick
 // scene-stub's view of any component: its label on a flat tile. Implements the region
 // protocol (Stage 10b): hidden, preferredLength (view → host); compact, edge (host → view).
 // Click: the primary action, else the popover; right click: the popover.
+// options.tall (scene-stub-inbar): components drawn three times as long (a tall module).
 Item {
     id: root
     required property var contract
@@ -13,8 +14,10 @@ Item {
     property string edge: "left"
 
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty"
-    readonly property real preferredLength: compact ? 22 : 30
     readonly property var host: bar ?? barWindow
+    readonly property var options: host && host.skinHost.manifest ? host.skinHost.manifest.options : ({})
+    readonly property bool tall: (options.tall ?? []).includes(contract.name)
+    readonly property real preferredLength: (compact ? 22 : 30) * (tall ? 3 : 1)
     visible: !hidden
     implicitHeight: preferredLength
 

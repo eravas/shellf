@@ -22,6 +22,10 @@ Scope {
     signal lockShown()
     signal unlockRequested()
 
+    // config appearance.motion ("full" | "reduced" | "none"): what a skin animating a hook
+    // should do (reduced: no movement, at most a fade; none: change at once). Set by shell.qml.
+    property string motion: "full"
+
     property var log: []
     property var lastSlot: ({})
 

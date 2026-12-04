@@ -1,0 +1,8 @@
+{
+  "groups": [
+    { "name": "top", "components": ["volume", "network"] },
+    { "name": "bottom", "components": ["brightness", "power", "config"] }
+  ],
+  "padding": 6,
+  "gap": 6
+}

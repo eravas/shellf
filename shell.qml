@@ -37,7 +37,7 @@ ShellRoot {
         enabled: config.ready
     }
     // The transition hooks skins listen to (presentation state; not a model or a contract).
-    Transitions { id: hooks }
+    Transitions { id: hooks; motion: shell.cfg.appearance.motion }
 
     // The bar's presentation state, shared by every bar, the background and skins. compact
     // starts from the config's bar.compact and changes over IPC (`bar compact|expand|toggle`);
@@ -49,6 +49,10 @@ ShellRoot {
         readonly property int thickness: compact ? geometry.compact : geometry.expanded
         readonly property string ground: geometry.ground
         readonly property string edge: shell.cfg.bar.edge
+        // In-bar expansion (Stage 10c): the active skin's choice and tokens, and how much
+        // moves (config appearance.motion).
+        readonly property var expansion: activeSkin.ok && activeSkin.manifest ? activeSkin.manifest.bar : null
+        readonly property string motion: shell.cfg.appearance.motion
         onCompactChanged: hooks.compact(compact)
     }
     Connections {

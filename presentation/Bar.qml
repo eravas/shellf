@@ -22,6 +22,14 @@ import "modes.mjs" as M
 //   view → host: `hidden` (takes no room), `preferredLength` (along the bar; else its
 //                height), `popoverAnchor` (a rect in the view's coordinates; else the region)
 //   host → view: `compact`, `edge` (every view declares both)
+//
+// In-bar expansion (Stage 10c; a skin's bar.expansion "inBar", for components in skin mode):
+// an opened component expands inside this window instead of a popover surface. The window
+// widens to the output's width once, before anything moves, and narrows once after the
+// collapse has finished; its anchors stay (one edge, top, bottom) and its exclusive zone stays
+// the bar's thickness, so windows never reflow. While wide, the window takes the keyboard
+// (Exclusive), and a click anywhere off the panel closes it and goes no further. The panel's
+// layout is regions.mjs expand(); how it moves, motionPlan() (skin tokens, appearance.motion).
 PanelWindow {
     FrameProbe { name: "bar" }   // frames rendered, for the idle test (FrameMeter)
     id: bar
@@ -45,7 +53,8 @@ PanelWindow {
         top: true
         bottom: true
     }
-    implicitWidth: thickness
+    // Wide only while an in-bar expansion is shown (and during its collapse).
+    implicitWidth: wide ? wideWidth : thickness
     exclusiveZone: thickness
     // The bar's own surface follows the default mode. In skin mode the skin says whether the
     // bar draws its ground (its data's bar.color) or leaves it to its background surface.
@@ -53,11 +62,22 @@ PanelWindow {
     // does, so debug stays readable anywhere).
     readonly property bool skinBar: M.modeFor(modes, "", skinHost.ok) === "skin"
     readonly property var skinBarData: skinHost.skinData && skinHost.skinData.bar ? skinHost.skinData.bar : null
-    color: !skinBar ? "white" : barState.ground === "background" ? "transparent" : skinBarData ? skinBarData.color : "white"
+    readonly property color groundColor: !skinBar ? "white" : barState.ground === "background" ? "transparent" : skinBarData ? skinBarData.color : "white"
+    // Wide, the window is transparent and the ground is drawn the bar's thickness across.
+    color: wide ? "transparent" : groundColor
+    Rectangle {
+        visible: bar.wide
+        x: bar.edge === "left" ? 0 : bar.width - bar.thickness
+        width: bar.thickness
+        height: bar.height
+        color: bar.groundColor
+    }
 
     WlrLayershell.namespace: "shellf"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // None at rest; Exclusive while an in-bar expansion is open (a runtime change; verified
+    // under Sway 1.12, docs/architecture.md API notes).
+    WlrLayershell.keyboardFocus: expPhase === "opening" || expPhase === "open" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Layout and spacing: the skin's in skin mode (layout.json's padding/gap, else its data's),
     // the default layout and debug spacing otherwise.
@@ -92,9 +112,15 @@ PanelWindow {
         regions = c.status === Component.Ready ? c.createObject(bar, { host: bar, transitions: bar.transitions }) : null;
         if (!regions) console.warn(`shellf bar: the skin's regions object failed: ${c.errorString()}`);
     }
-    function rectFor(name) {
+    function baseRect(name) {
         const own = regions && regions.rects ? regions.rects[name] : undefined;
         return own ?? defaultRects[name] ?? { x: 0, y: 0, width: thickness, height: 0, group: "" };
+    }
+    // Where a region is now: its collapsed rect, or between that and its expanded one.
+    function rectFor(name) {
+        const b = baseRect(name);
+        if (!expansion || expProgress <= 0) return b;
+        return R.lerpRect(b, expansion.rects[name] ?? b, expProgress);
     }
     function hasOwnRect(name) { return !!(regions && regions.rects && regions.rects[name]); }
 
@@ -105,6 +131,102 @@ PanelWindow {
     property string popoverName: ""
     property var popoverAnchor: null   // the item's rect in output coordinates (popover.mjs)
     readonly property var popoverContract: byName[popoverName] ?? null
+
+    // ---- In-bar expansion (Stage 10c). Presentation state only.
+    readonly property var expansionCfg: barState.expansion   // the skin's manifest.bar, or null
+    readonly property bool inBarSkin: skinBar && expansionCfg !== null && expansionCfg.expansion === "inBar"
+    function inBarFor(name) { return inBarSkin && modeFor(name) === "skin"; }
+    readonly property int wideWidth: screen ? screen.width : thickness
+    property bool wide: false
+    property string expName: ""          // the component shown expanded (also while collapsing)
+    property string expPhase: "idle"     // idle | widening | opening | open | closing
+    property real expProgress: 0         // 0 collapsed .. 1 expanded (the geometry)
+    property real expFade: 1             // the panel's opacity (reduced motion fades)
+    property var widthLog: []            // [{ width, progress, phase }] per configured width (tests)
+    readonly property var expContract: byName[expName] ?? null
+    readonly property var expLook: expName === "" ? null : skinPopover ?? debugPopover
+    readonly property real expWidth: Math.min(expansionCfg ? expansionCfg.expansionWidth : 360, wideWidth)
+    readonly property var expansion: expName === "" ? null : R.expand(
+        names.reduce((m, n) => { m[n] = baseRect(n); return m; }, {}), expName,
+        { width: expWidth, height: baseRect(expName).height + expCore.implicitHeight }, { length: height, padding })
+    readonly property var expFrom: expName === "" ? null : Object.assign({}, baseRect(expName), { x: 0 })
+    readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, expProgress) : { x: 0, y: 0, width: 0, height: 0 }
+
+    function plan(dir) { return SM.motionPlan(barState.motion, expansionCfg ? expansionCfg.motion : null, dir); }
+    readonly property var easings: ({ linear: Easing.Linear, outCubic: Easing.OutCubic, inOutCubic: Easing.InOutCubic,
+        outQuad: Easing.OutQuad, inOutQuad: Easing.InOutQuad, outBack: Easing.OutBack })
+
+    function expandIn(name) {
+        expAnim.stop();
+        const swap = expName !== "" && expName !== name;
+        expName = name;
+        if (swap) { expProgress = 0; expFade = 1; }
+        if (wide && width === wideWidth) { startExpand(); return; }
+        expPhase = "widening";
+        wide = true;
+        widenDeadline.restart();
+    }
+    function startExpand() {
+        widenDeadline.stop();
+        if (expPhase !== "widening" && expPhase !== "closing" && expPhase !== "open") return;
+        expPhase = "opening";
+        const pl = plan("expand");
+        if (pl.geometryMs > 0) { expAnim.run("expProgress", pl.geometryMs, 1, pl.easing); return; }
+        expProgress = 1;
+        if (pl.fadeMs > 0) { expFade = 0; expAnim.run("expFade", pl.fadeMs, 1, pl.easing); return; }
+        expPhase = "open";
+    }
+    function collapse() {
+        if (expName === "" || expPhase === "closing") return;
+        widenDeadline.stop();
+        if (expPhase === "widening") { finishCollapse(); return; }
+        expPhase = "closing";
+        const pl = plan("collapse");
+        if (pl.geometryMs > 0) expAnim.run("expProgress", pl.geometryMs, 0, pl.easing);
+        else if (pl.fadeMs > 0) expAnim.run("expFade", pl.fadeMs, 0, pl.easing);
+        else finishCollapse();
+    }
+    function finishCollapse() {
+        expAnim.stop();
+        expProgress = 0;
+        expFade = 1;
+        expName = "";
+        expPhase = "idle";
+        wide = false;
+    }
+    // Every configured width change (not repeats), with where the expansion stood: the test
+    // checks there are two per cycle, both at progress 0.
+    onWidthChanged: {
+        const last = widthLog.length > 0 ? widthLog[widthLog.length - 1].width : -1;
+        if (width !== last) widthLog = widthLog.concat([{ width, progress: expProgress, phase: expPhase }]).slice(-16);
+        if (wide && width === wideWidth && expPhase === "widening") startExpand();
+    }
+    // Bounded: if the compositor never configures the wide size, open anyway (and say so).
+    Timer {
+        id: widenDeadline
+        interval: 500
+        onTriggered: {
+            console.warn(`shellf bar: the compositor did not configure the wide bar within ${interval} ms; expanding anyway`);
+            bar.startExpand();
+        }
+    }
+    NumberAnimation {
+        id: expAnim
+        target: bar
+        function run(prop, ms, target, curve) {
+            stop();
+            expAnim.property = prop;
+            expAnim.duration = ms;
+            expAnim.from = bar[prop];
+            expAnim.to = target;
+            expAnim.easing.type = bar.easings[curve] ?? Easing.OutCubic;
+            expAnim.start();
+        }
+        onFinished: {
+            if (bar.expPhase === "opening") bar.expPhase = "open";
+            else if (bar.expPhase === "closing") bar.finishCollapse();
+        }
+    }
 
     // Opens `name`'s popover at its region; false if this bar has no such component. Clicks
     // and IPC both come here. The view's popoverAnchor wins; a hidden region (or a component
@@ -118,6 +240,8 @@ PanelWindow {
         popoverAnchor = P.anchorRect(edge, screen ? screen.width : 0, thickness,
             s ? { x: p.x, y: p.y, width: a ? a.width : s.width, height: a ? a.height : s.height, visible: s.visible } : null, padding);
         popoverName = name;
+        if (inBarFor(name)) expandIn(name);
+        else if (expName !== "") finishCollapse();
         transitions.popoverOpen(name, popoverAnchor);
         // Role "open": what a component wants while its popover shows (network: scan).
         for (const x of (c.actions ?? []).filter(x => x.role === "open" && x.enabled)) c.invoke(x.id, x.arg);
@@ -133,6 +257,7 @@ PanelWindow {
         const c = popoverContract;
         const was = popoverName;
         popoverName = "";
+        collapse();
         if (was !== "") transitions.popoverClose(was);
         for (const d of c ? (c.actions ?? []).filter(a => a.role === "dismiss" && a.enabled) : []) c.invoke(d.id, d.arg);
     }
@@ -142,7 +267,7 @@ PanelWindow {
     DebugPopover {
         id: debugPopover
         host: bar
-        contract: bar.popoverContract && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover) ? bar.popoverContract : null
+        contract: bar.popoverContract && !bar.inBarFor(bar.popoverName) && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover) ? bar.popoverContract : null
         anchorRect: bar.popoverAnchor
     }
     property var skinPopover: null
@@ -155,14 +280,21 @@ PanelWindow {
         const c = Qt.createComponent(skinPopoverUrl);
         const o = c.status === Component.Ready ? c.createObject(bar, { host: bar, skin: skinHost.skinData }) : null;
         if (!o) { console.warn(`shellf bar: the skin's popover failed: ${c.errorString()}`); return; }
-        o.contract = Qt.binding(() => bar.popoverContract && bar.modeFor(bar.popoverName) === "skin" ? bar.popoverContract : null);
+        o.contract = Qt.binding(() => bar.popoverContract && bar.modeFor(bar.popoverName) === "skin" && !bar.inBarFor(bar.popoverName) ? bar.popoverContract : null);
         o.anchorRect = Qt.binding(() => bar.popoverAnchor);
         skinPopover = o;
     }
     // The open popover's geometry and focus, for the dump ({} when none is shown).
     function popoverInfo() {
+        if (expName !== "") {
+            const pp = expPanel.mapToItem(null, 0, 0);
+            return Object.assign({ mode: "inBar", component: expName, phase: expPhase, progress: expProgress, fade: expFade,
+                panel: { x: pp.x, y: pp.y, width: expPanel.width, height: expPanel.height }, target: expansion ? expansion.panel : null,
+                top: expansion && expansion.panel ? expansion.panel.y : 0, side: 0, barWidth: width, widthLog,
+                shadow: { ready: expShadow.status === Image.Ready, visible: expShadow.visible } }, expCore.info());
+        }
         const w = debugPopover.visible ? debugPopover : skinPopover && skinPopover.visible ? skinPopover : null;
-        return w ? w.info() : {};
+        return Object.assign({ widthLog }, w ? w.info() : {});
     }
     // Every region, for the dump: where it is, what it shows.
     function regionInfo() {
@@ -180,7 +312,7 @@ PanelWindow {
     // stay clickable). It takes the press, so the window underneath never sees it. It
     // exists only while a popover is open. Other screens are not covered.
     LazyLoader {
-        active: bar.popoverName !== ""
+        active: bar.popoverName !== "" && !bar.inBarFor(bar.popoverName)
         PanelWindow {
             FrameProbe { name: "dismiss" }   // frames rendered, for the idle test (FrameMeter)
             screen: bar.screen
@@ -218,6 +350,64 @@ PanelWindow {
     Item {
         id: regionLayer
         anchors.fill: parent
+        // Above the catcher. Inside: regions (z 0), the shadow (1), the panel (2), and the
+        // expanded region's view (3), the panel's header row. While expanded, regions take no
+        // input (the catcher closes).
+        z: 1
+        // The panel: the skin's 9-slice shadow (common/shadow.png, scripts/gen-shadow.mjs), the
+        // look's surface, and PopoverCore with the look's delegates, laid out once at its final
+        // size and revealed by the panel's clip. The expanded region's own view, its header row,
+        // is drawn above (z), so the module stays itself.
+        BorderImage {
+            id: expShadow
+            readonly property int r: 16   // gen-shadow.mjs R
+            z: 1
+            visible: bar.expName !== "" && bar.expProgress > 0
+            x: expPanel.x - r
+            y: expPanel.y - r + 4
+            width: expPanel.width + 2 * r
+            height: expPanel.height + 2 * r
+            opacity: bar.expFade
+            source: "common/shadow.png"
+            border { left: r; right: r; top: r; bottom: r }
+        }
+        Item {
+            id: expPanel
+            z: 2
+            visible: bar.expName !== "" && (bar.expProgress > 0 || bar.expPhase !== "idle")
+            x: bar.edge === "left" ? bar.panelRect.x : bar.width - bar.panelRect.x - bar.panelRect.width
+            y: bar.panelRect.y
+            width: bar.panelRect.width
+            height: bar.panelRect.height
+            clip: true
+            opacity: bar.expFade
+            // Wheel and clicks on the panel stay in it (not the catcher's close).
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => { w.accepted = true; } }
+            Rectangle {
+                anchors.fill: parent
+                color: bar.expLook ? bar.expLook.surfaceColor : "white"
+            }
+            PopoverCore {
+                id: expCore
+                readonly property var hr: bar.expansion ? bar.expansion.header : null
+                x: bar.edge === "left" ? 0 : expPanel.width - width
+                y: hr ? hr.height : 0
+                width: bar.expWidth
+                height: bar.expansion && bar.expansion.panel ? bar.expansion.panel.height - y : 0
+                host: bar
+                contract: bar.expContract
+                active: bar.expPhase === "opening" || bar.expPhase === "open"
+                padding: bar.expLook ? bar.expLook.padding : 6
+                rowSpacing: bar.expLook ? bar.expLook.rowSpacing : 4
+                buttonSpacing: bar.expLook ? bar.expLook.buttonSpacing : 4
+                frame: bar.expLook ? bar.expLook.frame : null
+                header: bar.expLook ? bar.expLook.header : null
+                body: bar.expLook ? bar.expLook.body : null
+                sectionHeader: bar.expLook ? bar.expLook.sectionHeader : null
+                button: bar.expLook ? bar.expLook.button : null
+                footer: bar.expLook ? bar.expLook.footer : null
+            }
+        }
 
         Repeater {
             id: regionRepeater
@@ -230,6 +420,8 @@ PanelWindow {
                 readonly property string name: modelData
                 readonly property var contract: bar.byName[name]
                 readonly property var rect: bar.rectFor(name)
+                z: name === bar.expName ? 3 : 0
+                enabled: bar.expName === ""
                 x: rect.x
                 y: rect.y
                 width: rect.width
@@ -276,5 +468,15 @@ PanelWindow {
                 }
             }
         }
+    }
+
+    // In-bar expansion: a click anywhere off the panel (the rest of the wide window, the bar,
+    // other regions) closes it and goes no further.
+    MouseArea {
+        anchors.fill: parent
+        visible: bar.expName !== ""
+        acceptedButtons: Qt.AllButtons
+        onPressed: bar.closePopover()
+        onWheel: (w) => { w.accepted = true; }
     }
 }

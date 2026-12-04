@@ -1954,6 +1954,128 @@ const SKINCFG = (skin, extra = {}) => Object.assign({ bar: { edge: "left", thick
 const regionsOf = (d) => d?.regions?.find((x) => x.output === "HEADLESS-1")?.regions ?? [];
 const SS_BG = [0x1d, 0x2b, 0x3a];
 
+// ---- Stage 10c items 1–9: in-bar expansion (tests/skins/scene-stub-inbar). The bar's own
+// window widens once before anything moves and narrows once after; the zone never changes.
+async function inBarExpansion() {
+  const W = 1280, H = 720, T = 48;
+  const s = new Shell("inbar", SKINCFG("scene-stub-inbar"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await s.until((d) => d.skin.active === "scene-stub-inbar" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+  if (!check("in-bar: the fixture skin is active", r.ms !== null, JSON.stringify(r.d?.skin))) { await s.quit(); return; }
+  await sleep(800);
+  const reg = (d, n) => regionsOf(d).find((x) => x.name === n);
+  const rec = clickRecorder();
+  await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${rec.pid},`), 8000);
+  await sleep(600);
+  const winRect = () => { const f = (n) => n.pid === rec.pid ? n : [...(n.nodes ?? []), ...(n.floating_nodes ?? [])].map(f).find(Boolean); return JSON.stringify(f(swaymsg("-t", "get_tree"))?.rect); };
+  const before = { zone: JSON.stringify(usableRect("HEADLESS-1")), win: winRect(), d: s.dump() };
+  const vp = virtualPointer();
+  await waitFor(() => /ready/.test(vp.out), 5000);
+  const cycles = (d) => (popInfo(d).widthLog ?? []);
+
+  // Open by a click on the region.
+  const vol0 = reg(before.d, "volume"), net0 = reg(before.d, "network");
+  const logBefore = (popInfo(before.d).widthLog ?? []).length;
+  await vp.click(24, Math.round(vol0.y + vol0.height / 2), "right");   // scene-stub: left runs the primary action
+  r = await s.until((d) => popInfo(d).mode === "inBar" && popInfo(d).phase === "open", 3000);
+  await sleep(300);
+  let d = s.dump(), pi = popInfo(d);
+  if (!check("in-bar: a click on the module expands it in the bar's window (no popover surface)", r.ms !== null && pi.component === "volume", JSON.stringify(pi).slice(0, 200))) { vp.stdin.end(); rec.kill(); await s.quit(); return; }
+  const wl = pi.widthLog.slice(logBefore);
+  check("in-bar: the window widened once, to the output's width, before anything moved", wl.length === 1 && wl[0].width === W && wl[0].progress === 0 && wl[0].phase === "widening", JSON.stringify(wl));
+  check("in-bar: the exclusive zone and a tiled window did not change", JSON.stringify(usableRect("HEADLESS-1")) === before.zone && winRect() === before.win,
+    `${JSON.stringify(usableRect("HEADLESS-1"))} ${winRect()}`);
+  const vol1 = reg(d, "volume"), net1 = reg(d, "network");
+  check("in-bar: the panel hangs from the module (340 across), its header row is the module's own view, the next module is pushed down",
+    pi.panel.x === 0 && pi.panel.width === 340 && pi.panel.y === vol0.y && vol1.y === vol0.y && net1.y === net0.y + (pi.panel.height - vol0.height),
+    `panel ${JSON.stringify(pi.panel)} vol ${vol0.y}→${vol1.y} net ${net0.y}→${net1.y}`);
+  let img = shot("inbar-volume", "HEADLESS-1");
+  const inPanel = img.px(200, Math.round(pi.panel.y + pi.panel.height / 2)), outside = img.px(800, 400);
+  // (The headless desktop is black, so the black shadow can't show in pixels: its image state.)
+  check("in-bar: drawn — the look's surface in the panel, the desktop beyond; the 9-slice shadow loaded and shown", !near(inPanel, outside)
+    && pi.shadow.ready && pi.shadow.visible, JSON.stringify({ inPanel, outside, shadow: pi.shadow }));
+  // Keyboard: the window took it (Exclusive); Up is the up role (+5).
+  const pct = (x) => parseInt(x.volume.label, 10);
+  const p0 = pct(d);
+  key("Up");
+  r = await s.until((x) => pct(x) === p0 + 5, 2000);
+  check("in-bar: it takes the keyboard while open: Up steps the volume", r.ms !== null, `${p0} → ${r.d?.volume.label}`);
+  // A click off the panel closes it and is consumed.
+  const presses0 = rec.presses();
+  await vp.click(800, 400);
+  r = await s.until((x) => popInfo(x).mode === undefined && (x.popovers.find((p) => p.output === "HEADLESS-1")?.open ?? "") === "", 3000);
+  await sleep(500);
+  d = s.dump();
+  const all = cycles(d).slice(logBefore);
+  check("in-bar: a click off the panel closes it, and the window under it gets nothing", r.ms !== null && rec.presses() === presses0, `${rec.presses() - presses0} presses`);
+  check("in-bar: one cycle is exactly two resizes, the narrow one after the collapse finished", all.length === 2 && all[1].width === T && all[1].progress === 0,
+    JSON.stringify(all));
+  check("in-bar: closed, every region is back where it was", JSON.stringify(regionsOf(d)) === JSON.stringify(regionsOf(before.d)));
+  await vp.click(800, 400);
+  await waitFor(() => rec.presses() > presses0, 2000);
+  check("in-bar: the next click goes through", rec.presses() === presses0 + 1, `${rec.presses() - presses0}`);
+
+  // The bottom group grows upward; the header stays on the output. Opened over IPC, closed by Esc.
+  const pw0 = reg(d, "power"), br0 = reg(d, "brightness"), cf0 = reg(d, "config");
+  ipc(s, "popover", "power", "HEADLESS-1");
+  r = await s.until((x) => popInfo(x).phase === "open" && popInfo(x).component === "power", 3000);
+  await sleep(300);
+  d = s.dump(); pi = popInfo(d);
+  const pw1 = reg(d, "power"), br1 = reg(d, "brightness"), cf1 = reg(d, "config");
+  check("in-bar: a bottom module grows upward to its own bottom; the one above moves up, the one below stays",
+    r.ms !== null && pi.panel.y + pi.panel.height === pw0.y + pw0.height && pw1.y === pi.panel.y && br1.y === br0.y - (pi.panel.height - pw0.height) && cf1.y === cf0.y,
+    `panel ${JSON.stringify(pi.panel)} power ${pw0.y}→${pw1.y} brightness ${br0.y}→${br1.y} config ${cf0.y}→${cf1.y}`);
+  check("in-bar: the header never leaves the output", pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= H);
+  shot("inbar-power", "HEADLESS-1");
+  key("Escape");
+  r = await s.until((x) => popInfo(x).mode === undefined, 3000);
+  check("in-bar: Esc closes it", r.ms !== null);
+  // Another module while one is open: one widen, one narrow for the whole visit.
+  await sleep(400);
+  const n0 = cycles(s.dump()).length;
+  ipc(s, "popover", "volume", "HEADLESS-1");
+  await s.until((x) => popInfo(x).phase === "open" && popInfo(x).component === "volume", 3000);
+  ipc(s, "popover", "network", "HEADLESS-1");
+  r = await s.until((x) => popInfo(x).phase === "open" && popInfo(x).component === "network", 3000);
+  await sleep(300);
+  pi = popInfo(r.d ?? s.dump());
+  const netR = reg(r.d ?? s.dump(), "network");
+  check("in-bar: the tall module (90 long) is the panel's header row; the panel stays on the output", r.ms !== null && netR.height === 90 && pi.panel.y === netR.y
+    && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= H, `panel ${JSON.stringify(pi.panel)} region ${JSON.stringify(netR)}`);
+  ipc(s, "popover", "network", "HEADLESS-1");
+  await s.until((x) => popInfo(x).mode === undefined, 3000);
+  await sleep(400);
+  const sw = cycles(s.dump()).slice(n0);
+  check("in-bar: switching modules while open keeps the window wide (still one widen, one narrow)", sw.length === 2 && sw[0].width === W && sw[1].width === T, JSON.stringify(sw));
+  const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+  check("in-bar: no unexpected warnings or errors", bad.length === 0, bad.slice(0, 4).join(" | "));
+  vp.stdin.end();
+  rec.kill();
+  await s.quit();
+
+  // appearance.motion: reduced fades without moving; none is instant. Both: two resizes a cycle.
+  for (const motion of ["reduced", "none"]) {
+    const m = new Shell(`inbar-${motion}`, SKINCFG("scene-stub-inbar", { appearance: { skin: "scene-stub-inbar", motion } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    r = await m.until((x) => x.skin.active === "scene-stub-inbar" && x.volume.state === "ok", 8000);
+    await sleep(600);
+    // Sampled as fast as the dump allows while it opens.
+    const seen = [], c0 = cycles(m.dump()).length;
+    ipc(m, "popover", "volume", "HEADLESS-1");
+    const t0 = Date.now();
+    while (Date.now() - t0 < 1200) { const q = popInfo(m.dump()); if (q.mode === "inBar") seen.push([q.progress, q.fade, q.phase]); if (q.phase === "open") break; await sleep(15); }
+    const progs = new Set(seen.filter((x) => x[2] !== "widening").map((x) => x[0]));
+    const fades = seen.filter((x) => x[2] === "opening").map((x) => x[1]);
+    check(`motion ${motion}: the geometry never moves (only 0 or 1)${motion === "reduced" ? "; it fades in" : "; no fade"}`,
+      [...progs].every((v) => v === 1) && (motion === "reduced" ? fades.some((f) => f > 0 && f < 1) || fades.length === 0 : fades.every((f) => f === 1)),
+      JSON.stringify(seen.slice(0, 8)));
+    ipc(m, "popover", "volume", "HEADLESS-1");
+    await m.until((x) => popInfo(x).mode === undefined, 2000);
+    await sleep(400);
+    const c = cycles(m.dump()).slice(c0);
+    check(`motion ${motion}: one cycle, two resizes`, c.length === 2 && c[0].width === W && c[1].width === T, JSON.stringify(c));
+    await m.quit();
+  }
+}
+
 async function skinFallbacks() {
   // Each broken skin lands on plain, for the right reason, said in the dump and the config contract.
   const cases = [
@@ -2382,7 +2504,7 @@ async function motionPolicy() {
   const fx = lockFixture();
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run };
-  const skins = (process.env.MOTION_SKINS ?? "debug,plain,scene-stub,scene-stub-animating,scene-stub-ticking").split(",");
+  const skins = (process.env.MOTION_SKINS ?? "debug,plain,scene-stub,scene-stub-inbar,scene-stub-animating,scene-stub-ticking").split(",");
   // Repaints of every shell window over the same windows (SHELLF_FRAME_METER): at rest none,
   // except at most one per window per minute boundary (the clock), plus FRAME_SLACK for live
   // host data (NetworkManager, UPower) that may legitimately change what is drawn.
@@ -2412,7 +2534,10 @@ async function motionPolicy() {
     // Every transition once.
     sh("swaymsg", ["workspace", "2"]); await sleep(600); sh("swaymsg", ["workspace", "1"]); await sleep(600);
     ipc(s, "bar", "toggle"); await sleep(600); ipc(s, "bar", "toggle"); await sleep(600);
-    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(800); ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(400);
+    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(800);
+    // scene-stub-inbar: that open was an in-bar expansion (Stage 10c); its close is next.
+    if (name === "scene-stub-inbar") check("motion: scene-stub-inbar's volume opened in the bar (expanded, then closed below)", popInfo(s.dump()).mode === "inBar" && popInfo(s.dump()).phase === "open");
+    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(400);
     ipc(s, "lock");
     await s.until((d) => d.lock.state === "locked", 4000);
     await sleep(500);
@@ -2551,7 +2676,7 @@ async function guards(udevBefore) {
 
 let UDEV_BEFORE = "0";
 const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare,
-  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost };
+  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // ONLY=a,b: those sections, in that order.
 const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(() => SECTIONS[n]()), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
 Promise.resolve()
@@ -2579,6 +2704,7 @@ Promise.resolve()
   .then(lockContainment)
   .then(frameEqualUpdate)
   .then(levelSet)
+  .then(inBarExpansion)
   .then(() => process.env.QUICK === "1" ? null : motionPolicy())
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })

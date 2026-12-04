@@ -32,12 +32,13 @@ How each component is drawn. skin uses the active skin (appearance.skin); debug 
 
 ## `appearance`
 
-Which skin draws the shell, and the plain skin's colour scheme.
+Which skin draws the shell, the plain skin's colour scheme, and how much moves.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `appearance.skin` | `"plain"` | a skin name (lowercase), e.g. "plain" | Reads skins/<skin>/skin.json. If the skin is unusable (bad manifest, a QML module it needs is missing, a file fails to load), its manifest's fallback is tried, then plain, then debug; each step shows in the config item at level notice. |
 | `appearance.scheme` | `"dark"` | a scheme name (lowercase), e.g. "dark" | Reads skins/plain/tokens-<scheme>.json; a missing file falls back to dark. |
+| `appearance.motion` | `"full"` | "full", "reduced" or "none" | How in-bar expansion moves (skins with bar.expansion "inBar"). full: the skin's motion tokens. reduced: nothing moves; the expanded content fades in and out (bar.motion.fadeMs). none: it changes at once. |
 
 ## `compositor`
 

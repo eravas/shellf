@@ -1,0 +1,16 @@
+{
+  "name": "scene-stub-inbar",
+  "version": 1,
+  "provides": ["bar"],
+  "requires": { "qmlModules": ["QtQuick"] },
+  "fallback": "plain",
+  "qml": "../scene-stub",
+  "files": { "item": "Item.qml" },
+  "bar": {
+    "thickness": { "expanded": 48, "compact": 24 },
+    "expansion": "inBar",
+    "expansionWidth": 340,
+    "motion": { "expandMs": 160, "collapseMs": 120, "fadeMs": 80, "easing": "outCubic" }
+  },
+  "options": { "tall": ["network"] }
+}

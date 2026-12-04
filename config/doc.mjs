@@ -8,7 +8,7 @@
 export const SECTIONS = {
   bar: "The bar: one per screen, on the left or right edge.",
   presentation: "How each component is drawn. skin uses the active skin (appearance.skin); debug is the plain-text fallback every component keeps.",
-  appearance: "Which skin draws the shell, and the plain skin's colour scheme.",
+  appearance: "Which skin draws the shell, the plain skin's colour scheme, and how much moves.",
   compositor: "Which compositor back end reads workspaces.",
   workspaces: "The workspace indicator.",
   clock: "The clock (ticks once a minute, on the minute).",
@@ -33,6 +33,7 @@ export const KEYS = {
   "presentation.default": { allowed: '"skin" or "debug" ("plain" is accepted as an old name for "skin", with a notice)', text: "The presentation for every component. skin falls back to debug when no skin is usable." },
   "presentation.overrides": { allowed: 'an object: component name → "skin" or "debug"', text: 'Per-component exceptions, e.g. { "clock": "debug" }.' },
   "appearance.skin": { allowed: 'a skin name (lowercase), e.g. "plain"', text: "Reads skins/<skin>/skin.json. If the skin is unusable (bad manifest, a QML module it needs is missing, a file fails to load), its manifest's fallback is tried, then plain, then debug; each step shows in the config item at level notice." },
+  "appearance.motion": { allowed: '"full", "reduced" or "none"', text: "How in-bar expansion moves (skins with bar.expansion \"inBar\"). full: the skin's motion tokens. reduced: nothing moves; the expanded content fades in and out (bar.motion.fadeMs). none: it changes at once." },
   "appearance.scheme": { allowed: 'a scheme name (lowercase), e.g. "dark"', text: "Reads skins/plain/tokens-<scheme>.json; a missing file falls back to dark." },
   "compositor": { allowed: '"auto", "hyprland" or "ext-workspace"', text: "auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway)." },
   "workspaces.count": { allowed: "1–20", text: "How many workspace slots the indicator shows." },

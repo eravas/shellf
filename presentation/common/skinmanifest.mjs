@@ -9,6 +9,10 @@ export const COMPONENTS = ["clock", "notifications", "launcher", "workspace", "l
 export const SURFACES = ["bar", "lock", "background", "switcher"];
 export const HOSTED = ["bar", "lock", "background"];
 export const GROUPS = ["top", "middle", "bottom"];
+// In-bar expansion (Stage 10c): how a module opens, and the skin's motion tokens for it.
+export const EXPANSIONS = ["popover", "inBar"];
+export const EASINGS = ["linear", "outCubic", "inOutCubic", "outQuad", "inOutQuad", "outBack"];
+export const DEFAULT_MOTION = { expandMs: 180, collapseMs: 140, fadeMs: 90, easing: "outCubic" };
 // The bar when no layout applies (debug, or a skin without layout.json): today's bar.
 export const DEFAULT_LAYOUT = { groups: [{ name: "top", components: COMPONENTS.slice() }], padding: null, gap: null };
 
@@ -71,9 +75,28 @@ export function validateManifest(raw, dir) {
 
   const bar = raw.bar === undefined ? {} : raw.bar;
   let thickness = { expanded: null, compact: null }, ground = "self";
+  let expansion = "popover", expansionWidth = 360;
+  const motion = Object.assign({}, DEFAULT_MOTION);
   if (!isObj(bar)) errors.push("bar must be an object");
   else {
-    for (const k of Object.keys(bar)) if (!["thickness", "ground"].includes(k)) errors.push(`bar: unknown key "${k}"`);
+    for (const k of Object.keys(bar)) if (!["thickness", "ground", "expansion", "expansionWidth", "motion"].includes(k)) errors.push(`bar: unknown key "${k}"`);
+    if (bar.expansion !== undefined) {
+      if (!EXPANSIONS.includes(bar.expansion)) errors.push(`bar.expansion must be ${EXPANSIONS.map((e) => `"${e}"`).join(" or ")}`);
+      else expansion = bar.expansion;
+    }
+    if (bar.expansionWidth !== undefined) {
+      if (!intIn(bar.expansionWidth, 120, 1200)) errors.push("bar.expansionWidth must be an integer from 120 to 1200");
+      else expansionWidth = bar.expansionWidth;
+    }
+    if (bar.motion !== undefined) {
+      if (!isObj(bar.motion)) errors.push("bar.motion must be an object");
+      else for (const [k, v] of Object.entries(bar.motion)) {
+        if (!(k in DEFAULT_MOTION)) errors.push(`bar.motion: unknown key "${k}"`);
+        else if (k === "easing") { if (!EASINGS.includes(v)) errors.push(`bar.motion.easing must be one of ${EASINGS.join(", ")}`); else motion.easing = v; }
+        else if (!intIn(v, 0, 2000)) errors.push(`bar.motion.${k} must be an integer from 0 to 2000 (ms)`);
+        else motion[k] = v;
+      }
+    }
     if (bar.thickness !== undefined) {
       if (!isObj(bar.thickness)) errors.push("bar.thickness must be an object");
       else {
@@ -101,7 +124,7 @@ export function validateManifest(raw, dir) {
     manifest: {
       name: raw.name, version: 1, provides: provides.slice(), modules: modules.slice(), fallback, qml,
       files: Object.assign({ items: {} }, JSON.parse(JSON.stringify(files))),
-      bar: { thickness, ground }, options: JSON.parse(JSON.stringify(options)),
+      bar: { thickness, ground, expansion, expansionWidth, motion }, options: JSON.parse(JSON.stringify(options)),
     },
   };
 }
@@ -178,4 +201,16 @@ export function barGeometry(cfgThickness, manifest) {
     expanded, compact, ground: manifest ? manifest.bar.ground : "self",
     source: { expanded: t.expanded !== null ? who : "config bar.thickness", compact: t.compact !== null ? who : "none declared (= expanded)" },
   };
+}
+
+// How an in-bar expansion moves, from the config's appearance.motion and the skin's tokens.
+//   full:    the geometry moves over expandMs / collapseMs with the skin's easing
+//   reduced: nothing moves; the expanded content fades in and out over fadeMs
+//   none:    it changes at once
+// Returns { geometryMs, fadeMs, easing } for one direction ("expand" | "collapse").
+export function motionPlan(policy, tokens, dir) {
+  const t = Object.assign({}, DEFAULT_MOTION, tokens ?? {});
+  if (policy === "none") return { geometryMs: 0, fadeMs: 0, easing: "linear" };
+  if (policy === "reduced") return { geometryMs: 0, fadeMs: t.fadeMs, easing: "linear" };
+  return { geometryMs: dir === "collapse" ? t.collapseMs : t.expandMs, fadeMs: 0, easing: t.easing };
 }
