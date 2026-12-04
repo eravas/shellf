@@ -77,6 +77,38 @@ export function expand(rects, name, want, o) {
   return { rects: out, panel: { x: 0, y, width: Math.max(r.width, want.width), height: h }, header };
 }
 
+// A group's frame (Stage 10d wrap; Stage 10e overflow): the rect behind the group's regions
+// as they are now (pushed or expanding included), or null when the group shows nothing.
+//   rects: name → rect (edge-relative: x from the bar's edge); group: its name
+//   mode:  "wrap"     an expanded region's panel is inside the frame: it grows around it, in
+//                     width and length (a module that is a whole panel by itself: workspaces)
+//          "overflow" the frame keeps the bar's width (the regions' extent across it) and grows
+//                     only along the bar by the panel's span; the panel overflows it sideways
+//                     into the widened bar surface (a dock whose rows are single elements)
+//   panel: the expanded panel's rect when a region of this group is expanded, else null
+// The regions' own movement is expand()'s either way: the row grows inside the group and
+// pushes its siblings down (top, middle) or up (bottom).
+export function frameRect(rects, group, mode, panel) {
+  let u = null;
+  for (const r of Object.values(rects)) {
+    if (r.group !== group || !(r.height > 0)) continue;
+    u = u === null ? { x: r.x, y: r.y, x1: r.x + r.width, y1: r.y + r.height }
+      : { x: Math.min(u.x, r.x), y: Math.min(u.y, r.y), x1: Math.max(u.x1, r.x + r.width), y1: Math.max(u.y1, r.y + r.height) };
+  }
+  if (u !== null && panel) {
+    u.y = Math.min(u.y, panel.y);
+    u.y1 = Math.max(u.y1, panel.y + panel.height);
+    if (mode !== "overflow") { u.x = Math.min(u.x, panel.x); u.x1 = Math.max(u.x1, panel.x + panel.width); }
+  }
+  return u === null ? null : { x: u.x, y: u.y, width: u.x1 - u.x, height: u.y1 - u.y };
+}
+
+// An edge-relative rect placed in a window `windowWidth` wide on the given edge (left: as
+// is; right: mirrored, so x counts from the window's right side).
+export function onEdge(r, edge, windowWidth) {
+  return Object.assign({}, r, { x: edge === "left" ? r.x : windowWidth - r.x - r.width });
+}
+
 // Between two rects (t 0..1), rounded to whole pixels.
 export function lerpRect(a, b, t) {
   const f = (k) => Math.round(a[k] + (b[k] - a[k]) * t);

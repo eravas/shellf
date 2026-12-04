@@ -134,9 +134,13 @@ export function validateManifest(raw, dir) {
   };
 }
 
-// raw: the parsed layout.json. { groups: [{ name, components }], padding?, gap? }.
+// raw: the parsed layout.json. { groups: [{ name, components, frame? }], padding?, gap? }.
+// frame (Stage 10e): how the group's frame meets an expanded region of the group, "wrap"
+// (the default: the frame grows around the panel) or "overflow" (the frame keeps the bar's
+// width and the panel overflows it sideways); regions.mjs frameRect computes it.
 // Group names are top, middle, bottom (each at most once); a component appears at most once;
 // an unknown component is an error. Components left out aren't on the bar.
+export const FRAME_MODES = ["wrap", "overflow"];
 export function validateLayout(raw) {
   const errors = [];
   if (!isObj(raw)) return { ok: false, errors: ["layout.json must be a JSON object"], layout: null };
@@ -148,7 +152,8 @@ export function validateLayout(raw) {
     if (!isObj(g) || !GROUPS.includes(g.name)) { errors.push(`a group's name must be one of ${GROUPS.join(", ")}`); continue; }
     if (seenG.has(g.name)) errors.push(`group "${g.name}" listed twice`);
     seenG.add(g.name);
-    for (const k of Object.keys(g)) if (!["name", "components"].includes(k)) errors.push(`group "${g.name}": unknown key "${k}"`);
+    for (const k of Object.keys(g)) if (!["name", "components", "frame"].includes(k)) errors.push(`group "${g.name}": unknown key "${k}"`);
+    if (g.frame !== undefined && !FRAME_MODES.includes(g.frame)) errors.push(`group "${g.name}": frame must be one of ${FRAME_MODES.join(", ")}`);
     if (!Array.isArray(g.components)) { errors.push(`group "${g.name}": components must be a list`); continue; }
     for (const c of g.components) {
       if (!COMPONENTS.includes(c)) errors.push(`group "${g.name}": unknown component "${c}"`);
@@ -160,7 +165,7 @@ export function validateLayout(raw) {
   if (errors.length > 0) return { ok: false, errors, layout: null };
   return {
     ok: true, errors,
-    layout: { groups: groups.map((g) => ({ name: g.name, components: g.components.slice() })), padding: raw.padding ?? null, gap: raw.gap ?? null },
+    layout: { groups: groups.map((g) => ({ name: g.name, components: g.components.slice(), frame: g.frame ?? "wrap" })), padding: raw.padding ?? null, gap: raw.gap ?? null },
   };
 }
 

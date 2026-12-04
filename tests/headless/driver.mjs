@@ -3211,6 +3211,34 @@ async function shadowFramesEdge() {
   check("light: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
   await s.quit();
 
+  // Stage 10e: the same bottom group in frame mode "overflow": the frame keeps the bar's width
+  // (48 + 2×3 margin) and follows the pushed rows up; the panel overflows it sideways.
+  for (const edge of ["left", "right"]) {
+    const ov = new Shell(`inbar-overflow-${edge}`, Object.assign(SKINCFG("scene-stub-inbar-overflow"), { bar: { edge, thickness: 48 } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    r = await ov.until((x) => x.skin.active === "scene-stub-inbar-overflow" && regionsOf(x).length > 0 && x.volume.state === "ok", 8000);
+    await sleep(800);
+    const g0 = fr(ov.dump(), "bottom");
+    ipc(ov, "popover", "config", "");
+    r = await ov.until((x) => x.popovers[0]?.phase === "open", 3000);
+    await sleep(300);
+    const od = ov.dump();
+    const g1 = fr(od, "bottom"), op = od.popovers[0]?.panel ?? {};
+    const ob = ["brightness", "power", "config"].map((n) => reg(od, n)).filter((x) => x && !x.hidden && x.height > 0);
+    const otop = Math.min(...ob.map((x) => x.y));
+    // Window x of the frame: against the bar's edge of the wide window (left: −margin; right: width − 48 − margin).
+    const wantX = edge === "left" ? -3 : (od.popovers[0]?.width ?? 0) - 48 - 3;
+    check(`group frame overflow (${edge}): bar-wide while a bottom module is open, moved up with the rows, the panel wider than it`, r.ms !== null
+      && g1?.expanded === true && g1.width === 48 + 6 && g1.x === wantX && g1.y === Math.min(otop, op.y) - 3 && g1.height > g0.height && op.width === 340,
+      JSON.stringify({ g0, g1, otop, panel: op, w: od.popovers[0]?.width }));
+    shot(`frame-overflow-${edge}`, "HEADLESS-1");
+    ipc(ov, "popover", "config", "");
+    await ov.until((x) => x.popovers[0]?.open === "" && !x.popovers[0]?.wide, 3000);
+    await sleep(300);
+    const g2 = fr(ov.dump(), "bottom");
+    check(`group frame overflow (${edge}): back where it was after the collapse`, g2 && g2.y === g0.y && g2.height === g0.height && g2.width === g0.width, JSON.stringify({ g0, g2 }));
+    await ov.quit();
+  }
+
   // Right edge: while wide, the regions stay at the screen's right.
   const e = new Shell("inbar-right", Object.assign(SKINCFG("scene-stub-inbar"), { bar: { edge: "right", thickness: 56 } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   r = await e.until((x) => x.skin.active === "scene-stub-inbar" && regionsOf(x).length > 0 && x.volume.state === "ok", 8000);

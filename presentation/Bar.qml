@@ -124,7 +124,7 @@ PanelWindow {
     }
     function hasOwnRect(name) { return !!(regions && regions.rects && regions.rects[name]); }
     // A rect's x in the window, measured from the bar's edge (rects are edge-relative).
-    function edgeX(r) { return edge === "left" ? r.x : width - r.x - r.width; }
+    function edgeX(r) { return R.onEdge(r, edge, width).x; }
 
     // Group frames (Stage 10d): the skin's files.groupFrame, once per layout group, drawn
     // behind the group's regions around where they are now (rectFor: pushed or expanding
@@ -132,21 +132,16 @@ PanelWindow {
     // null when the group shows nothing.
     readonly property string groupFrameUrl: skinBar ? skinHost.fileUrl("groupFrame") : ""
     function groupRect(group) {
-        let u = null;
+        const shown = {};
         for (const n of names) {
             const rep = reported[n];
-            if (!rep || rep.hidden || rep.length <= 0) continue;
-            const r = rectFor(n);
-            if (r.group !== group || r.height <= 0) continue;
-            u = u === null ? { x: r.x, y: r.y, x1: r.x + r.width, y1: r.y + r.height }
-                : { x: Math.min(u.x, r.x), y: Math.min(u.y, r.y), x1: Math.max(u.x1, r.x + r.width), y1: Math.max(u.y1, r.y + r.height) };
+            if (rep && !rep.hidden && rep.length > 0) shown[n] = rectFor(n);
         }
-        // An expanded region of this group counts with its panel (the frame wraps it).
-        if (u !== null && expName !== "" && expProgress > 0 && baseRect(expName).group === group) {
-            const p = panelRect;
-            u = { x: Math.min(u.x, p.x), y: Math.min(u.y, p.y), x1: Math.max(u.x1, p.x + p.width), y1: Math.max(u.y1, p.y + p.height) };
-        }
-        return u === null ? null : { x: u.x, y: u.y, width: u.x1 - u.x, height: u.y1 - u.y };
+        // An expanded region of this group counts with its panel: the frame wraps it, or (mode
+        // overflow, Stage 10e) keeps the bar's width and lets it overflow sideways.
+        const panel = expName !== "" && expProgress > 0 && baseRect(expName).group === group ? panelRect : null;
+        const g = layout.groups.find(x => x.name === group);
+        return R.frameRect(shown, group, g && g.frame ? g.frame : "wrap", panel);
     }
 
     // Components whose view isn't the generic item of their mode. Each gets `barWindow`.
