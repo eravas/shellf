@@ -108,6 +108,11 @@ else
 fi
 rm -f /tmp/shellf-package-test.$$
 
+# Dependencies: every program, D-Bus service, QML module and runtime file the shipped code
+# uses is in a package list, and shellf's lists name nothing unused (read-only pacman -Qo).
+if out=$(bash tests/scripts/deps.sh 2>&1); then say "ok   $(echo "$out" | tail -1)"
+else say "FAIL deps:"; echo "$out" | grep -E '^kind|MISSING|STALE|UNRESOLVED|^deps'; fail=1; fi
+
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then

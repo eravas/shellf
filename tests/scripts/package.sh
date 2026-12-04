@@ -55,7 +55,7 @@ if command -v makepkg >/dev/null 2>&1; then
             ok "build: HEAD predates install-tree.sh (layout compared after the commit)"
         fi
         check "build: .INSTALL carries the messages, the version is r<count>.<hash>" 'tar -tf "$pkg" | grep -qx ".INSTALL" && tar -xOf "$pkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-1$"'
-        check "build: depends on quickshell, udisks2, glib2, pam; swaylock only optional" 'tar -xOf "$pkg" .PKGINFO | grep -qx "depend = quickshell" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = udisks2" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = pam" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = swaylock" && ! tar -xOf "$pkg" .PKGINFO | grep -qx "depend = swaylock"'
+        check "build: depends on quickshell, systemd, pam; udisks2 and swaylock only optional" 'tar -xOf "$pkg" .PKGINFO | grep -qx "depend = quickshell" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = systemd" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = pam" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = swaylock" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = udisks2" && ! tar -xOf "$pkg" .PKGINFO | grep -qxE "depend = (swaylock|udisks2)"'
     fi
 else
     ok "build: makepkg not installed (skipped)"
