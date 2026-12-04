@@ -1,0 +1,256 @@
+#!/bin/bash
+# One install for the whole desktop: packages, shellf, session configs, services.
+#   ./install.sh [--with-aur]           dry run: print every action, change nothing
+#   ./install.sh --apply [--with-aur]   install
+#   ./install.sh --remove [--apply]     the reverse (dry run unless --apply)
+# Safe to run twice in either direction. docs/install.md explains each layer.
+#
+# Install: 1 Arch, base-devel, git; 2 AUR packages (only with --with-aur, else the list is
+# printed); 3 build shellf and shellf-session from the committed HEAD and install them with
+# pacman; 4 link session/config/* into $HOME with stow (a file in the way is moved to
+# <name>.pre-shellf-<date>); 5 session/system.md's root commands, each after a prompt;
+# 6 enable the session's user units (from the next login).
+# Every change is recorded in $XDG_STATE_HOME/shellf-install/install.log; --remove undoes
+# what that log records, newest first. It never touches what shellf itself writes
+# (~/.local/state/shellf) and removes only links that point into this repository.
+set -uo pipefail
+
+usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; }
+MODE=install; APPLY=0; AUR=0
+for a in "$@"; do
+    case $a in
+        --apply) APPLY=1 ;;
+        --remove) MODE=remove ;;
+        --with-aur|--withAUR) AUR=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "install.sh: unknown argument '$a'" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+REPO=$(cd "$(dirname "$0")" && pwd)
+CONFIG=$REPO/session/config
+AURLIST=$REPO/dist/arch/session/aur.txt
+SYSTEM_MD=$REPO/session/system.md
+USER_UNITS=$REPO/session/user-units.txt
+STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/shellf-install
+LOG=$STATE_DIR/install.log
+STAMP=$(date +%Y%m%d-%H%M%S)
+
+ok=(); todo=(); notes=()
+say()     { printf '%s\n' "$*"; }
+section() { printf '\n== %s\n' "$*"; }
+inplace() { say "ok    $*"; ok+=("$*"); }
+note()    { say "note  $*"; notes+=("$*"); }
+# act <description> <command…>: a change. Dry run: print it. --apply: print and run it.
+act() {
+    local what=$1; shift
+    todo+=("$what")
+    if [ $APPLY = 1 ]; then say "do    $what"; say "      \$ $*"; "$@"
+    else say "would $what"; say "      \$ $*"; fi
+}
+# ask <question>: yes/no on the terminal (default no). Dry run: says it would ask, answers yes
+# so the dry run shows what follows.
+ask() {
+    if [ $APPLY = 0 ]; then say "      (would ask: $1 [y/N])"; return 0; fi
+    local r
+    if [ -n "${SHELLF_INSTALL_ANSWER:-}" ]; then r=$SHELLF_INSTALL_ANSWER; say "      $1 [y/N] $r (SHELLF_INSTALL_ANSWER)"   # tests only
+    else read -r -p "      $1 [y/N] " r </dev/tty || return 1; fi
+    [ "$r" = y ] || [ "$r" = Y ]
+}
+record() { [ $APPLY = 1 ] || return 0; mkdir -p "$STATE_DIR" && printf '%s\t%s\n' "$STAMP" "$(IFS=$'\t'; echo "$*")" >> "$LOG"; }
+logged() { [ -f "$LOG" ] && cut -f2- "$LOG" | grep -E "^$1"$'\t' ; }   # lines of one kind, without the date
+die() { say "error $*" >&2; exit 1; }
+
+pkgver_head() { printf 'r%s.%s-1' "$(git -C "$REPO" rev-list --count HEAD)" "$(git -C "$REPO" rev-parse --short=7 HEAD)"; }
+installed_ver() { pacman -Q "$1" 2>/dev/null | awk '{print $2}'; }
+# shellcheck disable=SC1091,SC2154  # depends= comes from the PKGBUILD
+session_depends() { ( source "$REPO/dist/arch/session/PKGBUILD" >/dev/null 2>&1; printf '%s\n' "${depends[@]}" ); }
+aur_entries() { grep -vE '^\s*(#|$)' "$AURLIST"; }   # "name  note"
+stow_pkgs() { find "$CONFIG" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort; }
+pkg_files() { (cd "$CONFIG/$1" && find . -type f -o -type l | sed 's|^\./||' | sort); }
+links_here() { [ -L "$1" ] && [ "$(readlink -f "$1")" = "$(readlink -f "$2")" ]; }   # target is a link to source
+ours_link() { [ -L "$1" ] && case $(readlink -f "$1") in "$CONFIG"/*) true ;; *) false ;; esac; }   # a link into session/config
+units() {
+    { find "$CONFIG"/*/.config/systemd/user -maxdepth 1 -name '*.service' -printf '%f\n' 2>/dev/null
+      grep -vE '^\s*(#|$)' "$USER_UNITS" | awk '{print $1}'; } | awk '!seen[$0]++'
+}
+# shellcheck disable=SC2016  # the backticks are literal: the fenced block in system.md
+system_items() { sed -n '/^```system-items$/,/^```$/p' "$SYSTEM_MD" | sed '1d;$d'; }
+field() { awk -F ' \\| ' -v n="$2" '{print $n}' <<<"$1"; }
+
+if [ $APPLY = 1 ]; then say "shellf install.sh: $MODE (applying changes)"; else say "shellf install.sh: $MODE, dry run (nothing changes; --apply to act)"; fi
+
+# ---------------------------------------------------------------- install
+do_install() {
+    section "1. Arch, base-devel, git"
+    if [ ! -f /etc/arch-release ] || ! command -v pacman >/dev/null; then die "this is not Arch Linux (no /etc/arch-release or pacman)"; fi
+    inplace "Arch Linux with pacman"
+    local missing=(); mapfile -t missing < <(pacman -T base-devel git)
+    if [ ${#missing[@]} = 0 ]; then inplace "base-devel and git installed"
+    else act "install ${missing[*]}" sudo pacman -S --needed "${missing[@]}" || die "pacman failed"; fi
+    git -C "$REPO" rev-parse HEAD >/dev/null 2>&1 || die "$REPO is not a git checkout (the packages are built from its HEAD)"
+    [ -z "$(git -C "$REPO" status --porcelain)" ] || note "the checkout has uncommitted changes: the packages are built from the committed HEAD only"
+
+    section "2. AUR packages (dist/arch/session/aur.txt)"
+    local name rest absent=() all=()
+    while read -r name rest; do
+        all+=("$name")
+        if pacman -Qq "$name" >/dev/null 2>&1; then inplace "AUR $name installed. For: $rest"
+        else absent+=("$name"); say "      AUR $name not installed. For: $rest"; fi
+    done < <(aur_entries)
+    if [ $AUR = 0 ]; then
+        say "      Without --with-aur nothing comes from the AUR. To install these yourself:"
+        say "        yay -S --needed ${all[*]}"
+        say "      (no yay? git clone https://aur.archlinux.org/yay.git && cd yay && makepkg -si)"
+        [ ${#absent[@]} = 0 ] || note "AUR packages not installed: ${absent[*]}; what needs them stays missing (their configs are still linked)"
+    else
+        if command -v yay >/dev/null; then inplace "yay installed"
+        else
+            local t=${TMPDIR:-/tmp}/shellf-yay-$STAMP
+            act "install yay from the AUR (git clone + makepkg -si, as its README says)" \
+                sh -c "git clone https://aur.archlinux.org/yay.git '$t' && cd '$t' && makepkg -si" || die "yay failed to install"
+        fi
+        if [ ${#absent[@]} -gt 0 ]; then act "install from the AUR: ${absent[*]}" yay -S --needed "${absent[@]}" || die "yay failed"
+        else inplace "every AUR package in aur.txt is installed"; fi
+    fi
+
+    section "3. shellf and shellf-session (built from HEAD, installed with pacman)"
+    local want; want=$(pkgver_head) build=()
+    for p in shellf shellf-session; do
+        local have; have=$(installed_ver $p)
+        if [ "$have" = "$want" ]; then inplace "$p $have installed (HEAD)"
+        else build+=("$p"); say "      $p: ${have:-not installed}; HEAD is $want"; fi
+    done
+    local deps=(); mapfile -t deps < <(session_depends | grep -vx shellf | xargs pacman -T)
+    if [ ${#deps[@]} -gt 0 ]; then say "      pacman will also install from the repositories: ${deps[*]}"
+    else inplace "every repository package shellf-session depends on is installed"; fi
+    if [ ${#build[@]} -gt 0 ]; then
+        local out=${TMPDIR:-/tmp}/shellf-packages-$STAMP files=()
+        for p in "${build[@]}"; do
+            local flag=; [ "$p" = shellf-session ] && flag=--session
+            act "build $p $want into $out" sh "$REPO/scripts/build-package" $flag "$out" || die "building $p failed"
+            files+=("$out/$p-$want-any.pkg.tar.zst")
+        done
+        # makepkg.conf's PKGEXT may not be .zst: install what was built.
+        [ $APPLY = 1 ] && mapfile -t files < <(ls "$out"/*.pkg.tar.*)
+        act "install ${build[*]} (pacman also installs their repository dependencies)" sudo pacman -U "${files[@]}" || die "pacman -U failed"
+        for p in "${build[@]}"; do record pkg "$p"; done
+    fi
+
+    section "4. configs (stow, from session/config)"
+    command -v stow >/dev/null || [ $APPLY = 0 ] || die "stow isn't installed (shellf-session depends on it)"
+    command -v stow >/dev/null || note "stow isn't installed yet: it comes with shellf-session (step 3)"
+    local pkg f
+    for pkg in $(stow_pkgs); do
+        local need=0
+        while read -r f; do
+            local target=$HOME/$f src=$CONFIG/$pkg/$f
+            if links_here "$target" "$src"; then continue; fi
+            need=1
+            if [ -e "$target" ] || [ -L "$target" ]; then
+                local same=; [ ! -L "$target" ] && cmp -s "$target" "$src" && same=" (same content as the repository's)"
+                act "move ~/$f$same aside to ~/$f.pre-shellf-$STAMP" mv -- "$target" "$target.pre-shellf-$STAMP" || die "mv failed"
+                record backup "$target" "$target.pre-shellf-$STAMP"
+            fi
+        done < <(pkg_files "$pkg")
+        if [ $need = 0 ]; then inplace "$pkg: every file linked"; continue; fi
+        act "link $pkg: $(pkg_files "$pkg" | sed 's|^|~/|' | tr '\n' ' ')" stow --no-folding -d "$CONFIG" -t "$HOME" -S "$pkg" || die "stow $pkg failed"
+        record stow "$pkg"
+    done
+    command -v mango >/dev/null || note "mango (MangoWC) isn't installed: its config is linked; install mangowm (shellf-session) or mangowm-git (AUR)"
+
+    section "5. system-level setup (session/system.md)"
+    local item id check apply why
+    while IFS= read -r item; do
+        id=$(field "$item" 1); check=$(field "$item" 2); apply=$(field "$item" 3); why=$(field "$item" 5)
+        if sh -c "$check" 2>/dev/null; then inplace "system: $id ($why)"; continue; fi
+        say "      system: $id — $why"
+        if ask "run: $apply ?"; then act "system: $id" sh -c "$apply" && record system "$id"
+        else note "system: $id skipped (you said no)"; fi
+    done < <(system_items)
+
+    section "6. user units (enabled for the next login)"
+    local u reload=0
+    for u in $(units); do
+        if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then inplace "user unit $u enabled"; continue; fi
+        [ $reload = 1 ] || { act "reload the user manager (new unit files)" systemctl --user daemon-reload; reload=1; }
+        act "enable user unit $u" systemctl --user enable "$u" && record unit "$u"
+    done
+}
+
+# ---------------------------------------------------------------- remove
+do_remove() {
+    if [ -f "$LOG" ]; then say "state: $LOG ($(wc -l < "$LOG") entries)"
+    else say "state: no $LOG (nothing recorded; only links into this repository are removed)"; fi
+
+    section "1. user units"
+    local u
+    for u in $( { logged unit | cut -f2; units; } | awk '!seen[$0]++'); do
+        local ours=0; logged unit | cut -f2 | grep -qxF "$u" && ours=1
+        local file=$HOME/.config/systemd/user/$u
+        ours_link "$file" && ours=1
+        if [ $ours = 0 ]; then say "      $u: not enabled by install.sh, left alone"; continue; fi
+        if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then act "disable user unit $u" systemctl --user disable "$u"
+        else inplace "$u not enabled"; fi
+    done
+
+    section "2. configs (unlink; put back what install moved aside)"
+    local pkg f any
+    for pkg in $(stow_pkgs); do
+        any=0
+        while read -r f; do links_here "$HOME/$f" "$CONFIG/$pkg/$f" && any=1; done < <(pkg_files "$pkg")
+        if [ $any = 1 ]; then
+            command -v stow >/dev/null || die "stow isn't installed: can't unlink $pkg"
+            act "unlink $pkg" stow --no-folding -d "$CONFIG" -t "$HOME" -D "$pkg" || die "stow -D $pkg failed"
+        else inplace "$pkg: nothing linked"; fi
+    done
+    local target backup
+    while IFS=$'\t' read -r _ target backup; do
+        if [ ! -e "$backup" ] && [ ! -L "$backup" ]; then note "backup $backup is gone: $target not restored"; continue; fi
+        if { [ -e "$target" ] || [ -L "$target" ]; } && ! ours_link "$target"; then
+            # Something new is there (not our link): keep both.
+            note "$target exists again: kept it; the original stays at $backup"; continue
+        fi
+        act "restore $target from $(basename "$backup")" mv -- "$backup" "$target"
+    done < <(logged backup | tac)
+
+    section "3. system-level setup (only what install.sh applied)"
+    local id item undo n=0
+    for id in $(logged system | cut -f2 | tac | awk '!seen[$0]++'); do
+        n=1
+        item=$(system_items | awk -F ' \\| ' -v id="$id" '$1 == id')
+        [ -n "$item" ] || { note "system: $id was applied but isn't in system.md any more: undo it by hand"; continue; }
+        undo=$(field "$item" 4)
+        if ask "undo system: $id with: $undo ?"; then act "undo system: $id" sh -c "$undo"
+        else note "system: $id kept (you said no)"; fi
+    done
+    [ $n = 1 ] || inplace "no system-level change recorded"
+
+    section "4. packages"
+    local rm=()
+    for p in shellf-session shellf; do [ -n "$(installed_ver $p)" ] && rm+=("$p"); done
+    if [ ${#rm[@]} -gt 0 ]; then
+        if ask "remove ${rm[*]} and what they pulled in that nothing else needs (pacman -Rns)?"; then
+            act "remove ${rm[*]} (pacman -Rns; pacman lists what goes and asks again)" sudo pacman -Rns "${rm[@]}"
+        else note "packages kept (you said no)"; fi
+    else inplace "shellf and shellf-session not installed"; fi
+    local name rest
+    while read -r name rest; do
+        pacman -Qq "$name" >/dev/null 2>&1 && note "AUR package left installed: $name (yay -Rns $name to remove it)"
+    done < <(aur_entries)
+    command -v yay >/dev/null && note "yay left installed"
+
+    if [ $APPLY = 1 ] && [ -f "$LOG" ]; then mv "$LOG" "$LOG.removed-$STAMP"; say "      state moved to $LOG.removed-$STAMP"; fi
+}
+
+if [ "$MODE" = install ]; then do_install; else do_remove; fi
+
+section "summary"
+say "in place: ${#ok[@]}"
+if [ ${#todo[@]} -gt 0 ]; then
+    if [ $APPLY = 1 ]; then say "done: ${#todo[@]}"; else say "to do: ${#todo[@]}"; fi
+    printf '  - %s\n' "${todo[@]}"
+else say "nothing to do"; fi
+[ ${#notes[@]} -gt 0 ] && { say "notes:"; printf '  - %s\n' "${notes[@]}"; }
+[ $APPLY = 1 ] || say "(dry run: nothing changed)"
+exit 0

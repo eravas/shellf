@@ -113,6 +113,20 @@ rm -f /tmp/shellf-package-test.$$
 if out=$(bash tests/scripts/deps.sh 2>&1); then say "ok   $(echo "$out" | tail -1)"
 else say "FAIL deps:"; echo "$out" | grep -E '^kind|MISSING|STALE|UNRESOLVED|^deps'; fail=1; fi
 
+# install.sh: --apply and --remove --apply in a sandbox HOME with stubbed sudo/pacman/systemctl.
+if out=$(bash tests/scripts/install-sandbox.sh 2>&1); then say "ok   install.sh sandbox ($(echo "$out" | tail -1))"
+else say "FAIL install.sh sandbox:"; echo "$out" | grep -A1 '^FAIL'; fail=1; fi
+
+# shellcheck (warnings and errors) on the install script, the package scripts and the
+# shell scripts shellf ships. Skipped when shellcheck isn't installed.
+if command -v shellcheck >/dev/null 2>&1; then
+    if out=$(shellcheck -S warning -x install.sh scripts/build-package scripts/lock-cmd dist/shellf dist/install-tree.sh \
+            model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
+    else say "FAIL shellcheck:"; echo "$out" | head -30; fail=1; fi
+else
+    say "info shellcheck not installed (install.sh and the shipped scripts not linted)"
+fi
+
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then
