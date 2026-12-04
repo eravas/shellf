@@ -67,6 +67,11 @@ Always:
     Bar.qml's `hiddenBySkin` on `QObject` is gone (the region reads `hidden`); its
     `screen.width` stays. shell.qml's ids are `activeSkin`, `hooks`, `barPresentation`, not
     the property names they're passed as (qmllint's id-shadows-member).
+  - Stage 10c (40 → 47), one cause: qmllint doesn't know `FrameMeter` is a singleton
+    (Quickshell reads its `pragma Singleton` without a qmldir; a qmldir in `common/` would
+    have to list every type there). So: "not declared as singleton in qmldir" once, and
+    "member not found on type FrameMeter" for each use (FrameProbe 2, shell.qml 4). The
+    level, popover and in-bar changes add none.
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -383,6 +388,34 @@ Stage 10c specifics:
   storage contract's output unchanged on every re-derive, and making contract outputs
   stable on equal content didn't change the count. Allowed: exactly that case, 1 repaint;
   the idle allowance is unchanged.
+- **Level set** (`levelSet`; wpctl and brightnessctl stubs, PipeWire unreachable so volume
+  uses the wpctl path): `set` and `step` on volume, microphone and brightness each make one
+  set-to-N call at the stub (`… set-volume @DEFAULT_AUDIO_SINK@ 0.33`, `… set 20%`); `set`
+  refuses floats, strings, out of range (brightness 0), missing and extra keys. Coalescing:
+  with the stub's writes slowed to 8 s (`slow-set`), 50 sets sent in ~1.9 s → 2 writes (the
+  first, then the newest), the last value applied, for both back ends. The debug slider
+  (`vpointer.py` gains `drag` and `wheel`): opens at the level; Home 0, Up 5 (the up role),
+  Right 6, Left 5, End 100, Down 95; a click at a quarter 25, a drag to three quarters 75,
+  two wheel notches up 85; an outside change (stub file edited, re-read) moves it to 42.
+  Each step also checks where the handle is drawn (pixels, ±3 %). PipeWire's own write path
+  (one property write per event-loop turn) isn't reachable headless: Tier B.
+- **PopoverCore in a plain window** (`popoverCoreHost`, `tests/headless/popover-host`, no
+  shellf, a fake contract): focus starts on the first button; Up/Down run the roles; Tab
+  visits every button in order and scrolls; Shift+Tab; a list change puts focus on cancel;
+  Esc asks the host to close. The 10a popover checks pass unchanged on the split.
+- **In-bar expansion** (`inBarExpansion`, `tests/skins/scene-stub-inbar`): a right click on
+  volume expands it in the bar (no popover surface); the bar's window widened once to 1280
+  while the progress was still 0; the usable area and a tiled window are unchanged; the panel
+  is 340 across from the module's top and network is pushed down by what it adds; the look's
+  surface is drawn and the shadow image is loaded and shown (pixels can't show a black shadow
+  on Sway's black); Up steps the volume (it has the keyboard); a click off it closes it and
+  the window under it gets nothing, the next click goes through; the cycle was exactly two
+  resizes, narrowing at progress 0, and every region is back. Power (bottom group) grows
+  upward to its own bottom, brightness moves up by what it adds, config stays; the panel
+  stays on the output; Esc closes. Volume then the tall network (90 long) while open: one
+  widen, one narrow for the whole visit. `appearance.motion` reduced: the geometry never
+  moves, it fades; none: no fade; both two resizes a cycle. The motion test includes
+  scene-stub-inbar (its volume open and close is in-bar): nothing renders at rest after.
 
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):
@@ -456,13 +489,6 @@ dump's `popovers[]` now carries the open popover's `placement`, `anchor`, `top`,
   and the list has scrolled by the end; Shift+Tab goes back one; a click outside
   (`vpointer.py`) closes the popover and the window under it gets nothing. Plain only (the
   timer is shared): open with no input at 29 s, closed by 32 s.
-- **expandFromAnchor** (instance `popover-expand`, `SHELLF_TEST_POPOVER_PLACEMENT=
-  expandFromAnchor`, a harness-only override for the plain look; six fake sticks): clock
-  (top), volume (middle), power (bottom) and storage (tall, low) on a left and then a right
-  bar. Dump: `side` 0, `top` = the item's top clamped to `[0, 720 − height]`. Pixels
-  (`drawnBox`, what isn't Sway's black): the popover's near edge is the bar's inner edge
-  (x 56, or 1223 on the right), its top row is `top`, and power and storage end on the
-  output's last row (clamped). Screenshots `expand-<edge>-<item>.ppm`.
 - **Unchanged look, dev only:** `BASE=<an export of main> ONLY=popoverCompare
   tests/headless/run.sh` opens every component's popover in debug and plain, plus storage
   scrolled to its last button, first from BASE's tree and then from this one, and compares
@@ -734,12 +760,27 @@ SHELLF_NOTIFICATIONS=off SHELLF_DRY_RUN=1 qs -p ~/src/shellf`, addressed by its 
 - **Keyboard on Hyprland:** `qs ipc --pid <pid> call shellf popover volume ""`: the keys work
   at once without a click (Tab, Up/Down, Esc), in plain and with `"presentation":
   {"default": "debug"}`; power → poweroff… puts focus on cancel.
-- **expandFromAnchor at 1366×768:** start the dev instance with
-  `SHELLF_TEST_POPOVER_PLACEMENT=expandFromAnchor`; open clock, volume and power (IPC or
-  click): each popover touches the bar's inner edge with no gap, its top level with the
-  item's top, and the power one stays on screen. Then the same with `bar.edge: "right"` in
-  the dev instance's own config (`SHELLF_CONFIG`), never the live one. Screenshot the dev
-  instance's surfaces only (`hyprctl -j layers`, namespace `shellf-popover`).
+
+Stage 10c (dev instance as above with `SHELLF_SKIN_DIRS=~/src/shellf/tests/skins`; config
+changes only in the dev instance's own `SHELLF_CONFIG`):
+- **In-bar on Hyprland** (`"appearance": {"skin": "scene-stub-inbar"}`): right click volume.
+  Tiled windows don't move while the bar widens and narrows; the keyboard comes to the panel
+  at once (Up steps the volume) and goes back to the window you were in after Esc (the
+  runtime focus change is verified only under Sway); a click on a window while it is open
+  closes it and the window doesn't get that click. Repeat with `bar.edge: "right"`, and with
+  `"motion": "reduced"` and `"none"` under `appearance`. Screenshot only the dev bar
+  (`hyprctl -j layers`, namespace `shellf`; it is 1366 wide while open).
+- **Level slider with real back ends** (debug presentation, `"presentation": {"default":
+  "debug"}`): open volume, drag the slider quickly end to end: the level follows without
+  lag or a pile-up of late changes after you let go (PipeWire's path); `wpctl get-volume
+  @DEFAULT_AUDIO_SINK@` agrees. The same on brightness (the panel's real backlight; it never
+  goes below 1 %). Change the volume with the keyboard keys while the popover is open: the
+  slider follows.
+- **Lock marker on Hyprland:** with scene-stub and `"lock": {"transitionMaxMs": 1000}`, lock
+  the dev instance, type the password, and `kill` the dev `qs` during the half-second fade:
+  `$XDG_RUNTIME_DIR/shellf/locked` (or the dev instance's `SHELLF_RUNTIME_DIR`) is still
+  there; Hyprland shows its lockdead screen; starting the dev instance again locks at once.
+  Only when you're at the machine.
 
 Later stages (listed now so they aren't forgotten):
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.

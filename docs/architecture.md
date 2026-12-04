@@ -71,8 +71,10 @@ model/
     HyprlandAdapter.qml       Quickshell.Hyprland
     ExtWorkspaceAdapter.qml   Quickshell.WindowManager (ext-workspace-v1): MangoWC, Sway
   normalize.mjs               pure: raw service values → normalized model values
+  levels.mjs                  pure: level ranges, stepTarget() (Stage 10c)
   lib/Deadline.qml            single-shot bounded-wait helper (Timer, no polling)
   lib/Command.qml             one bounded command: run(argv, cb), SIGTERM/SIGKILL on deadline
+  lib/LatestWins.qml          coalesces level writes: one in flight, the newest waiting (Stage 10c)
   lib/Tool.qml                a hand-off program: one `command -v` probe, launch() via ScopedLaunch
   lib/ScopedLaunch.qml        the one way programs are started: scoped-launch.sh, bounded, errors reported
   lib/scoped-launch.sh        systemd-run --user --scope --slice=app.slice --unit=app-shellf-<name>-<rand>
@@ -80,6 +82,7 @@ contract/
   Contract.qml                base type: level, state, label, detail, actions, handler,
                               invoke() (shape.validate, then handler.act), snapshot()
   shape.mjs format.mjs        common shape, shared states, action(), validate(); date tokens
+  level.mjs                   pure: the hidden `set {percent}` action and its validate() (Stage 10c)
   clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs
   volume.mjs (volume + microphone) brightness.mjs power.mjs
   bluetooth.mjs storage.mjs layout.mjs launcher.mjs
@@ -92,11 +95,16 @@ presentation/
   SkinHost.qml                appearance.skin → the active skin: manifest, modules, files, data; fallback chain
   BackgroundHost.qml          the skin's background surface (Background layer), only if the skin provides one
   common/skinmanifest.mjs     pure: manifest and layout validation, resolveChain(), barGeometry()
-  common/regions.mjs          pure: default region rects (the old Column's rules), layout order
+  common/regions.mjs          pure: default region rects (the old Column's rules), layout order, expand()
   common/Transitions.qml      the transition hooks (workspaceChanged, compactChanged, popover…, lock…)
   common/transitions.mjs      pure: workspace change direction (shortest way round, ties clockwise)
   debug/DebugItem.qml         generic: any Contract as text; click/right-click/wheel by action roles
-  common/PopoverBehavior.qml  the popover's behaviour for any contract and any look (no colours, sizes, skins)
+  common/PopoverCore.qml      the popover's behaviour, an Item for any window, contract and look (Stage 10c)
+  common/PopoverBehavior.qml  its layer-surface host (no colours, sizes, skins)
+  common/LevelSlider.qml      a level slider's behaviour for contracts with `set` (no look)
+  common/FrameMeter.qml       frames per window for the idle test (on with SHELLF_FRAME_METER=1)
+  common/FrameProbe.qml       one per shell window: counts its frameSwapped into FrameMeter
+  common/shadow.png           the 9-slice drop shadow (scripts/gen-shadow.mjs)
   common/popover.mjs          pure: rows, focus after a list change, reasons, height, placement, anchor rect
   debug/DebugPopover.qml      the debug look of the popover: geometry numbers and delegates
   debug/TrayDebug.qml         tray: icons and clicks (the generic view can't show either)
@@ -160,6 +168,8 @@ gets its own debug file only if the generic view hides something it needs to sho
   `docs/config.md` and the commented `dist/config.example.json` from it and `defaults.mjs`;
   static.sh fails when either is stale, and a unit test fails when a key has no
   description (or a description has no key). The config parser accepts `//` comments.
+- Generated asset: `scripts/gen-shadow.mjs` writes `presentation/common/shadow.png` (Node's
+  zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
 - `tests/scripts/package.sh`: the layout (nothing outside /usr, no tests or dev scripts,
   modes), the wrapper, lock-cmd, and a real makepkg build whose files equal the layout.
 
@@ -239,6 +249,18 @@ should close after it; `hidden` means no button (only its role runs it: network 
   lowers a level above 100 %, a step down clamps to 100 %), `openMixer` (launches
   `pavucontrol` detached; enabled only if `command -v pavucontrol` found it at start;
   **not installed on the Inspiron**), `retry` in `error`.
+- **Exact level (Stage 10c):** `set {percent}`, hidden, role `set`, listed last; enabled only
+  while the reading is usable (`ok`/`muted`). `detail.setMin`/`setMax` (0/100) give the range
+  it takes; `contract/level.mjs` validate() accepts only an integer in it (no fixed argument
+  to match, so the exact check can't), every other action is checked exactly as before. IPC
+  `invoke volume set '{"percent":40}'` goes the same way. `step` and `set` end in one model
+  path, `setPercent()`; step's target is `model/levels.mjs` `stepTarget()` (today's rules,
+  node-tested against the old formula over every level and delta).
+- **Coalescing** (`model/lib/LatestWins.qml`): at most one write in flight, only the newest
+  target waiting, older ones dropped. PipeWire: one property write per event-loop turn (the
+  write reports no completion). wpctl: one `set-volume` run at a time, then one re-read.
+  Measured with a stub whose writes take 8 s: 50 sets during one write → 2 writes, the last
+  value applied.
 
 ### Brightness (Stage 3a)
 - **Back end:** `brightnessctl -m --class=backlight info` and `… -d <device> set N%`, bounded.
@@ -252,6 +274,9 @@ should close after it; `hidden` means no button (only its role runs it: network 
   backlight device), `error` (+ `retry`). **Label:** `23%`.
 - **Actions:** `step {delta: ±brightness.step}` (up/down), floor **1 %** so the panel never
   goes black. No primary: a click opens the popover.
+- **Exact level (Stage 10c):** `set {percent}` as for volume, range 1–100 (the floor holds
+  for set too); one `brightnessctl set N%` in flight, the newest target waiting, one re-read
+  after (the uevent watch also reports each write). Same 50-set measurement: 2 writes.
 
 ### Power profile and estimate (on the battery contract, Stage 3a)
 - `ProfileModel`: Quickshell's `PowerProfiles` can't say whether power-profiles-daemon
@@ -313,6 +338,8 @@ should close after it; `hidden` means no button (only its role runs it: network 
 - Both list hardware nodes in their direction (`Pipewire.nodes`: `audio`, not `isStream`) as
   `detail.devices`, with `setDevice {name}` writing `Pipewire.preferredDefaultAudioSink` /
   `…Source`. PipeWire path only: the wpctl fallback has no node list.
+- `set {percent}` (Stage 10c) as for volume, on the default source (`@DEFAULT_AUDIO_SOURCE@`
+  in the wpctl fallback); its own coalescing (one model per direction).
 
 ### Battery charge limit (Stage 3b)
 `detail.chargeLimit`: `/sys/class/power_supply/<laptop nativePath>/charge_control_end_threshold`
@@ -418,7 +445,12 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   until 14:32"); a single-shot timer ends it, then the tally is read again. The count
   includes failures from sudo and other logins, as faillock's own does.
 - **Marker** `$XDG_RUNTIME_DIR/shellf/locked` (tmpfs; `SHELLF_RUNTIME_DIR` overrides it and the
-  harness always sets it): written on lock, removed on unlock. A shellf that starts and finds
+  harness always sets it): written on lock. Since Stage 10c it is removed only when the
+  presentation reports that the compositor's lock has gone (`released`, a hidden action,
+  enabled while `releasePending`, which the model sets before it turns `unlocked`): so it
+  survives a held unlock, and a crash during the hold leaves it and the next start locks
+  again. Nothing else removes it (the old 5 s fallback is gone): a lost report fails locked.
+  A shellf that starts and finds
   it locks again at once, before the config is read, taking the abandoned lock over
   (Hyprland: `misc:allow_session_lock_restore`, set in the owner's config); without PAM it
   starts the fallback instead. `scripts/promote` and `scripts/rollback` refuse while it
@@ -542,7 +574,9 @@ its own files, and drives everything through `actions` and their roles.
   `background`, `switcher`), `requires.qmlModules`, `fallback`, `qml` (the directory of its
   QML, relative: plain's is `../../presentation/plain`, so its files didn't move),
   `files` (`item`, `items: {component: file}`, `popover`, `lock`, `background`, `regions`,
-  `data`), `bar` (`thickness: {expanded, compact}`, `ground: self | background`), and free
+  `data`), `bar` (`thickness: {expanded, compact}`, `ground: self | background`; since 10c
+  `expansion: popover | inBar`, `expansionWidth` 120–1200 (default 360), `motion: {expandMs,
+  collapseMs, fadeMs, easing}`), and free
   `options` for its own QML. Unknown keys are errors. `switcher` is accepted with a warning
   (no host yet).
 - **Selection and fallback** (`presentation/SkinHost.qml`): `appearance.skin` (default
@@ -594,19 +628,65 @@ its own files, and drives everything through `actions` and their roles.
   component, anchor)` / `popoverClosed`; `lockShown` / `unlockRequested`. The last 32 events
   are in the dump (`transitions`).
 - **Unlock hold** (`lock.transitionMaxMs`, 0–3000, default 0): after PAM's success a lock
-  view that declares `holdsUnlock: true` may keep the screen locked to play a transition,
-  until it calls `host.releaseUnlock()` or the deadline passes (a single-shot timer in
-  LockScreen, whatever the view does). `WlSessionLock.locked` is `want || held`; `held` can
-  only add to the contract's `wantLocked`. It is armed when a lock begins, so it is already
-  true when `want` turns false (no frame in between). A new lock request during the hold
-  keeps it locked. **The presentation may delay an unlock, never cause one**; static.sh
-  fails if any skin file (shipped, test, plain or debug) mentions the session lock,
-  assigns `locked`, `armed` or `held`, or names the unlock action. The model has already
-  removed its marker during a hold: a crash then leaves the compositor's lock up without a
-  client (Hyprland's lockdead screen): still locked, as the rule requires.
+  view that called `hold.hold()` may keep the screen locked to play a transition, until it
+  calls `hold.release()` or the deadline passes (a single-shot timer in LockScreen, wall
+  time, whatever the view does). `WlSessionLock.locked` is `lockWanted = want || armedHold`;
+  `armedHold` doesn't read `want`, so `locked` depends on it along one path (API notes,
+  binding order) and can only add to the contract's `wantLocked`. It is armed when a lock
+  begins, so it is already true when `want` turns false (no frame in between). A new lock
+  request during the hold keeps it locked. When `lockWanted` turns false the presentation
+  reports `released` (the marker goes then).
+- **What a lock view is given** (Stage 10c): `contract` (a facade: state, level, label,
+  detail, the enabled actions; its `invoke` takes only `submit`, `caps`, `capsCheck`),
+  `clock`, `skin`, `primary`, and `hold` (`hold()`, `release()`, `lockShown`/
+  `unlockRequested`, read-only `options` and `maxMs`). `tests/skins/lock-escape` tries every
+  one of them to end the lock early; all refuse. **The limit, stated plainly:** a skin is the
+  owner's own QML in the shell's process, and any QML can walk the item tree; this guards
+  against mistakes, not against a skin written to attack the shell. A skin can also hang the
+  shell outright (an infinite loop), which no interface prevents. **The presentation may delay an unlock, never cause one**; static.sh
+  fails if any skin file (shipped, test, plain or debug; not the lock-escape fixture, which
+  misuses it on purpose) mentions the session lock, assigns `locked`, `armed` or `held`, or
+  names the unlock action. A crash during a hold leaves the compositor's lock up without a
+  client (Hyprland's lockdead screen) and the marker in place: still locked, and the next
+  start locks again.
 - **Motion policy:** a skin may animate a transition, never at rest. The headless test runs
   every transition once per skin and compares voluntary context switches over 30 s with
-  the same instance's idle 30 s before (validation, Stage 10b).
+  the same instance's idle 30 s before (validation, Stage 10b). Since 10c it also counts
+  repaints: `common/FrameMeter.qml` (a singleton, on only with `SHELLF_FRAME_METER=1`) and a
+  `FrameProbe` in every shell window count `frameSwapped`; allowed per 30 s, one repaint per
+  visible window per minute boundary plus 2. A 1 s timer bound to something visible passes
+  the context-switch bound and fails this one. **Known exemption:** a UDisks2 change that
+  leaves the storage contract identical still repaints the bar once (cause not found: the
+  contract's output was unchanged on every re-derive, and making outputs stable on equal
+  content didn't change it); exempted as exactly that case, the idle allowance unchanged.
+- **In-bar expansion** (Stage 10c; `bar.expansion: "inBar"`, components in skin mode): an
+  opened component expands inside the bar's own window instead of a popover surface.
+  - **Surface:** the window widens to the output's width once, before anything moves (the
+    expansion starts when the compositor has configured the wide size, or after 500 ms with
+    a warning), and narrows once after the collapse has finished: two resizes per cycle,
+    switching modules included. Anchors stay one edge plus top and bottom, and the width is
+    set explicitly (`implicitWidth`); anchoring both left and right instead would make the
+    compositor size it, but the exclusive zone would then apply to a full-width surface
+    (inference, not tried). `exclusiveZone` stays the thickness: windows never reflow
+    (tested). Wide, the window is transparent and the ground is drawn the bar's width.
+  - **Input:** `keyboardFocus` changes at runtime, None → Exclusive while open (API notes).
+    A click anywhere off the panel, the rest of the wide window and the bar included, closes
+    it and goes no further (a catcher under the regions; no dismiss surface). Keys as in
+    the popover.
+  - **Layout** (`regions.mjs` `expand()`): the module's region keeps its size and is the
+    panel's header row; `top`/`middle` hang down and push later regions; `bottom` grows
+    upward and pushes earlier ones up; then the panel is clamped to [padding, length −
+    padding], so the header never leaves the output, and taller content scrolls.
+  - **Content:** `PopoverCore` with the delegates of the look that would have drawn the
+    popover (the skin's popover file, else debug's), laid out once at its final size and
+    revealed by the panel's clip; nothing re-lays out per frame.
+  - **Motion:** `appearance.motion` × the skin's tokens (`motionPlan()`): `full` animates the
+    geometry (`expandMs`/`collapseMs`, `easing`), `reduced` doesn't move and fades the
+    panel (`fadeMs`), `none` is instant. The transition hooks carry `motion` too.
+  - **Shadow:** `common/shadow.png`, a 9-slice `BorderImage` (border 16) around the panel,
+    generated by `scripts/gen-shadow.mjs` (black, gaussian falloff; 34×34, 516 bytes, 4.6 KB
+    decoded; static.sh fails if it is stale). One small texture; no shader, no per-frame
+    blur.
 - **Cost** (Inspiron, headless Sway, dev instances with defaults and the real UDisks2,
   settled 45 s, alternating, two rounds; RSS/PSS in MB): main 273.8/272.4, 158.7/157.4;
   Stage 10b with plain 275.3/277.7, 159.8/162.1 (within the ~±5 MB noise); with scene-stub
@@ -769,10 +849,15 @@ its own files, and drives everything through `actions` and their roles.
   closed and consumed (a window under it got nothing; the next click reached it).
 
 ### Popover (Stage 3a; one behaviour, two looks since Stage 10a)
-- **Behaviour:** `presentation/common/PopoverBehavior.qml`, one per look per bar, a layer
-  surface (Overlay, exclusive zone 0, so it sits beside the bar's zone) with
-  `keyboardFocus: Exclusive`. It renders any contract through the look's delegates and
-  knows no component and no skin. `tests/static.sh` keeps `common/` free of looks, skins,
+- **Behaviour:** `presentation/common/PopoverCore.qml` (an Item since 10c: keys, focus,
+  sections, scrolling, idle close, delegates), hosted by `PopoverBehavior.qml`, one per look
+  per bar, a layer surface (Overlay, exclusive zone 0, so it sits beside the bar's zone)
+  with `keyboardFocus: Exclusive`, or by the bar's own window (in-bar expansion). The host
+  sets its size (from the surface's implicit size: the window's own size changes only once
+  configured) and `active`. `tests/headless/popover-host` runs it in a plain test window
+  with a fake contract. It renders any contract through the look's delegates and knows no
+  component and no skin. Focus in the body (a slider) stays there while the action list is
+  unchanged. `tests/static.sh` keeps `common/` free of looks, skins,
   models, colour literals and type sizes.
 - **Opening:** left click on a bar item runs its `primary` action if enabled, otherwise opens
   the popover; right click always opens it; the wheel runs `up`/`down`. By keyboard: IPC
@@ -788,7 +873,7 @@ its own files, and drives everything through `actions` and their roles.
   keyboard. Esc, the same bar item, the IPC toggle, or (Stage 5) a click outside it close it.
 - **The look** (`debug/DebugPopover.qml`, `plain/PlainPopover.qml`) derives from the
   behaviour and sets geometry numbers (`popWidth`, `padding`, `edgeGap`, `rowSpacing`,
-  `buttonSpacing`), `surfaceColor`, `placement`, and six delegates. Each delegate's root
+  `buttonSpacing`), `surfaceColor`, and six delegates. Each delegate's root
   declares `property var ctx`, which the behaviour keeps current through a `Binding`
   (`Loader` can't set required properties on a `sourceComponent`):
   `frame` (optional, fills the window), `header` and `body` (`{contract, width}`),
@@ -798,15 +883,14 @@ its own files, and drives everything through `actions` and their roles.
   Clicks, keys and focus stay on the behaviour's own row item; the button delegate only
   draws. DebugPopover went from 232 lines to 111, PlainPopover from 304 to 199: what is
   left is look.
-- **Placement modes**, chosen by the look (`popover.mjs` `place()`, `fitHeight()`):
-  - `beside` (debug and plain): the look's `edgeGap` from the bar's inner edge, top at the
-    item's top clamped to the output, at most the output height less two paddings.
-  - `expandFromAnchor` (for later skins): zero gap, so the near edge is the bar's inner
-    edge (the layer surface sits beside the bar's exclusive zone; no x margin needed); top
-    at the anchor's top, clamped to the output; at most the output's height, then it
-    scrolls. A skin can draw it as the bar item growing outward. No skin uses it yet;
-    `SHELLF_TEST_POPOVER_PLACEMENT=expandFromAnchor` (harness-only, read in shell.qml)
-    switches the plain look to it for tests and the Tier B check.
+- **Placement** (`popover.mjs` `place()`, `fitHeight()`): the look's `edgeGap` from the
+  bar's inner edge, top at the item's top clamped to the output, at most the output height
+  less two paddings. (10a's `expandFromAnchor` was removed in 10c, unused by any look or
+  skin: in-bar expansion supersedes it.)
+- **Level slider** (`common/LevelSlider.qml`, Stage 10c): behaviour only, for any contract
+  with `set`: click jumps, drag follows, wheel and Up/Down run the step roles, Left/Right
+  ±1 % through `set`, Home/End the range ends. It keeps no copy of the level (`fraction`
+  follows `detail.percent`), so outside changes move it. The debug popover draws one.
 - **Unchanged look:** every popover in both looks, compared with main frame by frame
   under headless Sway (validation, Stage 10a), matches except: the clock (time), the
   network list (live scan), and plain's `layout` popover under Sway. There the item is
@@ -1186,6 +1270,13 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `brightnessctl -m` | **observed** (Inspiron) | `intel_backlight,backlight,1725,23%,7500`. |
 | Layer-shell keyboard with wtype (test only) | **observed** (headless Sway, probe) | Each `wtype` run adds a virtual keyboard; Sway moves keyboard focus away and back (Qt logs "Ignoring unexpected wl_keyboard.leave event", with a bare `PanelWindow` too), and a key sent at once can be lost. `wtype -s 300` delivers reliably. On Hyprland the popover took focus (focus ring on the first button in a screenshot); typing in it on Hyprland: Tier B. |
 | `Quickshell.Networking` actions (`Network.connect/disconnect/forget`, `known`, `connectionFailed(ConnectionFailReason)`, `WifiNetwork.security`, `WifiDevice.scannerEnabled`, `Networking.wifiEnabled` rw) | **verified** (types file; [network.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/network.cpp), [wifi.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/wifi.cpp)); read under headless Sway and live | `connect()` on a connected network only logs (qCritical). `connectWithPsk` exists for WPA/SAE but isn't used (new networks hand off to nmtui). Enums: security `Wpa3SuiteB192 … Open, Unknown`; fail reason `Unknown, NoSecrets, WifiClientDisconnected, WifiClientFailed, WifiAuthTimeout, WifiNetworkLost`. After a scan the headless run listed 11 networks from the host's NM. Connect/toggle not run for real (dry): Tier B. |
+| `WlrLayershell.keyboardFocus` changed at runtime | **verified** (probe and tests, Sway 1.12; 0.3.2) | None → Exclusive → None on a live bar surface, two cycles: the surface gets and loses the keyboard; the exclusive zone is unchanged while the surface is widened to 1280. Not yet seen on Hyprland (manual check). |
+| `WlSessionLock.lockStateChanged` on our own unlock | **observed** (0.3.2) | Not emitted when we set `locked` false ourselves; the release report hangs off our own `lockWanted` change instead. |
+| `QQuickWindow.frameSwapped` per repaint | **observed** (headless Sway 1.12, Qt 6.12.1) | Two per repaint, in the same millisecond; the frame check counts a window's frames within 30 ms as one repaint. |
+| QML method named `escape` | **observed** (Qt 6.12.1) | A compile error ("illegal method name"); renamed. |
+| `Array.prototype.flatMap` in Quickshell's JS | **observed** (0.3.2) | Missing on a plain JS array in a QML binding ("Property 'flatMap' … is not a function"); use loops or `reduce`. |
+| Config modules outside the config folder | **observed** (0.3.2) | `import "../../x"` from a config is refused ("Module path … is outside of the config folder"); the popover-host fixture copies `presentation/common` beside itself. |
+| A `PanelWindow`'s `width` after `implicitWidth` changes | **observed** (0.3.2, Sway 1.12) | Follows only once the compositor configures the size; the in-bar expansion waits for that (bounded) before moving anything. |
 | `var` property holding QObjects | **observed** (0.3.2 / Qt 6.12.1) | A `readonly property var` bound to a one-element JS array of `WifiDevice`s read back as the object itself ("flatMap of object WifiDevice is not a function"). Arrays of QObjects are built inside the expression or a function that uses them. |
 | `Quickshell.Bluetooth` | **verified** (types file; [device.hpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/bluetooth/device.hpp), adapter.cpp); read live | See Bluetooth. Live: adapter `Blocked` (rfkill). Power/connect not run (blocked, and dry). |
 | `FileView` `path`/`printErrors`/`blockLoading`/`preload` | **verified** (`/usr/lib/qt6/qml/Quickshell/Io/FileView.qml`, 0.3.2) | *Correction (Stage 4):* these are properties of a QML wrapper (`FileView.qml` over `FileViewInternal`), so they aren't in the C++ types file, which lists only `__path`, `__printErrors` etc. Stage 3b wrongly concluded `printErrors` didn't exist. The wrapper copies the public values into the `__` ones; use the public names. |
@@ -1201,7 +1292,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `Loader` with `sourceComponent` (Stage 10a) | **verified** (probes, headless Sway, Qt 6.12.1) | An inline `Component` declared in a derived file (`pragma ComponentBehavior: Bound`) and loaded by a `Loader` in the base type's file is created in the derived file's context: it reads that file's ids (`pop.t`). A Loader can't set a `required property` on it, so the parts take a plain `ctx` property set by a `Binding`. **An inactive Loader keeps its last height**: the popover grew by the footer's height after any popover that had one, until the Loader was hidden as well (`visible: active`). `Column` skips a child of height 0 (no spacing added; measured). |
 | Item `focus` vs `activeFocus` while the window loses the keyboard (Stage 10a) | **verified** (probe, headless Sway) | Each `wtype` run makes Sway send the popover a keyboard leave and enter. In between, `activeFocusItem` is null and every `activeFocus` is false; the scope's `focus` stays on the same button, and the same item has active focus again after. The dump reads `focus`. |
 | `as` cast on `LazyLoader.item` (Stage 10a) | **verified** (runtime, qmllint) | `plainPopover.item as PlainPopover` works at runtime and gives qmllint the type (`info()`), instead of a `QObject` warning. |
-| Layer surface with exclusive zone 0 next to the bar (Stage 10a) | **verified on Sway 1.12** (pixels); Hyprland: Tier B | Anchored left (or right) and top, `ExclusionMode.Normal`, margin 0: its near edge is exactly the bar's inner edge (x 56; 1223 on a right bar at 1280). This is what `expandFromAnchor` relies on. |
+| Layer surface with exclusive zone 0 next to the bar (Stage 10a) | **verified on Sway 1.12** (pixels); Hyprland: Tier B | Anchored left (or right) and top, `ExclusionMode.Normal`, margin 0: its near edge is exactly the bar's inner edge (x 56; 1223 on a right bar at 1280). (`expandFromAnchor` relied on it; removed in 10c.) |
 | QML module presence at runtime (Stage 10b) | **verified** (probe under headless Sway, Quickshell 0.3.2 / Qt 6.12.1) | `Qt.createQmlObject("import <M>\nimport QtQml\nQtObject {}", parent)` in try/catch, the object destroyed at once. Throws with `qmlErrors[0].message`. Seen: `QtQuick`, `QtQuick.Effects`, `QtQuick.Controls`, `QtMultimedia`, `"QtQuick 2.15"` → importable; `No.Such.Module` and `QtQuick3D` → "module … is not installed" (only `QtQuick3D/SpatialAudio`, from another package, is on disk); `QtQuick3D.SpatialAudio`, whose qmldir and plugin exist but whose `libQt6Quick3D` doesn't → "Cannot load library …". So it tests what an import would do, not whether a directory exists. No log lines. The name is validated (dotted identifiers, optional version) before it reaches the source. |
 | Loading skin QML by URL from outside the scanned tree (Stage 10b) | **verified** (probe) | A file under `tests/skins/` (not reached by Quickshell's scan) loads through `Loader.setSource(url)`, imports a relative directory of the shell (`import "../shell/common"`) and uses a sibling file as a type. `LazyLoader { source: url }` builds a `PanelWindow` from such a file. `Qt.createComponent(url)` gives `Component.Error` with the message for a file that doesn't parse or doesn't exist (the skin check). A live reload kept a changed `IpcHandler` function's old body until restart. Files outside the scan aren't watched for live reload. |
 | Two bindings on one change (Stage 10b) | **observed** (headless Sway) | When one property feeds two bindings, either may run first. A `Variants` whose model and a `url` property both followed `wanted` built its window before `url` had updated (the background loaded nothing), so loaders follow their URL (`onUrlChanged`). In LockScreen, `locked` read `want` along two paths and was evaluated `false` for one step: Quickshell unlocked and locked again (new surfaces). `locked` now depends on `want` along one path only; `lockView.surfacesBuilt` in the dump checks it. |
