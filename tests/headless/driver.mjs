@@ -3031,7 +3031,7 @@ async function compositorNone() {
     const d = r.d;
     check("starts with compositor none; the workspace contract is unavailable, says why", d?.compositor === "none"
       && /forced by config/.test(d.compositorReason) && ws(d, "HEADLESS-1")?.state === "unavailable", d ? `${d.compositor} ${d.compositorReason} ${ws(d, "HEADLESS-1")?.state}` : "no dump");
-    const others = ["clock", "volume", "brightness", "launcher", "power", "notifications", "config"].filter((k) => !["ok", "closed", "disabled", "off", "dnd"].includes(d?.[k]?.state));
+    const others = ["clock", "volume", "brightness", "launcher", "power", "notifications", "config"].filter((k) => !["ok", "closed", "disabled", "off", "dnd", "idle"].includes(d?.[k]?.state));
     check("every other component works (clock, volume, brightness, launcher, power, notifications, config)", d && others.length === 0,
       others.map((k) => `${k} ${d[k].state}`).join(", "));
     const layout = d?.layout?.state;

@@ -89,13 +89,13 @@ const scenarios = {
     const mods = (dump().regions[0]?.regions ?? []).filter((r) => !r.hidden && r.height > 0).map((r) => r.name);
     for (const m of mods) {
       const before = sample(pid);
-      const f0 = (dump().frameTimes ?? []).length;
+      const t0 = Date.now();
       ipc("popover", m, "");
       let d = null;
       for (let i = 0; i < 40; i++) { await sleep(100); d = dump(); if (d.popovers[0]?.phase === "open") break; }
       const opened = d?.popovers[0]?.phase === "open";
       // The lift's frames (the bar's window), from FrameMeter's recent list: the largest gap.
-      const ft = (d?.frameTimes ?? []).filter(([n]) => n === "bar").map(([, t]) => t);
+      const ft = (d?.frameTimes ?? []).filter(([n, t]) => n === "bar" && t >= t0).map(([, t]) => t);
       const gaps = ft.slice(1).map((t, i) => t - ft[i]);
       await sleep(3000);
       const during = sample(pid);
@@ -105,7 +105,14 @@ const scenarios = {
       const row = [spec.label, round, m, opened, before.uss, during.uss, after.uss, before.rss, during.rss, after.rss, ft.length, Math.max(0, ...gaps)];
       appendFileSync(join(OUT, "expansion.csv"), row.join(",") + "\n");
       console.log(`${spec.label} r${round} ${m}: opened ${opened}; USS ${MBs(before.uss)} → ${MBs(during.uss)} → ${MBs(after.uss)} (open +${MBs(during.uss - before.uss)}, kept ${MBs(after.uss - before.uss)}); RSS ${MBs(before.rss)} → ${MBs(during.rss)} → ${MBs(after.rss)}; lift frames ${ft.length}, largest gap ${Math.max(0, ...gaps)} ms`);
-      void f0;
+    }
+    // Ten open/close cycles of the first module: a wide buffer kept per cycle would add about
+    // width × height × 4 bytes each time.
+    const m = mods[0];
+    const c0 = sample(pid);
+    for (let i = 1; i <= 10; i++) {
+      ipc("popover", m, ""); await sleep(1200); ipc("popover", m, ""); await sleep(1200);
+      if (i === 1 || i === 10) { await sleep(8000); const c = sample(pid); console.log(`${spec.label} r${round} ${m} after ${i} cycles: USS ${MBs(c0.uss)} → ${MBs(c.uss)} (${MBs(c.uss - c0.uss)}), RSS ${MBs(c0.rss)} → ${MBs(c.rss)}`); }
     }
   },
 };
