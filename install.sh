@@ -3,6 +3,9 @@
 #   ./install.sh [--with-aur]           dry run: print every action, change nothing
 #   ./install.sh --apply [--with-aur]   install
 #   ./install.sh --remove [--apply]     the reverse (dry run unless --apply)
+#   ./install.sh --dev [--apply]        development machine: the configs plus a ~/.local/bin/shellf
+#                                       shim for the live worktree; no packages, AUR or system steps
+#   ./install.sh --dev --remove [--apply]   its reverse (never removes packages)
 # Safe to run twice in either direction. docs/install.md explains each layer.
 #
 # Install: 1 Arch, base-devel, git; 2 AUR packages (only with --with-aur, else the list is
@@ -15,13 +18,14 @@
 # (~/.local/state/shellf) and removes only links that point into this repository.
 set -uo pipefail
 
-usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; }
-MODE=install; APPLY=0; AUR=0
+usage() { sed -n '2,9s/^# \{0,1\}//p' "$0"; }
+MODE=install; APPLY=0; AUR=0; DEV=0
 for a in "$@"; do
     case $a in
         --apply) APPLY=1 ;;
         --remove) MODE=remove ;;
         --with-aur|--withAUR) AUR=1 ;;
+        --dev) DEV=1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "install.sh: unknown argument '$a'" >&2; usage >&2; exit 2 ;;
     esac
@@ -29,6 +33,8 @@ done
 
 REPO=$(cd "$(dirname "$0")" && pwd)
 CONFIG=$REPO/session/config
+DEVDIR=$REPO/session/dev                # stow packages for --dev only (the shim)
+LIVE=${SHELLF_LIVE_TREE:-$HOME/.local/share/shellf-live}   # what the dev shim runs
 AURLIST=$REPO/dist/arch/session/aur.txt
 SYSTEM_MD=$REPO/session/system.md
 USER_UNITS=$REPO/session/user-units.txt
@@ -66,10 +72,13 @@ installed_ver() { pacman -Q "$1" 2>/dev/null | awk '{print $2}'; }
 # shellcheck disable=SC1091,SC2154  # depends= comes from the PKGBUILD
 session_depends() { ( source "$REPO/dist/arch/session/PKGBUILD" >/dev/null 2>&1; printf '%s\n' "${depends[@]}" ); }
 aur_entries() { grep -vE '^\s*(#|$)' "$AURLIST"; }   # "name  note"
-stow_pkgs() { find "$CONFIG" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort; }
-pkg_files() { (cd "$CONFIG/$1" && find . -type f -o -type l | sed 's|^\./||' | sort); }
+# Stow package directories: session/config always, session/dev with --dev (install), both
+# when removing (a dev shim is unlinked whichever way it was installed).
+stow_dirs() { echo "$CONFIG"; if [ "$MODE" = remove ] || [ $DEV = 1 ]; then echo "$DEVDIR"; fi; }
+stow_pkgs() { find "$1" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort; }   # $1: a stow dir
+pkg_files() { (cd "$1/$2" && find . -type f -o -type l | sed 's|^\./||' | sort); }   # $1 dir, $2 package
 links_here() { [ -L "$1" ] && [ "$(readlink -f "$1")" = "$(readlink -f "$2")" ]; }   # target is a link to source
-ours_link() { [ -L "$1" ] && case $(readlink -f "$1") in "$CONFIG"/*) true ;; *) false ;; esac; }   # a link into session/config
+ours_link() { [ -L "$1" ] && case $(readlink -f "$1") in "$REPO/session"/*) true ;; *) false ;; esac; }   # a link into session/
 units() {
     { find "$CONFIG"/*/.config/systemd/user -maxdepth 1 -name '*.service' -printf '%f\n' 2>/dev/null
       grep -vE '^\s*(#|$)' "$USER_UNITS" | awk '{print $1}'; } | awk '!seen[$0]++'
@@ -78,13 +87,21 @@ units() {
 system_items() { sed -n '/^```system-items$/,/^```$/p' "$SYSTEM_MD" | sed '1d;$d'; }
 field() { awk -F ' \\| ' -v n="$2" '{print $n}' <<<"$1"; }
 
-if [ $APPLY = 1 ]; then say "shellf install.sh: $MODE (applying changes)"; else say "shellf install.sh: $MODE, dry run (nothing changes; --apply to act)"; fi
+DEVTAG=; [ $DEV = 1 ] && DEVTAG=" --dev"
+if [ $APPLY = 1 ]; then say "shellf install.sh: $MODE$DEVTAG (applying changes)"
+else say "shellf install.sh: $MODE$DEVTAG, dry run (nothing changes; --apply to act)"; fi
 
 # ---------------------------------------------------------------- install
 do_install() {
     section "1. Arch, base-devel, git"
     if [ ! -f /etc/arch-release ] || ! command -v pacman >/dev/null; then die "this is not Arch Linux (no /etc/arch-release or pacman)"; fi
     inplace "Arch Linux with pacman"
+    if [ $DEV = 1 ]; then
+        [ -f "$LIVE/dist/shellf" ] && inplace "live worktree $LIVE (the dev shim runs its dist/shellf)" ||
+            note "no live worktree at $LIVE (no dist/shellf): the shim will say so until one is promoted"
+        say "      --dev: steps 2 (AUR), 3 (packages) and 5 (system) are skipped; the machine already runs the desktop"
+        do_stow; dev_path; do_units; return
+    fi
     local missing=(); mapfile -t missing < <(pacman -T base-devel git)
     if [ ${#missing[@]} = 0 ]; then inplace "base-devel and git installed"
     else act "install ${missing[*]}" sudo pacman -S --needed "${missing[@]}" || die "pacman failed"; fi
@@ -137,14 +154,20 @@ do_install() {
         for p in "${build[@]}"; do record pkg "$p"; done
     fi
 
-    section "4. configs (stow, from session/config)"
+    do_stow
+    do_system
+    do_units
+}
+
+do_stow() {
+    section "4. configs (stow, from session/$( [ $DEV = 1 ] && echo 'config and session/dev' || echo config))"
     command -v stow >/dev/null || [ $APPLY = 0 ] || die "stow isn't installed (shellf-session depends on it)"
     command -v stow >/dev/null || note "stow isn't installed yet: it comes with shellf-session (step 3)"
-    local pkg f
-    for pkg in $(stow_pkgs); do
+    local dir pkg f
+    for dir in $(stow_dirs); do for pkg in $(stow_pkgs "$dir"); do
         local need=0
         while read -r f; do
-            local target=$HOME/$f src=$CONFIG/$pkg/$f
+            local target=$HOME/$f src=$dir/$pkg/$f
             if links_here "$target" "$src"; then continue; fi
             need=1
             if [ -e "$target" ] || [ -L "$target" ]; then
@@ -152,13 +175,16 @@ do_install() {
                 act "move ~/$f$same aside to ~/$f.pre-shellf-$STAMP" mv -- "$target" "$target.pre-shellf-$STAMP" || die "mv failed"
                 record backup "$target" "$target.pre-shellf-$STAMP"
             fi
-        done < <(pkg_files "$pkg")
+        done < <(pkg_files "$dir" "$pkg")
         if [ $need = 0 ]; then inplace "$pkg: every file linked"; continue; fi
-        act "link $pkg: $(pkg_files "$pkg" | sed 's|^|~/|' | tr '\n' ' ')" stow --no-folding -d "$CONFIG" -t "$HOME" -S "$pkg" || die "stow $pkg failed"
+        act "link $pkg: $(pkg_files "$dir" "$pkg" | sed 's|^|~/|' | tr '\n' ' ')" stow --no-folding -d "$dir" -t "$HOME" -S "$pkg" || die "stow $pkg failed"
         record stow "$pkg"
-    done
+    done; done
     command -v mango >/dev/null || note "mango (MangoWC) isn't installed: its config is linked; install mangowm (shellf-session) or mangowm-git (AUR)"
 
+}
+
+do_system() {
     section "5. system-level setup (session/system.md)"
     local item id check apply why
     while IFS= read -r item; do
@@ -169,6 +195,9 @@ do_install() {
         else note "system: $id skipped (you said no)"; fi
     done < <(system_items)
 
+}
+
+do_units() {
     section "6. user units (enabled for the next login)"
     local u reload=0
     for u in $(units); do
@@ -176,6 +205,23 @@ do_install() {
         [ $reload = 1 ] || { act "reload the user manager (new unit files)" systemctl --user daemon-reload; reload=1; }
         act "enable user unit $u" systemctl --user enable "$u" && record unit "$u"
     done
+}
+
+# --dev: the configs call `shellf <subcommand>`; the shim is found only where ~/.local/bin is
+# on PATH. swayidle's unit sets it; hyprland.lua prepends it (and Hyprland imports PATH into
+# the user manager); mango's env= can't prepend to the inherited PATH, so a mango session
+# needs it on the login PATH (ly sources ~/.bash_profile).
+dev_path() {
+    section "dev: ~/.local/bin on PATH where shellf is called"
+    inplace "swayidle: its unit sets PATH=%h/.local/bin:… (shellf lock)"
+    inplace "Hyprland: hyprland.lua puts ~/.local/bin first (binds; imported into the user manager)"
+    local pid; pid=$(pgrep -xo Hyprland || pgrep -xo mango)
+    if [ -n "$pid" ] && tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q "^PATH=.*$HOME/.local/bin"; then
+        inplace "the running compositor (pid $pid) has ~/.local/bin on PATH"
+    elif [ -n "$pid" ]; then
+        note "the running compositor (pid $pid) lacks ~/.local/bin on PATH: Hyprland's binds see the shim after its config reloads with the linked hyprland.lua (or the next login)"
+    fi
+    note "MangoWC: its binds find the shim only if ~/.local/bin is on the login PATH (ly sources ~/.bash_profile): export PATH=\"\$HOME/.local/bin:\$PATH\" there; until then they fall back (fuzzel, wpctl, brightnessctl) or do nothing (notifications, power menu)"
 }
 
 # ---------------------------------------------------------------- remove
@@ -195,15 +241,15 @@ do_remove() {
     done
 
     section "2. configs (unlink; put back what install moved aside)"
-    local pkg f any
-    for pkg in $(stow_pkgs); do
+    local dir pkg f any
+    for dir in $(stow_dirs); do for pkg in $(stow_pkgs "$dir"); do
         any=0
-        while read -r f; do links_here "$HOME/$f" "$CONFIG/$pkg/$f" && any=1; done < <(pkg_files "$pkg")
+        while read -r f; do links_here "$HOME/$f" "$dir/$pkg/$f" && any=1; done < <(pkg_files "$dir" "$pkg")
         if [ $any = 1 ]; then
             command -v stow >/dev/null || die "stow isn't installed: can't unlink $pkg"
-            act "unlink $pkg" stow --no-folding -d "$CONFIG" -t "$HOME" -D "$pkg" || die "stow -D $pkg failed"
+            act "unlink $pkg" stow --no-folding -d "$dir" -t "$HOME" -D "$pkg" || die "stow -D $pkg failed"
         else inplace "$pkg: nothing linked"; fi
-    done
+    done; done
     local target backup
     while IFS=$'\t' read -r _ target backup; do
         if [ ! -e "$backup" ] && [ ! -L "$backup" ]; then note "backup $backup is gone: $target not restored"; continue; fi
@@ -228,8 +274,9 @@ do_remove() {
 
     section "4. packages"
     local rm=()
-    for p in shellf-session shellf; do [ -n "$(installed_ver $p)" ] && rm+=("$p"); done
-    if [ ${#rm[@]} -gt 0 ]; then
+    [ $DEV = 1 ] || for p in shellf-session shellf; do [ -n "$(installed_ver $p)" ] && rm+=("$p"); done
+    if [ $DEV = 1 ]; then inplace "--dev: packages are left as they are"
+    elif [ ${#rm[@]} -gt 0 ]; then
         if ask "remove ${rm[*]} and what they pulled in that nothing else needs (pacman -Rns)?"; then
             act "remove ${rm[*]} (pacman -Rns; pacman lists what goes and asks again)" sudo pacman -Rns "${rm[@]}"
         else note "packages kept (you said no)"; fi

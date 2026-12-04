@@ -25,5 +25,10 @@ covers "mango config.conf (its own list + exec_once)" "$(sed -n 's/^# mango impo
 hits=$(grep -rnE 'XDG_SESSION_TYPE[=,] *wayland|XDG_SESSION_TYPE=' session dist 2>/dev/null | grep -vE ':\s*(#|--)' )
 if [ -z "$hits" ]; then ok "XDG_SESSION_TYPE is never hard-coded (session/, dist/: no env=, Environment=, environment.d)"
 else bad "XDG_SESSION_TYPE hard-coded: $hits"; fi
+# Stage 10e: the configs call `shellf <subcommand>` on PATH (the package's or the dev shim),
+# never a path inside a tree.
+hits=$(grep -rnE '/usr/share/shellf|shellf-live|scripts/lock-cmd|qs ipc' session/config | grep -vE ':\s*(#|--)' )
+if [ -z "$hits" ]; then ok "the session configs call only \`shellf <subcommand>\`"
+else bad "a session config names a path in the tree or qs directly: $hits"; fi
 printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"
 exit $fail

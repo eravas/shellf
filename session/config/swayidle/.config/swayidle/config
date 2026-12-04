@@ -6,12 +6,12 @@
 
 # logind's Lock signal (loginctl lock-session: SUPER+L, the 300 s timeout below).
 # Same command as hypridle's lock_cmd.
-lock 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize'
+lock 'shellf lock || pidof swaylock || swaylock --daemonize'
 
 # Lid close and every other suspend: lock first. -w holds the suspend until this returns
-# (logind allows up to InhibitDelayMaxSec, default 5 s); lock-cmd returns once the lock is
-# confirmed shown, or after 3 s, when swaylock takes over.
-before-sleep 'sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize'
+# (logind allows up to InhibitDelayMaxSec, default 5 s); `shellf lock` returns once the lock
+# is confirmed shown, or after 3 s, when swaylock takes over.
+before-sleep 'shellf lock || pidof swaylock || swaylock --daemonize'
 
 # Screen back on after resume (hypridle: after_sleep_cmd, via hyprctl dpms on).
 after-resume 'wlopm --on "*"'

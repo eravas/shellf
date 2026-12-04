@@ -40,6 +40,8 @@ check "wrapper: --help, and an unknown argument → 2" 'sh "$D/usr/bin/shellf" -
 mkdir -p "$T/run" && echo locked > "$T/run/locked"
 PATH="$T/bin:$PATH" SHELLF_RUNTIME_DIR="$T/run" sh "$D/usr/share/shellf/scripts/lock-cmd"; rc=$?
 check "lock-cmd (installed): asks the tree it lives in, exit 0 on a confirmed lock" '[ $rc = 0 ] && grep -qx "qs ipc -p $D/usr/share/shellf call shellf lock" "$T/qs.log"'
+PATH="$T/bin:$PATH" SHELLF_RUNTIME_DIR="$T/run" SHELLF_ROOT="$D/usr/share/shellf" sh "$D/usr/bin/shellf" lock; rc=$?
+check "wrapper: \`shellf lock\` runs the tree's lock-cmd (the session configs call only this)" '[ $rc = 0 ] && [ "$(grep -cx "qs ipc -p $D/usr/share/shellf call shellf lock" "$T/qs.log")" = 2 ]'
 
 # ---- a real build of the committed HEAD
 if command -v makepkg >/dev/null 2>&1; then

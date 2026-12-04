@@ -13,6 +13,10 @@ Type=simple
 # -w: wait for each command (before-sleep holds the suspend until the lock command returns).
 # The config is found at the default path ($XDG_CONFIG_HOME/swayidle/config); -C makes it explicit.
 ExecStart=/usr/bin/swayidle -w -C %h/.config/swayidle/config
+# Its commands run `shellf lock`: /usr/bin/shellf when packaged, or the dev shim
+# (~/.local/bin/shellf, install.sh --dev) ahead of it. Set here, not imported, so the lock
+# path never depends on which compositor imported which PATH.
+Environment=PATH=%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin
 Restart=on-failure
 RestartSec=2
 

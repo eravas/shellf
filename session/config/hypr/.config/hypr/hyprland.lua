@@ -31,6 +31,14 @@ hl.monitor({
 })
 
 
+-- ~/.local/bin first on PATH, for the binds and (Hyprland imports PATH into the systemd user
+-- manager) the user units: there `shellf` is install.sh --dev's shim when present, else
+-- /usr/bin/shellf. Every shellf call below is `shellf <subcommand>`, never a path in the tree.
+do
+    local home, path = os.getenv("HOME"), os.getenv("PATH") or ""
+    if home and not path:find(home .. "/.local/bin", 1, true) then hl.env("PATH", home .. "/.local/bin:" .. path) end
+end
+
 ---------------------
 ---- MY PROGRAMS ----
 ---------------------

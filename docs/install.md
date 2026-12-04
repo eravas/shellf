@@ -42,6 +42,32 @@ runs `pacman -Rns shellf-session shellf`. It leaves yay and AUR packages install
 them. It never touches what shellf writes (`~/.local/state/shellf`). `~/.config/shellf` holds
 only the config link.
 
+## Development mode: `install.sh --dev`
+
+For a machine that runs shellf from the live worktree (`~/.local/share/shellf-live`, moved by
+`scripts/promote`) instead of the package. The session configs call only
+`shellf <subcommand>` on PATH (`shellf lock`, `shellf ipc …`), never a path inside a tree, so
+the same configs serve both:
+
+```sh
+./install.sh --dev                    # dry run
+./install.sh --dev --apply            # link the configs and ~/.local/bin/shellf
+./install.sh --dev --remove --apply   # unlink both, put back what was moved aside
+```
+
+- `~/.local/bin/shellf` (from `session/dev/`) runs the worktree's `dist/shellf` with
+  `SHELLF_ROOT` set to it: the same subcommands as the packaged `/usr/bin/shellf`.
+- The same backup log and `--remove` as the packaged path. No packages, AUR or system steps:
+  `--dev --remove` never removes packages.
+- PATH: swayidle's unit sets `~/.local/bin` first itself (the lock path). hyprland.lua prepends
+  it to Hyprland's PATH, which Hyprland imports into the user manager. Mango's `env=` can't
+  prepend to an inherited PATH, so for a MangoWC session `~/.local/bin` must be on the login
+  PATH (ly sources `~/.bash_profile`). Until then mango's shellf binds fall back or do
+  nothing; the dry run says so.
+- Safe on the development machine. It replaces the live compositor configs with links to
+  the repository's copies (the originals are kept as `*.pre-shellf-<date>`), and Hyprland
+  reloads its config at once. Read the dry run first.
+
 ## The layers
 
 | layer | what | owned by | removal |
@@ -100,7 +126,7 @@ What a session must provide for it:
   degraded).
 - A user session with logind (lock, suspend, logout) and a session D-Bus.
 - Something that calls the lock: an idle daemon whose lock command is
-  `sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize` (swayidle's
+  `shellf lock || pidof swaylock || swaylock --daemonize` (swayidle's
   `lock` and `before-sleep`, or hypridle's `lock_cmd`), and keybinds that call
   `loginctl lock-session`, `shellf ipc call shellf launcher` and
   `shellf ipc call shellf popover notifications ''`.
