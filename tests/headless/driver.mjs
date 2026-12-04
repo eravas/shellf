@@ -7,6 +7,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { rows as popoverRows } from "../../presentation/common/popover.mjs";
 
 const REPO = process.env.REPO;
 const OUT = process.env.OUT;
@@ -1809,6 +1810,219 @@ async function lockScreen() {
   check("lock: the screen is unlocked at the end of the section", !near(px("lock-11-end"), BG) && !near(px("lock-11b"), [255, 0, 0]));
 }
 
+// ---- Stage 10a: one popover behaviour (presentation/common/PopoverBehavior.qml), two looks.
+// The dump's `popovers[]` carries the open popover's placement, focus and scroll (Bar.popoverInfo).
+const STICKS = ["sdf", "sdg", "sdh", "sdi", "sdj", "sdk", "sdl", "sdm", "sdn", "sdo", "sdp", "sdq"];   // enough sections to scroll
+const fkey = (a) => a.id + (a.arg !== undefined ? " " + JSON.stringify(a.arg) : "");
+const popInfo = (d) => d?.popovers.find((p) => p.output === "HEADLESS-1") ?? {};
+// The focusable buttons in order (section headers and disabled buttons can't take focus).
+const focusOrder = (c) => popoverRows(c.actions, c.detail.sections).filter((r) => r.action && r.action.enabled).map((r) => fkey(r.action));
+// Bounding box of what isn't the black Sway background, right of a left bar / left of a right one.
+function drawnBox(img, x0, x1) {
+  let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+  for (let y = 0; y < img.h; y++) for (let x = x0; x < x1; x++) {
+    const [r, g, b] = img.px(x, y);
+    if (r + g + b > 15) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+async function popoverLooks() {
+  const T = 56, H = 720;
+  const cfg = (look) => ({ bar: { edge: "left", thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 3000 },
+    power: { confirmMs: 6000 }, presentation: { default: look } });
+  for (const n of STICKS) fake(`add ${n} stick ${n.toUpperCase()}`);
+  for (const look of ["plain", "debug"]) {
+    const s = new Shell(`popover-${look}`, cfg(look), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    const open = (d) => popInfo(d).open ?? "";
+    let r = await s.until((d) => d.volume.state === "ok" && d.storage.detail.count === STICKS.length && d.power.state === "idle", 10000);
+    check(`${look} popover: instance settles (volume, ${STICKS.length} volumes)`, r.ms !== null, r.d ? `${r.d.volume.state} ${r.d.storage.detail.count}` : "no dump");
+    if (r.ms === null) { await s.quit(); continue; }
+    await sleep(500);
+
+    // Up/Down run the up/down roles (volume ±step); Esc closes.
+    ipc(s, "popover", "volume", "HEADLESS-1");
+    await s.until((d) => open(d) === "volume", 2000);
+    await sleep(400);
+    const lvl = parseInt(s.dump().volume.label);
+    key("Up");
+    r = await s.until((d) => parseInt(d.volume.label) === lvl + 5, 2000);
+    check(`${look} popover: Up runs the "up" role (volume +5)`, r.ms !== null, `${lvl} → ${r.d?.volume.label}`);
+    key("Down");
+    r = await s.until((d) => parseInt(d.volume.label) === lvl, 2000);
+    check(`${look} popover: Down runs the "down" role (volume −5)`, r.ms !== null, `→ ${r.d?.volume.label}`);
+    key("Escape");
+    r = await s.until((d) => open(d) === "", 2000);
+    check(`${look} popover: Esc closes`, r.ms !== null);
+
+    // Focus starts on the first button; when the action list changes (power's confirm), it
+    // goes back to the first (cancel), not to the slot it was in.
+    ipc(s, "popover", "power", "HEADLESS-1");
+    r = await s.until((d) => open(d) === "power" && popInfo(d).focus !== "", 2000);
+    const first = r.d ? focusOrder(r.d.power)[0] : "?";
+    check(`${look} popover: focus starts on the first enabled button`, r.ms !== null && popInfo(r.d).focus === first, `${popInfo(r.d).focus} (want ${first})`);
+    for (let i = 0; i < 4; i++) key("Tab");
+    r = await s.until((d) => popInfo(d).focus === "poweroff", 2000);
+    key("Return");
+    r = await s.until((d) => d.power.state === "confirm" && popInfo(d).focus !== "poweroff" && popInfo(d).focus !== "", 2000);
+    check(`${look} popover: action list changed → focus back to the first (cancel)`, r.ms !== null && popInfo(r.d).focus === focusOrder(r.d.power)[0]
+      && popInfo(r.d).focus === "cancel", `${popInfo(r.d).focus}`);
+    key("Escape");
+    r = await s.until((d) => open(d) === "" && d.power.state === "idle", 2000);
+    check(`${look} popover: Esc closes and the "dismiss" role cancels the confirm`, r.ms !== null, r.d?.power.state);
+
+    // Storage: one section per volume, taller than the output. Tab visits every enabled
+    // button in order, never a section header, and the focused one is always in view.
+    ipc(s, "popover", "storage", "HEADLESS-1");
+    r = await s.until((d) => open(d) === "storage" && popInfo(d).focus !== "", 2000);
+    await sleep(300);
+    const want = r.d ? focusOrder(r.d.storage) : [];
+    const pi = popInfo(r.d);
+    check(`${look} popover: storage is taller than the output and scrolls`, pi.contentHeight > pi.viewHeight && pi.height <= H && pi.scrollY === 0,
+      `content ${pi.contentHeight}, view ${pi.viewHeight}, window ${pi.height}, scroll ${pi.scrollY}`);
+    const seen = [pi.focus];
+    let allInView = pi.focusInView === true;
+    for (let i = 1; i < want.length; i++) {
+      key("Tab");
+      r = await s.until((d) => popInfo(d).focus !== seen[seen.length - 1], 2000);
+      seen.push(popInfo(r.d).focus);
+      allInView = allInView && popInfo(r.d).focusInView === true;
+    }
+    const end = popInfo(r.d);
+    shot(`popover-${look}-storage-scrolled`, "HEADLESS-1");
+    check(`${look} popover: Tab skips section headers (every enabled button in order)`, JSON.stringify(seen) === JSON.stringify(want),
+      `${seen.length}/${want.length}: ${seen.slice(0, 4).join(", ")}…`);
+    check(`${look} popover: scrolling keeps the focused button in view`, allInView && end.scrollY > 0, `last scroll ${end.scrollY}`);
+    sh("wtype", ["-s", "300", "-M", "shift", "-k", "Tab", "-m", "shift"]);
+    r = await s.until((d) => popInfo(d).focus === want[want.length - 2], 2000);
+    check(`${look} popover: Shift+Tab goes back one button`, r.ms !== null && popInfo(r.d).focusInView === true, popInfo(r.d ?? s.dump()).focus);
+    key("Escape");
+    await s.until((d) => open(d) === "", 2000);
+
+    // A click outside: closes, and the window under it gets nothing.
+    const rec = clickRecorder();
+    const vp = virtualPointer();
+    const mapped = await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${rec.pid},`), 8000);
+    await waitFor(() => /ready/.test(vp.out), 5000);
+    await sleep(500);
+    await vp.click(800, 400);
+    const p0 = rec.presses();
+    ipc(s, "popover", "volume", "HEADLESS-1");
+    await s.until((d) => open(d) === "volume", 2000);
+    await sleep(400);
+    await vp.click(800, 400);
+    r = await s.until((d) => open(d) === "", 2000);
+    await sleep(300);
+    check(`${look} popover: an outside click closes it and is consumed`, mapped !== null && p0 === 1 && r.ms !== null && rec.presses() === p0,
+      `${p0} → ${rec.presses()} presses, closed ${r.ms !== null}`);
+    rec.kill();
+    vp.stdin.end();
+
+    // Idle close: 30 s without input (once; the timer is common/ for both looks).
+    if (look === "plain") {
+      ipc(s, "popover", "volume", "HEADLESS-1");
+      await s.until((d) => open(d) === "volume", 2000);
+      await sleep(29000);
+      const still = open(s.dump()) === "volume";
+      r = await s.until((d) => open(d) === "", 3000);
+      check("popover: closes itself after 30 s without input", still && r.ms !== null, `open at 29 s: ${still}`);
+    }
+    const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+    check(`${look} popover: no unexpected warnings or errors in the log`, bad.length === 0, bad.slice(0, 5).join(" | "));
+    await s.quit();
+  }
+  for (const n of STICKS) fake(`remove ${n}`);
+}
+
+// expandFromAnchor (harness-only override): flush against the bar's inner edge, top at the
+// item's top, clamped to the output; checked in the dump and in pixels, both edges.
+async function popoverExpand() {
+  const W = 1280, H = 720, T = 56;
+  const cfg = (edge) => ({ bar: { edge, thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } });
+  const six = STICKS.slice(0, 6);
+  for (const n of six) fake(`add ${n} stick ${n.toUpperCase()}`);
+  const s = new Shell("popover-expand", cfg("left"), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_TEST_POPOVER_PLACEMENT: "expandFromAnchor" });
+  let r = await s.until((d) => d.volume.state === "ok" && d.power.state === "idle" && d.storage.detail.count === six.length, 10000);
+  if (!check("expand: instance settles", r.ms !== null)) { await s.quit(); return; }
+  await sleep(500);
+  for (const edge of ["left", "right"]) {
+    if (edge === "right") { s.writeConfig(cfg("right")); await s.until((d) => d.edge === "right", 3000); await sleep(800); }
+    // top, middle, bottom of the bar (clock is first; power is the last visible item), and
+    // storage with six volumes: low on the bar and tall, so the bottom clamp applies.
+    for (const name of ["clock", "volume", "power", "storage"]) {
+      ipc(s, "popover", name, "HEADLESS-1");
+      r = await s.until((d) => popInfo(d).open === name && popInfo(d).height > 0, 2000);
+      await sleep(500);
+      const pi = popInfo(s.dump());
+      const img = shot(`expand-${edge}-${name}`, "HEADLESS-1");
+      const box = edge === "left" ? drawnBox(img, T, W) : drawnBox(img, 0, W - T);
+      const wantTop = Math.max(0, Math.min(pi.anchor.y, H - pi.height));
+      const flush = edge === "left" ? box.minX === T : box.maxX === W - T - 1;
+      check(`expand ${edge} ${name}: flush against the bar, top at the item (clamped)`, r.ms !== null && pi.placement === "expandFromAnchor"
+        && pi.side === 0 && pi.top === wantTop && box.minY === wantTop && box.maxY === wantTop + pi.height - 1 && flush,
+        `anchor y ${pi.anchor?.y}, h ${pi.height}, top ${pi.top}, drawn x ${box.minX}..${box.maxX} y ${box.minY}..${box.maxY}`);
+      if (name === "storage") check(`expand ${edge}: a popover that would run off the bottom is clamped to the output`,
+        pi.anchor.y + pi.height > H && pi.height < H && box.maxY === H - 1, `anchor y ${pi.anchor.y} + ${pi.height} vs ${H}`);
+      ipc(s, "popover", name, "HEADLESS-1");
+      await s.until((d) => popInfo(d).open === "", 2000);
+    }
+  }
+  const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+  check("expand: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await s.quit();
+  for (const n of six) fake(`remove ${n}`);
+}
+
+// Dev-only (ONLY=popoverCompare BASE=<a checkout of main>): every popover in debug and plain,
+// from BASE's tree and from this one, compared pixel by pixel. Not in the suite (needs BASE).
+async function popoverCompare() {
+  const BASE = process.env.BASE;
+  if (!BASE || !existsSync(join(BASE, "shell.qml"))) { check("compare: BASE names a checkout", false, String(BASE)); return; }
+  const names = ["clock", "notifications", "launcher", "workspace", "layout", "volume", "microphone", "brightness", "battery",
+    "network", "bluetooth", "storage", "power", "tray", "polkit", "config"];
+  for (const n of STICKS) fake(`add ${n} stick ${n.toUpperCase()}`);
+  const shots = {};
+  // NEW=<tree> compares BASE with another tree (NEW=$BASE: the noise floor of the method).
+  for (const look of ["debug", "plain"]) for (const [tree, repo] of [["base", BASE], ["new", process.env.NEW || REPO]]) {
+    const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 }, presentation: { default: look } };
+    // One config path for both trees: the config popover shows it.
+    const s = new Shell(`cmp-${look}-${tree}`, cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined }, join(OUT, `cmp-${look}.config.json`), repo);
+    await s.until((d) => d.volume.state === "ok" && d.storage.detail.count === STICKS.length && d.network.state !== "loading", 10000);
+    await sleep(1500);
+    for (const name of names) {
+      ipc(s, "popover", name, "HEADLESS-1");
+      await s.until((d) => (d.popovers[0]?.open ?? "") === name, 2000);
+      await sleep(600);
+      shots[`${look}-${name}-${tree}`] = shot(`cmp-${look}-${name}-${tree}`, "HEADLESS-1");
+      if (name === "storage") {   // the long one, scrolled to its last button
+        for (let i = 0; i < 25; i++) key("Tab");
+        await sleep(400);
+        shots[`${look}-storage-scrolled-${tree}`] = shot(`cmp-${look}-storage-scrolled-${tree}`, "HEADLESS-1");
+      }
+      ipc(s, "popover", name, "HEADLESS-1");
+      await s.until((d) => (d.popovers[0]?.open ?? "") === "", 2000);
+    }
+    await s.quit();
+  }
+  for (const n of STICKS) fake(`remove ${n}`);
+  for (const look of ["debug", "plain"]) for (const name of [...names, "storage-scrolled"]) {
+    const a = shots[`${look}-${name}-base`], b = shots[`${look}-${name}-new`];
+    // The bar strip (x < 56) is reported apart: its clock can turn a minute between the runs.
+    // Text antialiasing varies a little between two instances of the same tree (BASE against
+    // itself: a few dozen pixels, every one under 32 levels a channel), so a pixel counts as
+    // different only past 40 levels.
+    let diff = 0, barDiff = 0, box = { x0: 1e9, y0: 1e9, x1: -1, y1: -1 };
+    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+      const p = a.px(x, y), q = b.px(x, y);
+      if ([0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= 40)) continue;
+      if (x < 56) { barDiff++; continue; }
+      diff++; box = { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) };
+    }
+    check(`compare ${look} ${name}: popover identical to BASE (tolerance 40)`, diff === 0,
+      (diff ? `${diff} px differ in ${box.x0},${box.y0}..${box.x1},${box.y1}` : "") + (barDiff ? ` (bar strip: ${barDiff} px)` : ""));
+  }
+}
+
 // Guards over the whole run: no power command reached a stub, no udevadm left behind.
 async function guards(udevBefore) {
   const hits = readdirSync(OUT).filter((f) => f.startsWith("stub-")).filter((f) => existsSync(join(OUT, f, "power-calls.log")));
@@ -1818,7 +2032,7 @@ async function guards(udevBefore) {
 }
 
 let UDEV_BEFORE = "0";
-const ONLY = { launcher, notificationsSaved, storage, lockScreen }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
+const ONLY = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverExpand, popoverCompare }[process.env.ONLY ?? ""];   // ONLY=launcher: one section, while developing
 Promise.resolve()
   .then(() => { UDEV_BEFORE = udevadmMonitors(); })
   .then(startStorageBus)
@@ -1828,6 +2042,8 @@ Promise.resolve()
   .then(controls)
   .then(stage3b)
   .then(plain)
+  .then(popoverLooks)
+  .then(popoverExpand)
   .then(missingTools)
   .then(notifications)
   .then(notificationsProbe)
