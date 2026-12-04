@@ -6,7 +6,9 @@
 #   /usr/bin/shellf              the wrapper (dist/shellf)
 #   /usr/lib/systemd/user/shellf.service
 #   /usr/share/doc/shellf/       README.md, config.md, config.example.json, architecture.md
-#   /usr/share/licenses/shellf/  LICENSE (LGPL-3.0), LICENSE-GPL (the GPL text it builds on)
+#   /usr/share/licenses/shellf/  LICENSE (LGPL-3.0), LICENSE-GPL (the GPL text it builds on),
+#                                OFL-GermaniaOne.txt (brut's vendored display font, also kept
+#                                beside the font in skins/brut/fonts/)
 # Writes nothing outside <destdir>. The one place that decides the layout: the PKGBUILD runs it,
 # and tests/scripts/package.sh checks its result.
 set -eu
@@ -15,7 +17,7 @@ SRC=$1; DEST=$2
 share=$DEST/usr/share/shellf
 install -Dm644 "$SRC/shell.qml" "$share/shell.qml"
 for dir in config contract model presentation skins; do
-    (cd "$SRC" && find "$dir" -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' -o -name '*.png' -o -name 'qmldir' \)) |
+    (cd "$SRC" && find "$dir" -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' -o -name '*.png' -o -name 'qmldir' -o -name '*.ttf' -o -name 'OFL.txt' \)) |
     while read -r f; do
         case "$f" in *.sh) mode=755 ;; *) mode=644 ;; esac
         install -Dm$mode "$SRC/$f" "$share/$f"
@@ -30,3 +32,4 @@ done
 for f in LICENSE LICENSE-GPL; do
     install -Dm644 "$SRC/$f" "$DEST/usr/share/licenses/shellf/$f"
 done
+install -Dm644 "$SRC/skins/brut/fonts/OFL.txt" "$DEST/usr/share/licenses/shellf/OFL-GermaniaOne.txt"

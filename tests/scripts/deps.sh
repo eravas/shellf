@@ -2,7 +2,8 @@
 # Keeps the packages' dependency lists current with what shellf's shipped code uses.
 #   tests/scripts/deps.sh [-v] [--tests]
 # Finds every program shellf runs, every D-Bus service it talks to, every QML module it
-# imports and every runtime file it reads from a package; maps each to its owning package
+# imports, every runtime file it reads from a package and every font a skin names (vendored
+# fonts excepted); maps each to its owning package
 # (pacman -Qo, read-only); then fails if
 #   - a package is in none of: shellf depends / optdepends / makedepends, shellf-session
 #     depends / optdepends, or BASE below, or
@@ -167,6 +168,19 @@ for r in "${RUNTIME[@]}"; do
     if grep -qF -- "$needle" "$src" 2>/dev/null; then printf 'file\t%s (%s)\t%s\n' "$file" "$src" "$file" >> "$T/items"
     else printf 'file\t%s: %s no longer has %s (update RUNTIME)\t?\n' "$file" "$src" "$needle" >> "$T/items"; fi
 done
+# Fonts a shipped skin names (Stage 10e; skins/*/tokens.json type.family): vendored in that
+# skin's fonts/ (nothing to install), else the installed file that provides the family, by
+# exact name (fc-list), then its package.
+for tj in skins/*/tokens.json; do
+    sk=$(dirname "$tj")
+    vend=$( [ -d "$sk/fonts" ] && find "$sk/fonts" -type f \( -name '*.ttf' -o -name '*.otf' \) -exec fc-scan --format '%{family}\n' {} \; 2>/dev/null | tr ',' '\n')
+    node -e 'const t=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for (const f of Object.values((t.type||{}).family||{})) console.log(f)' "$tj" 2>/dev/null | sort -u |
+    while read -r fam; do
+        if grep -qxF "$fam" <<<"$vend"; then continue; fi
+        file=$(fc-list --format '%{file}\n' ":family=$fam" 2>/dev/null | sort | head -1)
+        printf 'font\t%s (%s)\t%s\n' "$fam" "$tj" "${file:-?}"
+    done
+done >> "$T/items"
 resolve < "$T/items" | sort -u > "$T/used"
 
 fail=0
