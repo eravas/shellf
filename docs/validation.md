@@ -72,6 +72,14 @@ Always:
     have to list every type there). So: "not declared as singleton in qmldir" once, and
     "member not found on type FrameMeter" for each use (FrameProbe 2, shell.qml 4). The
     level, popover and in-bar changes add none.
+  - Stage 10d (47 → 35): `common/qmldir` declares the types in `common/` and FrameMeter as
+    a singleton, and static.sh passes it to qmllint (`-i`), which doesn't read a qmldir for
+    a file given by a relative path otherwise: the seven FrameMeter warnings go. The four
+    windows' views are Items now, their windows the hosts': the `PanelWindow` and
+    `margins.*` warnings of the eight old window files become those of `SecretDialog.qml`,
+    `LauncherWindow.qml` (2) and `NotificationPopups.qml`, the same kinds; and
+    `NotificationPopups.qml` reads the loader's item by name (`["layout"]`), as `QObject`
+    lacks it. Views are `var` in the hosts (they read the view's own properties).
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -416,6 +424,60 @@ Stage 10c specifics:
   widen, one narrow for the whole visit. `appearance.motion` reduced: the geometry never
   moves, it fades; none: no fade; both two resizes a cycle. The motion test includes
   scene-stub-inbar (its volume open and close is in-bar): nothing renders at rest after.
+
+Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 10b):
+- **Plain and debug unchanged** (dev-only, `ONLY=windowsCompare BASE=<a tree of a09d11a>`):
+  every state the tests reach, in debug and plain, from 10c's tree and this one, compared
+  pixel by pixel (tolerance 40 a channel, the bar strip apart): launcher empty, a query, a
+  query with a desktop action; storage prompt and wrong passphrase; polkit prompt, checking
+  and retry; popups normal, critical, stacked. Last run: 21 of 22 identical; debug's polkit
+  retry differed only by PAM's info line "(10 minutes left to unlock)": `nobody`'s faillock
+  count had risen between the two trees' runs, so the contract's `detail.info` differed, not
+  the view. The existing polkit (stand-in authority),
+  storage (fake UDisks2), launcher (fixtures) and notification (`notify-client.py`) checks
+  pass unchanged.
+- **The same behaviour against scene-stub's views** (`windowsSkinned`): those four sections
+  run again with every instance on scene-stub-inbar (its flat views for all four windows,
+  and in-bar expansion): keys, focus, outcomes at the stand-in authority and the fake
+  UDisks2, the popup mouse rules (now also a click on × and on an action button, found from
+  the view's `hitRole` areas in the dump), and the one-keyboard-owner rules: a polkit
+  request or a storage prompt closes the popover or collapses the expanded module, a storage
+  prompt closes the launcher, `shellf launcher` is refused during either.
+- **Secrets:** the typed polkit password, storage passphrases and the lock password appear in
+  no log, dump or IPC output, under plain and scene-stub. `secret-escape` (polkit, storage)
+  and `lock-escape` (lock) log every value their API and their own slot reach while a
+  secret is typed and after each state change; the test asserts the secret is in none.
+- **Fallbacks** (`windowsFallback`): a skin providing none of the four (scene-stub-ticking)
+  gets plain's view for each; `window-broken`: a launcher view that doesn't compile → plain's
+  for the launcher only (reason in `skin.windows` and `windows.launcher`), polkit keeps the
+  skin's; a card that compiles but can't be created (a required property no host gives) →
+  plain's at run time, reason in the dump.
+- **Widening timeout** (`widenTimeout`): the harness's Sway is stopped (SIGSTOP) while a
+  module is asked to open, for 1 s: the module didn't open, the bar is back to narrow, the
+  notice is in the dump and the log; after Sway resumes the bar is at its own width with
+  nothing expanded; the next open succeeds and clears the notice.
+- **Group frame, shadow, right edge** (`shadowFramesEdge`, `scene-stub-inbar-light`): the
+  bottom group's frame is around its regions (margin 3), under them, its colour in the gap
+  between two; it follows an expanding bottom module (up with the pushed regions, around
+  the panel) and returns after. Over the light background the pixel beside the open panel
+  darkens (232 → 185) while one far away doesn't. A right-edge bar keeps its regions at
+  the right while wide.
+- **Several active slots** (`activeSlots`, `SHELLF_WORKSPACE_FIXTURE`): two active slots on
+  one output, `slot` the focused one; a third becomes active live; plain, scene-stub and
+  scene-stub-inbar render it with no warnings.
+- **`compositor: "none"`** (`compositorNone`): the shell starts, workspace and layout are
+  unavailable, every other component works; then in-bar expansion, the lock screen and the
+  four windows' sections (on scene-stub-inbar) run again, all on compositor none.
+- **Storage repaint:** the exemption stays (1 repaint), now with a second pass where a stick
+  is shown. Traced further: both frames have no dirty item (`QT_LOGGING_RULES=
+  qt.quick.dirty=true`: `updateDirtyNodes` lists nothing) and no Wayland event comes before
+  them (`WAYLAND_DEBUG=client`): something asks the window for a frame without changing
+  anything; not found which.
+- **Memory** (on demand, not in the suite): `tests/memory/measure.sh [-r rounds] [-k skin]
+  [-e VAR=value] [-x launcher|expansion] label=commit…` is the one method for memory figures
+  from Stage 10d on (architecture, "Memory"). It measures commits (git archive), never the
+  working tree, in its own headless Sway with isolated inputs. Compare USS; PSS is reported
+  but moves between sessions.
 
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):
@@ -781,6 +843,28 @@ changes only in the dev instance's own `SHELLF_CONFIG`):
   `$XDG_RUNTIME_DIR/shellf/locked` (or the dev instance's `SHELLF_RUNTIME_DIR`) is still
   there; Hyprland shows its lockdead screen; starting the dev instance again locks at once.
   Only when you're at the machine.
+
+Stage 10d (dev instance as for 10c, `SHELLF_POLKIT=off SHELLF_NOTIFICATIONS=off` except
+where a check needs one; config `"appearance": {"skin": "scene-stub-inbar"}`):
+- **Storage unlock:** with a LUKS stick plugged in, open volume (in-bar), then run the
+  stick's Unlock from the storage module: the prompt takes the keyboard (type, Enter) and
+  the volume module collapses. Esc cancels.
+- **Launcher:** SUPER+SPACE is bound to the live shell; call the dev one with `qs ipc --pid
+  <pid> call shellf launcher` while a module is expanded: the module collapses, the
+  launcher has the keyboard; type, Enter launches.
+- **Popups** (`SHELLF_NOTIFICATIONS=on` only if mako/the live shell isn't the notification
+  server at the time; skip otherwise and say so): `notify-send a b` shows scene-stub's card at
+  the bar's edge on the focused output; expanding the notifications module hides it.
+- **Group frame:** open config (bottom group): the frame around brightness, power and
+  config grows up with them and wraps the panel; it returns after.
+- **Polkit** with shellf's agent: only if you turn hyprpolkitagent off for it; note it and
+  skip if not.
+- **Long uptime:** start `tests/live/uptime-sample.sh 6 ~/shellf-uptime.csv &` on the live
+  shell (read-only: it reads /proc of shellf.service's main process every 10 minutes) and
+  leave it a few hours; attach the CSV. Columns: time, pid, uptime_s, pss_kb, rss_kb,
+  rss_anon_kb, uss_kb, qt_sharers. A changed pid means the unit restarted.
+- **MangoWC** (once installed): the same list, plus several active tags on one output (the
+  workspace item shows the focused one; nothing errors).
 
 Later stages (listed now so they aren't forgotten):
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.
