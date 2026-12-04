@@ -1,9 +1,10 @@
 #!/bin/sh
 # The desktop-entry keys Quickshell's DesktopEntries doesn't expose: OnlyShowIn, NotShowIn,
 # TryExec (from the [Desktop Entry] group only). Prints "<id>\t<key>\t<value>" per key, plus
-# "<id>\tseen\t<dir>" and "<id>\tend\t" around each file, and "TryExecFound" 1/0 for every
-# TryExec. Directories in XDG order ($XDG_DATA_HOME, then $XDG_DATA_DIRS); the desktop id is
-# the path under applications/ with "/" → "-". model/apps.mjs keeps the first file per id.
+# "<id>\tseen\t<dir>" and "<id>\tend\t" around each file, "<id>\tfile\t<path>" (for Exec's %k),
+# and "TryExecFound" 1/0 for every TryExec. Directories in XDG order ($XDG_DATA_HOME, then
+# $XDG_DATA_DIRS); the desktop id is the path under applications/ with "/" → "-".
+# model/apps.mjs keeps the first file per id.
 # Read-only; bounded by the caller (Command).
 dirs="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 IFS=:
@@ -12,7 +13,7 @@ for d in $dirs; do
     [ -d "$d" ] || continue
     find -L "$d" -type f -name '*.desktop' -print0 2>/dev/null |
         xargs -0 -r awk -v base="$d" '
-            FNR == 1 { if (id != "") print id "\tend\t"; grp = ""; id = substr(FILENAME, length(base) + 2); gsub("/", "-", id); sub(/\.desktop$/, "", id); print id "\tseen\t" base }
+            FNR == 1 { if (id != "") print id "\tend\t"; grp = ""; id = substr(FILENAME, length(base) + 2); gsub("/", "-", id); sub(/\.desktop$/, "", id); print id "\tseen\t" base; print id "\tfile\t" FILENAME }
             /^\[/ { grp = $0; next }
             grp == "[Desktop Entry]" && /^(OnlyShowIn|NotShowIn|TryExec)=/ {
                 k = substr($0, 1, index($0, "=") - 1); print id "\t" k "\t" substr($0, index($0, "=") + 1) }

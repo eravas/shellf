@@ -1,9 +1,11 @@
 // Pure: desktop entries → the launcher's app list. Quickshell's DesktopEntries already masks
 // Hidden=true and leaves out NoDisplay=true, but doesn't expose OnlyShowIn, NotShowIn or
 // TryExec to QML. Those are read by lib/desktop-keys.sh and applied here.
+import { parseExec } from "./exec.mjs";
 
 // desktop-keys.sh output, one line each: "<id>\t<key>\t<value>". key: seen (the file exists,
-// value = its directory), OnlyShowIn, NotShowIn, TryExec, TryExecFound ("1"/"0").
+// value = its directory), file (its path, for Exec's %k), OnlyShowIn, NotShowIn, TryExec,
+// TryExecFound ("1"/"0").
 // Directories come in XDG order and the first file for an id wins, so keys from a file
 // that a higher-priority one overrides are dropped.
 export function parseKeys(text) {
@@ -12,7 +14,7 @@ export function parseKeys(text) {
     const [id, key, value = ""] = line.split("\t");
     if (!id || !key) continue;
     if (key === "seen") {
-      if (!(id in owner)) { owner[id] = value; out[id] = { onlyShowIn: [], notShowIn: [], tryExec: "", tryExecFound: true }; }
+      if (!(id in owner)) { owner[id] = value; out[id] = { onlyShowIn: [], notShowIn: [], tryExec: "", tryExecFound: true, file: "" }; }
       continue;
     }
     const e = out[id];
@@ -21,6 +23,7 @@ export function parseKeys(text) {
     else if (key === "NotShowIn") e.notShowIn = value.split(";").filter((s) => s);
     else if (key === "TryExec") e.tryExec = value;
     else if (key === "TryExecFound") e.tryExecFound = value === "1";
+    else if (key === "file") e.file = value;
     else if (key === "end") owner[id] = null;   // later files for this id are lower priority
   }
   return out;
@@ -67,17 +70,35 @@ export function execName(command) {
   return "";
 }
 
-// raw: plain copies of DesktopEntry fields. pending: a re-read of the keys is under way (the
-// list changed); entries the keys don't know yet are held back until it ends, so a new
-// OnlyShowIn=XFCE file never flashes into the list. → [{ id, name, genericName, comment, icon,
-// keywords, exec, terminal, command, workingDirectory, actions: [{ id, name, icon, command }] }]
+// The argv to run (Stage 10e): parsed here from the raw Exec (exec.mjs: the spec's escapes,
+// quoting and field codes, with %c, %k and %i filled), not taken from Quickshell's
+// DesktopEntry.command. If the Exec can't be parsed, Quickshell's command is used and
+// `execError` says why. → { command, execError }
+export function commandFor(execString, quickshellCommand, ctx) {
+  const qs = Array.isArray(quickshellCommand) ? quickshellCommand : [];
+  if (typeof execString !== "string" || execString === "") return { command: qs, execError: "" };
+  const r = parseExec(execString, ctx);
+  return r.error === "" ? { command: r.argv, execError: "" } : { command: qs, execError: r.error };
+}
+
+// raw: plain copies of DesktopEntry fields (execString, command …). pending: a re-read of the
+// keys is under way (the list changed); entries the keys don't know yet are held back until
+// it ends, so a new OnlyShowIn=XFCE file never flashes into the list. → [{ id, name,
+// genericName, comment, icon, keywords, exec, terminal, command, execError, workingDirectory,
+// actions: [{ id, name, icon, command, execError }] }]
 export function apps(raw, keys, desktops, pending = false) {
   return (raw ?? [])
-    .filter((a) => a.name && Array.isArray(a.command) && a.command.length > 0)
     .filter((a) => !(pending && !(a.id in keys)))
     .filter((a) => shown(keys[a.id], desktops))
-    .map((a) => Object.assign({}, a, {
-      exec: execName(a.command),
-      actions: (a.actions ?? []).filter((x) => x.name && Array.isArray(x.command) && x.command.length > 0),
-    }));
+    .map((a) => {
+      const file = (keys[a.id] ?? {}).file ?? "";
+      const main = commandFor(a.execString, a.command, { name: a.name, icon: a.icon, file });
+      const actions = (a.actions ?? []).map((x) => Object.assign({}, x,
+        commandFor(x.execString, x.command, { name: a.name, icon: x.icon || a.icon, file })));
+      return Object.assign({}, a, main, {
+        exec: execName(main.command),
+        actions: actions.filter((x) => x.name && x.command.length > 0),
+      });
+    })
+    .filter((a) => a.name && a.command.length > 0);
 }

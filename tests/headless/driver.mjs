@@ -1456,9 +1456,14 @@ function launcherFixture() {
   entry(sys, "override.desktop", ["Name=Override System", "Exec=alpha-app", "OnlyShowIn=XFCE;"]);
   entry(home, "override.desktop", ["Name=Override User", "Exec=alpha-app --user"]);   // the user's copy wins
   entry(join(sys, "sub"), "nested.desktop", ["Name=Nested App", "Exec=alpha-app --nested"]);
+  // Stage 10e: Exec parsed by shellf per the spec (%c, %k, %i filled; \s; quoting; %U gone).
+  entry(sys, "parity.desktop", ["Name=Parity App", "Icon=parity-icon",
+    'Exec=parity-app --name %c --file %k %i a\\sb "q \\\\"x\\\\"" "\\\\$HOME" %U']);
   for (const b of ["alpha-app", "termy-app"]) {
     writeFileSync(join(bin, b), `#!/bin/sh\necho "${b} $*" >> "\${SHELLF_STUB_DIR:?}/calls.log"\n`, { mode: 0o755 });
   }
+  // parity-app: one argument per line, bracketed, so spaces inside arguments show.
+  writeFileSync(join(bin, "parity-app"), `#!/bin/sh\n{ echo "parity-app"; for a in "$@"; do printf '[%s]\\n' "$a"; done; } >> "\${SHELLF_STUB_DIR:?}/parity.log"\n`, { mode: 0o755 });
   return { root, home, sys, bin };
 }
 
@@ -1468,7 +1473,7 @@ async function launcher() {
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_DATA_HOME: join(fx.root, "home"), XDG_DATA_DIRS: join(fx.root, "sys"),
     XDG_CURRENT_DESKTOP: "ShellfTest", PATH: `${fx.bin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
   const l = new Shell("launcher", cfg, env);
-  const want = ["alpha", "override", "sub-nested", "termy"];
+  const want = ["alpha", "override", "parity", "sub-nested", "termy"];
   const ids = (d) => d.launcher.actions.filter((a) => a.id === "launch" && !a.arg.action).map((a) => a.arg.id).sort();
   let r = await l.until((d) => d.launcher.state === "closed" && JSON.stringify(ids(d)) === JSON.stringify(want), 10000);
   check("launcher: settles closed with exactly the visible fixture apps (NoDisplay, Hidden, OnlyShowIn, NotShowIn, TryExec out; user copy wins; subdir id)",
@@ -1492,6 +1497,19 @@ async function launcher() {
   check("launcher: Enter launches the first result (field codes stripped) and closes", r.ms !== null && /^alpha-app $/m.test(stubText(l, "calls.log")),
     stubText(l, "calls.log").trim().split("\n").join(" | "));
   check("launcher: the launch went through systemd-run in its own scope", /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-alpha-[0-9a-f]+ --collect --quiet$/m.test(stubText(l, "calls.log")));
+
+  // Stage 10e: launch parity with fuzzel: the argv is shellf's parse of the raw Exec.
+  ipc(l, "launcher");
+  await l.until((d) => d.launcher.state === "open", 2000);
+  const pAns = inv(l, "launcher", "launch", { id: "parity" });
+  const readParity = () => { try { return readFileSync(join(l.stubDir, "parity.log"), "utf8"); } catch { return null; } };
+  await waitFor(() => readParity() !== null, 4000);
+  const pLog = readParity();
+  const wantArgs = ["--name", "Parity App", "--file", join(fx.sys, "parity.desktop"), "--icon", "parity-icon", "a", "b", 'q "x"', "$HOME"];
+  check("launcher: Exec parsed per the spec (%c %k %i filled, \\s splits, quotes and \\$ kept, %U gone), through its own scope",
+    pAns === "ok" && pLog === ["parity-app", ...wantArgs.map((x) => `[${x}]`), ""].join("\n")
+    && /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-parity-[0-9a-f]+ --collect --quiet$/m.test(stubText(l, "calls.log")),
+    JSON.stringify([pAns, pLog]));
 
   // A desktop action: a secondary entry, picked with Down.
   ipc(l, "launcher");

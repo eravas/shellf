@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { score, match, rank, TIER } from "../../contract/fuzzy.mjs";
 import * as launcher from "../../contract/launcher.mjs";
-import { parseKeys, shown, apps, execName } from "../../model/apps.mjs";
+import { parseKeys, shown, apps, execName, commandFor } from "../../model/apps.mjs";
 
 // A .desktop file → the shape model/apps.mjs produces (enough for ranking tests: the
 // [Desktop Entry] group, Exec split on spaces with field codes dropped, as Quickshell does).
@@ -254,4 +254,23 @@ test("execName: env assignments, paths, wrappers", () => {
   assert.equal(execName(["/home/u/Apps/Obsidian.AppImage"]), "Obsidian");
   assert.equal(execName([]), "");
   assert.equal(execName(undefined), "");
+});
+
+// Stage 10e: the command comes from the raw Exec (model/exec.mjs), not Quickshell's.
+test("apps: the command is parsed from execString, with %c %k %i filled from the entry", () => {
+  const keys = parseKeys("ed\tseen\t/usr/share/applications\ned\tfile\t/usr/share/applications/ed.desktop\ned\tend\t");
+  assert.equal(keys.ed.file, "/usr/share/applications/ed.desktop");
+  const [a] = apps([{ id: "ed", name: "Ed", icon: "ed-icon", execString: "ed --name %c %k %i %F", command: ["ed", "--name"],
+    actions: [{ id: "new", name: "New", icon: "", execString: "ed --new %U", command: ["ed", "--new"] }] }], keys, []);
+  assert.deepEqual(a.command, ["ed", "--name", "Ed", "/usr/share/applications/ed.desktop", "--icon", "ed-icon"]);
+  assert.equal(a.execError, "");
+  assert.deepEqual(a.actions[0].command, ["ed", "--new"]);
+  assert.equal(a.exec, "ed");
+});
+
+test("apps: an Exec that doesn't parse falls back to Quickshell's command and says why; nothing at all → left out", () => {
+  const r = commandFor('ed "unclosed', ["ed"], {});
+  assert.deepEqual(r.command, ["ed"]);
+  assert.match(r.execError, /unterminated quote/);
+  assert.equal(apps([{ id: "x", name: "X", execString: "%z", command: [] }], { x: { onlyShowIn: [], notShowIn: [], tryExec: "", tryExecFound: true, file: "" } }, []).length, 0);
 });
