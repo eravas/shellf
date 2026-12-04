@@ -349,3 +349,36 @@ this ("shellf owns the wallpaper"), but it becomes visible as soon as brut is th
 **Not validated (manual):** the lock on Hyprland and MangoWC with brut (idle lock, lid
 close, wrong then right password, crash takeover); the background on a real output, two
 outputs, fractional scale.
+
+## Milestone 6: brut becomes the default (stopped at the memory check)
+
+**Landed** (`482543b`)
+- **Defaults:** brut, with the light scheme. A config that names a skin keeps it.
+- **plain's missing-scheme note** is now information, not a warning.
+- **Fallbacks, headless:** an invalid brut falls back to plain, with the reason and config
+  `degraded`; a brut launcher view that doesn't compile gets plain's launcher only.
+- **Tests:**
+  - `brutDefault` 13/13, including nothing rendered at rest (collapsed, expanded, after
+    closing);
+  - the motion policy with brut, 27/27 for all skins.
+- **Docs:** requirements and architecture updated.
+
+**The motion test's inputs changed:** the motion-policy instances and the idle check now get
+an unreachable system bus, as `tests/memory/measure.sh` already does. With the host's real
+NetworkManager, brut's network row repaints whenever the Wi-Fi signal changes: about 5 times
+in 30 s here, which is data, not motion. Plain shows the SSID, which doesn't change.
+
+**Stop item: memory.** `tests/memory/measure.sh -r 3`, at `482543b`:
+
+| skin | USS (MB) | PSS (MB) | RSS (MB) |
+|---|---|---|---|
+| plain | 81.5 [81.0–81.7] | 119.8 | 269.0 |
+| brut | 110.2 [108.4–112.9] | 149.1 | 299.7 |
+
+brut costs +28.7 MB USS, over the brief's 25 MB limit. Not broken down yet; the likely cause
+is in docs/architecture.md, "Memory". Milestone 6's docs pass and milestone 7 wait for the
+owner.
+
+**Owner's step on the Inspiron:** keep compact with `{ "bar": { "compact": true } }` in
+`~/.config/shellf/config.json`. There's no such file today; I didn't create one, because the
+live shell reads it.

@@ -1416,6 +1416,14 @@ Private_Dirty), and how many processes map libQt6Quick.
   wider spread with this skin, the means 80.0 and 79.5): no difference. With
   `SHELLF_FRAME_METER=1` 10d reads 81.2 / 131.7 / 268.2: FrameMeter costs nothing measurable
   even on, and off no probe connects to anything.
+- **Stage 10e, brut vs plain at idle** (`482543b`, one session, three rounds each, 1920×1080
+  headless; MB, mean [min–max]): plain USS 81.5 [81.0–81.7], PSS 119.8, RSS 269.0; brut USS
+  110.2 [108.4–112.9], PSS 149.1, RSS 299.7. brut costs **+28.7 MB USS**, over the brief's
+  25 MB limit (a stop item; the owner decides). Not yet broken down. *Inference:* most of it
+  is brut's background surface, a full-screen window on every output (scene-stub's added
+  about 7 MB in Stage 10b at a smaller size; at 1920×1080 one 32-bit buffer is 8.3 MB and a
+  window holds two or three), then the fonts (two Plex families and Germania One) and the
+  Shapes icons.
 - **Around an in-bar expansion** (scene-stub-inbar, its panel in the debug look; per module
   before, 3 s open, 10 s after the close; two rounds): open adds 0.1–3.4 MB USS (volume
   most, +3.3/+3.4: the first expansion of the session), the first close leaves 0.1–2.5 MB
