@@ -7,8 +7,8 @@
 
 export const SECTIONS = {
   bar: "The bar: one per screen, on the left or right edge.",
-  presentation: "How each component is drawn. plain uses the plain skin; debug is the plain-text fallback every component keeps.",
-  appearance: "The plain skin's look.",
+  presentation: "How each component is drawn. skin uses the active skin (appearance.skin); debug is the plain-text fallback every component keeps.",
+  appearance: "Which skin draws the shell, and the plain skin's colour scheme.",
   compositor: "Which compositor back end reads workspaces.",
   workspaces: "The workspace indicator.",
   clock: "The clock (ticks once a minute, on the minute).",
@@ -29,8 +29,10 @@ export const SECTIONS = {
 export const KEYS = {
   "bar.edge": { allowed: '"left" or "right"', text: "The screen edge the bar sits on." },
   "bar.thickness": { allowed: "8–400 (px)", text: "The bar's width." },
-  "presentation.default": { allowed: '"plain", "debug" or "real"', text: "The presentation for every component. plain falls back to debug when its skin can't be read; real falls back to debug until real/ files exist." },
-  "presentation.overrides": { allowed: 'an object: component name → "plain", "debug" or "real"', text: 'Per-component exceptions, e.g. { "clock": "debug" }.' },
+  "bar.compact": { allowed: "true or false", text: "Start with the bar compact (the skin's compact thickness). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved." },
+  "presentation.default": { allowed: '"skin" or "debug" ("plain" is accepted as an old name for "skin", with a notice)', text: "The presentation for every component. skin falls back to debug when no skin is usable." },
+  "presentation.overrides": { allowed: 'an object: component name → "skin" or "debug"', text: 'Per-component exceptions, e.g. { "clock": "debug" }.' },
+  "appearance.skin": { allowed: 'a skin name (lowercase), e.g. "plain"', text: "Reads skins/<skin>/skin.json. If the skin is unusable (bad manifest, a QML module it needs is missing, a file fails to load), its manifest's fallback is tried, then plain, then debug; each step shows in the config item at level notice." },
   "appearance.scheme": { allowed: 'a scheme name (lowercase), e.g. "dark"', text: "Reads skins/plain/tokens-<scheme>.json; a missing file falls back to dark." },
   "compositor": { allowed: '"auto", "hyprland" or "ext-workspace"', text: "auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway)." },
   "workspaces.count": { allowed: "1–20", text: "How many workspace slots the indicator shows." },
@@ -56,6 +58,7 @@ export const KEYS = {
   "polkit.enabled": { allowed: "true or false", text: "shellf's own polkit agent. Off by default: an external agent (hyprpolkitagent) keeps working through a shell crash or reload." },
   "polkit.timeoutMs": { allowed: "2000–600000 (ms)", text: "One password prompt waits this long, then the request is cancelled." },
   "storage.automount": { allowed: "true or false", text: "Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own." },
+  "lock.transitionMaxMs": { allowed: "0–3000 (ms; outside values are clamped, with a notice)", text: "How long a skin's lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one." },
   "lock.fallback": { allowed: "a command (list of strings)", text: "The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service)." },
   "deadlines.serviceReadyMs": { allowed: "100–120000 (ms)", text: "How long a service may take to answer at start before it is shown as unavailable." },
   "deadlines.processMs": { allowed: "100–120000 (ms)", text: "The default bound on one helper process (busctl, gdbus, hyprctl …)." },

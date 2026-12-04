@@ -13,6 +13,9 @@ import Quickshell
 Column {
     id: root
     required property var contract
+    // Host → view (Bar.qml, the region protocol): set and kept current by the host.
+    property bool compact: false
+    property string edge: "left"
     required property var barWindow
     required property var skin
     readonly property var t: skin.tokens
@@ -27,8 +30,8 @@ Column {
         width: root.width
         Component.onCompleted: setSource("PlainItem.qml", { contract: root.contract, width: root.width, skin: root.skin, bar: root.barWindow })
     }
-    readonly property bool hiddenBySkin: root.vols.length === 0 && root.contract.state === "empty"
-    visible: !hiddenBySkin
+    readonly property bool hidden: root.vols.length === 0 && root.contract.state === "empty"
+    visible: !hidden
 
     Repeater {
         model: root.vols

@@ -10,6 +10,9 @@ import QtQuick
 Column {
     id: root
     required property var contract
+    // Host → view (Bar.qml, the region protocol): set and kept current by the host.
+    property bool compact: false
+    property string edge: "left"
     required property var barWindow   // the PanelWindow; the menu is placed relative to it
     required property var skin
     readonly property var t: skin.tokens
@@ -25,8 +28,8 @@ Column {
         width: root.width
         Component.onCompleted: setSource("PlainItem.qml", { contract: root.contract, width: root.width, skin: root.skin })
     }
-    readonly property bool hiddenBySkin: root.items.length === 0 && root.contract.state === "empty"
-    visible: !hiddenBySkin
+    readonly property bool hidden: root.items.length === 0 && root.contract.state === "empty"
+    visible: !hidden
 
     Repeater {
         model: root.items

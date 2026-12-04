@@ -5,15 +5,15 @@ cd "$(dirname "$0")/.." || exit 2
 fail=0
 say() { printf '%s\n' "$*"; }
 
-# Layer check: presentation reads Contract objects only.
-hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager)|"[^"]*model[/"])' presentation/ || true)
-if [ -n "$hits" ]; then say "FAIL layer: presentation imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer"; fi
+# Layer check: presentation, and every skin (shipped or test), reads Contract objects only.
+hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager)|"[^"]*model[/"])' presentation/ skins/ tests/skins/ || true)
+if [ -n "$hits" ]; then say "FAIL layer: presentation or a skin imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer (presentation, skins/, tests/skins/)"; fi
 
 # presentation/common/ (Stage 10a) is behaviour shared by every look: it imports no skin or
 # look (debug, plain, real, skins/, skin.mjs), and has no colours or type sizes of its own.
 hits=$(grep -rnE '^\s*import\s+"[^"]*(debug|plain|real|skin|model)[^"]*"' presentation/common/ || true)
 if [ -n "$hits" ]; then say "FAIL layer: presentation/common imports a look, a skin or model/:"; say "$hits"; fail=1; else say "ok   layer (common/ imports no look or skin)"; fi
-hits=$(grep -rnE '"#[0-9A-Fa-f]{3,8}"|Qt\.(rgba|hsla|hsva|color)\(|color:\s*"|pixelSize|skins/' presentation/common/ || true)
+hits=$(grep -rnE '"#[0-9A-Fa-f]{3,8}"|Qt\.(rgba|hsla|hsva|color)\(|color:\s*"|pixelSize|skins/' presentation/common/ | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL layer: presentation/common has a colour, a type size or a skin path:"; say "$hits"; fail=1; else say "ok   layer (common/ has no colours or sizes)"; fi
 
 # Pure modules: no Qt.*, no QML imports, no object spread (Qt 6.12's QML engine rejects it).
@@ -30,10 +30,15 @@ if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:";
 # Lock screen (Stage 8): its presentation reads nothing from notifications, and never unlocks
 # by itself (only the model does, on PAM's Success; WlSessionLock follows the contract).
 lockfiles="presentation/LockScreen.qml presentation/debug/LockDebug.qml presentation/plain/LockPlain.qml"
+# Skins (Stage 10b): a lock view may delay an unlock (host.releaseUnlock), never cause one, so
+# no skin file may touch the session lock, its `locked`, or the unlock action at all.
+skinqml=$(find skins tests/skins presentation/plain presentation/debug -name '*.qml')
 hits=$(grep -niE 'notification' $lockfiles || true)
 if [ -n "$hits" ]; then say "FAIL lock: the lock screen mentions notifications:"; say "$hits"; fail=1; else say "ok   lock (no notification content on the lock screen)"; fi
 hits=$(grep -nE '\.unlock\(|locked\s*=\s*false|"unlock"' $lockfiles || true)
 if [ -n "$hits" ]; then say "FAIL lock: the lock presentation unlocks by itself:"; say "$hits"; fail=1; else say "ok   lock (presentation never unlocks)"; fi
+hits=$(grep -nE '\.unlock\(|\blocked\s*[:=]|"unlock"|SessionLock|\barmed\s*=|\bheld\s*[:=]' $skinqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then say "FAIL lock: a skin touches the session lock (only host.releaseUnlock() is allowed):"; say "$hits"; fail=1; else say "ok   lock (no skin can set locked or unlock)"; fi
 
 # Unit tests.
 if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then

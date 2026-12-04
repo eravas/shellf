@@ -19,22 +19,24 @@ The bar: one per screen, on the left or right edge.
 |---|---|---|---|
 | `bar.edge` | `"left"` | "left" or "right" | The screen edge the bar sits on. |
 | `bar.thickness` | `56` | 8–400 (px) | The bar's width. |
+| `bar.compact` | `false` | true or false | Start with the bar compact (the skin's compact thickness). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
 
 ## `presentation`
 
-How each component is drawn. plain uses the plain skin; debug is the plain-text fallback every component keeps.
+How each component is drawn. skin uses the active skin (appearance.skin); debug is the plain-text fallback every component keeps.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `presentation.default` | `"plain"` | "plain", "debug" or "real" | The presentation for every component. plain falls back to debug when its skin can't be read; real falls back to debug until real/ files exist. |
-| `presentation.overrides` | `{}` | an object: component name → "plain", "debug" or "real" | Per-component exceptions, e.g. { "clock": "debug" }. |
+| `presentation.default` | `"skin"` | "skin" or "debug" ("plain" is accepted as an old name for "skin", with a notice) | The presentation for every component. skin falls back to debug when no skin is usable. |
+| `presentation.overrides` | `{}` | an object: component name → "skin" or "debug" | Per-component exceptions, e.g. { "clock": "debug" }. |
 
 ## `appearance`
 
-The plain skin's look.
+Which skin draws the shell, and the plain skin's colour scheme.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
+| `appearance.skin` | `"plain"` | a skin name (lowercase), e.g. "plain" | Reads skins/<skin>/skin.json. If the skin is unusable (bad manifest, a QML module it needs is missing, a file fails to load), its manifest's fallback is tried, then plain, then debug; each step shows in the config item at level notice. |
 | `appearance.scheme` | `"dark"` | a scheme name (lowercase), e.g. "dark" | Reads skins/plain/tokens-<scheme>.json; a missing file falls back to dark. |
 
 ## `compositor`
@@ -159,6 +161,7 @@ The session lock.
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `lock.fallback` | `["swaylock"]` | a command (list of strings) | The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service). |
+| `lock.transitionMaxMs` | `0` | 0–3000 (ms; outside values are clamped, with a notice) | How long a skin's lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one. |
 
 ## `deadlines`
 

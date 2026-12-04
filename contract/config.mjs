@@ -1,11 +1,14 @@
 import { make, loading } from "./shape.mjs";
 
 // input: { status: "loading" | "missing" | "parseError" | "ok", path, parseError,
-//          errors: [{ key, message }], usingLastGood }
+//          errors: [{ key, message }], usingLastGood,
+//          notices: [{ key, message }] (accepted, but worth saying: an old name, a clamp, a
+//          skin that fell back) }
+// State notice: the file is fine but there is something to say (level notice).
 export function derive(input) {
   if (!input || input.status === "loading") return loading();
-  const base = { path: input.path, keyErrors: input.errors ?? [] };
-  if (input.status === "missing") return make("absent", "normal", "cfg", Object.assign({}, base, { source: "defaults" }));
+  const base = { path: input.path, keyErrors: input.errors ?? [], notices: input.notices ?? [] };
+  if (input.status === "missing" && base.notices.length === 0) return make("absent", "normal", "cfg", Object.assign({}, base, { source: "defaults" }));
   if (input.status === "parseError") {
     const using = input.usingLastGood ? "using last good config" : "using defaults";
     return make("error", "warning", "cfg!", Object.assign({}, base, { source: input.usingLastGood ? "lastGood" : "defaults",
@@ -15,5 +18,7 @@ export function derive(input) {
     return make("error", "warning", "cfg!", Object.assign({}, base, { source: "file",
       error: base.keyErrors.map((e) => `${e.key}: ${e.message}`).join("; ") }));
   }
-  return make("ok", "normal", "cfg", Object.assign({}, base, { source: "file" }));
+  const source = input.status === "missing" ? "defaults" : "file";
+  if (base.notices.length > 0) return make("notice", "notice", "cfg", Object.assign({}, base, { source }));
+  return make("ok", "normal", "cfg", Object.assign({}, base, { source }));
 }

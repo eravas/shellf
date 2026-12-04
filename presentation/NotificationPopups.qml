@@ -30,7 +30,7 @@ Scope {
         }
     }
     LazyLoader {
-        active: root.any && root.mode === "plain"
+        active: root.any && root.mode === "skin"
         NotificationsPlain {
             contract: root.contract
             edge: root.edge

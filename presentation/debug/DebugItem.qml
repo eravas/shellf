@@ -10,6 +10,9 @@ import QtQuick
 Item {
     id: root
     required property var contract
+    // Host → view (Bar.qml, the region protocol): set and kept current by the host.
+    property bool compact: false
+    property string edge: "left"
     property var bar: null   // the Bar, for the popover; null when embedded (TrayDebug)
 
     readonly property string marker: ({ normal: "", notice: "*", warning: "!", critical: "!!" })[contract.level] ?? "?"

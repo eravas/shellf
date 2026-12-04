@@ -1,0 +1,188 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "common/skinmanifest.mjs" as SM
+
+// Picks the active skin and says why. For `requested` (appearance.skin) and then along the
+// fallback chain (skinmanifest.mjs resolveChain), a skin is usable only if:
+//   its skins/<name>/skin.json is found and valid (and layout.json, if it has one),
+//   every module in requires.qmlModules imports (a throwaway object importing it is created:
+//     a missing module, or one whose plugin can't load, throws; see API notes),
+//   every QML file it declares compiles (Qt.createComponent; nothing is instantiated),
+//   and its data object, if it declares one, comes up with ok (plain: its token files).
+// Each step is logged and kept in `chain`; `notices` feeds the config contract. The chain is
+// worked out once when `enabled` turns on (the config has been read) and again when
+// `requested` changes. Skins are searched in the shipped skins/ and then in the directories
+// of SHELLF_SKIN_DIRS (colon-separated; the tests' skins).
+// Knows no skin: everything skin-specific comes from the manifest and the skin's files.
+Scope {
+    id: root
+    required property string requested
+    required property string scheme
+    property bool enabled: false
+
+    readonly property var searchDirs: [Qt.resolvedUrl("../skins/").toString().replace(/^file:\/\//, "")]
+        .concat((Quickshell.env("SHELLF_SKIN_DIRS") ?? "").split(":").filter(d => d !== "").map(d => d.endsWith("/") ? d : d + "/"))
+
+    property bool resolved: false
+    property string active: "debug"        // a skin name, or "debug" when the chain ended there
+    property var chain: []                  // [{ skin, ok, reason }]
+    property var notices: []                // strings, for the config contract
+    property var warnings: []               // the active manifest's (switcher)
+    property var manifest: null             // the active skin's, validated (skinmanifest.mjs)
+    property var layout: SM.DEFAULT_LAYOUT
+    property string qmlDir: ""              // file URL of the active skin's QML, trailing /
+    property var skinData: null             // the active skin's data object (plain: Skin.qml)
+    // The lock view's skin: the active one if it provides lock, else plain (if usable).
+    property var lockSkin: null             // { name, url, data } or null (debug)
+    // Plain's data (tokens), for the windows that aren't skin surfaces yet (polkit dialog,
+    // storage unlock, launcher, notification popups): plain's look or debug, whatever skin is
+    // active. `ok` false when plain is unusable.
+    property var plainData: ({ ok: false, tokens: null, icons: ({}), error: "" })
+
+    // Usable right now: a skin is active and its data (if any) still says ok. Plain's token
+    // files are watched; if they break while running, every view goes debug, as before.
+    readonly property bool ok: active !== "debug" && (skinData === null || skinData.ok !== false)
+    readonly property string error: skinData && skinData.error !== undefined ? skinData.error : ""
+
+    function provides(surface) { return ok && manifest !== null && manifest.provides.includes(surface); }
+    function fileUrl(key) {
+        const f = manifest && manifest.files[key];
+        return f ? qmlDir + f : "";
+    }
+    // The skin's view of one component: its own file (files.items) or the generic one.
+    function itemUrl(name) {
+        const own = manifest && manifest.files.items[name];
+        return own ? qmlDir + own : fileUrl("item");
+    }
+    function ownItem(name) { return !!(manifest && manifest.files.items[name]); }
+
+    Component {
+        id: fileComp
+        FileView { blockLoading: true; printErrors: false }
+    }
+    // Reads a file synchronously; "" when it's missing or empty.
+    function read(path) {
+        const f = fileComp.createObject(root, { path }) as FileView;
+        const t = f.text();
+        f.destroy();
+        return t;
+    }
+    // A QML module is importable if an object importing it can be created. The name is
+    // validated by skinmanifest.mjs first, so nothing else reaches the generated source.
+    function hasModule(m) {
+        try {
+            const o = Qt.createQmlObject(`import ${m}\nimport QtQml\nQtObject {}`, root, `skin-module-probe:${m}`);
+            o.destroy();
+            return "";
+        } catch (e) {
+            return e.qmlErrors && e.qmlErrors.length > 0 ? e.qmlErrors[0].message : String(e);
+        }
+    }
+    function compileError(url) {
+        const c = Qt.createComponent(url, Component.PreferSynchronous);
+        if (c.status === Component.Ready) return "";
+        return c.status === Component.Error ? c.errorString().trim().split("\n")[0] : "did not load synchronously";
+    }
+
+    // One skin, all checks. Returns { ok, reason, fallback, manifest, layout, qmlDir, data }.
+    // A data object is created only for a skin that passed everything else, and kept only
+    // if that skin becomes active (or is plain, for the lock); otherwise destroyed.
+    property var probed: ({})
+    function probe(name) {
+        if (probed[name]) return probed[name];
+        const r = probeUncached(name);
+        const p = Object.assign({}, probed);
+        p[name] = r;
+        probed = p;
+        return r;
+    }
+    function probeUncached(name) {
+        const dir = searchDirs.find(d => root.read(`${d}${name}/skin.json`) !== "");
+        if (dir === undefined) return { ok: false, reason: `no skin named "${name}" (searched ${searchDirs.join(", ")})` };
+        let raw;
+        try { raw = JSON.parse(read(`${dir}${name}/skin.json`)); } catch (e) { return { ok: false, reason: `skin.json: ${e.message}` }; }
+        const fallback = raw && typeof raw.fallback === "string" ? raw.fallback : "";
+        const v = SM.validateManifest(raw, name);
+        if (!v.ok) return { ok: false, fallback, reason: `skin.json: ${v.errors.slice(0, 3).join("; ")}` };
+        const m = v.manifest;
+        let layout = SM.DEFAULT_LAYOUT;
+        const lt = read(`${dir}${name}/layout.json`);
+        if (lt !== "") {
+            let lraw;
+            try { lraw = JSON.parse(lt); } catch (e) { return { ok: false, fallback, reason: `layout.json: ${e.message}` }; }
+            const lv = SM.validateLayout(lraw);
+            if (!lv.ok) return { ok: false, fallback, reason: `layout.json: ${lv.errors.slice(0, 3).join("; ")}` };
+            layout = lv.layout;
+        }
+        for (const mod of m.modules) {
+            const why = hasModule(mod);
+            if (why !== "") return { ok: false, fallback, reason: `QML module ${mod} unavailable: ${why}` };
+        }
+        const qmlDir = `file://${dir}${name}/${m.qml === "." ? "" : m.qml + "/"}`;
+        const files = Object.entries(m.files).filter(([k]) => k !== "items").map(([, f]) => f).concat(Object.values(m.files.items));
+        for (const f of files) {
+            const why = compileError(qmlDir + f);
+            if (why !== "") return { ok: false, fallback, reason: `${f} fails to load: ${why}` };
+        }
+        let data = null;
+        if (m.files.data) {
+            data = Qt.createComponent(qmlDir + m.files.data).createObject(root, { scheme: root.scheme });
+            if (!data) return { ok: false, fallback, reason: `${m.files.data}: could not be created` };
+            if (data["ok"] === false) {
+                const why = data["error"] || "its data is unusable";
+                data.destroy();
+                return { ok: false, fallback, reason: why };
+            }
+        }
+        return { ok: true, reason: "", fallback, manifest: m, layout, qmlDir, data, warnings: v.warnings };
+    }
+
+    function resolve() {
+        for (const p of Object.values(probed)) if (p.data) p.data.destroy();
+        probed = ({});
+        const c = SM.resolveChain(requested, probe);
+        for (const s of c.steps) {
+            if (s.ok) console.info(`shellf skin: ${s.skin}: usable`);
+            else console.warn(`shellf skin: ${s.skin}: ${s.reason}`);
+        }
+        const a = c.active === "debug" ? null : probed[c.active];
+        manifest = a ? a.manifest : null;
+        layout = a ? a.layout : SM.DEFAULT_LAYOUT;
+        qmlDir = a ? a.qmlDir : "";
+        skinData = a ? a.data : null;
+        warnings = a ? a.warnings : [];
+        for (const w of warnings) console.warn(`shellf skin: ${c.active}: ${w}`);
+        const pl = probe("plain");
+        const lk = a && a.manifest.provides.includes("lock") ? a : pl;
+        lockSkin = lk.ok && lk.manifest.provides.includes("lock") ? { name: lk.manifest.name, url: lk.qmlDir + lk.manifest.files.lock, data: lk.data, options: lk.manifest.options } : null;
+        plainData = pl.ok && pl.data ? pl.data : ({ ok: false, tokens: null, icons: ({}), error: pl.reason || "plain unusable" });
+        // Data objects of skins that aren't in use are let go.
+        for (const p of Object.values(probed)) if (p.data && p !== a && p !== lk && p !== pl) p.data.destroy();
+        chain = c.steps;
+        notices = SM.chainNotices(c).concat(warnings.map(w => `skin "${c.active}": ${w}`));
+        active = c.active;
+        resolved = true;
+        console.info(`shellf skin: active ${active}`);
+    }
+
+    onEnabledChanged: if (enabled) resolve()
+    onRequestedChanged: if (enabled) resolve()
+    onSchemeChanged: {
+        if (!enabled) return;
+        if (skinData && skinData.scheme !== undefined) skinData.scheme = scheme;
+        for (const d of [lockSkin ? lockSkin.data : null, plainData])
+            if (d && d !== skinData && d.scheme !== undefined && d.scheme !== scheme) d.scheme = scheme;
+    }
+    Component.onCompleted: if (enabled) resolve()
+
+    function snapshot() {
+        return {
+            requested, active, ok, error, chain, notices,
+            provides: manifest ? manifest.provides : [], lock: lockSkin ? lockSkin.name : "debug",
+            layout: layout.groups.map(g => `${g.name}: ${g.components.join(",")}`),
+        };
+    }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "plain",
+  "version": 1,
+  "provides": ["bar", "lock"],
+  "requires": { "qmlModules": ["QtQuick", "QtQuick.Effects", "Quickshell"] },
+  "qml": "../../presentation/plain",
+  "files": {
+    "item": "PlainItem.qml",
+    "items": { "tray": "TrayPlain.qml", "storage": "StoragePlain.qml" },
+    "popover": "PlainPopover.qml",
+    "lock": "LockPlain.qml",
+    "data": "Skin.qml"
+  }
+}

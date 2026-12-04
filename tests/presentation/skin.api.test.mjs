@@ -1,0 +1,147 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { validateManifest, validateLayout, resolveChain, chainNotices, barGeometry, COMPONENTS, DEFAULT_LAYOUT } from "../../presentation/common/skinmanifest.mjs";
+import { stack, order } from "../../presentation/common/regions.mjs";
+import { direction } from "../../presentation/common/transitions.mjs";
+
+const ROOT = new URL("../../", import.meta.url).pathname;
+const json = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
+const good = { name: "x", version: 1, provides: ["bar"], files: { item: "Item.qml" } };
+const m = (o) => Object.assign({}, good, o);
+
+test("manifest: a minimal one is filled in", () => {
+  const r = validateManifest(good, "x");
+  assert.equal(r.ok, true, r.errors.join("; "));
+  assert.deepEqual(r.manifest.modules, []);
+  assert.equal(r.manifest.qml, ".");
+  assert.equal(r.manifest.fallback, "");
+  assert.deepEqual(r.manifest.bar, { thickness: { expanded: null, compact: null }, ground: "self" });
+});
+
+test("manifest: each kind of error is reported", () => {
+  const bad = (o, re, dir = "x") => {
+    const r = validateManifest(o, dir);
+    assert.equal(r.ok, false);
+    assert.ok(r.errors.some((e) => re.test(e)), `${re} not in ${JSON.stringify(r.errors)}`);
+  };
+  bad(null, /JSON object/);
+  bad(m({ version: 2 }), /version must be 1/);
+  bad(m({ name: "y" }), /does not match its directory/);
+  bad(m({ name: "Bad Name" }), /name must be/);
+  bad(m({ provides: [] }), /non-empty/);
+  bad(m({ provides: ["bar", "dock"] }), /unknown surface "dock"/);
+  bad(m({ provides: ["bar", "lock"] }), /files.lock is missing/);
+  bad(m({ requires: { qmlModules: ["QtQuick3D; rm -rf"] } }), /QML module names/);
+  bad(m({ requires: { qmlModules: ["Qt\nimport X"] } }), /QML module names/);
+  bad(m({ requires: { other: 1 } }), /requires: unknown key/);
+  bad(m({ fallback: "x" }), /names the skin itself/);
+  bad(m({ qml: "/abs/path" }), /relative directory/);
+  bad(m({ files: { item: "../Item.qml" } }), /files.item must be a .qml file name/);
+  bad(m({ files: { item: "Item.qml", items: { nosuch: "A.qml" } } }), /unknown component "nosuch"/);
+  bad(m({ bar: { thickness: { compact: 2 } } }), /compact must be an integer/);
+  bad(m({ bar: { ground: "background" } }), /needs provides background/);
+  bad(m({ colour: "red" }), /unknown key "colour"/);
+});
+
+test("manifest: switcher is a warning, not an error; versions and dotted modules are accepted", () => {
+  const r = validateManifest(m({ provides: ["bar", "switcher"], requires: { qmlModules: ["QtQuick 2.15", "QtQuick3D.Helpers"] } }), "x");
+  assert.equal(r.ok, true, r.errors.join("; "));
+  assert.deepEqual(r.warnings, ["provides switcher, which has no host yet (ignored)"]);
+  assert.deepEqual(r.manifest.modules, ["QtQuick 2.15", "QtQuick3D.Helpers"]);
+});
+
+test("layout: valid groups; unknown or repeated components and groups are errors", () => {
+  const ok = validateLayout({ groups: [{ name: "top", components: ["clock"] }, { name: "bottom", components: ["power"] }], gap: 4 });
+  assert.equal(ok.ok, true, ok.errors.join("; "));
+  assert.equal(ok.layout.gap, 4);
+  assert.equal(ok.layout.padding, null);
+  const err = (o, re) => { const r = validateLayout(o); assert.equal(r.ok, false); assert.ok(r.errors.some((e) => re.test(e)), JSON.stringify(r.errors)); };
+  err({ groups: [{ name: "top", components: ["clock", "dock"] }] }, /unknown component "dock"/);
+  err({ groups: [{ name: "top", components: ["clock"] }, { name: "bottom", components: ["clock"] }] }, /"clock" listed twice/);
+  err({ groups: [{ name: "side", components: [] }] }, /must be one of/);
+  err({ groups: [{ name: "top", components: [] }, { name: "top", components: [] }] }, /group "top" listed twice/);
+  err({ groups: [] }, /non-empty/);
+  err({ groups: [{ name: "top", components: [] }], gap: -1 }, /gap must be/);
+});
+
+test("shipped skins: plain's manifest and layout are valid; its layout is today's bar", () => {
+  const pm = validateManifest(json("skins/plain/skin.json"), "plain");
+  assert.equal(pm.ok, true, pm.errors.join("; "));
+  assert.deepEqual(pm.manifest.provides, ["bar", "lock"]);
+  const pl = validateLayout(json("skins/plain/layout.json"));
+  assert.equal(pl.ok, true, pl.errors.join("; "));
+  assert.deepEqual(order(pl.layout), COMPONENTS);
+  assert.deepEqual(order(DEFAULT_LAYOUT), COMPONENTS);
+  // Plain's QML is where it always was; every declared file exists.
+  const dir = join(ROOT, "skins/plain", pm.manifest.qml);
+  for (const f of [pm.manifest.files.item, pm.manifest.files.popover, pm.manifest.files.lock, pm.manifest.files.data, ...Object.values(pm.manifest.files.items)])
+    assert.ok(existsSync(join(dir, f)), f);
+});
+
+test("test skins: scene-stub is valid; each broken variant fails the way it should", () => {
+  const base = join(ROOT, "tests/skins");
+  for (const d of readdirSync(base).filter((x) => existsSync(join(base, x, "skin.json")))) {
+    const r = validateManifest(json(`tests/skins/${d}/skin.json`), d);
+    if (d === "bad-manifest") assert.equal(r.ok, false);
+    else assert.equal(r.ok, true, `${d}: ${r.errors.join("; ")}`);
+    if (existsSync(join(base, d, "layout.json"))) assert.equal(validateLayout(json(`tests/skins/${d}/layout.json`)).ok, true, d);
+  }
+});
+
+test("chain: falls back step by step, ends at plain, then debug; cycles end", () => {
+  const skins = { a: { ok: false, reason: "missing module X", fallback: "b" }, b: { ok: false, reason: "broken", fallback: "" },
+    plain: { ok: true }, loop1: { ok: false, reason: "r", fallback: "loop2" }, loop2: { ok: false, reason: "r", fallback: "loop1" } };
+  const probe = (n) => skins[n] ?? { ok: false, reason: `no skin named "${n}"` };
+  let c = resolveChain("a", probe);
+  assert.equal(c.active, "plain");
+  assert.deepEqual(c.steps.map((s) => s.skin), ["a", "b", "plain"]);
+  assert.deepEqual(chainNotices(c), ['skin "a": missing module X; using b', 'skin "b": broken; using plain']);
+  assert.deepEqual(resolveChain("plain", probe), { active: "plain", steps: [{ skin: "plain", ok: true, reason: "" }] });
+  assert.equal(resolveChain("nosuch", probe).active, "plain");
+  c = resolveChain("loop1", probe);
+  assert.deepEqual(c.steps.map((s) => s.skin), ["loop1", "loop2", "plain"]);
+  const noPlain = (n) => n === "plain" ? { ok: false, reason: "tokens unusable" } : probe(n);
+  c = resolveChain("a", noPlain);
+  assert.equal(c.active, "debug");
+  assert.equal(chainNotices(c).at(-1), 'skin "plain": tokens unusable; using debug');
+});
+
+test("bar geometry: skin over config; compact defaults to expanded", () => {
+  assert.deepEqual(barGeometry(56, null), { expanded: 56, compact: 56, ground: "self",
+    source: { expanded: "config bar.thickness", compact: "none declared (= expanded)" } });
+  const man = validateManifest(m({ provides: ["bar", "background"], files: { item: "I.qml", background: "B.qml" },
+    bar: { thickness: { expanded: 60, compact: 24 }, ground: "background" } }), "x").manifest;
+  const g = barGeometry(56, man);
+  assert.equal(g.expanded, 60); assert.equal(g.compact, 24); assert.equal(g.ground, "background");
+  assert.equal(g.source.expanded, "skin x");
+  const half = validateManifest(m({ bar: { thickness: { compact: 30 } } }), "x").manifest;
+  assert.deepEqual([barGeometry(56, half).expanded, barGeometry(56, half).compact], [56, 30]);
+});
+
+test("stack: the Column's rules (hidden and empty take no room or gap); top, middle, bottom", () => {
+  const lay = { groups: [{ name: "top", components: ["clock", "notifications", "launcher"] }, { name: "middle", components: ["workspace"] },
+    { name: "bottom", components: ["power", "config"] }] };
+  const items = { clock: { length: 40 }, notifications: { length: 30, hidden: true }, launcher: { length: 20 }, workspace: { length: 50 },
+    power: { length: 30 }, config: { length: 0 } };
+  const r = stack(lay, items, { length: 700, thickness: 56, padding: 8, gap: 10 });
+  assert.deepEqual(r.clock, { x: 0, y: 8, width: 56, height: 40, group: "top" });
+  assert.equal(r.notifications.height, 0);
+  assert.equal(r.launcher.y, 58);                 // 8 + 40 + 10: the hidden one added nothing
+  assert.equal(r.workspace.y, 325);               // (700 − 50) / 2
+  assert.equal(r.power.y, 700 - 8 - 30);          // config (length 0) takes no room
+  assert.equal(r.config.height, 0);
+  assert.deepEqual(Object.keys(stack({ groups: [] }, {}, { length: 1, thickness: 1, padding: 0, gap: 0 })), []);
+});
+
+test("direction: shortest way round, ties clockwise; 1→2→6→1 of 6", () => {
+  assert.deepEqual(direction(1, 2, 6), { direction: "clockwise", steps: 1 });
+  assert.deepEqual(direction(2, 6, 6), { direction: "counterclockwise", steps: 2 });
+  assert.deepEqual(direction(6, 1, 6), { direction: "clockwise", steps: 1 });
+  assert.deepEqual(direction(1, 4, 6), { direction: "clockwise", steps: 3 });     // tie
+  assert.deepEqual(direction(4, 1, 6), { direction: "clockwise", steps: 3 });     // tie
+  assert.deepEqual(direction(3, 1, 9), { direction: "counterclockwise", steps: 2 });
+  assert.deepEqual(direction(2, 2, 6), { direction: "none", steps: 0 });
+  assert.deepEqual(direction(null, 2, 6), { direction: "none", steps: 0 });
+});
