@@ -228,3 +228,15 @@ test("config: states", () => {
   const pd = config.derive({ status: "parseError", path: "/x", parseError: "x", usingLastGood: false });
   assert.match(pd.detail.error, /using defaults/);
 });
+
+// Stage 10e: only a missing argument (undefined, null) is the same as {}.
+test("validate: a missing argument equals {}; [], \"\", 0, false never do; a string never equals an array", async () => {
+  const { validate, sameArg } = await import("../../contract/shape.mjs");
+  const c = { actions: [{ id: "mute", label: "mute", enabled: true }, { id: "step", label: "+5", enabled: true, arg: { delta: 5 } }] };
+  for (const ok of [undefined, null, {}]) assert.equal(validate("t", c, "mute", ok), "", JSON.stringify(ok));
+  for (const bad of [[], "", 0, false, "x", [1]]) assert.match(validate("t", c, "mute", bad), /does not take/, JSON.stringify(bad));
+  assert.equal(validate("t", c, "step", { delta: 5 }), "");
+  for (const bad of [{ delta: 5, x: 1 }, { delta: "5" }, { other: 5 }, [5], undefined]) assert.match(validate("t", c, "step", bad), /does not take/, JSON.stringify(bad));
+  assert.equal(sameArg("ab", ["a", "b"]), false);
+  assert.equal(sameArg({ a: undefined }, { b: undefined }), false);   // same length, different keys
+});
