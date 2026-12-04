@@ -9,7 +9,6 @@ import "../common"
 PopoverBehavior {
     id: pop
 
-    placement: "beside"
     popWidth: 300
     padding: 8
     edgeGap: 0

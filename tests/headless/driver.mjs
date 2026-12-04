@@ -5,7 +5,7 @@
 //   and run.sh's outer `timeout` (exit 124) = something hung.
 // Env: REPO (repo root), OUT (artifact dir), QUICK=1 skips the minute-boundary clock check.
 import { spawn, execFileSync } from "node:child_process";
-import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync } from "node:fs";
+import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../presentation/common/popover.mjs";
 import { direction as transitionDirection } from "../../presentation/common/transitions.mjs";
@@ -1946,45 +1946,6 @@ async function popoverLooks() {
   for (const n of STICKS) fake(`remove ${n}`);
 }
 
-// expandFromAnchor (harness-only override): flush against the bar's inner edge, top at the
-// item's top, clamped to the output; checked in the dump and in pixels, both edges.
-async function popoverExpand() {
-  const W = 1280, H = 720, T = 56;
-  const cfg = (edge) => ({ bar: { edge, thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } });
-  const six = STICKS.slice(0, 6);
-  for (const n of six) fake(`add ${n} stick ${n.toUpperCase()}`);
-  const s = new Shell("popover-expand", cfg("left"), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_TEST_POPOVER_PLACEMENT: "expandFromAnchor" });
-  let r = await s.until((d) => d.volume.state === "ok" && d.power.state === "idle" && d.storage.detail.count === six.length, 10000);
-  if (!check("expand: instance settles", r.ms !== null)) { await s.quit(); return; }
-  await sleep(500);
-  for (const edge of ["left", "right"]) {
-    if (edge === "right") { s.writeConfig(cfg("right")); await s.until((d) => d.edge === "right", 3000); await sleep(800); }
-    // top, middle, bottom of the bar (clock is first; power is the last visible item), and
-    // storage with six volumes: low on the bar and tall, so the bottom clamp applies.
-    for (const name of ["clock", "volume", "power", "storage"]) {
-      ipc(s, "popover", name, "HEADLESS-1");
-      r = await s.until((d) => popInfo(d).open === name && popInfo(d).height > 0, 2000);
-      await sleep(500);
-      const pi = popInfo(s.dump());
-      const img = shot(`expand-${edge}-${name}`, "HEADLESS-1");
-      const box = edge === "left" ? drawnBox(img, T, W) : drawnBox(img, 0, W - T);
-      const wantTop = Math.max(0, Math.min(pi.anchor.y, H - pi.height));
-      const flush = edge === "left" ? box.minX === T : box.maxX === W - T - 1;
-      check(`expand ${edge} ${name}: flush against the bar, top at the item (clamped)`, r.ms !== null && pi.placement === "expandFromAnchor"
-        && pi.side === 0 && pi.top === wantTop && box.minY === wantTop && box.maxY === wantTop + pi.height - 1 && flush,
-        `anchor y ${pi.anchor?.y}, h ${pi.height}, top ${pi.top}, drawn x ${box.minX}..${box.maxX} y ${box.minY}..${box.maxY}`);
-      if (name === "storage") check(`expand ${edge}: a popover that would run off the bottom is clamped to the output`,
-        pi.anchor.y + pi.height > H && pi.height < H && box.maxY === H - 1, `anchor y ${pi.anchor.y} + ${pi.height} vs ${H}`);
-      ipc(s, "popover", name, "HEADLESS-1");
-      await s.until((d) => popInfo(d).open === "", 2000);
-    }
-  }
-  const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
-  check("expand: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
-  await s.quit();
-  for (const n of six) fake(`remove ${n}`);
-}
-
 // ---- Stage 10b: the skin API. Skins from tests/skins (SHELLF_SKIN_DIRS, set for every
 // instance). scene-stub: 48/24 px bar on its own background, a reordered layout in three
 // groups, regions shifted 4 px on compact, a lock view holding the unlock for options.holdMs.
@@ -2480,6 +2441,53 @@ async function motionPolicy() {
   }
 }
 
+// Stage 10c: PopoverCore hosted in a plain test PanelWindow (tests/headless/popover-host), no
+// shellf: the same keyboard rules as inside the popover surface and the bar.
+async function popoverCoreHost() {
+  // Quickshell loads modules only from inside the config folder: the fixture and a copy of
+  // presentation/common, in a scratch folder.
+  const dir = join(OUT, "popover-host");
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(join(REPO, "tests/headless/popover-host"), dir, { recursive: true });
+  cpSync(join(REPO, "presentation/common"), join(dir, "common"), { recursive: true });
+  const p = spawn(QS, ["-p", dir], { stdio: ["ignore", "pipe", "pipe"],
+    env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
+  p.text = ""; p.stdout.on("data", (x) => { p.text += x; }); p.stderr.on("data", (x) => { p.text += x; });
+  const st = () => { try { return JSON.parse(sh("qs", ["ipc", "--pid", String(p.pid), "call", "core", "state"])); } catch { return null; } };
+  const calls = () => st()?.calls ?? [];
+  await waitFor(() => st() !== null, 8000);
+  if (!check("core host: the test shell loads", st() !== null, st() !== null ? "" : p.text.split("\n").filter((l) => /WARN|ERROR|error/.test(l)).slice(0, 4).join(" | "))) { p.kill(); return; }
+  sh("qs", ["ipc", "--pid", String(p.pid), "call", "core", "open"]);
+  await sleep(600);
+  let d = st();
+  check("core host: focus starts on the first enabled button", d?.focus === "ask", JSON.stringify(d?.focus));
+  key("Up");
+  await sleep(200);
+  key("Down");
+  await waitFor(() => calls().length >= 2, 2000);
+  check("core host: Up/Down run the up/down roles", JSON.stringify(calls().slice(0, 2)) === JSON.stringify(['step {"delta":1}', 'step {"delta":-1}']), JSON.stringify(calls()));
+  const seen = [st().focus];
+  for (let i = 0; i < 15; i++) { key("Tab"); await waitFor(() => st().focus !== seen.at(-1), 2000); seen.push(st().focus); }
+  d = st();
+  const want = ["ask"].concat([0, 1, 2].flatMap((s) => [0, 1, 2, 3, 4].map((i) => `pick {"s":${s},"i":${i}}`)));
+  check("core host: Tab visits every button in order, never a section header; the focused one stays in view (scrolled)",
+    JSON.stringify(seen) === JSON.stringify(want) && d.focusInView && d.scrollY > 0, `${seen.length} ${seen.slice(-2).join(", ")} scroll ${d.scrollY}`);
+  sh("wtype", ["-s", "300", "-M", "shift", "-k", "Tab", "-m", "shift"]);
+  await waitFor(() => st().focus === want.at(-2), 2000);
+  check("core host: Shift+Tab goes back one", st().focus === want.at(-2), st().focus);
+  // A list change (ask → cancel/confirm): focus back to the first, the safe one.
+  for (let i = 0; i < 16; i++) { key("Tab"); if (st().focus === "ask") break; }
+  key("Return");
+  await waitFor(() => st().focus === "cancel", 2000);
+  check("core host: when the action list changes, focus goes to the first (cancel)", st().focus === "cancel", st().focus);
+  key("Escape");
+  await waitFor(() => calls().includes("closePopover"), 2000);
+  check("core host: Esc asks the host to close", calls().includes("closePopover") && st().active === false, JSON.stringify(calls().slice(-3)));
+  p.kill();
+  const bad = p.text.split("\n").filter((l) => /\b(WARN|ERROR)\b/.test(l) && !/built against|host portal|keyboard\.leave/.test(l));
+  check("core host: no warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
+}
+
 // Dev-only (ONLY=popoverCompare BASE=<a checkout of main>): every popover in debug and plain,
 // from BASE's tree and from this one, compared pixel by pixel. Not in the suite (needs BASE).
 async function popoverCompare() {
@@ -2542,8 +2550,8 @@ async function guards(udevBefore) {
 }
 
 let UDEV_BEFORE = "0";
-const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverExpand, popoverCompare,
-  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet };
+const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare,
+  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost };
 // ONLY=a,b: those sections, in that order.
 const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(() => SECTIONS[n]()), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
 Promise.resolve()
@@ -2556,7 +2564,7 @@ Promise.resolve()
   .then(stage3b)
   .then(plain)
   .then(popoverLooks)
-  .then(popoverExpand)
+  .then(popoverCoreHost)
   .then(missingTools)
   .then(notifications)
   .then(notificationsProbe)

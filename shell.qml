@@ -291,7 +291,6 @@ ShellRoot {
                 modes: shell.cfg.presentation
                 skinHost: activeSkin
                 transitions: hooks
-                popoverPlacementOverride: Quickshell.env("SHELLF_TEST_POPOVER_PLACEMENT") ?? ""
                 contracts: [clockC, notificationsC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
                     networkC, bluetoothC, storageC, powerC, trayC, polkitC, configC]
             }

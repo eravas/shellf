@@ -31,9 +31,6 @@ PanelWindow {
     required property var modes        // config.presentation
     required property var skinHost     // SkinHost.qml
     required property var transitions  // common/Transitions.qml
-    // Harness-only (SHELLF_TEST_POPOVER_PLACEMENT): the skin popover's placement, to test
-    // "expandFromAnchor" before a skin uses it. "" = the look's own choice.
-    property string popoverPlacementOverride: ""
 
     readonly property int thickness: barState.thickness
     readonly property var byName: {
@@ -160,7 +157,6 @@ PanelWindow {
         if (!o) { console.warn(`shellf bar: the skin's popover failed: ${c.errorString()}`); return; }
         o.contract = Qt.binding(() => bar.popoverContract && bar.modeFor(bar.popoverName) === "skin" ? bar.popoverContract : null);
         o.anchorRect = Qt.binding(() => bar.popoverAnchor);
-        if (o.placementOverride !== undefined) o.placementOverride = Qt.binding(() => bar.popoverPlacementOverride);
         skinPopover = o;
     }
     // The open popover's geometry and focus, for the dump ({} when none is shown).
