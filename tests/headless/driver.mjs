@@ -54,17 +54,23 @@ function check(name, ok, msg = "") {
 //     session bus, and only the notification tests want the name.
 let PRIVATE_SYSTEM_BUS = null;
 // A config with appearance.skin = WSKIN (unless it names a skin already) and compositor =
-// WCOMP.
+// WCOMP. Since Stage 10e brut is the default skin; the sections written for plain (most of
+// them: they read plain's pixels and layout) keep plain: a config that names no skin gets
+// plain and its dark scheme, unless RAW_DEFAULTS is set (brutDefault: the real defaults).
+let RAW_DEFAULTS = false;
 function withSkin(config) {
   if (!config || typeof config !== "object") return config;
   let c = config;
   if (WSKIN && !c.appearance?.skin) c = Object.assign({}, c, { appearance: Object.assign({}, c.appearance ?? {}, { skin: WSKIN }) });
+  if (!WSKIN && !RAW_DEFAULTS && !c.appearance?.skin)
+    c = Object.assign({}, c, { appearance: Object.assign({ scheme: "dark" }, c.appearance ?? {}, { skin: "plain" }) });
   if (WCOMP) c = Object.assign({}, c, { compositor: WCOMP });
   return c;
 }
 class Shell {
   constructor(tag, config, env = {}, cfgPath = null, repo = REPO) {
-    if (WSKIN || WCOMP) { tag = `${tag}${WSKIN ? "-" + WSKIN : ""}${WCOMP ? "-comp-" + WCOMP : ""}`; config = withSkin(config); }
+    if (WSKIN || WCOMP) tag = `${tag}${WSKIN ? "-" + WSKIN : ""}${WCOMP ? "-comp-" + WCOMP : ""}`;
+    config = withSkin(config);
     this.tag = tag;
     this.cfgPath = cfgPath ?? join(OUT, `${tag}.config.json`);
     this.logPath = join(OUT, `${tag}.qs.log`);
@@ -116,7 +122,7 @@ class Shell {
   }
 
   writeConfig(obj, { atomic = false } = {}) {
-    if ((WSKIN || WCOMP) && typeof obj !== "string") obj = withSkin(obj);
+    if (typeof obj !== "string") obj = withSkin(obj);
     const text = typeof obj === "string" ? obj : JSON.stringify(obj);
     if (atomic) { // like editors that write a temp file and rename it over
       writeFileSync(this.cfgPath + ".tmp", text);
@@ -2739,7 +2745,7 @@ async function motionPolicy() {
   const fx = lockFixture();
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run };
-  const skins = (process.env.MOTION_SKINS ?? "debug,plain,scene-stub,scene-stub-inbar,scene-stub-animating,scene-stub-ticking").split(",");
+  const skins = (process.env.MOTION_SKINS ?? "debug,plain,brut,scene-stub,scene-stub-inbar,scene-stub-animating,scene-stub-ticking").split(",");
   // Repaints of every shell window over the same windows (SHELLF_FRAME_METER): at rest none,
   // except at most one per window per minute boundary (the clock), plus FRAME_SLACK for live
   // host data (NetworkManager, UPower) that may legitimately change what is drawn.
@@ -2759,7 +2765,9 @@ async function motionPolicy() {
   };
   for (const name of skins) {
     const cfg = name === "debug" ? SKINCFG("plain", { presentation: { default: "debug" } }) : SKINCFG(name, { lock: { transitionMaxMs: 1000 } });
-    const s = new Shell(`motion-${name}`, cfg, Object.assign({ SHELLF_FRAME_METER: "1" }, env));
+    // Nothing from the host's system bus (Stage 10e, as tests/memory/measure.sh): the policy is
+    // about motion, and a real Wi-Fi signal changes every few seconds (brut shows it).
+    const s = new Shell(`motion-${name}`, cfg, Object.assign({ SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-motion-bus" }, env));
     let r = await s.until((d) => d.lock.state === "unlocked" && d.volume.state === "ok" && d.skin.active === (name === "debug" ? "plain" : name), 10000);
     if (!check(`motion ${name}: starts`, r.ms !== null)) { await s.quit(); continue; }
     sh("swaymsg", ["workspace", "1"]);
@@ -3303,7 +3311,7 @@ async function brutBar() {
   const views = { clock: "Clock.qml", workspace: "Workspace.qml", volume: "DockRow.qml", power: "Power.qml", launcher: "Small.qml" };
   // The plain skin is still probed as the fallback; its data warns that it has no light tokens
   // (it only has dark). Known; milestone 6 decides the scheme default.
-  const allow = [/plain: no tokens for scheme "light"|no tokens for scheme "light"; using dark/];
+  const allow = [];
   for (const scheme of ["light", "dark"]) {
     for (const edge of ["left", "right"]) {
       const s = new Shell(`brut-${scheme}-${edge}`, { bar: { edge }, appearance: { skin: "brut", scheme },
@@ -3388,7 +3396,7 @@ function savePngRect(img, x0, y0, w, h, path) {
 async function brutExpand() {
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   const PW = tokens.bar.panelWidth, pad = tokens.space.panel.pad;
-  const allow = [/no tokens for scheme "light"; using dark/];
+  const allow = [];
   const mods = ["clock", "workspace", "notifications", "storage", "launcher", "layout", "config", "battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"];
   const levels = ["volume", "microphone", "brightness"];
   const cfg = (edge, scheme, extra = {}) => Object.assign({ bar: { edge }, appearance: { skin: "brut", scheme }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, extra);
@@ -3557,12 +3565,104 @@ async function brutSurfaces() {
   const px = img.px(700, 360);
   check("brut background: the lock ground's concrete where no window is", near(px, want, 6), JSON.stringify({ px, want }));
   savePngRect(img, 0, 0, img.w, img.h, join(OUT, "brut-background.png"));
-  const bad = s.badLogLines([/no tokens for scheme "light"; using dark/]);
+  const bad = s.badLogLines([]);
   check("brut background: no warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
   await s.quit();
 }
 
-const SECTIONS = { brutBar, brutExpand, brutSurfaces, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+// ---- Stage 10e milestone 6: brut is the default. No config at all → brut, light, no
+// warnings. A config naming plain keeps plain. A broken brut (a copy whose manifest is
+// invalid) falls back to plain with the reason, the config item degraded; a copy whose
+// launcher view doesn't compile keeps brut and gets plain's launcher, with the reason.
+// Nothing renders at rest with brut: 10 s collapsed, 10 s with a module expanded, 10 s
+// after it closed (one frame per window per minute boundary allowed: the clock).
+function brutCopy(name, change) {
+  const dir = join(OUT, `skins-${name}`), sk = join(dir, name);
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(join(REPO, "skins/brut"), sk, { recursive: true });
+  for (const f of readdirSync(sk).filter((x) => x.endsWith(".qml"))) {
+    const t = readFileSync(join(sk, f), "utf8");
+    if (t.includes('"../../presentation/common"')) writeFileSync(join(sk, f), t.split('"../../presentation/common"').join(JSON.stringify(`file://${join(REPO, "presentation/common")}`)));
+  }
+  const man = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); man.name = name;
+  writeFileSync(join(sk, "skin.json"), JSON.stringify(man));
+  change(sk);
+  return dir;
+}
+async function brutDefault() {
+  RAW_DEFAULTS = true;
+  let s;
+  try { s = new Shell("brut-default", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1" }); } finally { RAW_DEFAULTS = false; }
+  let r = await s.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  await sleep(800);
+  const sp = r.d.regions.find((x) => x.output === "HEADLESS-1").spacer;
+  const ground = shot("brut-default", "HEADLESS-1").px(20, Math.round(sp.y + sp.height / 3));
+  check("default (no config): brut, light scheme, every surface brut's own, no fallback", r.d?.skin.active === "brut" && r.d.skin.chain.length === 1
+    && r.d.bar.thickness === tokens.bar.expanded && near(ground, hex(tokens.schemes.light.color.bar), 10)
+    && ["polkit", "storageUnlock", "launcher", "notificationPopups"].every((w) => r.d.skin.windows[w]?.skin === "brut") && r.d.skin.lock === "brut",
+    JSON.stringify({ active: r.d?.skin.active, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
+  const bad = s.badLogLines([]);
+  check("default (no config): no warnings at all (plain, probed as the fallback, only notes it has no light scheme)", bad.length === 0, bad.slice(0, 3).join(" | "));
+  await s.quit();
+
+  // Idle: nothing renders at rest, collapsed, expanded and after closing. Its own instance with
+  // nothing from the host (an unreachable system bus, as tests/memory/measure.sh): on the real
+  // bus brut's network row repaints whenever the Wi-Fi signal changes (data, not motion).
+  RAW_DEFAULTS = true;
+  let q;
+  try { q = new Shell("brut-idle", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-idle-bus" }); } finally { RAW_DEFAULTS = false; }
+  await q.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok" && d.network.state !== "loading" && d.battery.state !== "loading", 8000);
+  await sleep(2000);
+  const frames = (d) => Object.entries(d.frames ?? {}).reduce((m, [k, v]) => { m[k] = v; return m; }, {});
+  const rest = async (label) => {
+    const a = q.dump(), t0 = Date.now();
+    await sleep(10000);
+    const b = q.dump(), t1 = Date.now();
+    const boundaries = Math.floor(t1 / 60000) - Math.floor(t0 / 60000);
+    const fa = frames(a), fb = frames(b);
+    const moved = Object.keys(fb).map((k) => [k, fb[k] - (fa[k] ?? 0)]).filter(([, n]) => n > boundaries);
+    const when = (b.frameTimes ?? []).filter(([, t]) => t >= t0).map(([n, t]) => `${n}@+${t - t0}ms`);
+    check(`brut idle ${label}: no frame rendered over 10 s at rest (allowed ${boundaries} per window for a minute boundary)`, moved.length === 0, JSON.stringify({ moved, when }));
+  };
+  await rest("collapsed");
+  ipc(q, "popover", "workspace", "HEADLESS-1");
+  await q.until((d) => popInfo(d).phase === "open", 3000);
+  await sleep(1200);
+  await rest("expanded (workspace open)");
+  ipc(q, "popover", "workspace", "HEADLESS-1");
+  await q.until((d) => popInfo(d).phase === undefined, 3000);
+  await sleep(1200);
+  await rest("after closing");
+  await q.quit();
+
+  const p = new Shell("plain-named", { appearance: { skin: "plain" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  r = await p.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0, 8000);
+  check("a config naming plain keeps plain", r.d?.skin.active === "plain", JSON.stringify(r.d?.skin.chain));
+  await p.quit();
+
+  let dir = brutCopy("brut-broken", (sk) => {
+    const m = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); m.bar.thickness = "wide";
+    writeFileSync(join(sk, "skin.json"), JSON.stringify(m));
+  });
+  const b = new Shell("brut-broken", { appearance: { skin: "brut-broken" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
+  r = await b.until((d) => d.skin.active !== undefined && d.config.state !== "loading", 8000);
+  check("a broken brut (invalid manifest) → plain, the reason given, the config item degraded",
+    r.d?.skin.active === "plain" && r.d.skin.chain[0].ok === false && /skin\.json/.test(r.d.skin.chain[0].reason) && r.d.config.state === "degraded",
+    JSON.stringify({ chain: r.d?.skin.chain, config: r.d?.config.state }));
+  await b.quit();
+
+  dir = brutCopy("brut-badlauncher", (sk) => writeFileSync(join(sk, "Launcher.qml"), "import QtQuick\nItem { this is not QML }\n"));
+  const l = new Shell("brut-badlauncher", { appearance: { skin: "brut-badlauncher" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
+  r = await l.until((d) => d.skin.active !== undefined && d.launcher.state === "closed", 8000);
+  check("brut with a launcher view that doesn't compile: brut stays, the launcher gets plain's view, the reason given",
+    r.d?.skin.active === "brut-badlauncher" && r.d.skin.windows.launcher?.skin === "plain" && /Launcher\.qml/.test(r.d.skin.windows.launcher?.reason ?? "")
+    && r.d.skin.windows.polkit?.skin === "brut-badlauncher", JSON.stringify(r.d?.skin.windows));
+  await l.quit();
+}
+
+const SECTIONS = { brutBar, brutExpand, brutSurfaces, brutDefault, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by

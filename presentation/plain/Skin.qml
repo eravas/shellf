@@ -43,7 +43,10 @@ Scope {
             icons = i;
             error = wanted ? "" : `no tokens for scheme "${scheme}"; using dark`;
         }
-        if (error) console.warn(`shellf skin: ${error}`);
+        // A scheme plain has no file for isn't a fault (plain has only dark; the default
+        // scheme is brut's light, Stage 10e): information. An unusable skin is a warning.
+        if (error && !tokens) console.warn(`shellf skin: ${error}`);
+        else if (error) console.info(`shellf skin: plain: ${error}`);
     }
 
     FileView {

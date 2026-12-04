@@ -604,7 +604,8 @@ its own files, and drives everything through `actions` and their roles.
   `options` for its own QML. Unknown keys are errors. `switcher` is accepted with a warning
   (no host yet).
 - **Selection and fallback** (`presentation/SkinHost.qml`): `appearance.skin` (default
-  `plain`). A skin is usable if its manifest (and `layout.json`, if any) is valid, every
+  `brut` since Stage 10e, with `appearance.scheme` `light`; was `plain`). A config that names
+  a skin keeps it. A skin is usable if its manifest (and `layout.json`, if any) is valid, every
   required QML module imports (API notes, "QML module presence"), every file it declares
   (except the four windows' views, below) compiles (`Qt.createComponent`, nothing instantiated), and its data object, if any, says
   `ok` (plain: its token files). Otherwise its `fallback` is tried, then `plain`, then

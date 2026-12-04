@@ -9,7 +9,8 @@ const parse = (o) => parseConfig(JSON.stringify(o));
 
 test("defaults: skin mode, the plain skin, not compact, no unlock hold", () => {
   assert.equal(DEFAULTS.presentation.default, "skin");
-  assert.equal(DEFAULTS.appearance.skin, "plain");
+  assert.equal(DEFAULTS.appearance.skin, "brut");     // Stage 10e
+  assert.equal(DEFAULTS.appearance.scheme, "light");
   assert.equal(DEFAULTS.bar.compact, false);
   assert.equal(DEFAULTS.lock.transitionMaxMs, 0);
   assert.deepEqual(parse({}).notices, []);
