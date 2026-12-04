@@ -260,3 +260,52 @@ Not worked around. Options are in the report.
 - Tabular figures: `font.features` is set, but the rendered advance widths aren't compared.
 - Pattern tiling at a fractional output scale.
 - How the bar looks at 1440p on the primary target.
+
+## Milestone 4: brut's expanded modules
+
+**Owner's corrections during the milestone**
+- **Expansions:** a module transforms into its expanded form in place. My first version
+  kept the collapsed module as a header row and opened a panel beneath it; the owner
+  rejected that, and it was rebuilt before anything was committed (memory:
+  `expansion-transforms-in-place`).
+- **Contract:** brut may change it when it needs to. The first change is `detail.slotNames`
+  (`dad465b`).
+
+**Landed**
+- **Host** (`78ab71a`):
+  - transforming modules: `expandedOverlay`, `expandFrom`, `expanded`;
+  - the frame drawn at the panel's current size;
+  - the crossfade;
+  - curves, lift, `files.shadow`;
+  - PopoverCore `omit`, `bodyFirst` and `contentOpacity`, and every delegate gets the contract.
+- **brut** (`5f4f806`): `Popover.qml`, `LevelControl`, `Calendar` with `calendar.mjs`, and
+  the two-layer shadow generated from the tokens. Every module transforms.
+- **Contract** (`dad465b`): `workspace.detail.slotNames`.
+
+**Checks**
+- `tests/static.sh` passes: node tests, the token lint, patterns and shadow current;
+  qmllint 35.
+- Headless:
+  - `brutExpand` 26/26: the transformation at both edges and widths, `motion: none`, keys,
+    the power confirm, shots with content;
+  - `brutBar` 38/38;
+  - the host's sections (`inBarExpansion`, `shadowFramesEdge`, `popoverCoreHost`,
+    `levelSet`, `skinSceneStub`, `widenTimeout`, `popoverLooks`) 191/191.
+- A slowed capture (×6, throwaway section) was checked by eye:
+  `docs/design/brut/shots/brut-transform-workspace.png`.
+
+**Deviations**
+- **Grow timing:** width and height grow together over 260 ms on one curve. changes.md has
+  width at 220 ms and height at 260 ms, both starting at 60 ms; the host has one progress
+  value.
+- **Close:** the "settle" (the lift returning 85 ms from 140 ms) is approximated: the lift
+  scales with the shrinking progress.
+- **Device list:** its header (OUTPUT/INPUT) sits above the mixer button. The contract lists
+  `openMixer` before the devices, and a look can't reorder actions.
+- **Compact toggle:** CARGO's compact-toggle button is still not built. It needs a host
+  hook so a view can toggle compact.
+
+**Not validated (manual)**
+- The transformation's feel at 60 Hz on real hardware; in-bar right edge on Hyprland and
+  MangoWC.
+- The volume and brightness controls against real PipeWire and backlight.
