@@ -285,11 +285,17 @@ async function main() {
       await sleep(100);
     }
     // ClockModel holds an early SystemClock tick until the boundary, so the change must come
-    // at or after :00 and less than 0.5 s late. `late` is ms after the boundary (negative = early).
+    // at or after :00, never early. `late` is ms after the boundary (negative = early).
+    // Stage 10e: the hold logic itself is node-tested with a fake clock (clocktick.test.mjs);
+    // here the bound is loose, because this observes it through IPC polling every 100 ms on a
+    // possibly loaded machine (978 ms was seen on the HDD laptop): up to 1500 ms passes, more
+    // than 500 ms is reported as a warning.
     const late = (t) => { const m = t.getTime() % 60000; return m > 30000 ? m - 60000 : m; };
-    const ok = changes.length === 1 && late(changes[0].at) >= 0 && late(changes[0].at) < 500;
-    check("clock: one change across the minute boundary, 0–0.5 s after :00", ok,
-      changes.map((c) => `${c.label} at ${c.at.toISOString()} (${late(c.at)} ms)`).join(", ") || "no change");
+    const lateMs = changes.length === 1 ? late(changes[0].at) : null;
+    const ok = lateMs !== null && lateMs >= 0 && lateMs < 1500;
+    const said = changes.map((c) => `${c.label} at ${c.at.toISOString()} (${late(c.at)} ms)`).join(", ") || "no change";
+    check("clock: one change across the minute boundary, never early, under 1.5 s after :00", ok, said);
+    if (ok && lateMs > 500) log(`WARN clock: the change came ${lateMs} ms after :00 (over 500 ms; a loaded machine?)`);
   }
 
   const bad = s.badLogLines([/shellf config:/]);
@@ -3205,50 +3211,64 @@ async function shadowFramesEdge() {
 }
 
 let UDEV_BEFORE = "0";
-const SECTIONS = { controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+const SECTIONS = { main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
+// Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
+// HEADLESS_TIMEOUT still shows where the time went), and as a table at the end.
+const TIMINGS = [];
+const timed = (name, fn) => async () => {
+  const t0 = Date.now();
+  try { return await fn(); } finally {
+    const sec = (Date.now() - t0) / 1000;
+    TIMINGS.push([name, sec]);
+    log(`time ${name}: ${sec.toFixed(1)} s`);
+  }
+};
 // ONLY=a,b: those sections, in that order.
-const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(() => SECTIONS[n]()), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
+const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(timed(n, () => SECTIONS[n]())), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
 Promise.resolve()
   .then(() => { UDEV_BEFORE = udevadmMonitors(); })
   .then(startStorageBus)
   .then(() => ONLY ? ONLY().then(() => { throw "only"; }) : null)
-  .then(main)
-  .then(tray)
-  .then(controls)
-  .then(stage3b)
-  .then(plain)
-  .then(popoverLooks)
-  .then(popoverCoreHost)
-  .then(missingTools)
-  .then(notifications)
-  .then(notificationsProbe)
-  .then(notificationsSaved)
-  .then(polkit)
-  .then(launcher)
-  .then(storage)
-  .then(lockScreen)
-  .then(skinFallbacks)
-  .then(skinSceneStub)
-  .then(unlockHold)
-  .then(lockContainment)
-  .then(frameEqualUpdate)
-  .then(levelSet)
-  .then(inBarExpansion)
-  .then(widenTimeout)
-  .then(activeSlots)
-  .then(shadowFramesEdge)
-  .then(windowsSkinned)
-  .then(windowsFallback)
-  .then(compositorNone)
-  .then(() => process.env.QUICK === "1" ? null : motionPolicy())
+  .then(timed("main", main))
+  .then(timed("tray", tray))
+  .then(timed("controls", controls))
+  .then(timed("stage3b", stage3b))
+  .then(timed("plain", plain))
+  .then(timed("popoverLooks", popoverLooks))
+  .then(timed("popoverCoreHost", popoverCoreHost))
+  .then(timed("missingTools", missingTools))
+  .then(timed("notifications", notifications))
+  .then(timed("notificationsProbe", notificationsProbe))
+  .then(timed("notificationsSaved", notificationsSaved))
+  .then(timed("polkit", polkit))
+  .then(timed("launcher", launcher))
+  .then(timed("storage", storage))
+  .then(timed("lockScreen", lockScreen))
+  .then(timed("skinFallbacks", skinFallbacks))
+  .then(timed("skinSceneStub", skinSceneStub))
+  .then(timed("unlockHold", unlockHold))
+  .then(timed("lockContainment", lockContainment))
+  .then(timed("frameEqualUpdate", frameEqualUpdate))
+  .then(timed("levelSet", levelSet))
+  .then(timed("inBarExpansion", inBarExpansion))
+  .then(timed("widenTimeout", widenTimeout))
+  .then(timed("activeSlots", activeSlots))
+  .then(timed("shadowFramesEdge", shadowFramesEdge))
+  .then(timed("windowsSkinned", windowsSkinned))
+  .then(timed("windowsFallback", windowsFallback))
+  .then(timed("compositorNone", compositorNone))
+  .then(timed("motionPolicy", () => process.env.QUICK === "1" ? null : motionPolicy()))
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {
     stopStorageBus();
     const failed = results.filter((x) => !x.ok);
     writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 1));
+    const total = TIMINGS.reduce((t, [, sec]) => t + sec, 0);
+    log(`\nsection times (s): ${TIMINGS.map(([n, sec]) => `${n} ${sec.toFixed(0)}`).join(", ")}; total ${total.toFixed(0)}`);
+    writeFileSync(join(OUT, "timings.json"), JSON.stringify(Object.fromEntries(TIMINGS), null, 1));
     log(`\n${results.length - failed.length}/${results.length} checks passed`);
     if (process.exitCode !== 2) process.exitCode = failed.length === 0 ? 0 : 1;
   });

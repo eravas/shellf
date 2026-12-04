@@ -18,9 +18,13 @@ Run: `tests/static.sh` (static checks and node tests), then `tests/headless/run.
 (`QUICK=1` skips the minute-boundary wait, about a minute, and the motion-policy section, about
 six; `ONLY=a,b` runs those sections only).
 
-Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK
-dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 1200 sway`
-(`HEADLESS_TIMEOUT`; 420 until Stage 10b's motion test).
+Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK -u DISPLAY
+dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 XDG_SESSION_TYPE=wayland
+XDG_CURRENT_DESKTOP=sway timeout 2400 sway`. `HEADLESS_TIMEOUT` (seconds) sets the limit: 420
+until Stage 10b, 1200 until Stage 10e. The full suite took **1266 s** on the Inspiron
+(2026-12-04, nothing else running) and overran 1200 s twice, so the default is 2400. Each
+section's time is logged as it ends (`time <section>: N s`), listed at the end
+(`timings.json`), and printed by `run.sh` on a hang.
 The sway config `exec`s `tests/headless/driver.mjs`, so the driver and every `qs` it
 starts inherit the nested `WAYLAND_DISPLAY`. Unsetting `HYPRLAND_INSTANCE_SIGNATURE` is
 required: when run from a Hyprland session it is inherited. This tier never touches the
@@ -155,8 +159,12 @@ Stage 1 specifics:
   only `edge` falls back to `left`, and the watch survives the rename. A missing config file
   gives `absent` and defaults. Creating the file while running is picked up, both when the
   directory exists and when only its parent does (the `~/.config` case).
-- **Clock:** the contract changes exactly once across a minute boundary, **0–0.5 s after**
-  `:00`, never before. Last run: +55 ms.
+- **Clock:** the contract changes exactly once across a minute boundary, never before `:00`,
+  and under **1.5 s** after it; over 0.5 s is logged as a `WARN`, not a failure (Stage 10e: the
+  live check polls IPC every 100 ms, and a loaded HDD machine once saw 978 ms). The hold logic
+  itself is deterministic in `tests/model/clocktick.test.mjs` (fake clock: early tick, late
+  timer, suspend, a clock stepping back, DST both ways, a zone with a seconds offset). Last
+  run: +215 ms.
 - **Battery:** UPower is on the *system* bus, so `dbus-run-session` doesn't hide it. The
   harness sees the host's battery (on Codex's cloud, probably none, which gives `absent`
   or `unavailable`). Check "a non-blank state". The `unavailable` and `error` paths are
