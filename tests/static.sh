@@ -32,13 +32,15 @@ if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:";
 lockfiles="presentation/LockScreen.qml presentation/debug/LockDebug.qml presentation/plain/LockPlain.qml"
 # Skins (Stage 10b): a lock view may delay an unlock (host.releaseUnlock), never cause one, so
 # no skin file may touch the session lock, its `locked`, or the unlock action at all.
-skinqml=$(find skins tests/skins presentation/plain presentation/debug -name '*.qml')
+# tests/skins/lock-escape is the containment fixture: it misuses the lock on purpose, to show
+# the interfaces a lock view gets refuse it (Stage 10c).
+skinqml=$(find skins tests/skins presentation/plain presentation/debug -name '*.qml' -not -path 'tests/skins/lock-escape/*')
 hits=$(grep -niE 'notification' $lockfiles || true)
 if [ -n "$hits" ]; then say "FAIL lock: the lock screen mentions notifications:"; say "$hits"; fail=1; else say "ok   lock (no notification content on the lock screen)"; fi
 hits=$(grep -nE '\.unlock\(|locked\s*=\s*false|"unlock"' $lockfiles || true)
 if [ -n "$hits" ]; then say "FAIL lock: the lock presentation unlocks by itself:"; say "$hits"; fail=1; else say "ok   lock (presentation never unlocks)"; fi
 hits=$(grep -nE '\.unlock\(|\blocked\s*[:=]|"unlock"|SessionLock|\barmed\s*=|\bheld\s*[:=]' $skinqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
-if [ -n "$hits" ]; then say "FAIL lock: a skin touches the session lock (only host.releaseUnlock() is allowed):"; say "$hits"; fail=1; else say "ok   lock (no skin can set locked or unlock)"; fi
+if [ -n "$hits" ]; then say "FAIL lock: a skin touches the session lock (only hold.release() is allowed):"; say "$hits"; fail=1; else say "ok   lock (no skin can set locked or unlock)"; fi
 
 # Unit tests.
 if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
