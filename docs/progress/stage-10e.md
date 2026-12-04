@@ -202,3 +202,61 @@ Not worked around. Options are in the report.
   comparison are in docs/validation.md.
 - **For brut (milestones 3 and 4):** the workspace module draws several current slots from
   `detail.activeSlots`, never from the label text.
+
+## Milestone 3: brut foundation
+
+**Landed**
+- **Design inputs** in their own commit, unchanged (`ae8475e`, before any brut code).
+- **Host additions** (`9305c21`, presentation only; no contract changed):
+  - a layout group's own `gap`;
+  - `files.spacer`, a view in the free span after the top group;
+  - group frames get their members' `rects` and `compact`.
+- **Fonts** (`1034bd2`):
+  - `ttf-ibm-plex` is in shellf's `depends`;
+  - Germania One is vendored unmodified with its OFL (from the owner's local copy) and its
+    licence is also installed under `/usr/share/licenses`;
+  - deps.sh resolves each font family a skin names.
+- **brut** (`3c36a21`):
+  - `tokens.json` holds both schemes, with `Tokens` filled by `Brut.qml`;
+  - the token lint;
+  - 30 generated pattern tiles;
+  - the bar: clock, workspace, storage, tray, notifications, the six dock rows, power, the
+    small plates, the dock monolith frame and the decal rail;
+  - `Glyph5x5`.
+- Workspace slots come from `activeSlots`, `urgentSlots` and `existingSlots`, never the label.
+
+**Checks**
+- `tests/static.sh` passes:
+  - 220 node tests;
+  - token lint clean (17 lines exempt, each with its reason);
+  - patterns current;
+  - deps (70 items), package (31), install sandbox (30);
+  - qmllint 35, unchanged: brut adds none.
+- Headless `brutBar` 38/38. Light and dark, left and right, 96 and 56: no fallback and no
+  warnings of brut's own; the frame and rail are placed; colours are sampled. A malformed
+  glyph logs once and its slot draws the number.
+- Headless `shadowFramesEdge`, `inBarExpansion`, `skinSceneStub`, `skinFallbacks`,
+  `levelSet`: 101/101 after the host changes.
+- Screenshots: `docs/design/brut/shots/brut-<scheme>-<width>-<edge>.png`.
+
+**Deviations**
+- **`skin.json` provides `bar` only.** The brief lists every surface, but a provided surface
+  needs its file, and those come in milestone 5. `switcher` will stay out: it has no host,
+  and declaring it logs a warning on every start.
+- **Plain's light-scheme warning.** Plain is always probed as the fallback and has only dark
+  tokens, so `appearance.scheme: "light"` logs `no tokens for scheme "light"; using dark`
+  from plain. `brutBar` allows this one line. Milestone 6 decides the scheme default, where
+  this goes away or plain gets a light file.
+- **Margins along the bar** (`barPad`) don't change with compact (4 px both ways): `layout.json`
+  has one padding and gap, and the data object can't tell the bar's width. CARGO used 3 px
+  in compact.
+- **Not built yet:** the dock's compact-toggle button (CARGO's second dock action). The bar
+  view API has no way to toggle compact (it's IPC `bar compact|expand|toggle`); it needs a
+  host hook, to come with milestone 4.
+- **Intermediate commit:** at `1034bd2`, package.sh's new layout check names brut files that
+  arrive in `3c36a21`. Each milestone's last commit passes.
+
+**Not validated**
+- Tabular figures: `font.features` is set, but the rendered advance widths aren't compared.
+- Pattern tiling at a fractional output scale.
+- How the bar looks at 1440p on the primary target.
