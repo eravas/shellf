@@ -69,7 +69,8 @@ hl.on("hyprland.start", function ()
 	-- own (the real values ly set; nothing hard-coded). Hyprland imports only DISPLAY,
 	-- WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP (and its signature) itself; without XDG_SESSION_TYPE
 	-- apps shellf launches start under XWayland. Observed: this hook runs ~3 s before Hyprland
-	-- starts hyprland-session.target (and so shellf.service); shellf warns if one is missing.
+	-- starts hyprland-session.target (and so shellf.service), but that order isn't guaranteed:
+	-- if it lands later, shellf takes the variables from the user manager at each launch.
 	-- tests/static.sh checks this list.
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP")
 	-- The bar (shellf.service), idle and lock (swayidle.service) and the polkit agent

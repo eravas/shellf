@@ -15,7 +15,6 @@ import "model"
 import "model/compositor"
 import "contract"
 import "presentation/common/skinmanifest.mjs" as SM
-import "model/sessionenv.mjs" as SE
 import "presentation"
 import "presentation/common"
 
@@ -136,11 +135,11 @@ ShellRoot {
     VolumeContract { id: micC; name: "microphone"; input: micModel.value; cfg: shell.cfg.volume; handler: micModel }
     // The config contract also says which skin is in use when that isn't the one asked for
     // (each fallback step) and other skin warnings, at level notice.
-    // Stage 10e: the session variables apps need (model/sessionenv.mjs). A process's
-    // environment is fixed at start, so this is read once; each missing one is logged once
-    // and stays a notice on the config contract (state degraded).
-    readonly property var sessionEnvNotices: SE.missing(n => Quickshell.env(n))
-    Component.onCompleted: { for (const n of sessionEnvNotices) console.warn(`shellf session: ${n.message}`); }
+    // Stage 10e: the session variables apps need (SessionEnvModel, sessionenv.mjs): one
+    // missing from shellf's environment is looked up in the user manager's (launches take it
+    // from there); only one missing in both stays a notice on the config contract (degraded).
+    SessionEnvModel { id: sessionEnv; processMs: shell.cfg.deadlines.processMs }
+    readonly property var sessionEnvNotices: sessionEnv.value.notices
     ConfigContract {
         id: configC
         input: Object.assign({}, config.status, { notices: (config.status.notices ?? []).concat(activeSkin.notices.map(n => ({ key: "appearance.skin", message: n })), shell.sessionEnvNotices) })

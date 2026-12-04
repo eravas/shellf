@@ -117,13 +117,15 @@ What a session must provide for it:
   `WAYLAND_DISPLAY` into the systemd user manager (Hyprland's `start-hyprland` and mango both
   do). Workspaces need Hyprland's IPC or `ext-workspace-v1`; the lock needs
   `ext-session-lock-v1`.
-- The session environment in the systemd user manager before shellf starts:
+- The session environment in the systemd user manager:
   `WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP`, real values
   (`dbus-update-activation-environment --systemd …` from the compositor's startup; mango imports
   all but `XDG_SESSION_DESKTOP` itself). Apps shellf launches inherit its environment: without
-  `XDG_SESSION_TYPE`, Chrome runs under XWayland. shellf warns at start for each of
-  `WAYLAND_DISPLAY`, `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP` that is missing (config item:
-  degraded).
+  `XDG_SESSION_TYPE`, Chrome runs under XWayland. If the import lands after shellf started
+  (possible on Hyprland, which starts its session target itself), each launch takes the missing
+  ones from the user manager's environment (`model/lib/scoped-launch.sh`), and shellf re-reads
+  it after start (5 tries, 2 s apart). Only a variable missing there too is warned about once
+  and shown on the config item (degraded).
 - A user session with logind (lock, suspend, logout) and a session D-Bus.
 - Something that calls the lock: an idle daemon whose lock command is
   `shellf lock || pidof swaylock || swaylock --daemonize` (swayidle's

@@ -515,12 +515,28 @@ async function controls() {
   const se = new Shell("sessionenv", { bar: { edge: "left", thickness: 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_SESSION_TYPE: undefined });
   const ser = await se.until((d) => d.config.state !== "loading", 8000);
   const seNotes = ser.d?.config.detail.notices ?? [];
-  await waitFor(() => /shellf session: XDG_SESSION_TYPE is not set/.test(se.logText), 3000);   // stderr arrives later than IPC
+  // The private test bus has no systemd user manager: the bounded re-reads all fail (5 more,
+  // 2 s apart), then the warning comes once.
+  await waitFor(() => /shellf session: XDG_SESSION_TYPE is not set/.test(se.logText), 16000);
   check("session env: XDG_SESSION_TYPE unset → config degraded with one 'session' notice naming it, logged once",
     ser.d?.config.state === "degraded" && seNotes.length === 1 && seNotes[0].key === "session" && /^XDG_SESSION_TYPE is not set/.test(seNotes[0].message)
     && (se.logText.match(/shellf session: XDG_SESSION_TYPE is not set/g) ?? []).length === 1, JSON.stringify(ser.d?.config));
   check("session env: the other instances (all set) carry no session notice", !(r.d.config.detail.notices ?? []).some((n) => n.key === "session"));
   await se.quit();
+  // Stage 10e: the variable arrived in the user manager after shellf started (a stub busctl
+  // answers the manager's Environment; every other call goes to the real busctl): recovered,
+  // no notice, logged once.
+  const seBin = join(OUT, "sessionenv-bin");
+  mkdirSync(seBin, { recursive: true });
+  writeFileSync(join(seBin, "busctl"), '#!/bin/sh\ncase "$*" in *"org.freedesktop.systemd1.Manager Environment"*) echo \'as 2 "XDG_SESSION_TYPE=wayland" "PATH=/usr/bin"\'; exit 0 ;; esac\nexec /usr/bin/busctl "$@"\n', { mode: 0o755 });
+  const sr = new Shell("sessionenv-recovered", { bar: { edge: "left", thickness: 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_SESSION_TYPE: undefined,
+    PATH: `${seBin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` });
+  const srr = await sr.until((d) => d.config.state !== "loading" && !(d.config.detail.notices ?? []).some((n) => n.key === "session"), 8000);
+  await waitFor(() => /XDG_SESSION_TYPE arrived in the user manager after shellf started/.test(sr.logText), 3000);
+  check("session env: found in the user manager after start → recovered (no notice, no warning), logged once",
+    srr.ms !== null && (sr.logText.match(/XDG_SESSION_TYPE arrived in the user manager/g) ?? []).length === 1 && !/shellf session: XDG_SESSION_TYPE is not set/.test(sr.logText),
+    JSON.stringify(srr.d?.config));
+  await sr.quit();
 
   // Stage 10e: hardware keys through IPC `key`: the action by role/id, whatever the step.
   ans = ipc(c, "key", "volume", "up");
