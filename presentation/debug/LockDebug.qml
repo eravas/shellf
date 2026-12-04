@@ -3,7 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // Debug lock screen content (one per screen, inside WlSessionLockSurface). Plain text, all
-// from the lock and clock contracts. The primary screen has the field:
+// from the lock and clock contracts. The primary screen has the field (the host's,
+// LockScreen.qml, drawn over `secretSlot`; Stage 10d):
 //   type the password, Enter: unlock (PAM runs only now)   Esc: clear the field (no PAM)
 //   Caps Lock: indicator (checked with the compositor where it can; else inferred)
 Rectangle {
@@ -11,19 +12,11 @@ Rectangle {
     required property var contract   // lock
     required property var clock
     required property bool primary
+    required property var ui         // empty, fieldFocused
+    readonly property Item secretSlot: slot
+    readonly property var secretStyle: ({ font: Qt.font({ pixelSize: 16 }), top: true })
     readonly property var d: contract.detail
     color: "white"
-
-    function submit() {
-        if (!d.canSubmit || field.text === "") return;
-        const t = field.text;
-        field.text = "";
-        contract.invoke("submit", { password: t });
-    }
-    // The model's state changes (wrong, lockout over …): an empty, focused field.
-    readonly property string st: contract.state
-    onStChanged: { field.text = ""; if (primary) field.forceActiveFocus(); }
-    Component.onCompleted: if (primary) field.forceActiveFocus()
 
     Column {
         anchors.centerIn: parent
@@ -50,29 +43,13 @@ Rectangle {
             visible: root.primary
             width: parent.width
             height: 34
-            border.width: field.activeFocus ? 3 : 1
+            border.width: root.ui.fieldFocused ? 3 : 1
             border.color: "black"
             opacity: root.d.canSubmit ? 1 : 0.4
-            TextInput {
-                id: field
+            Item {
+                id: slot
                 anchors.fill: parent
                 anchors.margins: 7
-                focus: root.primary
-                readOnly: !root.d.canSubmit
-                echoMode: TextInput.Password
-                font.pixelSize: 16
-                clip: true
-                Keys.onReturnPressed: root.submit()
-                Keys.onEnterPressed: root.submit()
-                Keys.onEscapePressed: field.text = ""
-                Keys.onPressed: (e) => {
-                    if (e.key === Qt.Key_CapsLock) { root.contract.invoke("capsCheck", {}); return; }
-                    // A letter tells the caps state: upper without Shift, or lower with it.
-                    if (e.text.length === 1 && e.text.toLowerCase() !== e.text.toUpperCase()) {
-                        const on = (e.text !== e.text.toLowerCase()) !== !!(e.modifiers & Qt.ShiftModifier);
-                        if ((on ? "on" : "off") !== root.d.caps) root.contract.invoke("caps", { on });
-                    }
-                }
             }
         }
         Text {

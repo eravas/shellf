@@ -2,10 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Plain lock screen content (one per screen, inside WlSessionLockSurface). Behaviour is
-// LockDebug's (Enter unlocks, Esc clears the field without touching PAM, Caps Lock shows
-// an indicator, a wrong password clears and refocuses the field); the look comes from the
-// skin's tokens. The time on every screen; the field and messages on the primary one only.
+// Plain lock screen content (one per screen, inside WlSessionLockSurface). Behaviour is the
+// host's (LockScreen.qml: Enter unlocks, Esc clears the field without touching PAM, Caps Lock
+// shows an indicator, a wrong password clears and refocuses the field; the field itself is
+// the host's, drawn over `secretSlot`); the look comes from the skin's tokens. The time on
+// every screen; the field and messages on the primary one only.
 Rectangle {
     id: root
     required property var contract   // lock
@@ -13,20 +14,13 @@ Rectangle {
     required property var skin
     required property bool primary
     property var hold: null          // LockScreen's hold handle: plain never holds an unlock
+    required property var ui         // empty, fieldFocused
+    readonly property Item secretSlot: slot
+    readonly property var secretStyle: ({ color: t.colors.fg, font: Qt.font({ pixelSize: t.type.popoverTitle }) })
     readonly property var t: skin.tokens
     readonly property var d: contract.detail
     readonly property bool wrong: contract.state === "wrong"
     color: t.colors.bar
-
-    function submit() {
-        if (!d.canSubmit || field.text === "") return;
-        const s = field.text;
-        field.text = "";
-        contract.invoke("submit", { password: s });
-    }
-    readonly property string st: contract.state
-    onStChanged: { field.text = ""; if (primary) field.forceActiveFocus(); }
-    Component.onCompleted: if (primary) field.forceActiveFocus()
 
     Column {
         anchors.centerIn: parent
@@ -54,37 +48,20 @@ Rectangle {
             radius: root.t.radii.button
             color: root.t.colors.field
             opacity: root.d.canSubmit ? 1 : 0.5
-            border.width: field.activeFocus ? 2 : 1
+            border.width: root.ui.fieldFocused ? 2 : 1
             border.color: root.wrong || root.contract.state === "lockedOut" ? root.t.colors.critical
-                : field.activeFocus ? root.t.colors.focus : root.t.colors.popoverBorder
-            TextInput {
-                id: field
+                : root.ui.fieldFocused ? root.t.colors.focus : root.t.colors.popoverBorder
+            Item {
+                id: slot
                 anchors.fill: parent
                 anchors.leftMargin: root.t.spacing.buttonPadX
                 anchors.rightMargin: root.t.spacing.buttonPadX
-                verticalAlignment: TextInput.AlignVCenter
-                focus: root.primary
-                readOnly: !root.d.canSubmit
-                echoMode: TextInput.Password
-                color: root.t.colors.fg
-                font.pixelSize: root.t.type.popoverTitle
-                clip: true
-                Keys.onReturnPressed: root.submit()
-                Keys.onEnterPressed: root.submit()
-                Keys.onEscapePressed: field.text = ""
-                Keys.onPressed: (e) => {
-                    if (e.key === Qt.Key_CapsLock) { root.contract.invoke("capsCheck", {}); return; }
-                    if (e.text.length === 1 && e.text.toLowerCase() !== e.text.toUpperCase()) {
-                        const on = (e.text !== e.text.toLowerCase()) !== !!(e.modifiers & Qt.ShiftModifier);
-                        if ((on ? "on" : "off") !== root.d.caps) root.contract.invoke("caps", { on });
-                    }
-                }
             }
             Text {
                 anchors.left: parent.left
                 anchors.leftMargin: root.t.spacing.buttonPadX
                 anchors.verticalCenter: parent.verticalCenter
-                visible: field.text === ""
+                visible: root.ui.empty
                 text: root.d.prompt || (root.contract.state === "checking" ? "Checking…" : "Password")
                 color: root.t.colors.dim
                 font.pixelSize: root.t.type.popoverTitle

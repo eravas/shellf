@@ -1,45 +1,27 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../common"
-import Quickshell
-import Quickshell.Wayland
 
-// Plain LUKS passphrase dialog. Behaviour is StorageUnlockDebug's (Enter unlocks, Esc
-// cancels, Tab moves field → cancel → unlock, a wrong passphrase clears and refocuses the
-// field); only the look differs, from the skin's tokens.
-PanelWindow {
-    FrameProbe { name: "storage-unlock" }   // frames rendered, for the idle test (FrameMeter)
+// Plain LUKS passphrase dialog: the view only (Stage 10d). The host (StorageUnlock.qml,
+// common/SecretDialog) keeps the window, the keys (Enter unlocks, Esc cancels, Tab moves
+// field → cancel → unlock) and the passphrase field, drawn over `secretSlot`; this draws the
+// rest from the skin's tokens. API: common/SecretDialog.qml.
+Item {
     id: dlg
-    required property var contract   // storage
+    required property var contract   // storage (view contract: no invoke)
     required property var skin
+    required property var ui
+    required property var handle
     readonly property var t: skin.tokens
     readonly property var u: contract.detail.unlock ?? { key: "", state: "", error: "" }
     readonly property var vol: (contract.detail.volumes ?? []).find(v => v.key === u.key) ?? null
-    readonly property bool canSubmit: u.state === "prompt" || u.state === "retry"
+    readonly property bool canSubmit: ui.canSubmit
     readonly property bool retry: u.state === "retry"
+    readonly property Item secretSlot: fieldBox
+    readonly property var secretStyle: ({ color: t.colors.fg, font: Qt.font({ pixelSize: t.type.popoverBody }), padX: t.spacing.buttonPadX })
 
     implicitWidth: t.popover.dialogWidth
     implicitHeight: col.implicitHeight + 2 * t.spacing.popoverPadding
-    exclusionMode: ExclusionMode.Ignore
-    color: "transparent"
-    WlrLayershell.namespace: "shellf-unlock"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-
-    function submit() {
-        if (!canSubmit || field.text === "") return;
-        const text = field.text;
-        field.text = "";
-        contract.invoke("unlockSubmit", { key: u.key, passphrase: text });
-    }
-    function cancel() { contract.invoke("unlockCancel", { key: u.key }); }
-
-    // Clear and refocus only when the prompt's state changes (a retry), not on every new
-    // `u` object: the contract re-derives on any storage change, e.g. while you type.
-    readonly property string promptState: u.state
-    onPromptStateChanged: if (canSubmit) { field.text = ""; field.forceActiveFocus(); }
-    Component.onCompleted: field.forceActiveFocus()
 
     Rectangle {
         anchors.fill: parent
@@ -49,10 +31,8 @@ PanelWindow {
         border.color: dlg.retry ? dlg.t.colors.critical : dlg.t.colors.popoverBorder
     }
 
-    FocusScope {
+    Item {
         anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: dlg.cancel()
 
         Column {
             id: col
@@ -85,33 +65,18 @@ PanelWindow {
                 wrapMode: Text.Wrap
             }
             Rectangle {
+                id: fieldBox
                 width: col.width
                 height: dlg.t.popover.buttonHeight + 4
                 radius: dlg.t.radii.button
                 color: dlg.t.colors.field
-                border.width: field.activeFocus ? 2 : 1
-                border.color: dlg.retry ? dlg.t.colors.critical : field.activeFocus ? dlg.t.colors.focus : dlg.t.colors.popoverBorder
-                TextInput {
-                    id: field
-                    anchors.fill: parent
-                    anchors.leftMargin: dlg.t.spacing.buttonPadX
-                    anchors.rightMargin: dlg.t.spacing.buttonPadX
-                    verticalAlignment: TextInput.AlignVCenter
-                    focus: true
-                    activeFocusOnTab: true
-                    readOnly: !dlg.canSubmit
-                    echoMode: TextInput.Password
-                    color: dlg.t.colors.fg
-                    font.pixelSize: dlg.t.type.popoverBody
-                    clip: true
-                    Keys.onReturnPressed: dlg.submit()
-                    Keys.onEnterPressed: dlg.submit()
-                }
+                border.width: dlg.ui.fieldFocused ? 2 : 1
+                border.color: dlg.retry ? dlg.t.colors.critical : dlg.ui.fieldFocused ? dlg.t.colors.focus : dlg.t.colors.popoverBorder
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: dlg.t.spacing.buttonPadX
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: field.text === ""
+                    visible: dlg.ui.empty
                     text: dlg.u.state === "checking" ? "Checking…" : "Passphrase"
                     color: dlg.t.colors.dim
                     font.pixelSize: dlg.t.type.popoverBody
@@ -128,14 +93,10 @@ PanelWindow {
                         width: label.implicitWidth + 2 * dlg.t.spacing.buttonPadX
                         height: dlg.t.popover.buttonHeight
                         radius: dlg.t.radii.button
-                        activeFocusOnTab: true
                         color: modelData.id === "submit" && enabled_ ? dlg.t.colors.focus : dlg.t.colors.button
-                        border.width: activeFocus ? 2 : 0
+                        border.width: dlg.ui.focus === modelData.id ? 2 : 0
                         border.color: dlg.t.colors.fg
-                        function press() { if (btn.modelData.id === "cancel") dlg.cancel(); else dlg.submit(); }
-                        Keys.onReturnPressed: press()
-                        Keys.onEnterPressed: press()
-                        Keys.onSpacePressed: press()
+                        function press() { if (btn.modelData.id === "cancel") dlg.handle.cancel(); else dlg.handle.submit(); }
                         Text {
                             id: label
                             anchors.centerIn: parent

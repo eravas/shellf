@@ -22,8 +22,10 @@ import "modes.mjs" as M
 // Containment (Stage 10c): nothing inside the lock surfaces gets the lock contract, the
 // model, this object or WlSessionLock. Every view (LockDebug too) gets `viewContract` (state,
 // level, label, detail, actions; invoke() takes only submit, caps, capsCheck), `viewClock`
-// (label and detail) and `holdHandle` (hold(), release(), the lockShown/unlockRequested
-// signals, options). Their functions close over this file's scope, which JS in a view can't
+// (label and detail), `holdHandle` (hold(), release(), the lockShown/unlockRequested
+// signals, options) and `ui` (empty, fieldFocused). Since Stage 10d the password field is the
+// host's (common/SecretField, drawn over the view's `secretSlot`, styled by `secretStyle`):
+// no view holds the password. Their functions close over this file's scope, which JS in a view can't
 // reach. tests/skins/lock-escape tries every interface a view is given. This guards against
 // mistakes, not attacks: a skin is the owner's code in this process, and any QML can walk the
 // item tree, so no API can stop a skin written to attack the shell.
@@ -175,13 +177,22 @@ Scope {
             color: "black"
             Component.onCompleted: root.surfacesBuilt++
             readonly property bool primary: root.focusName === "" ? Quickshell.screens[0] === screen : !!screen && screen.name === root.focusName
+            // What the view knows of the field (Stage 10d): never its text.
+            QtObject {
+                id: fieldUi
+                readonly property bool empty: field.empty
+                readonly property bool fieldFocused: field.activeFocus
+            }
+            readonly property var view: skinView.status === Loader.Ready ? skinView.item : debugView.item
             Loader {
+                id: debugView
                 anchors.fill: parent
                 active: root.viewUrl === "" || skinView.status === Loader.Error
                 sourceComponent: LockDebug {
                     contract: viewContract
                     clock: viewClock
                     primary: surf.primary
+                    ui: fieldUi
                 }
             }
             Loader {
@@ -192,10 +203,34 @@ Scope {
                 Component.onCompleted: load()
                 function load() {
                     if (url === "") { setSource(""); return; }
-                    setSource(url, { contract: viewContract, clock: viewClock, skin: root.lockSkin.data, primary: surf.primary, hold: holdHandle });
+                    setSource(url, { contract: viewContract, clock: viewClock, skin: root.lockSkin.data, primary: surf.primary, hold: holdHandle, ui: fieldUi });
                 }
                 Binding { target: skinView.item; property: "primary"; value: surf.primary; when: skinView.status === Loader.Ready }
                 onStatusChanged: if (status === Loader.Error) console.warn(`shellf lock: ${url} failed to load; using the debug view`)
+            }
+            // The password field (Stage 10d: common/SecretField), the host's, over the view's
+            // `secretSlot` on the primary screen. Enter submits (PAM runs only now), Esc
+            // clears it without touching PAM; a letter typed reports Caps Lock. A state change
+            // (wrong, lockout over …) empties and refocuses it.
+            SecretField {
+                id: field
+                slot: surf.primary && surf.view ? surf.view.secretSlot ?? null : null
+                style: surf.view ? surf.view.secretStyle ?? ({}) : ({})
+                clearOnEsc: true
+                readOnly: !root.contract.detail.canSubmit
+                onSubmitted: {
+                    if (!root.contract.detail.canSubmit || field.empty) return;
+                    root.contract.invoke("submit", { password: field.take() });
+                }
+                onCapsKey: root.contract.invoke("capsCheck", {})
+                onCapsSeen: (on) => { if ((on ? "on" : "off") !== root.contract.detail.caps) root.contract.invoke("caps", { on }); }
+                readonly property string st: root.contract.state
+                onStChanged: { field.text = ""; if (surf.primary) field.forceActiveFocus(); }
+                Component.onCompleted: if (surf.primary) field.forceActiveFocus()
+                Connections {
+                    target: surf
+                    function onPrimaryChanged() { if (surf.primary) field.forceActiveFocus(); else field.text = ""; }
+                }
             }
         }
     }

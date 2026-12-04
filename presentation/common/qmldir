@@ -1,0 +1,10 @@
+singleton FrameMeter 1.0 FrameMeter.qml
+FrameProbe FrameProbe.qml
+LevelSlider LevelSlider.qml
+PopoverBehavior PopoverBehavior.qml
+PopoverCore PopoverCore.qml
+QueryField QueryField.qml
+SecretDialog SecretDialog.qml
+SecretField SecretField.qml
+SurfaceView SurfaceView.qml
+Transitions Transitions.qml

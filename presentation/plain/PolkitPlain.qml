@@ -1,47 +1,28 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../common"
 import QtQuick.Effects
 import Quickshell
-import Quickshell.Wayland
 
-// Plain polkit dialog. Behaviour is PolkitDebug's (Enter authenticates, Esc cancels, Tab
-// moves field → cancel → authenticate, a wrong password clears and refocuses the field);
-// only the look differs, from the skin's tokens.
-PanelWindow {
-    FrameProbe { name: "polkit" }   // frames rendered, for the idle test (FrameMeter)
+// Plain polkit dialog: the view only (Stage 10d). The host (PolkitDialog.qml, common/
+// SecretDialog) keeps the window, the keys (Enter authenticates, Esc cancels, Tab moves
+// field → cancel → authenticate) and the password field, drawn over `secretSlot`; this
+// draws the rest from the skin's tokens. API: common/SecretDialog.qml.
+Item {
     id: dlg
-    required property var contract   // polkit
+    required property var contract   // polkit (view contract: no invoke)
     required property var skin
+    required property var ui
+    required property var handle
     readonly property var t: skin.tokens
     readonly property var d: contract.detail
-    readonly property bool canSubmit: contract.state === "prompt" || contract.state === "retry"
+    readonly property bool canSubmit: ui.canSubmit
     readonly property bool retry: contract.state === "retry"
+    readonly property Item secretSlot: fieldBox
+    readonly property var secretStyle: ({ color: t.colors.fg, font: Qt.font({ pixelSize: t.type.popoverBody }), padX: t.spacing.buttonPadX })
 
     implicitWidth: t.popover.dialogWidth
     implicitHeight: col.implicitHeight + 2 * t.spacing.popoverPadding
-    exclusionMode: ExclusionMode.Ignore
-    color: "transparent"
-    WlrLayershell.namespace: "shellf-polkit"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-
-    function submit() {
-        if (!canSubmit) return;
-        const text = field.text;
-        field.text = "";
-        contract.invoke("submit", { response: text });
-    }
-    function cancel() { contract.invoke("cancel", {}); }
-
-    Connections {
-        target: dlg.contract
-        function onStateChanged() {
-            if (dlg.canSubmit) { field.text = ""; field.forceActiveFocus(); }
-        }
-    }
-    Component.onCompleted: field.forceActiveFocus()
 
     Rectangle {
         anchors.fill: parent
@@ -51,10 +32,8 @@ PanelWindow {
         border.color: dlg.retry ? dlg.t.colors.critical : dlg.t.colors.popoverBorder
     }
 
-    FocusScope {
+    Item {
         anchors.fill: parent
-        focus: true
-        Keys.onEscapePressed: dlg.cancel()
 
         Column {
             id: col
@@ -122,33 +101,18 @@ PanelWindow {
                 wrapMode: Text.Wrap
             }
             Rectangle {
+                id: fieldBox
                 width: col.width
                 height: dlg.t.popover.buttonHeight + 4
                 radius: dlg.t.radii.button
                 color: dlg.t.colors.field
-                border.width: field.activeFocus ? 2 : 1
-                border.color: dlg.retry ? dlg.t.colors.critical : field.activeFocus ? dlg.t.colors.focus : dlg.t.colors.popoverBorder
-                TextInput {
-                    id: field
-                    anchors.fill: parent
-                    anchors.leftMargin: dlg.t.spacing.buttonPadX
-                    anchors.rightMargin: dlg.t.spacing.buttonPadX
-                    verticalAlignment: TextInput.AlignVCenter
-                    focus: true
-                    activeFocusOnTab: true
-                    readOnly: !dlg.canSubmit
-                    echoMode: dlg.d.echo ? TextInput.Normal : TextInput.Password
-                    color: dlg.t.colors.fg
-                    font.pixelSize: dlg.t.type.popoverBody
-                    clip: true
-                    Keys.onReturnPressed: dlg.submit()
-                    Keys.onEnterPressed: dlg.submit()
-                }
+                border.width: dlg.ui.fieldFocused ? 2 : 1
+                border.color: dlg.retry ? dlg.t.colors.critical : dlg.ui.fieldFocused ? dlg.t.colors.focus : dlg.t.colors.popoverBorder
                 Text {   // the prompt as placeholder, or what is happening
                     anchors.left: parent.left
                     anchors.leftMargin: dlg.t.spacing.buttonPadX
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: field.text === ""
+                    visible: dlg.ui.empty
                     text: dlg.contract.state === "checking" ? "Checking…" : dlg.contract.state === "waiting" ? "Starting…" : dlg.d.prompt
                     color: dlg.t.colors.dim
                     font.pixelSize: dlg.t.type.popoverBody
@@ -165,14 +129,10 @@ PanelWindow {
                         width: label.implicitWidth + 2 * dlg.t.spacing.buttonPadX
                         height: dlg.t.popover.buttonHeight
                         radius: dlg.t.radii.button
-                        activeFocusOnTab: true
                         color: modelData.id === "submit" && enabled_ ? dlg.t.colors.focus : dlg.t.colors.button
-                        border.width: activeFocus ? 2 : 0
+                        border.width: dlg.ui.focus === modelData.id ? 2 : 0
                         border.color: dlg.t.colors.fg
-                        function press() { if (btn.modelData.id === "cancel") dlg.cancel(); else dlg.submit(); }
-                        Keys.onReturnPressed: press()
-                        Keys.onEnterPressed: press()
-                        Keys.onSpacePressed: press()
+                        function press() { if (btn.modelData.id === "cancel") dlg.handle.cancel(); else dlg.handle.submit(); }
                         Text {
                             id: label
                             anchors.centerIn: parent

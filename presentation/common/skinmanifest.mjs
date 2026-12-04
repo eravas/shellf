@@ -6,8 +6,12 @@
 export const COMPONENTS = ["clock", "notifications", "launcher", "workspace", "layout", "volume", "microphone",
   "brightness", "battery", "network", "bluetooth", "storage", "power", "tray", "polkit", "config"];
 // Surfaces a skin may provide, and the ones shellf hosts (switcher: declared, no host yet).
-export const SURFACES = ["bar", "lock", "background", "switcher"];
-export const HOSTED = ["bar", "lock", "background"];
+// The four windows of Stage 10d (WINDOWS) each have a host in presentation/ that keeps the
+// window, keys, secrets and deadlines; the skin's file is only the view. A skin that doesn't
+// provide one gets plain's view for it.
+export const WINDOWS = ["polkit", "storageUnlock", "launcher", "notificationPopups"];
+export const SURFACES = ["bar", "lock", "background", "switcher"].concat(WINDOWS);
+export const HOSTED = ["bar", "lock", "background"].concat(WINDOWS);
 export const GROUPS = ["top", "middle", "bottom"];
 // In-bar expansion (Stage 10c): how a module opens, and the skin's motion tokens for it.
 export const EXPANSIONS = ["popover", "inBar"];
@@ -24,7 +28,7 @@ const QMLFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.qml$/;            // a file name 
 const RELDIR = /^(\.|\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*)(\/(\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*))*$/;   // relative, no "//"
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data"];
+const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data", "groupFrame"].concat(WINDOWS);
 const TOP_KEYS = ["name", "version", "provides", "requires", "fallback", "qml", "files", "bar", "options"];
 
 // raw: the parsed skin.json; dir: the directory's name (a manifest names itself).
@@ -70,6 +74,7 @@ export function validateManifest(raw, dir) {
       } else if (typeof v !== "string" || !QMLFILE.test(v)) errors.push(`files.${k} must be a .qml file name`);
     }
     const need = { bar: "item", lock: "lock", background: "background" };
+    for (const w of WINDOWS) need[w] = w;   // provides polkit → files.polkit, ...
     for (const [s, k] of Object.entries(need)) if (provides.includes(s) && !files[k]) errors.push(`provides ${s} but files.${k} is missing`);
   }
 
