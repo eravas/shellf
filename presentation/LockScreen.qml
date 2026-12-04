@@ -93,7 +93,18 @@ Scope {
     // We let the lock go exactly when lockWanted turns false (`locked` is only ever it; and
     // lockStateChanged isn't emitted for our own unlock, seen in 0.3.2): the model may remove
     // its marker now, after any hold.
-    onLockWantedChanged: if (!lockWanted) { viewWantsHold = false; contract.invoke("released", {}); }
+    // Reported only when the model offers it (after a PAM unlock): when the compositor's lock
+    // failed and the fallback locker took over, there is no release to report, and the
+    // marker stays (fail locked).
+    onLockWantedChanged: {
+        if (lockWanted) return;
+        viewWantsHold = false;
+        // Checked after this change's bindings have run (their order is undefined; the
+        // contract may not have re-derived yet when lockWanted changes).
+        Qt.callLater(() => {
+            if ((root.contract.actions ?? []).some(a => a.id === "released" && a.enabled)) root.contract.invoke("released", {});
+        });
+    }
     property double heldSince: 0
     property int lastHoldMs: -1
     property string releasedBy: ""

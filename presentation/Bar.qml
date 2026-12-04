@@ -381,8 +381,18 @@ PanelWindow {
             height: bar.panelRect.height
             clip: true
             opacity: bar.expFade
-            // Wheel and clicks on the panel stay in it (not the catcher's close).
-            MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => { w.accepted = true; } }
+            // Wheel and clicks on the panel stay in it (not the catcher's close), except on the
+            // module's own view, its header row (above it, but disabled while expanded): there a
+            // press closes it, as a click on the module does.
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onPressed: (m) => {
+                    const onModule = m.y < expCore.y && (bar.edge === "left" ? m.x < bar.thickness : m.x >= width - bar.thickness);
+                    if (onModule) bar.closePopover();
+                }
+                onWheel: (w) => { w.accepted = true; }
+            }
             Rectangle {
                 anchors.fill: parent
                 color: bar.expLook ? bar.expLook.surfaceColor : "white"

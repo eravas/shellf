@@ -2029,6 +2029,17 @@ async function inBarExpansion() {
   key("Escape");
   r = await s.until((x) => popInfo(x).mode === undefined, 3000);
   check("in-bar: Esc closes it", r.ms !== null);
+  // A click on the expanded module itself (its header row) closes it, as on the module.
+  const vp2 = virtualPointer();
+  await waitFor(() => /ready/.test(vp2.out), 5000);
+  ipc(s, "popover", "volume", "HEADLESS-1");
+  r = await s.until((x) => popInfo(x).phase === "open", 3000);
+  await sleep(300);
+  const hv = reg(s.dump(), "volume");
+  await vp2.click(24, Math.round(hv.y + hv.height / 2));
+  r = await s.until((x) => popInfo(x).mode === undefined, 3000);
+  check("in-bar: a click on the expanded module's own view closes it", r.ms !== null);
+  vp2.stdin.end();
   // Another module while one is open: one widen, one narrow for the whole visit.
   await sleep(400);
   const n0 = cycles(s.dump()).length;
@@ -2282,7 +2293,10 @@ async function lockContainment() {
   const during = existsSync(marker);
   check("marker: still there while the unlock is held (the model is already unlocked)", r.ms !== null && during && r.d.lock.detail.releasePending === true,
     JSON.stringify(r.d?.lockView));
+  // Its children (udevadm …) outlive a SIGKILL: reaped by hand, as in the lock section.
+  const akids = descendants(a.proc.pid);
   a.proc.kill("SIGKILL");
+  for (const k of akids) { try { process.kill(Number(k), "SIGTERM"); } catch { /* gone */ } }
   await a.exited;
   writeFileSync(a.logPath, a.logText);
   check("marker: survives a crash during the hold", existsSync(marker));
