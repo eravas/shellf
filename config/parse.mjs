@@ -23,7 +23,7 @@ export const SCHEMA = {
   "presentation.default": oneOf(...MODES),
   "presentation.overrides": (v) => isObj(v) && Object.values(v).every((m) => MODES.includes(m))
     ? null : `must map component names to "debug" or "skin"`,
-  "compositor": oneOf("auto", "hyprland", "ext-workspace"),
+  "compositor": oneOf("auto", "hyprland", "ext-workspace", "none"),
   "workspaces.count": intIn(1, 20),
   "workspaces.names": (v) => Array.isArray(v) && v.every((s) => typeof s === "string")
     ? null : "must be a list of strings",

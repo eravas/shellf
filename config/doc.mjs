@@ -35,7 +35,7 @@ export const KEYS = {
   "appearance.skin": { allowed: 'a skin name (lowercase), e.g. "plain"', text: "Reads skins/<skin>/skin.json. If the skin is unusable (bad manifest, a QML module it needs is missing, a file fails to load), its manifest's fallback is tried, then plain, then debug; each step shows in the config item at level notice." },
   "appearance.motion": { allowed: '"full", "reduced" or "none"', text: "How in-bar expansion moves (skins with bar.expansion \"inBar\"). full: the skin's motion tokens. reduced: nothing moves; the expanded content fades in and out (bar.motion.fadeMs). none: it changes at once." },
   "appearance.scheme": { allowed: 'a scheme name (lowercase), e.g. "dark"', text: "Reads skins/plain/tokens-<scheme>.json; a missing file falls back to dark." },
-  "compositor": { allowed: '"auto", "hyprland" or "ext-workspace"', text: "auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway)." },
+  "compositor": { allowed: '"auto", "hyprland", "ext-workspace" or "none"', text: "auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway). none: no workspace back end (dwl and the like): the workspace item says unavailable, everything else works." },
   "workspaces.count": { allowed: "1–20", text: "How many workspace slots the indicator shows." },
   "workspaces.names": { allowed: "a list of strings", text: "Names for the slots, in order; empty uses the numbers." },
   "clock.format": { allowed: "a Qt time format", text: "The time on the bar, in the format of Qt's formatDateTime (e.g. HH:mm)." },

@@ -46,7 +46,7 @@ Which compositor back end reads workspaces.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `compositor` | `"auto"` | "auto", "hyprland" or "ext-workspace" | auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway). |
+| `compositor` | `"auto"` | "auto", "hyprland", "ext-workspace" or "none" | auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway). none: no workspace back end (dwl and the like): the workspace item says unavailable, everything else works. |
 
 ## `workspaces`
 

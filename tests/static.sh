@@ -42,6 +42,20 @@ if [ -n "$hits" ]; then say "FAIL lock: the lock presentation unlocks by itself:
 hits=$(grep -nE '\.unlock\(|\blocked\s*[:=]|"unlock"|SessionLock|\barmed\s*=|\bheld\s*[:=]' $skinqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL lock: a skin touches the session lock (only hold.release() is allowed):"; say "$hits"; fail=1; else say "ok   lock (no skin can set locked or unlock)"; fi
 
+# Stage 10d: window views and skins draw only. No view or skin file reaches the polkit agent,
+# PAM, an auth flow, the polkit or lock models, or udisksctl (the hosts keep those).
+viewqml=$(find skins tests/skins presentation/plain presentation/debug -name '*.qml')
+hits=$(grep -nE 'PamContext|PolkitAgent|AuthFlow|PolkitModel|LockModel|udisksctl' $viewqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then say "FAIL views: a view or skin reaches auth, the polkit or lock model, or udisksctl:"; say "$hits"; fail=1; else say "ok   views (no auth, polkit/lock model or udisksctl in views and skins)"; fi
+
+# Stage 10d: compositor-specific code (Quickshell.Hyprland, hyprctl, Hyprland.dispatch) lives
+# only in the compositor adapters (model/compositor/) and in the models that report
+# unavailable without their compositor: LayoutModel (layouts) and LockModel (Caps Lock read).
+# No skin, view, presentation or contract file has any.
+hits=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' presentation skins tests/skins contract shell.qml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --include='*.qml' --include='*.mjs' | grep -vE '^model/(compositor/|LayoutModel\.qml|LockModel\.qml)' | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel, LockModel)"; fi
+
 # Unit tests.
 if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
     say "ok   node tests ($(grep -E '^ℹ pass' /tmp/shellf-node-test.$$))"
@@ -97,7 +111,9 @@ rm -f /tmp/shellf-package-test.$$
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then
-    n=$("$QMLLINT" -I /usr/lib/qt6/qml $(find . -name '*.qml' -not -path './tests/*') 2>&1 | grep -cE '^(Warning|Error)')
+    # -i: common/'s qmldir declares FrameMeter a singleton; qmllint doesn't read it for a file
+    # given by a relative path unless told (Stage 10d).
+    n=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 | grep -cE '^(Warning|Error)')
     say "info qmllint: $n warnings (tracked, not failing)"
 else
     say "info qmllint not found"
