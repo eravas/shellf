@@ -167,20 +167,77 @@ PanelWindow {
     property string expPhase: "idle"     // idle | widening | opening | open | closing
     property real expProgress: 0         // 0 collapsed .. 1 expanded (the geometry)
     property real expFade: 1             // the panel's opacity (reduced motion fades)
+    // The hand-over of a module that transforms (expandedOverlay, Stage 10e): the collapsed
+    // view's opacity and the expanded content's (the frame stays: it is the growing plate).
+    property real expRow: 1
+    property real expContent: 1
     property var widthLog: []            // [{ width, progress, phase }] per configured width (tests)
     readonly property var expContract: byName[expName] ?? null
     readonly property var expLook: expName === "" ? null : skinPopover ?? debugPopover
     readonly property real expWidth: Math.min(expansionCfg ? expansionCfg.expansionWidth : 360, wideWidth)
+    // Overlay (Stage 10e): the expanded view declares `expandedOverlay`; the panel's content
+    // then covers its header row (the row becomes the control: brut's dock rows), the panel
+    // is as tall as the content (at least the row), and the region is hidden while open.
+    readonly property bool expOverlay: { const s = expName === "" ? null : regionFor(expName); return !!(s && s.item && s.item.expandedOverlay === true); }
     readonly property var expansion: expName === "" ? null : R.expand(
         names.reduce((m, n) => { m[n] = baseRect(n); return m; }, {}), expName,
-        { width: expWidth, height: baseRect(expName).height + expCore.implicitHeight }, { length: height, padding })
-    readonly property var expFrom: expName === "" ? null : Object.assign({}, baseRect(expName), { x: 0 })
+        { width: expWidth, height: expOverlay ? expCore.implicitHeight : baseRect(expName).height + expCore.implicitHeight }, { length: height, padding })
+    // Where the panel starts: the module's own region, or (Stage 10e) the rect its view
+    // declares as `expandFrom` (its plate, in the view's coordinates), so the module's plate
+    // is what grows. Edge-relative, like every rect here.
+    readonly property var expFrom: {
+        if (expName === "") return null;
+        const b = Object.assign({}, baseRect(expName), { x: 0 });
+        const s = regionFor(expName);
+        const f = s && s.item ? s.item["expandFrom"] : undefined;
+        if (!f || !(f.width > 0) || !(f.height > 0)) return b;
+        const fx = edge === "left" ? f.x : b.width - f.x - f.width;
+        return { x: fx, y: b.y + f.y, width: f.width, height: f.height, group: b.group };
+    }
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, expProgress) : { x: 0, y: 0, width: 0, height: 0 }
 
     function plan(dir) { return SM.motionPlan(barState.motion, expansionCfg ? expansionCfg.motion : null, dir); }
     readonly property var easings: ({ linear: Easing.Linear, outCubic: Easing.OutCubic, inOutCubic: Easing.InOutCubic,
         outQuad: Easing.OutQuad, inOutQuad: Easing.InOutQuad, outBack: Easing.OutBack })
 
+    // The hand-over between a transforming module's collapsed view and its expanded content
+    // (overlay only; otherwise both stay 1). Full motion: the skin's crossfade timings (brut:
+    // changes.md §4), else at once. Reduced: the row fades over fadeMs, the content with the
+    // panel's fade. None: at once.
+    function handOver(dir, pl) {
+        rowFade.stop(); contentFade.stop();
+        if (!expOverlay) { expRow = 1; expContent = 1; return; }
+        const cf = pl.crossfade;
+        if (dir === "open") {
+            rowFade.go(1, 0, 0, cf ? cf.rowOutMs : pl.fadeMs);
+            contentFade.go(0, 1, cf ? cf.contentInDelayMs : 0, cf ? cf.contentInMs : 0);
+        } else {
+            contentFade.go(1, 0, 0, cf ? cf.contentOutMs : 0);
+            rowFade.go(0, 1, cf ? cf.rowInDelayMs : 0, cf ? cf.rowInMs : pl.fadeMs);
+        }
+    }
+    SequentialAnimation {
+        id: rowFade
+        function go(from, to, delay, ms) {
+            bar.expRow = from;
+            if (delay + ms <= 0) { bar.expRow = to; return; }
+            rowPause.duration = delay; rowAnim.from = from; rowAnim.to = to; rowAnim.duration = ms;
+            start();
+        }
+        PauseAnimation { id: rowPause }
+        NumberAnimation { id: rowAnim; target: bar; property: "expRow" }
+    }
+    SequentialAnimation {
+        id: contentFade
+        function go(from, to, delay, ms) {
+            bar.expContent = from;
+            if (delay + ms <= 0) { bar.expContent = to; return; }
+            contentPause.duration = delay; contentAnim.from = from; contentAnim.to = to; contentAnim.duration = ms;
+            start();
+        }
+        PauseAnimation { id: contentPause }
+        NumberAnimation { id: contentAnim; target: bar; property: "expContent" }
+    }
     function expandIn(name) {
         expAnim.stop();
         const swap = expName !== "" && expName !== name;
@@ -197,7 +254,8 @@ PanelWindow {
         expNotice = "";
         expPhase = "opening";
         const pl = plan("expand");
-        if (pl.geometryMs > 0) { expAnim.run("expProgress", pl.geometryMs, 1, pl.easing); return; }
+        handOver("open", pl);
+        if (pl.geometryMs > 0) { expAnim.run("expProgress", pl.geometryMs, 1, pl.curve ?? pl.easing); return; }
         expProgress = 1;
         if (pl.fadeMs > 0) { expFade = 0; expAnim.run("expFade", pl.fadeMs, 1, pl.easing); return; }
         expPhase = "open";
@@ -208,12 +266,16 @@ PanelWindow {
         if (expPhase === "widening") { finishCollapse(); return; }
         expPhase = "closing";
         const pl = plan("collapse");
-        if (pl.geometryMs > 0) expAnim.run("expProgress", pl.geometryMs, 0, pl.easing);
+        handOver("close", pl);
+        if (pl.geometryMs > 0) expAnim.run("expProgress", pl.geometryMs, 0, pl.curve ?? pl.easing);
         else if (pl.fadeMs > 0) expAnim.run("expFade", pl.fadeMs, 0, pl.easing);
         else finishCollapse();
     }
     function finishCollapse() {
         expAnim.stop();
+        rowFade.stop(); contentFade.stop();
+        expRow = 1;
+        expContent = 1;
         expProgress = 0;
         expFade = 1;
         expName = "";
@@ -248,13 +310,17 @@ PanelWindow {
     NumberAnimation {
         id: expAnim
         target: bar
+        // curve: an easing name, or (Stage 10e) a cubic-bezier [x1, y1, x2, y2].
         function run(prop, ms, target, curve) {
             stop();
             expAnim.property = prop;
             expAnim.duration = ms;
             expAnim.from = bar[prop];
             expAnim.to = target;
-            expAnim.easing.type = bar.easings[curve] ?? Easing.OutCubic;
+            if (Array.isArray(curve)) {
+                expAnim.easing.type = Easing.BezierSpline;
+                expAnim.easing.bezierCurve = [curve[0], curve[1], curve[2], curve[3], 1, 1];
+            } else expAnim.easing.type = bar.easings[curve] ?? Easing.OutCubic;
             expAnim.start();
         }
         onFinished: {
@@ -325,18 +391,19 @@ PanelWindow {
             const pp = expPanel.mapToItem(null, 0, 0);
             return Object.assign({ mode: "inBar", component: expName, phase: expPhase, progress: expProgress, fade: expFade,
                 panel: { x: pp.x, y: pp.y, width: expPanel.width, height: expPanel.height }, target: expansion ? expansion.panel : null,
+                from: expFrom, overlay: expOverlay, row: expRow, content: expContent,
                 top: expansion && expansion.panel ? expansion.panel.y : 0, side: 0, barWidth: width, widthLog,
-                shadow: { ready: expShadow.status === Image.Ready, visible: expShadow.visible } }, expCore.info());
+                shadow: { ready: expShadow.status === Image.Ready, visible: expShadow.visible, own: expShadow.own, border: expShadow.r } }, expCore.info());
         }
         const w = debugPopover.visible ? debugPopover : skinPopover && skinPopover.visible ? skinPopover : null;
         return Object.assign({ widthLog }, w ? w.info() : {});
     }
-    // Every region, for the dump: where it is, what it shows.
     // The spacer (Stage 10e, files.spacer): the skin's view of the free span after the top
     // group (regions.mjs freeSpan), the bar's width, behind the regions; it follows a push or
     // an expansion. Decoration only: it takes no input. View API: `skin`, `compact`, `edge`.
     readonly property string spacerUrl: skinBar ? skinHost.fileUrl("spacer") : ""
     readonly property var spacerSpan: R.freeSpan(shownRects(), { length: height, padding })
+    // Every region, for the dump: where it is, what it shows.
     function spacerInfo() {
         return { shown: spacer.visible, x: spacer.x, y: spacer.y, width: spacer.width, height: spacer.height, z: spacer.z };
     }
@@ -352,7 +419,7 @@ PanelWindow {
         return names.map(n => {
             const s = regionFor(n);
             return { name: n, group: rectFor(n).group ?? "", x: s ? s.x : 0, y: s ? s.y : 0, width: s ? s.width : 0, height: s ? s.height : 0,
-                hidden: s ? !s.visible : true, mode: modeFor(n), view: s && s.source ? s.source.toString().split("/").slice(-1)[0] : "",
+                hidden: s ? !s.visible : true, opacity: s ? s.opacity : 1, mode: modeFor(n), view: s && s.source ? s.source.toString().split("/").slice(-1)[0] : "",
                 rectFrom: hasOwnRect(n) ? "skin" : "layout" };
         });
     }
@@ -411,23 +478,33 @@ PanelWindow {
         // is drawn above (z), so the module stays itself.
         BorderImage {
             id: expShadow
-            readonly property int r: 16   // gen-shadow.mjs R
+            // The skin's files.shadow (Stage 10e; its offsets are in the image), else common's
+            // (gen-shadow.mjs, drawn 4 px down). The 9-slice border follows from the image's
+            // size (square, 2·border + 2); a skin image that fails to load falls back.
+            readonly property string skinUrl: bar.skinBar ? bar.skinHost.fileUrl("shadow") : ""
+            property bool skinFailed: false
+            onSkinUrlChanged: skinFailed = false
+            readonly property bool own: skinUrl !== "" && !skinFailed
+            readonly property int r: status === Image.Ready && sourceSize.width > 2 ? (sourceSize.width - 2) / 2 : 16
+            onStatusChanged: if (status === Image.Error && own) { console.warn(`shellf bar: the skin's shadow ${skinUrl} did not load; using the common one`); skinFailed = true; }
             z: 1
             visible: bar.expName !== "" && bar.expProgress > 0
             x: expPanel.x - r
-            y: expPanel.y - r + 4
+            y: expPanel.y - r + (own ? 0 : 4)
             width: expPanel.width + 2 * r
             height: expPanel.height + 2 * r
             opacity: bar.expFade
-            source: "common/shadow.png"
+            source: own ? skinUrl : "common/shadow.png"
             border { left: r; right: r; top: r; bottom: r }
         }
         Item {
             id: expPanel
             z: 2
             visible: bar.expName !== "" && (bar.expProgress > 0 || bar.expPhase !== "idle")
-            x: bar.edge === "left" ? bar.panelRect.x : bar.width - bar.panelRect.x - bar.panelRect.width
-            y: bar.panelRect.y
+            // lift (Stage 10e, the skin's motion): away from the bar and along it, by progress.
+            readonly property var lift: bar.expansionCfg && bar.expansionCfg.motion && bar.expansionCfg.motion.lift ? bar.expansionCfg.motion.lift : [0, 0]
+            x: (bar.edge === "left" ? bar.panelRect.x : bar.width - bar.panelRect.x - bar.panelRect.width) + (bar.edge === "left" ? lift[0] : -lift[0]) * bar.expProgress
+            y: bar.panelRect.y + lift[1] * bar.expProgress
             width: bar.panelRect.width
             height: bar.panelRect.height
             clip: true
@@ -448,11 +525,21 @@ PanelWindow {
                 anchors.fill: parent
                 color: bar.expLook ? bar.expLook.surfaceColor : "white"
             }
+            // The look's frame fills the panel as it is now (Stage 10e), not the content's final
+            // size: a module that transforms keeps its plate's border and corners while it grows.
+            Loader {
+                id: expFrame
+                anchors.fill: parent
+                sourceComponent: bar.expLook ? bar.expLook.frame : null
+                property bool takesCtx: false
+                onLoaded: takesCtx = expCore.opt(item, "ctx") !== undefined
+                Binding { target: expFrame.item; property: "ctx"; value: ({ contract: bar.expContract }); when: expFrame.status === Loader.Ready && expFrame.takesCtx }
+            }
             PopoverCore {
                 id: expCore
                 readonly property var hr: bar.expansion ? bar.expansion.header : null
                 x: bar.edge === "left" ? 0 : expPanel.width - width
-                y: hr ? hr.height : 0
+                y: hr && !bar.expOverlay ? hr.height : 0
                 width: bar.expWidth
                 height: bar.expansion && bar.expansion.panel ? bar.expansion.panel.height - y : 0
                 host: bar
@@ -461,7 +548,10 @@ PanelWindow {
                 padding: bar.expLook ? bar.expLook.padding : 6
                 rowSpacing: bar.expLook ? bar.expLook.rowSpacing : 4
                 buttonSpacing: bar.expLook ? bar.expLook.buttonSpacing : 4
-                frame: bar.expLook ? bar.expLook.frame : null
+                frame: null   // drawn by expFrame above, at the panel's current size
+                contentOpacity: bar.expOverlay ? bar.expContent : 1
+                omit: bar.expLook ? bar.expLook.omit : null
+                bodyFirst: bar.expLook ? bar.expLook.bodyFirst : null
                 header: bar.expLook ? bar.expLook.header : null
                 body: bar.expLook ? bar.expLook.body : null
                 sectionHeader: bar.expLook ? bar.expLook.sectionHeader : null
@@ -491,7 +581,14 @@ PanelWindow {
                 height: bar.hasOwnRect(name) ? rect.height : undefined
                 // A view the skin hides (battery absent, storage empty) takes no room.
                 visible: !hiddenNow
+                // A module that transforms into its expanded form (overlay) stays in place and
+                // fades out while its plate grows; it fades back in as the plate shrinks.
+                opacity: bar.expOverlay && bar.expName === name ? bar.expRow : 1
                 readonly property bool hiddenNow: !!(item && item.hidden === true)
+                // Host → view, if the view declares it (Stage 10e): it is the open module.
+                property bool takesExpanded: false
+                onLoaded: takesExpanded = item.expanded !== undefined
+                Binding { target: slot.item; property: "expanded"; value: bar.expName === slot.name; when: slot.status === Loader.Ready && slot.takesExpanded }
                 readonly property real lengthNow: !item ? 0 : typeof item.preferredLength === "number" && item.preferredLength >= 0 ? item.preferredLength : item.height
                 onHiddenNowChanged: bar.report(name, hiddenNow, lengthNow)
                 onLengthNowChanged: bar.report(name, hiddenNow, lengthNow)

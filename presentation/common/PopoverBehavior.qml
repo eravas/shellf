@@ -28,6 +28,8 @@ PanelWindow {
     required property real buttonSpacing
     required property color surfaceColor
     property Component frame: null
+    property var omit: null          // Stage 10e: see PopoverCore
+    property var bodyFirst: null
     required property Component header
     required property Component body
     required property Component sectionHeader
@@ -76,6 +78,8 @@ PanelWindow {
         rowSpacing: pop.rowSpacing
         buttonSpacing: pop.buttonSpacing
         frame: pop.frame
+        omit: pop.omit
+        bodyFirst: pop.bodyFirst
         header: pop.header
         body: pop.body
         sectionHeader: pop.sectionHeader

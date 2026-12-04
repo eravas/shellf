@@ -124,7 +124,7 @@ Scope {
             if (why !== "") return { ok: false, fallback, reason: `QML module ${mod} unavailable: ${why}` };
         }
         const qmlDir = `file://${dir}${name}/${m.qml === "." ? "" : m.qml + "/"}`;
-        const files = Object.entries(m.files).filter(([k]) => k !== "items" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
+        const files = Object.entries(m.files).filter(([k]) => k !== "items" && k !== "shadow" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
         for (const f of files) {
             const why = compileError(qmlDir + f);
             if (why !== "") return { ok: false, fallback, reason: `${f} fails to load: ${why}` };

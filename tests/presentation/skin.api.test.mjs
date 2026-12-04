@@ -175,7 +175,7 @@ test("manifest: bar.expansion, expansionWidth and motion tokens, checked", () =>
   const ok = m({ expansion: "inBar", expansionWidth: 400, motion: { expandMs: 220, easing: "outBack" } });
   assert.equal(ok.ok, true, ok.errors.join("; "));
   assert.deepEqual([ok.manifest.bar.expansion, ok.manifest.bar.expansionWidth], ["inBar", 400]);
-  assert.deepEqual(ok.manifest.bar.motion, { expandMs: 220, collapseMs: 140, fadeMs: 90, easing: "outBack" });
+  assert.deepEqual(ok.manifest.bar.motion, { expandMs: 220, collapseMs: 140, fadeMs: 90, easing: "outBack", expandCurve: null, collapseCurve: null, lift: null, crossfade: null });
   for (const [bar, re] of [[{ expansion: "inbar" }, /bar.expansion must be/], [{ expansionWidth: 50 }, /expansionWidth/],
     [{ expansionWidth: 400.5 }, /expansionWidth/], [{ motion: [] }, /bar.motion must be an object/], [{ motion: { speed: 1 } }, /unknown key "speed"/],
     [{ motion: { expandMs: -1 } }, /expandMs must be/], [{ motion: { collapseMs: 5000 } }, /collapseMs must be/], [{ motion: { easing: "bounce" } }, /easing must be one of/]])
@@ -184,9 +184,44 @@ test("manifest: bar.expansion, expansionWidth and motion tokens, checked", () =>
 
 test("motionPlan: full moves with the tokens, reduced only fades, none is instant", () => {
   const t = { expandMs: 200, collapseMs: 120, fadeMs: 80, easing: "outCubic" };
-  assert.deepEqual(motionPlan("full", t, "expand"), { geometryMs: 200, fadeMs: 0, easing: "outCubic" });
-  assert.deepEqual(motionPlan("full", t, "collapse"), { geometryMs: 120, fadeMs: 0, easing: "outCubic" });
-  assert.deepEqual(motionPlan("reduced", t, "expand"), { geometryMs: 0, fadeMs: 80, easing: "linear" });
-  assert.deepEqual(motionPlan("none", t, "collapse"), { geometryMs: 0, fadeMs: 0, easing: "linear" });
-  assert.deepEqual(motionPlan("full", null, "expand"), { geometryMs: DEFAULT_MOTION.expandMs, fadeMs: 0, easing: DEFAULT_MOTION.easing });
+  assert.deepEqual(motionPlan("full", t, "expand"), { geometryMs: 200, fadeMs: 0, easing: "outCubic", curve: null, crossfade: null });
+  assert.deepEqual(motionPlan("full", t, "collapse"), { geometryMs: 120, fadeMs: 0, easing: "outCubic", curve: null, crossfade: null });
+  assert.deepEqual(motionPlan("reduced", t, "expand"), { geometryMs: 0, fadeMs: 80, easing: "linear", curve: null, crossfade: null });
+  assert.deepEqual(motionPlan("none", t, "collapse"), { geometryMs: 0, fadeMs: 0, easing: "linear", curve: null, crossfade: null });
+  assert.deepEqual(motionPlan("full", null, "expand"), { geometryMs: DEFAULT_MOTION.expandMs, fadeMs: 0, easing: DEFAULT_MOTION.easing, curve: null, crossfade: null });
+});
+
+test("motion curves (Stage 10e): a cubic-bezier per direction replaces the easing; reduced and none ignore it", () => {
+  const t = { expandMs: 260, collapseMs: 170, fadeMs: 120, easing: "outCubic", expandCurve: [0.2, 0, 0, 1], collapseCurve: [0.4, 0, 1, 1] };
+  assert.deepEqual(motionPlan("full", t, "expand").curve, [0.2, 0, 0, 1]);
+  assert.deepEqual(motionPlan("full", t, "collapse").curve, [0.4, 0, 1, 1]);
+  assert.equal(motionPlan("reduced", t, "expand").curve, null);
+  const base = { name: "x", version: 1, provides: ["bar"], requires: { qmlModules: ["QtQuick"] }, files: { item: "I.qml" } };
+  const m = (motion) => validateManifest(Object.assign({}, base, { bar: { expansion: "inBar", motion } }), "x");
+  assert.deepEqual(m({ expandCurve: [0.2, 0, 0, 1] }).manifest.bar.motion.expandCurve, [0.2, 0, 0, 1]);
+  assert.equal(m({ expandCurve: [0.2, 0, 0, 1] }).manifest.bar.motion.collapseCurve, null);
+  for (const bad of [[0.2, 0, 0], [1.5, 0, 0, 1], [0, 0, -0.1, 1], "ease", [0, "a", 0, 1]]) assert.match(m({ collapseCurve: bad }).errors.join(), /collapseCurve must be/, JSON.stringify(bad));
+});
+
+test("files.shadow and motion.lift (Stage 10e): a relative .png and [dx, dy] within ±16", () => {
+  const base = { name: "x", version: 1, provides: ["bar"], requires: { qmlModules: ["QtQuick"] }, files: { item: "I.qml" } };
+  const m = (files, motion) => validateManifest(Object.assign({}, base, { files: Object.assign({ item: "I.qml" }, files), bar: { expansion: "inBar", motion } }), "x");
+  assert.equal(m({ shadow: "shadow.png" }, {}).ok, true);
+  assert.equal(m({ shadow: "img/shadow.png" }, {}).ok, true);
+  for (const bad of ["../x.png", "/abs.png", "shadow.svg", 3]) assert.match(m({ shadow: bad }, {}).errors.join(), /files.shadow must be/, String(bad));
+  assert.deepEqual(m({}, { lift: [2, -3] }).manifest.bar.motion.lift, [2, -3]);
+  assert.equal(m({}, {}).manifest.bar.motion.lift, null);
+  for (const bad of [[2], [20, 0], [1.5, 0], "up"]) assert.match(m({}, { lift: bad }).errors.join(), /lift must be/, JSON.stringify(bad));
+});
+
+test("motion crossfade (Stage 10e): all six timings or an error; full motion carries it, reduced and none don't", () => {
+  const cf = { rowOutMs: 60, contentInDelayMs: 190, contentInMs: 120, contentOutMs: 60, rowInDelayMs: 120, rowInMs: 90 };
+  const base = { name: "x", version: 1, provides: ["bar"], requires: { qmlModules: ["QtQuick"] }, files: { item: "I.qml" } };
+  const m = (motion) => validateManifest(Object.assign({}, base, { bar: { expansion: "inBar", motion } }), "x");
+  assert.deepEqual(m({ crossfade: cf }).manifest.bar.motion.crossfade, cf);
+  for (const bad of [{ rowOutMs: 60 }, Object.assign({}, cf, { rowInMs: -1 }), Object.assign({}, cf, { extra: 1 }), 60]) assert.match(m({ crossfade: bad }).errors.join(), /crossfade must have/);
+  const t = { expandMs: 260, collapseMs: 170, fadeMs: 120, easing: "outCubic", crossfade: cf };
+  assert.deepEqual(motionPlan("full", t, "expand").crossfade, cf);
+  assert.equal(motionPlan("reduced", t, "expand").crossfade, null);
+  assert.equal(motionPlan("none", t, "collapse").crossfade, null);
 });

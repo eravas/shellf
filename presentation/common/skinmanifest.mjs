@@ -16,7 +16,16 @@ export const GROUPS = ["top", "middle", "bottom"];
 // In-bar expansion (Stage 10c): how a module opens, and the skin's motion tokens for it.
 export const EXPANSIONS = ["popover", "inBar"];
 export const EASINGS = ["linear", "outCubic", "inOutCubic", "outQuad", "inOutQuad", "outBack"];
-export const DEFAULT_MOTION = { expandMs: 180, collapseMs: 140, fadeMs: 90, easing: "outCubic" };
+export const DEFAULT_MOTION = { expandMs: 180, collapseMs: 140, fadeMs: 90, easing: "outCubic", expandCurve: null, collapseCurve: null, lift: null, crossfade: null };
+// crossfade (Stage 10e): how a module that transforms into its expanded form (a view with
+// expandedOverlay) hands over to it, ms: { rowOutMs, contentInDelayMs, contentInMs,
+// contentOutMs, rowInDelayMs, rowInMs }. Without it the collapsed view goes at once.
+export const CROSSFADE_KEYS = ["rowOutMs", "contentInDelayMs", "contentInMs", "contentOutMs", "rowInDelayMs", "rowInMs"];
+// lift (Stage 10e): [dx, dy] px, −16..16: the open panel sits dx away from the bar and dy down
+// (negative: up), scaled by the expansion's progress (brut: 2 px out, 3 px up).
+// expandCurve / collapseCurve (Stage 10e): a CSS cubic-bezier [x1, y1, x2, y2] (x in 0..1)
+// that replaces `easing` for that direction (brut's curves from changes.md §4).
+const isCurve = (v) => Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === "number" && Number.isFinite(n)) && v[0] >= 0 && v[0] <= 1 && v[2] >= 0 && v[2] <= 1;
 // The bar when no layout applies (debug, or a skin without layout.json): today's bar.
 export const DEFAULT_LAYOUT = { groups: [{ name: "top", components: COMPONENTS.slice() }], padding: null, gap: null };
 
@@ -28,7 +37,10 @@ const QMLFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.qml$/;            // a file name 
 const RELDIR = /^(\.|\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*)(\/(\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*))*$/;   // relative, no "//"
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data", "groupFrame", "spacer"].concat(WINDOWS);
+const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data", "groupFrame", "spacer", "shadow"].concat(WINDOWS);
+// files.shadow (Stage 10e): the in-bar panel's 9-slice shadow, a PNG relative to the skin's
+// QML directory, square, 2·border + 2 px (as common/shadow.png); not compiled by the probe.
+const PNGFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.png$/;
 const TOP_KEYS = ["name", "version", "provides", "requires", "fallback", "qml", "files", "bar", "options"];
 
 // raw: the parsed skin.json; dir: the directory's name (a manifest names itself).
@@ -71,7 +83,8 @@ export function validateManifest(raw, dir) {
           if (!COMPONENTS.includes(c)) errors.push(`files.items: unknown component "${c}"`);
           if (typeof f !== "string" || !QMLFILE.test(f)) errors.push(`files.items.${c} must be a .qml file name`);
         }
-      } else if (typeof v !== "string" || !QMLFILE.test(v)) errors.push(`files.${k} must be a .qml file name`);
+      } else if (k === "shadow") { if (typeof v !== "string" || !PNGFILE.test(v)) errors.push("files.shadow must be a relative .png path"); }
+      else if (typeof v !== "string" || !QMLFILE.test(v)) errors.push(`files.${k} must be a .qml file name`);
     }
     const need = { bar: "item", lock: "lock", background: "background" };
     for (const w of WINDOWS) need[w] = w;   // provides polkit → files.polkit, ...
@@ -98,6 +111,13 @@ export function validateManifest(raw, dir) {
       else for (const [k, v] of Object.entries(bar.motion)) {
         if (!(k in DEFAULT_MOTION)) errors.push(`bar.motion: unknown key "${k}"`);
         else if (k === "easing") { if (!EASINGS.includes(v)) errors.push(`bar.motion.easing must be one of ${EASINGS.join(", ")}`); else motion.easing = v; }
+        else if (k === "crossfade") {
+          if (!isObj(v) || Object.keys(v).length !== CROSSFADE_KEYS.length || !CROSSFADE_KEYS.every((c) => intIn(v[c], 0, 2000)))
+            errors.push(`bar.motion.crossfade must have ${CROSSFADE_KEYS.join(", ")}, each an integer from 0 to 2000 (ms)`);
+          else motion.crossfade = Object.assign({}, v);
+        }
+        else if (k === "lift") { if (!(Array.isArray(v) && v.length === 2 && v.every((n) => intIn(n, -16, 16)))) errors.push("bar.motion.lift must be [dx, dy], integers from -16 to 16"); else motion.lift = v.slice(); }
+        else if (k === "expandCurve" || k === "collapseCurve") { if (!isCurve(v)) errors.push(`bar.motion.${k} must be [x1, y1, x2, y2] with x1 and x2 from 0 to 1`); else motion[k] = v.slice(); }
         else if (!intIn(v, 0, 2000)) errors.push(`bar.motion.${k} must be an integer from 0 to 2000 (ms)`);
         else motion[k] = v;
       }
@@ -223,7 +243,8 @@ export function barGeometry(cfgThickness, manifest) {
 // Returns { geometryMs, fadeMs, easing } for one direction ("expand" | "collapse").
 export function motionPlan(policy, tokens, dir) {
   const t = Object.assign({}, DEFAULT_MOTION, tokens ?? {});
-  if (policy === "none") return { geometryMs: 0, fadeMs: 0, easing: "linear" };
-  if (policy === "reduced") return { geometryMs: 0, fadeMs: t.fadeMs, easing: "linear" };
-  return { geometryMs: dir === "collapse" ? t.collapseMs : t.expandMs, fadeMs: 0, easing: t.easing };
+  if (policy === "none") return { geometryMs: 0, fadeMs: 0, easing: "linear", curve: null, crossfade: null };
+  if (policy === "reduced") return { geometryMs: 0, fadeMs: t.fadeMs, easing: "linear", curve: null, crossfade: null };
+  const curve = dir === "collapse" ? t.collapseCurve : t.expandCurve;
+  return { geometryMs: dir === "collapse" ? t.collapseMs : t.expandMs, fadeMs: 0, easing: t.easing, curve: curve ?? null, crossfade: t.crossfade ?? null };
 }
