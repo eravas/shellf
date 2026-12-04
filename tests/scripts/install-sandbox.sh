@@ -1,0 +1,88 @@
+#!/bin/bash
+# shellcheck disable=SC2034  # variables are read inside check's eval strings
+# install.sh --apply and --remove --apply in a sandbox HOME, with stubbed sudo, pacman,
+# systemctl and yay (they record what they're asked and change nothing), and the real stow.
+# shellf and shellf-session are "installed at HEAD" in the stub, so nothing is built.
+#   tests/scripts/install-sandbox.sh      Exit 0 = pass, 1 = a check failed, 2 = setup error.
+set -u
+SRC=$(cd "$(dirname "$0")/../.." && pwd)
+command -v stow >/dev/null || { echo "stow not installed: skipped"; echo "0 checks, pass"; exit 0; }
+[ -f /etc/arch-release ] || { echo "not Arch: skipped"; echo "0 checks, pass"; exit 0; }
+T=$(mktemp -d "${TMPDIR:-/tmp}/shellf-install-test.XXXXXX") || exit 2
+trap '[ -n "${KEEP:-}" ] || rm -rf "$T"' EXIT
+fail=0; n=0
+ok()  { n=$((n + 1)); printf 'ok   %s\n' "$1"; }
+bad() { n=$((n + 1)); fail=1; printf 'FAIL %s\n' "$1"; }
+check() { if eval "$2"; then ok "$1"; else bad "$1"; echo "     condition: $2"; fi; }
+
+H=$T/home; B=$T/bin; mkdir -p "$H/.config/hypr" "$H/.config/kitty" "$B" "$T/enabled"
+ver="r$(git -C "$SRC" rev-list --count HEAD).$(git -C "$SRC" rev-parse --short=7 HEAD)-1"
+echo "my own hyprland.lua" > "$H/.config/hypr/hyprland.lua"            # in the way: moved aside
+ln -s /nowhere "$H/.config/kitty/kitty.conf"                          # a dangling link in the way
+# Stubs. pacman: -Q shellf* answers HEAD's version; -T none missing; -Qq mangowm-git installed.
+cat > "$B/pacman" <<STUB
+#!/bin/sh
+echo "pacman \$*" >> "$T/calls"
+case "\$1" in
+  -Q) case "\$2" in shellf|shellf-session) echo "\$2 $ver" ;; *) exit 1 ;; esac ;;
+  -Qq) [ "\$2" = mangowm-git ] && echo mangowm-git || exit 1 ;;
+  -T) exit 0 ;;
+  *) exit 0 ;;
+esac
+STUB
+cat > "$B/systemctl" <<STUB
+#!/bin/sh
+echo "systemctl \$*" >> "$T/calls"
+[ "\$1" = --user ] && shift
+case "\$1" in
+  is-enabled) shift; [ "\$1" = --quiet ] && shift; [ -e "$T/enabled/\$1" ] ;;
+  enable|disable) c=\$1; for u; do :; done   # the unit is the last argument (after --now)
+    if [ "\$c" = enable ]; then touch "$T/enabled/\$u"; else rm -f "$T/enabled/\$u"; fi ;;
+  *) exit 0 ;;
+esac
+STUB
+# sudo runs what it's given: only pacman and systemctl, both stubs here (PATH).
+printf '#!/bin/sh\necho "sudo $*" >> %s/calls\nexec "$@"\n' "$T" > "$B/sudo"
+printf '#!/bin/sh\necho "yay $*" >> %s/calls\n' "$T" > "$B/yay"
+chmod +x "$B"/*
+# Every system item is "not applied" for the stub (its check runs the stub systemctl).
+run() { env HOME="$H" XDG_STATE_HOME="$H/.local/state" PATH="$B:$PATH" SHELLF_INSTALL_ANSWER=y bash "$SRC/install.sh" "$@" > "$T/out" 2>&1; }
+LOG=$H/.local/state/shellf-install/install.log
+cfg=$SRC/session/config
+
+run --apply; rc=$?
+check "install: exit 0" '[ $rc = 0 ]'
+check "install: every config file is a link into session/config" 'cd "$cfg" && for p in *; do (cd "$p" && find . -type f | sed "s|^\./||") | while read -r f; do [ "$(readlink -f "$H/$f")" = "$cfg/$p/$f" ] || exit 1; done || exit 1; done'
+check "install: no folded directory links (stow --no-folding)" '[ ! -L "$H/.config/hypr" ] && [ ! -L "$H/.config/systemd/user" ] && [ -d "$H/.config/systemd/user" ]'
+check "install: the file in the way was moved aside, and logged" 'ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null && grep -q "^my own" "$H"/.config/hypr/hyprland.lua.pre-shellf-* && grep -qP "\tbackup\t$H/.config/hypr/hyprland.lua\t" "$LOG"'
+check "install: the dangling link in the way was moved aside" '[ -L "$(ls -d "$H"/.config/kitty/kitty.conf.pre-shellf-*)" ]'
+check "install: the four system items asked and applied through sudo, and logged" '[ "$(grep -c "^sudo systemctl enable" "$T/calls")" = 4 ] && [ "$(grep -cP "\tsystem\t" "$LOG")" = 4 ]'
+check "install: user units enabled and logged (swayidle, shellf, hyprpolkitagent)" 'for u in swayidle.service shellf.service hyprpolkitagent.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done'
+check "install: nothing from the AUR, no build, no pacman -U/-S" '! grep -qE "^yay|pacman -U|pacman -S|build-package" "$T/calls"'
+grep -q "yay -S --needed mangowm-git" "$T/out"; check "install: prints the AUR install command" '[ $? = 0 ]'
+
+: > "$T/calls"; lines=$(wc -l < "$LOG")
+run --apply; rc=$?
+check "install twice: exit 0, nothing to do, nothing logged, no sudo" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && ! grep -q "^sudo" "$T/calls"'
+
+: > "$T/calls"
+run --remove --apply; rc=$?
+check "remove: exit 0" '[ $rc = 0 ]'
+check "remove: no link into session/config is left" '[ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
+check "remove: the moved-aside files are back" 'grep -qx "my own hyprland.lua" "$H/.config/hypr/hyprland.lua" && [ "$(readlink "$H/.config/kitty/kitty.conf")" = /nowhere ] && [ -z "$(find "$H" -name "*.pre-shellf-*")" ]'
+check "remove: the recorded units disabled" '[ -z "$(ls "$T/enabled")" ]'
+check "remove: the four system items undone through sudo" '[ "$(grep -c "^sudo systemctl disable" "$T/calls")" = 4 ]'
+check "remove: pacman -Rns shellf-session shellf" 'grep -qx "sudo pacman -Rns shellf-session shellf" "$T/calls"'
+check "remove: says the AUR package is left" 'grep -q "AUR package left installed: mangowm-git" "$T/out"'
+check "remove: the log moved aside" '[ ! -f "$LOG" ] && ls "$LOG".removed-* >/dev/null'
+check "remove: shellf's own state untouched" '[ ! -e "$H/.local/state/shellf" ]'
+
+: > "$T/calls"
+run --remove --apply; rc=$?
+check "remove twice: exit 0, no unlink, no sudo but the package removal" '[ $rc = 0 ] && ! grep -q "^do    unlink" "$T/out" && [ -z "$(grep "^sudo" "$T/calls" | grep -v "pacman -Rns")" ]'
+
+run; rc=$?
+check "dry run changes nothing (no state, no links)" '[ $rc = 0 ] && [ ! -f "$LOG" ] && [ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
+
+printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"
+exit $fail

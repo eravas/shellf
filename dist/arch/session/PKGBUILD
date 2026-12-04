@@ -1,0 +1,48 @@
+# shellf-session: a meta-package for the whole desktop shellf runs in. It installs no files;
+# its depends= is the desktop, so `pacman -Rns shellf-session` takes back out what it pulled
+# in that nothing else needs. Built from the repository's committed HEAD like shellf:
+#   scripts/build-package --session [out-dir]   then   sudo pacman -U shellf-session-*.pkg.tar.zst
+# Rules (session/README.md): official packages only in depends= (AUR ones in optdepends= and
+# aur.txt, so this installs on a machine with no AUR packages); nothing shellf's own depends=
+# already has; no base system, no personal applications. Undecided ones: unsorted.txt.
+pkgname=shellf-session
+pkgver=r0
+pkgrel=1
+pkgdesc="The desktop around shellf: compositors, login, idle and lock, audio, network, fonts, tools"
+arch=('any')
+url="https://github.com/eravas/shellf"
+license=('LGPL-3.0-only')
+depends=(
+  shellf
+  # compositors and their companions
+  hyprland hyprpaper xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+  mangowm                       # MangoWC; mangowm-git (AUR) provides it too
+  hyprpolkitagent               # the polkit agent (shellf's own is off by default)
+  # login, idle, lock, screen
+  ly swayidle swaylock wlopm brightnessctl
+  # audio
+  pipewire pipewire-alsa pipewire-pulse pipewire-audio wireplumber pavucontrol playerctl
+  # network, Bluetooth, power, storage
+  networkmanager bluez bluez-utils upower power-profiles-daemon udisks2 glib2 polkit xdg-utils
+  # programs the compositor configs bind (terminal, launcher, file manager, screenshots)
+  kitty fuzzel thunar grim slurp satty
+  # fonts (kitty, the fontconfig fallback) and icons
+  ttf-jetbrains-mono noto-fonts adwaita-icon-theme
+  # install.sh links the configs with it
+  stow
+)
+optdepends=(
+  'mangowm-git: MangoWC from git (AUR; provides mangowm)'
+)
+makedepends=(git)
+source=()
+
+_root() { cd "${SHELLF_SRC:-$startdir/../../..}" && pwd; }
+
+pkgver() {
+  printf "r%s.%s" "$(git -C "$(_root)" rev-list --count HEAD)" "$(git -C "$(_root)" rev-parse --short=7 HEAD)"
+}
+
+package() {
+  :   # no files: the package is its dependency list
+}

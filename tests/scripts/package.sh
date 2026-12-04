@@ -21,6 +21,7 @@ check "layout: the QML tree, the wrapper, the unit, lock-cmd" 'for f in usr/shar
 check "layout: docs (README, config reference, example, architecture)" 'for f in README.md config.md config.example.json architecture.md; do grep -qx "usr/share/doc/shellf/$f" "$T/layout.txt" || exit 1; done'
 check "layout: the licence texts" 'grep -qx usr/share/licenses/shellf/LICENSE "$T/layout.txt" && grep -qx usr/share/licenses/shellf/LICENSE-GPL "$T/layout.txt"'
 check "layout: no tests, no dev scripts, no agent notes" '! grep -qE "^usr/share/shellf/(tests|docs|dist)/|/(promote|rollback|check-live|cutover|notify-handover|lock-handover)$|CLAUDE.md" "$T/layout.txt"'
+check "layout: nothing from session/ or install.sh (the session's configs are the install script's)" '! grep -qE "^usr/share/shellf/session/|/install\.sh$|hyprland\.lua|swayidle|kitty\.conf|/config\.conf$" "$T/layout.txt"'
 check "layout: every QML/JS file of the tree is installed" '[ "$(cd "$SRC" && find config contract model presentation skins -type f | wc -l)" = "$(grep -cE "^usr/share/shellf/(config|contract|model|presentation|skins)/" "$T/layout.txt")" ]'
 check "layout: executables 755 (wrapper, lock-cmd, lib scripts), the rest 644" '[ "$(stat -c %a "$D/usr/bin/shellf")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/scripts/lock-cmd")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/model/lib/desktop-keys.sh")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/shell.qml")" = 644 ]'
 check "unit: runs /usr/bin/shellf, no worktree path" 'grep -qx "ExecStart=/usr/bin/shellf" "$D/usr/lib/systemd/user/shellf.service" && ! grep -q "shellf-live" "$D/usr/lib/systemd/user/shellf.service"'
@@ -55,8 +56,20 @@ if command -v makepkg >/dev/null 2>&1; then
             ok "build: HEAD predates install-tree.sh (layout compared after the commit)"
         fi
         check "build: .INSTALL carries the messages, the version is r<count>.<hash>" 'tar -tf "$pkg" | grep -qx ".INSTALL" && tar -xOf "$pkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-1$"'
-        check "build: depends on quickshell, udisks2, glib2, pam; swaylock only optional" 'tar -xOf "$pkg" .PKGINFO | grep -qx "depend = quickshell" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = udisks2" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = pam" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = swaylock" && ! tar -xOf "$pkg" .PKGINFO | grep -qx "depend = swaylock"'
+        check "build: depends on quickshell, systemd, pam; udisks2 and swaylock only optional" 'tar -xOf "$pkg" .PKGINFO | grep -qx "depend = quickshell" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = systemd" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = pam" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = swaylock" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = udisks2" && ! tar -xOf "$pkg" .PKGINFO | grep -qxE "depend = (swaylock|udisks2)"'
     fi
+    # The meta-package: a dependency list, no files.
+    spkg=$(TMPDIR=$T sh "$SRC/scripts/build-package" --session "$T/out" 2>"$T/sbuild.err")
+    check "session: makepkg made shellf-session" '[ -f "$spkg" ] && case $(basename "$spkg") in shellf-session-r*) true ;; *) false ;; esac' || cat "$T/sbuild.err"
+    if [ -f "$spkg" ]; then
+        check "session: no files (only .PKGINFO, .BUILDINFO, .MTREE)" '[ -z "$(tar -tf "$spkg" | grep -vxE "\.(PKGINFO|BUILDINFO|MTREE)")" ]'
+        check "session: depends on shellf, the version is r<count>.<hash>" 'tar -xOf "$spkg" .PKGINFO | grep -qx "depend = shellf" && tar -xOf "$spkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-1$"'
+        # AUR packages never in depends= (it must install with no AUR packages).
+        aur=$(grep -vE "^\s*(#|$)" "$SRC/dist/arch/session/aur.txt" | awk '{print $1}')
+        check "session: no AUR package (aur.txt) in depends" 'for a in $aur; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $a" && exit 1; done; true'
+        check "session: nothing shellf already depends on" 'for d in $(tar -xOf "$pkg" .PKGINFO | sed -n "s/^depend = //p"); do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $d" && exit 1; done; true'
+    fi
+    check "build: the repository is still untouched" '[ "$(git -C "$SRC" status --porcelain)" = "$before" ]'
 else
     ok "build: makepkg not installed (skipped)"
 fi

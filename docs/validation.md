@@ -3,6 +3,16 @@
 Three tiers. Each stage lists its checks under the tier that can run them. Anything a tier
 can't judge is passed down explicitly, never assumed.
 
+**Every stage:** a stage that adds a program call, a D-Bus service or a QML import updates
+`dist/arch/PKGBUILD` (or `dist/arch/session/PKGBUILD`) in the same commit, by the policy in
+docs/install.md. `tests/scripts/deps.sh` (run by `tests/static.sh`) enforces it.
+
+**Test-only tools** (in no package list; install them to run the tests): `nodejs` (node
+tests, the headless driver, `scripts/gen-*.mjs`), `sway` and `grim` (the headless tier),
+`wtype` (keyboard input there), `python-gobject` (`tests/headless/*.py`), `stow` and
+`shellcheck` (install.sh's sandbox test and the lint; skipped when absent), `makepkg`
+(pacman; the package test).
+
 ## Tier A: automatic (headless Sway; Codex cloud or this machine)
 Run: `tests/static.sh` (static checks and node tests), then `tests/headless/run.sh [out-dir]`
 (`QUICK=1` skips the minute-boundary wait, about a minute, and the motion-policy section, about

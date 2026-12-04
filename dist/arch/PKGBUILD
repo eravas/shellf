@@ -2,33 +2,43 @@
 # files): `scripts/build-package` as your user (makepkg in a temporary copy, so the pkgver
 # line here never changes), then `sudo pacman -U shellf-*.pkg.tar.zst`.
 # The layout is dist/install-tree.sh's. For an AUR package, replace prepare()'s `git archive`
-# with source=("git+https://github.com/eravas/tetrapod.git#tag=…") and build that.
+# with source=("git+https://github.com/eravas/shellf.git#tag=…") and build that.
 pkgname=shellf
 pkgver=r0
 pkgrel=1
 pkgdesc="A desktop shell (bar, launcher, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
 arch=('any')
-url="https://github.com/eravas/tetrapod"
+url="https://github.com/eravas/shellf"
 license=('LGPL-3.0-only')               # as Quickshell
-depends=(quickshell qt6-declarative glib2 dbus systemd pam udisks2 sh coreutils findutils gawk)
+# depends: what shellf can't start or run its core without. optdepends: what it does without,
+# showing unavailable/absent/error or disabling an action (the file that does so in brackets).
+# tests/scripts/deps.sh checks both lists against the code; docs/install.md has the policy.
+depends=(
+  quickshell qt6-declarative           # qs and every Quickshell module; QtQuick, QtQuick.Effects
+  dbus                                 # the session bus; dbus-monitor (notification name owner)
+  systemd                              # systemd-run (every launch), loginctl, systemctl, busctl, udevadm
+  pam                                  # the lock screen (PamContext, faillock)
+  sh coreutils findutils gawk grep sed # lock-cmd, model/lib/*.sh
+)
 optdepends=(
-  'hyprland: the primary compositor'
-  'pipewire: audio'
-  'wireplumber: volume and microphone (wpctl)'
-  'brightnessctl: screen brightness'
-  'networkmanager: network status, Wi-Fi, the nmtui hand-off'
-  'bluez: Bluetooth'
-  'bluez-utils: the bluetoothctl hand-off'
-  'upower: battery'
-  'power-profiles-daemon: the power profile'
-  'hypridle: idle and lock_cmd (the lock screen)'
-  'swaylock: the lock fallback (keep it installed)'
-  'hyprpolkitagent: the polkit agent (shellf'"'"'s own is off by default)'
-  'xdg-utils: open removable volumes (xdg-open)'
-  'kitty: the default terminal (apps.terminal)'
-  'fuzzel: the default external launcher (apps.launcher)'
-  'pavucontrol: the mixer hand-off'
-  'blueman: the pairing hand-off'
+  'hyprland: workspaces on Hyprland, layout switching, Caps Lock on the lock screen (hyprctl) [LayoutModel, LockModel]'
+  'pipewire: volume and microphone [AudioModel]'
+  'wireplumber: the default audio device; wpctl for mute and volume [AudioModel]'
+  'brightnessctl: screen brightness [BrightnessModel]'
+  'networkmanager: network status, Wi-Fi, the nmtui hand-off [NetworkModel]'
+  'bluez: Bluetooth [BluetoothModel]'
+  'bluez-utils: the bluetoothctl pairing hand-off, used when blueman is absent [BluetoothModel]'
+  'blueman: the pairing hand-off [BluetoothModel]'
+  'upower: battery [BatteryModel]'
+  'power-profiles-daemon: the power profile [ProfileModel]'
+  'udisks2: removable storage, LUKS unlock (udisksctl) [StorageModel]'
+  'glib2: removable storage (gdbus) [StorageModel]'
+  'polkit: shellf'"'"'s own polkit agent, off by default [PolkitModel]'
+  'swaylock: the lock fallback, lock.fallback (keep it installed) [LockModel]'
+  'xdg-utils: open removable volumes (xdg-open) [StorageModel]'
+  'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl, Terminal=true apps)'
+  'fuzzel: the default external launcher, apps.launcher [LauncherModel]'
+  'pavucontrol: the mixer hand-off [AudioModel]'
   'adwaita-icon-theme: icons for the plain skin'
 )
 makedepends=(git)

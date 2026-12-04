@@ -152,11 +152,22 @@ the whole contract on any change. Changes are event-driven and rare, so this is 
 One generic `DebugItem` satisfies "every component keeps a debug presentation". A component
 gets its own debug file only if the generic view hides something it needs to show.
 
-## Packaging (Stage 9)
-- **An Arch package (PKGBUILD), not an install script:** pacman owns every installed file, so
-  removal is exact and never touches anything unrelated; it never writes to a home directory,
-  so config and state survive an uninstall; every dependency is in the official repositories.
-  An install script would have to keep its own manifest to uninstall cleanly.
+## Packaging (Stage 9; the session since session-setup)
+- **An Arch package (PKGBUILD) for shellf:** pacman owns every installed file, so removal is
+  exact and never touches anything unrelated; it never writes to a home directory, so config
+  and state survive an uninstall; every dependency is in the official repositories.
+- **The desktop around it** (docs/install.md): `shellf-session`
+  (`dist/arch/session/PKGBUILD`), a meta-package with no files whose `depends=` is the
+  desktop (AUR packages only in `optdepends=` and `aur.txt`); configs in `session/config/`
+  linked by `install.sh` with `stow --no-folding`; system services in `session/system.md`.
+  `install.sh` records each change in `$XDG_STATE_HOME/shellf-install/install.log` and
+  `--remove` undoes only those. Dry run by default; no AUR without `--with-aur`.
+- **Dependency policy:** shellf `depends` = what it can't start or run its core without
+  (quickshell, qt6-declarative, dbus, systemd, pam, the shell utilities). `optdepends` =
+  what it does without, showing a state or disabling an action, each with the model that
+  degrades. `shellf-session` = the full set the desktop uses. `tests/scripts/deps.sh` maps
+  every program, D-Bus service, QML import and runtime file of the shipped code to its
+  package (`pacman -Qo`) and fails on an unlisted or a stale entry.
 - `dist/install-tree.sh <src> <destdir>` is the one place that decides the layout:
   `/usr/share/shellf/` (the QML tree and `scripts/lock-cmd`), `/usr/bin/shellf` (`dist/shellf`:
   start, or `shellf ipc …` for this install), `/usr/lib/systemd/user/shellf.service`
@@ -178,8 +189,12 @@ gets its own debug file only if the generic view hides something it needs to sho
   description (or a description has no key). The config parser accepts `//` comments.
 - Generated asset: `scripts/gen-shadow.mjs` writes `presentation/common/shadow.png` (Node's
   zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
-- `tests/scripts/package.sh`: the layout (nothing outside /usr, no tests or dev scripts,
-  modes), the wrapper, lock-cmd, and a real makepkg build whose files equal the layout.
+- `tests/scripts/package.sh`: the layout (nothing outside /usr, no tests or dev scripts, nothing
+  from `session/`, modes), the wrapper, lock-cmd, a real makepkg build whose files equal the
+  layout, and a `shellf-session` build with no files and no AUR package in `depends`.
+  `scripts/build-package --session` builds the meta-package (same versioning, `r<count>.<hash>`).
+- `tests/scripts/install-sandbox.sh`: `install.sh --apply` twice, then `--remove --apply`
+  twice, in a throwaway HOME with stubbed sudo, pacman, systemctl and yay and the real stow.
 
 ## Contract shape (common)
 | field | type | meaning |

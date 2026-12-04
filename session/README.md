@@ -1,0 +1,36 @@
+# session/
+
+The desktop around shellf, as `install.sh` sets it up (docs/install.md).
+
+- `config/<program>/`: one stow package per program, mirroring paths from `$HOME`
+  (`config/kitty/.config/kitty/kitty.conf` → `~/.config/kitty/kitty.conf`).
+- `system.md`: system-level setup (system services), with the apply and undo commands that
+  `install.sh` reads from its `system-items` block.
+- `user-units.txt`: packaged user units the session enables. Units under
+  `config/*/.config/systemd/user/` are enabled too.
+- The package list is `dist/arch/session/PKGBUILD` (`aur.txt`, `unsorted.txt` beside it).
+
+## Add a package
+- Official repositories: add it to `depends=` in `dist/arch/session/PKGBUILD`, under the
+  group it belongs to. Not if shellf's own `depends=` already has it.
+- AUR only: add `name: reason` to `optdepends=` and a line to `aur.txt` (name, what it's for,
+  the official package that would replace it, if one exists). Never in `depends=`.
+- Not sure it belongs: `unsorted.txt` with a one-line reason.
+- Leave out the base system, personal applications and build tools.
+
+## Add a config
+1. Copy it to `config/<program>/<path from $HOME>`. Leave out backups, caches, state and
+   machine-generated files.
+2. Check it for secrets (tokens, keys, passwords, long base64 strings). A file that mixes
+   settings and a secret stays out.
+3. Mark machine-specific lines (monitor names and modes, backlight and input devices) with a
+   `MACHINE-SPECIFIC` comment.
+4. A new user unit goes under `config/<program>/.config/systemd/user/`. A packaged unit the
+   session needs goes in `user-units.txt`.
+5. `./install.sh` (dry run) lists the new link; `tests/scripts/install-sandbox.sh` checks
+   install and removal in a throwaway HOME.
+
+## Add a system-level step
+Add a line to the `system-items` block in `system.md`: `id | check | apply | undo | why`.
+`check` must succeed exactly when the step is already done (it runs without root). Explain
+anything non-obvious under the block.
