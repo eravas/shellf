@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Wayland
 import "debug"
 import "plain"
+import "common/popover.mjs" as P
 
 // One bar on one screen. It only reads the Contract objects it is given.
 PanelWindow {
@@ -14,6 +15,9 @@ PanelWindow {
     required property var contracts    // list of Contract objects, top to bottom
     required property var modes        // config.presentation
     required property var skin         // plain/Skin.qml: tokens, icons, ok
+    // Harness-only (SHELLF_TEST_POPOVER_PLACEMENT): the plain popover's placement, to test
+    // "expandFromAnchor" before a skin uses it. "" = the look's own choice.
+    property string popoverPlacementOverride: ""
 
     anchors {
         left: bar.edge === "left"
@@ -38,15 +42,18 @@ PanelWindow {
 
     // The open popover (one per bar): a contract name, or "". Presentation state only.
     property string popoverName: ""
-    property real popoverY: 0
+    property var popoverAnchor: null   // the item's rect in output coordinates (popover.mjs)
     readonly property var popoverContract: contracts.find(c => c.name === popoverName) ?? null
 
-    // Opens `name`'s popover beside its slot; false if this bar has no such component.
+    // Opens `name`'s popover at its slot; false if this bar has no such component. Clicks
+    // and IPC both come here. A slot the skin hides anchors at the top of the item column.
     function openPopover(name) {
         const i = contracts.findIndex(c => c.name === name);
         if (i < 0) return false;
-        const slotItem = slots.itemAt(i);
-        popoverY = slotItem ? slotItem.mapToItem(null, 0, 0).y : 0;
+        const s = slots.itemAt(i);
+        const p = s ? s.mapToItem(null, 0, 0) : null;
+        popoverAnchor = P.anchorRect(edge, screen ? screen.width : 0, thickness,
+            s ? { x: p.x, y: p.y, width: s.width, height: s.height, visible: s.visible } : null, column.y);
         popoverName = name;
         // Role "open": what a component wants while its popover shows (network: scan).
         const c = contracts[i];
@@ -67,18 +74,27 @@ PanelWindow {
 
     // One popover window per style; the open component's mode picks which one shows it.
     DebugPopover {
+        id: debugPopover
         host: bar
         contract: bar.popoverContract && bar.modeFor(bar.popoverName) !== "plain" ? bar.popoverContract : null
-        atY: bar.popoverY
+        anchorRect: bar.popoverAnchor
     }
     LazyLoader {
+        id: plainPopover
         active: bar.skin.ok
         PlainPopover {
             host: bar
             skin: bar.skin
             contract: bar.popoverContract && bar.modeFor(bar.popoverName) === "plain" ? bar.popoverContract : null
-            atY: bar.popoverY
+            anchorRect: bar.popoverAnchor
+            placementOverride: bar.popoverPlacementOverride
         }
+    }
+    // The open popover's geometry and focus, for the dump ({} when none is shown).
+    function popoverInfo() {
+        const plainPop = plainPopover.active ? plainPopover.item as PlainPopover : null;
+        const w = debugPopover.visible ? debugPopover : plainPop && plainPop.visible ? plainPop : null;
+        return w ? w.info() : {};
     }
 
     // A click outside the open popover closes it and goes no further. While a popover is
@@ -116,6 +132,7 @@ PanelWindow {
     }
 
     Column {
+        id: column
         anchors.fill: parent
         anchors.topMargin: bar.plainBar ? bar.skin.tokens.spacing.barPadding : 4
         spacing: bar.plainBar ? bar.skin.tokens.spacing.itemGap : 8

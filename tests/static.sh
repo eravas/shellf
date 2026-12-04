@@ -9,6 +9,13 @@ say() { printf '%s\n' "$*"; }
 hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager)|"[^"]*model[/"])' presentation/ || true)
 if [ -n "$hits" ]; then say "FAIL layer: presentation imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer"; fi
 
+# presentation/common/ (Stage 10a) is behaviour shared by every look: it imports no skin or
+# look (debug, plain, real, skins/, skin.mjs), and has no colours or type sizes of its own.
+hits=$(grep -rnE '^\s*import\s+"[^"]*(debug|plain|real|skin|model)[^"]*"' presentation/common/ || true)
+if [ -n "$hits" ]; then say "FAIL layer: presentation/common imports a look, a skin or model/:"; say "$hits"; fail=1; else say "ok   layer (common/ imports no look or skin)"; fi
+hits=$(grep -rnE '"#[0-9A-Fa-f]{3,8}"|Qt\.(rgba|hsla|hsva|color)\(|color:\s*"|pixelSize|skins/' presentation/common/ || true)
+if [ -n "$hits" ]; then say "FAIL layer: presentation/common has a colour, a type size or a skin path:"; say "$hits"; fail=1; else say "ok   layer (common/ has no colours or sizes)"; fi
+
 # Pure modules: no Qt.*, no QML imports, no object spread (Qt 6.12's QML engine rejects it).
 mjs=$(find model config contract presentation -name '*.mjs')
 hits=$(grep -nE '\bQt\.|^\s*import\s+(Qt|Quickshell)' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)

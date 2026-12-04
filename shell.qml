@@ -241,6 +241,7 @@ ShellRoot {
                 thickness: shell.cfg.bar.thickness
                 modes: shell.cfg.presentation
                 skin: plainSkin
+                popoverPlacementOverride: Quickshell.env("SHELLF_TEST_POPOVER_PLACEMENT") ?? ""
                 contracts: [clockC, notificationsC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
                     networkC, bluetoothC, storageC, powerC, trayC, polkitC, configC]
             }
@@ -286,7 +287,7 @@ ShellRoot {
                 skin: { ok: plainSkin.ok, scheme: shell.cfg.appearance.scheme, error: plainSkin.error },
                 presentation: shell.cfg.presentation,
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
-                popovers: bars.instances.map(i => ({ output: i.modelData.name, open: i.bar.popoverName })),
+                popovers: bars.instances.map(i => Object.assign({ output: i.modelData.name, open: i.bar.popoverName }, i.bar.popoverInfo())),
             });
         }
 
