@@ -355,6 +355,35 @@ own private `dbus-daemon`. The plain instance checks both read `off`.
 
 Last full run (stage-5x-polkit-external, this machine): 219/219, exit 0 (clock flip +199 ms).
 
+Stage 10c specifics:
+- **Lock marker** (`lockContainment`): kept while an unlock is held (`releasePending`);
+  `qs` killed during a held unlock → the marker survives and the restarted instance locks
+  again; removed when the lock lets go. The release report is never refused (it was, until
+  the model set `releasePending` before its state), and nothing else clears the marker: a
+  lost report leaves it, so the next start locks again. In `unlockHold`, after every unlock
+  the marker is gone within 1 s.
+- **Lock-view containment** (`lockContainment`, `tests/skins/lock-escape`): a careless view
+  tries every interface it is given (its lock contract, which takes only submit, caps and
+  capsCheck; the clock; the hold handle) to end the lock; all refused, the session stays
+  locked, the password still unlocks. The limit: a skin is the owner's code in the shell's
+  process and any QML can walk the item tree, so this guards against mistakes, not against
+  a skin written to attack the shell.
+- **Frames at rest** (`motionPolicy`, `SHELLF_FRAME_METER=1`): every shell window carries a
+  FrameProbe counting its `frameSwapped`; the dump has `frames` and the last 64 frame times.
+  Counted as repaints (each repaint here is two `frameSwapped` in the same millisecond; a
+  window's frames within 30 ms are one repaint). Allowed per 30 s window: one repaint per
+  visible window per minute boundary (the clock) plus 2 (live NetworkManager/UPower data).
+  Debug, plain, scene-stub pass, idle and after every transition. scene-stub-ticking (a 1 s
+  repeating timer bound to something visible) fails it: 31 repaints, while its context
+  switches (339) pass the coarse bound. The post-unlock repaints first seen came from the
+  5 s marker fallback (removed).
+- **Known exemption** (`frameEqualUpdate`): a UDisks2 change that leaves the storage
+  contract identical (an ignored device) still makes the bar repaint once, about 65 ms
+  later, in both looks; a control window repaints nothing. Unexplained: a probe showed the
+  storage contract's output unchanged on every re-derive, and making contract outputs
+  stable on equal content didn't change the count. Allowed: exactly that case, 1 repaint;
+  the idle allowance is unchanged.
+
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):
 - **Static:** the layer rule covers `skins/` and `tests/skins/` (no service, model or

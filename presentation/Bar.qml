@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "common"
 import Quickshell
 import Quickshell.Wayland
 import "debug"
@@ -22,6 +23,7 @@ import "modes.mjs" as M
 //                height), `popoverAnchor` (a rect in the view's coordinates; else the region)
 //   host → view: `compact`, `edge` (every view declares both)
 PanelWindow {
+    FrameProbe { name: "bar" }   // frames rendered, for the idle test (FrameMeter)
     id: bar
     required property string edge      // "left" | "right" (config has already validated it)
     required property var barState     // shell.qml: thickness (effective), compact, ground
@@ -184,6 +186,7 @@ PanelWindow {
     LazyLoader {
         active: bar.popoverName !== ""
         PanelWindow {
+            FrameProbe { name: "dismiss" }   // frames rendered, for the idle test (FrameMeter)
             screen: bar.screen
             anchors {
                 left: true

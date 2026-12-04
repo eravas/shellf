@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import Quickshell
 import Quickshell.Wayland
 
@@ -10,6 +11,7 @@ import Quickshell.Wayland
 //   Enter: authenticate     Esc: cancel     Tab: field → cancel → authenticate
 // A wrong password clears the field and shows the retry line; the field stays focused.
 PanelWindow {
+    FrameProbe { name: "polkit" }   // frames rendered, for the idle test (FrameMeter)
     id: dlg
     required property var contract   // polkit
     readonly property var d: contract.detail

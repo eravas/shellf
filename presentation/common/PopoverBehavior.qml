@@ -30,6 +30,7 @@ import "popover.mjs" as P
 // Placement, chosen by the look: "beside" (a gap from the bar) or "expandFromAnchor" (flush
 // against the bar's inner edge, top at the anchor's top; see popover.mjs).
 PanelWindow {
+    FrameProbe { name: "popover" }   // frames rendered, for the idle test (FrameMeter)
     id: pop
     required property var host      // the Bar: edge, screen, closePopover()
     property var contract: null

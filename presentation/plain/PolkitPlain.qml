@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
@@ -9,6 +10,7 @@ import Quickshell.Wayland
 // moves field → cancel → authenticate, a wrong password clears and refocuses the field);
 // only the look differs, from the skin's tokens.
 PanelWindow {
+    FrameProbe { name: "polkit" }   // frames rendered, for the idle test (FrameMeter)
     id: dlg
     required property var contract   // polkit
     required property var skin

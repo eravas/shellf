@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import Quickshell
 import Quickshell.Wayland
 
@@ -9,6 +10,7 @@ import Quickshell.Wayland
 // rows); only the look differs, from the skin's tokens. App icons come from the icon theme
 // (or an absolute path in Icon=); a missing icon leaves the space empty.
 PanelWindow {
+    FrameProbe { name: "launcher" }   // frames rendered, for the idle test (FrameMeter)
     id: win
     required property var contract   // launcher
     required property var skin

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import Quickshell
 import Quickshell.Wayland
 
@@ -10,6 +11,7 @@ import Quickshell.Wayland
 //   Enter: unlock     Esc: cancel     Tab: field → cancel → unlock
 // A wrong passphrase clears the field and says so; the field stays focused.
 PanelWindow {
+    FrameProbe { name: "storage-unlock" }   // frames rendered, for the idle test (FrameMeter)
     id: dlg
     required property var contract   // storage
     readonly property var u: contract.detail.unlock ?? { key: "", state: "", error: "" }

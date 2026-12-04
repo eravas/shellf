@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import Quickshell
 import Quickshell.Wayland
 
@@ -11,6 +12,7 @@ import Quickshell.Wayland
 //   Enter: launch the selected entry      Esc: close
 // Desktop actions are secondary rows ("↳ action (App)").
 PanelWindow {
+    FrameProbe { name: "launcher" }   // frames rendered, for the idle test (FrameMeter)
     id: win
     required property var contract   // launcher
     readonly property var d: contract.detail

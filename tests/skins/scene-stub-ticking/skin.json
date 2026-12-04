@@ -1,0 +1,6 @@
+{
+  "name": "scene-stub-ticking", "version": 1, "provides": ["bar", "lock", "background"], "fallback": "plain", "qml": "../scene-stub",
+  "files": { "item": "Item.qml", "lock": "Lock.qml", "background": "Background.qml", "regions": "Regions.qml" },
+  "bar": { "thickness": { "expanded": 48, "compact": 24 }, "ground": "background" },
+  "options": { "holdMs": 500, "animate": false, "tick": true }
+}

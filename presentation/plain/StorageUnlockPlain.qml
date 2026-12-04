@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import Quickshell
 import Quickshell.Wayland
 
@@ -8,6 +9,7 @@ import Quickshell.Wayland
 // cancels, Tab moves field → cancel → unlock, a wrong passphrase clears and refocuses the
 // field); only the look differs, from the skin's tokens.
 PanelWindow {
+    FrameProbe { name: "storage-unlock" }   // frames rendered, for the idle test (FrameMeter)
     id: dlg
     required property var contract   // storage
     required property var skin

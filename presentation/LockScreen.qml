@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "common"
 import Quickshell
 import Quickshell.Wayland
 import "debug"
@@ -158,6 +159,7 @@ Scope {
 
         WlSessionLockSurface {
 
+            FrameProbe { name: "lock" }   // frames rendered, for the idle test (FrameMeter)
             id: surf
             color: "black"
             Component.onCompleted: root.surfacesBuilt++

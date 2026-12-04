@@ -341,6 +341,8 @@ ShellRoot {
                 backgrounds: background.count,
                 lockView: lockScreen.snapshot(),
                 transitions: hooks.log,
+                frames: FrameMeter.enabled ? FrameMeter.frames : null,   // SHELLF_FRAME_METER=1 only
+                frameTimes: FrameMeter.enabled ? FrameMeter.recent : null,
                 presentation: shell.cfg.presentation,
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
                 popovers: bars.instances.map(i => Object.assign({ output: i.modelData.name, open: i.bar.popoverName }, i.bar.popoverInfo())),

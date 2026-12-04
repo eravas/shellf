@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "common"
 import Quickshell
 import Quickshell.Wayland
 import "debug"
@@ -26,6 +27,7 @@ Scope {
     LazyLoader {
         active: root.open
         PanelWindow {
+            FrameProbe { name: "launcher-dismiss" }   // frames rendered, for the idle test (FrameMeter)
             screen: root.screen
             anchors {
                 left: true

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import Quickshell
 import Quickshell.Wayland
 
@@ -10,6 +11,7 @@ import Quickshell.Wayland
 //   left click: the "default" action if the sender gave one, else dismiss
 //   right click: hide (it stays in history)        ×: dismiss        buttons: its actions
 PanelWindow {
+    FrameProbe { name: "notifications" }   // frames rendered, for the idle test (FrameMeter)
     id: win
     required property var contract   // notifications
     required property string edge    // the bar's: "left" | "right"

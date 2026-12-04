@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common"
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
@@ -10,6 +11,7 @@ import Quickshell.Wayland
 // the look comes from the skin's tokens. The sender's image wins over its icon; a theme
 // icon the theme lacks is left out (never requested, so no warning).
 PanelWindow {
+    FrameProbe { name: "notifications" }   // frames rendered, for the idle test (FrameMeter)
     id: win
     required property var contract   // notifications
     required property string edge
