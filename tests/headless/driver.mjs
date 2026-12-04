@@ -504,6 +504,18 @@ async function controls() {
   inv(c, "volume", "retry");
   r = await c.until((d) => d.volume.state === "ok", 3000);
   check("volume: retry recovers", r.ms !== null, r.d?.volume.state);
+  // Stage 10e: a session variable missing from shellf's environment → a warning once, and a
+  // notice on the config contract (state degraded), named.
+  const se = new Shell("sessionenv", { bar: { edge: "left", thickness: 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_SESSION_TYPE: undefined });
+  const ser = await se.until((d) => d.config.state !== "loading", 8000);
+  const seNotes = ser.d?.config.detail.notices ?? [];
+  await waitFor(() => /shellf session: XDG_SESSION_TYPE is not set/.test(se.logText), 3000);   // stderr arrives later than IPC
+  check("session env: XDG_SESSION_TYPE unset → config degraded with one 'session' notice naming it, logged once",
+    ser.d?.config.state === "degraded" && seNotes.length === 1 && seNotes[0].key === "session" && /^XDG_SESSION_TYPE is not set/.test(seNotes[0].message)
+    && (se.logText.match(/shellf session: XDG_SESSION_TYPE is not set/g) ?? []).length === 1, JSON.stringify(ser.d?.config));
+  check("session env: the other instances (all set) carry no session notice", !(r.d.config.detail.notices ?? []).some((n) => n.key === "session"));
+  await se.quit();
+
   // Stage 10e: hardware keys through IPC `key`: the action by role/id, whatever the step.
   ans = ipc(c, "key", "volume", "up");
   r = await c.until((d) => d.volume.label === "50%", 3000);

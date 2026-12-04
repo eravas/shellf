@@ -16,6 +16,7 @@ EOF
 rm -f "$OUT/driver.rc"
 env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK -u DISPLAY \
     dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway \
     timeout "${HEADLESS_TIMEOUT:-1200}" sway -c "$OUT/sway.cfg" > "$OUT/sway.log" 2>&1
 sway_rc=$?
 

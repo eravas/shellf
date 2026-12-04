@@ -57,6 +57,13 @@ local menu = "fuzzel"
 -- end)
 
 hl.on("hyprland.start", function ()
+	-- Session environment for the systemd user manager and D-Bus activation, from Hyprland's
+	-- own (the real values ly set; nothing hard-coded). Hyprland imports only DISPLAY,
+	-- WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP (and its signature) itself; without XDG_SESSION_TYPE
+	-- apps shellf launches start under XWayland. Observed: this hook runs ~3 s before Hyprland
+	-- starts hyprland-session.target (and so shellf.service); shellf warns if one is missing.
+	-- tests/static.sh checks this list.
+	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP")
 	-- The bar (shellf.service), idle and lock (swayidle.service) and the polkit agent
 	-- (hyprpolkitagent.service) are user units started with graphical-session.target.
 	hl.exec_cmd("hyprpaper") -- wallpaper from hyprpaper.conf

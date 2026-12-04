@@ -134,6 +134,10 @@ if command -v Hyprland >/dev/null 2>&1; then
 else say "info Hyprland not installed (its config not checked)"; fi
 rm -rf "$rt"
 
+# Both session configs pass the whole session environment on, nothing hard-coded (Stage 10e).
+if out=$(sh tests/scripts/session-env.sh 2>&1); then say "ok   session environment ($(echo "$out" | tail -1))"
+else say "FAIL session environment:"; echo "$out" | grep '^FAIL'; fail=1; fi
+
 # scripts/lib/compositor.sh: the dev scripts pick the compositor as the shell does (Stage 10e).
 if out=$(sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   compositor lib ($(echo "$out" | tail -1))"
 else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi
@@ -143,7 +147,7 @@ else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi
 if command -v shellcheck >/dev/null 2>&1; then
     if out=$(shellcheck -S warning -x install.sh scripts/build-package scripts/lock-cmd dist/shellf dist/install-tree.sh \
             model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh \
-            scripts/check-live scripts/cutover scripts/lib/compositor.sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
+            scripts/check-live scripts/cutover scripts/lib/compositor.sh tests/scripts/compositor-lib.sh tests/scripts/session-env.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
     else say "FAIL shellcheck:"; echo "$out" | head -30; fail=1; fi
 else
     say "info shellcheck not installed (install.sh and the shipped scripts not linted)"
