@@ -56,6 +56,11 @@ Always:
     `NotificationsPlain.qml`; `margins.top` (NotificationsDebug), `margins.top/left/right`
     (NotificationsPlain); `screen.height` in the popovers' new height cap (one each). The
     two new models lint clean.
+  - Stage 10a (43 → 39): the popovers' ten (`PanelWindow`, `margins.*`, `screen.height` in
+    DebugPopover and PlainPopover) become five in `common/PopoverBehavior.qml`, the same
+    kinds; `Bar.qml` gains `screen.width` (the right bar's x for the anchor rect; same
+    opaque `QuickshellScreenInfo` as `height`). The count had drifted to 43 on main since
+    the list above was written; the kinds are unchanged.
   The other 18 of the original 24 were fixed: unqualified outer IDs fixed by
   `pragma ComponentBehavior: Bound`, and `QList` `.length`/`.some` replaced by
   `Array.from(...)`.
@@ -344,6 +349,38 @@ own private `dbus-daemon`. The plain instance checks both read `off`.
 
 Last full run (stage-5x-polkit-external, this machine): 219/219, exit 0 (clock flip +199 ms).
 
+Stage 10a specifics (one popover behaviour, `presentation/common/PopoverBehavior.qml`; the
+dump's `popovers[]` now carries the open popover's `placement`, `anchor`, `top`, `side`,
+`height`, `contentHeight`, `viewHeight`, `scrollY`, `focus` (action id and argument) and
+`focusInView`):
+- **Static:** `presentation/common/` imports no look, skin or model (`debug`, `plain`, `real`,
+  `skin`, `model` in an import path) and has no colour literal, `Qt.rgba`-style colour,
+  `pixelSize` or `skins/` path. The pure rules (`common/popover.mjs`: rows, focus after a
+  list change, disabled reasons, height, placement, anchor rect) have node tests.
+- **Both looks** (instances `popover-plain`, `popover-debug`; twelve fake USB sticks, so the
+  storage popover has twelve sections and is taller than the output): Up/Down run volume's
+  `up`/`down` roles (+5, −5); Esc closes; focus starts on the first enabled button; power
+  → poweroff… changes the action list and focus goes to `cancel`; Esc then closes and the
+  `dismiss` role cancels the confirm; in storage, Tab visits every enabled button in
+  `rows()` order and never a section header, the focused button is in view at every step
+  and the list has scrolled by the end; Shift+Tab goes back one; a click outside
+  (`vpointer.py`) closes the popover and the window under it gets nothing. Plain only (the
+  timer is shared): open with no input at 29 s, closed by 32 s.
+- **expandFromAnchor** (instance `popover-expand`, `SHELLF_TEST_POPOVER_PLACEMENT=
+  expandFromAnchor`, a harness-only override for the plain look; six fake sticks): clock
+  (top), volume (middle), power (bottom) and storage (tall, low) on a left and then a right
+  bar. Dump: `side` 0, `top` = the item's top clamped to `[0, 720 − height]`. Pixels
+  (`drawnBox`, what isn't Sway's black): the popover's near edge is the bar's inner edge
+  (x 56, or 1223 on the right), its top row is `top`, and power and storage end on the
+  output's last row (clamped). Screenshots `expand-<edge>-<item>.ppm`.
+- **Unchanged look, dev only:** `BASE=<an export of main> ONLY=popoverCompare
+  tests/headless/run.sh` opens every component's popover in debug and plain, plus storage
+  scrolled to its last button, first from BASE's tree and then from this one, and compares
+  each frame. The bar strip is reported apart (the clock can turn a minute). A pixel counts
+  only past 40 levels a channel: two instances of the *same* tree differ by a few dozen
+  antialiased text pixels, every one under 32 levels (`NEW=$BASE` measures that floor).
+  Not in the suite: it needs the export, and the network popover shows the live scan.
+
 What this tier **can't** judge: Hyprland behaviour, MangoWC, real battery/NM transitions,
 performance, video cost, anything visual beyond "present and in the right place".
 
@@ -583,6 +620,18 @@ the polkit items apply only with shellf's agent turned on):
   closes and the window does *not* get that click; the next click does.
 - **dnd from the bar:** the bell's popover, "do not disturb": `notify-send x` shows nothing,
   `notify-send -u critical x` pops up; both are in the history.
+
+Stage 10a (popover behaviour in `common/`; a dev instance, `SHELLF_POLKIT=off
+SHELLF_NOTIFICATIONS=off SHELLF_DRY_RUN=1 qs -p ~/src/shellf`, addressed by its PID):
+- **Keyboard on Hyprland:** `qs ipc --pid <pid> call shellf popover volume ""`: the keys work
+  at once without a click (Tab, Up/Down, Esc), in plain and with `"presentation":
+  {"default": "debug"}`; power → poweroff… puts focus on cancel.
+- **expandFromAnchor at 1366×768:** start the dev instance with
+  `SHELLF_TEST_POPOVER_PLACEMENT=expandFromAnchor`; open clock, volume and power (IPC or
+  click): each popover touches the bar's inner edge with no gap, its top level with the
+  item's top, and the power one stays on screen. Then the same with `bar.edge: "right"` in
+  the dev instance's own config (`SHELLF_CONFIG`), never the live one. Screenshot the dev
+  instance's surfaces only (`hyprctl -j layers`, namespace `shellf-popover`).
 
 Later stages (listed now so they aren't forgotten):
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.

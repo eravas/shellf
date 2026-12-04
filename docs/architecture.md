@@ -89,11 +89,13 @@ contract/
 presentation/
   Bar.qml                     PanelWindow per screen; edge from config; one Loader slot per contract
   debug/DebugItem.qml         generic: any Contract as text; click/right-click/wheel by action roles
-  debug/DebugPopover.qml      generic: any Contract's detail and actions, keyboard-operable
+  common/PopoverBehavior.qml  the popover's behaviour for any contract and any look (no colours, sizes, skins)
+  common/popover.mjs          pure: rows, focus after a list change, reasons, height, placement, anchor rect
+  debug/DebugPopover.qml      the debug look of the popover: geometry numbers and delegates
   debug/TrayDebug.qml         tray: icons and clicks (the generic view can't show either)
   plain/Skin.qml              loads skins/plain/tokens-<scheme>.json + icons.json (sync, watched); ok/error
   plain/skin.mjs              pure: rules → icon/tint/text, popover lines and meter, token check
-  plain/PlainItem.qml         generic plain bar item; PlainPopover.qml; TrayPlain.qml
+  plain/PlainItem.qml         generic plain bar item; PlainPopover.qml (the plain look); TrayPlain.qml
   PolkitDialog.qml            the dialog while a request is open: debug/PolkitDebug or plain/PolkitPlain
   LockScreen.qml              WlSessionLock (always there) bound to the lock contract; debug/LockDebug, plain/LockPlain per screen
   LauncherWindow.qml          the launcher while open (debug/LauncherDebug or plain/LauncherPlain), plus its outside-click catcher
@@ -513,9 +515,9 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   draws its own white ground, so a debug override (or fallback) stays readable on it.
   Hidden items (battery absent, storage empty, config ok, layout unavailable) take no room.
 - **Popovers:** one window per style per bar; the open component's mode chooses. The plain
-  popover keeps DebugPopover's behaviour and keyboard handling unchanged, and shows a
-  header (icon, name, label, state), a meter, the skin's detail lines and the actions; a
-  disabled action with reason `current` is drawn selected.
+  look (Stage 10a: only the look; behaviour is `common/`) shows a header (icon, name,
+  label, state), a meter, the skin's detail lines and the actions; a disabled action with
+  reason `current` is drawn selected.
 - **Cost** (Inspiron, dev instances on Hyprland, defaults, 30 s after start, two alternating
   rounds): debug 252.2/260.3 MB RSS, 98.8/106.8 MB PSS; plain 261.0/251.5 MB RSS,
   107.9/98.5 MB PSS. The order flipped between rounds: no difference above the noise
@@ -539,10 +541,11 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   (it overrides `QS_ICON_THEME`), so a skin can't choose its theme at runtime. Fonts were
   dropped (typography is out of scope, and `Qt.application.font` isn't visible to the
   linter). Effects (the icon tint) are QML.
-- **Behaviour must not live in the skin.** The popover's keyboard rules, focus order (safe
-  button first) and dismiss handling were copied unchanged from DebugPopover. Two copies of
-  behaviour is the first thing to fix: in Stage 8 the popover's behaviour should be one
-  component with the look injected (tokens, delegates), not re-implemented per skin.
+- **Behaviour must not live in the skin.** The plain popover first copied DebugPopover's
+  keyboard rules, focus order and dismiss handling. Fixed in Stage 10a: one behaviour
+  component with the look injected as delegates ("Popover", below). The same split is
+  still owed by the other windows that have a debug and a plain look (polkit dialog,
+  storage unlock, launcher, notification popups); each has less behaviour than the popover.
 - **Debug as fallback works at the slot level**, but needs the debug item to carry its own
   background; a skin can't assume the bar around it.
 - **Presentation state crept in:** `hiddenBySkin` is an item-to-bar protocol (the slot needs
@@ -690,27 +693,63 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
 
 ### Popovers: sections, scrolling, outside click (Stage 5)
 - An action may name a `section`; `detail.sections` ([{key, title, body, level}]) gives each
-  a header. Both generic popovers list unsectioned actions first, then each section's header
-  row (not focusable) and its buttons. A popover taller than the screen scrolls and keeps the
-  focused button in view. Still two copies of the behaviour (Stage 8, "The skin boundary").
+  a header. The popover lists unsectioned actions first, then each section's header row
+  (not focusable) and its buttons (`popover.mjs` `rows()`). A popover taller than the output
+  scrolls and keeps the focused button in view.
 - **Outside click:** while a popover is open, `Bar.qml` maps a transparent full-screen layer
   surface (layer Top, under the popover's Overlay; notification popups and the polkit dialog
   are Overlay, so they stay clickable). A press on it closes the popover and goes no further.
   It exists only while a popover is open, and covers only the bar's own output. Headless:
   closed and consumed (a window under it got nothing; the next click reached it).
 
-### Popover (debug presentation, Stage 3a)
-- One per bar: `presentation/debug/DebugPopover.qml`, a layer surface (Overlay, exclusive
-  zone 0, so it sits beside the bar's zone) with `keyboardFocus: Exclusive`. It renders any
-  contract: label, state, every `detail` field, one button per action. It knows no component.
+### Popover (Stage 3a; one behaviour, two looks since Stage 10a)
+- **Behaviour:** `presentation/common/PopoverBehavior.qml`, one per look per bar, a layer
+  surface (Overlay, exclusive zone 0, so it sits beside the bar's zone) with
+  `keyboardFocus: Exclusive`. It renders any contract through the look's delegates and
+  knows no component and no skin. `tests/static.sh` keeps `common/` free of looks, skins,
+  models, colour literals and type sizes.
 - **Opening:** left click on a bar item runs its `primary` action if enabled, otherwise opens
   the popover; right click always opens it; the wheel runs `up`/`down`. By keyboard: IPC
   `popover <component> <output>`, meant for a compositor key bind (the bar itself takes no
-  keyboard). Tab/Shift+Tab move, Enter/Space press, Up/Down run `up`/`down` (or move when
-  there are none), Esc closes. Focus starts on the first enabled button; when the action
-  list changes it goes back to the first (power's `cancel`), otherwise it stays put.
+  keyboard). All three go through `Bar.openPopover`, which passes the item's rect in output
+  coordinates (`anchorRect`; a slot the skin hides anchors at the top of the item column).
+  Tab/Shift+Tab move, Enter/Space press, Up/Down run `up`/`down` (or move when there are
+  none), Esc closes. Focus starts on the first enabled button; when the action list changes
+  (ids and arguments, `actionsKey()`) it goes back to the first (power's `cancel`),
+  otherwise it stays put (`focusAfter()`). `open`/`dismiss` roles and `closes` as in
+  "Actions".
 - It closes itself after 30 s without input, so a forgotten popover can't hold the
   keyboard. Esc, the same bar item, the IPC toggle, or (Stage 5) a click outside it close it.
+- **The look** (`debug/DebugPopover.qml`, `plain/PlainPopover.qml`) derives from the
+  behaviour and sets geometry numbers (`popWidth`, `padding`, `edgeGap`, `rowSpacing`,
+  `buttonSpacing`), `surfaceColor`, `placement`, and six delegates. Each delegate's root
+  declares `property var ctx`, which the behaviour keeps current through a `Binding`
+  (`Loader` can't set required properties on a `sourceComponent`):
+  `frame` (optional, fills the window), `header` and `body` (`{contract, width}`),
+  `sectionHeader` (`{head, index, width}`), `button` (`{action, label, enabled, focused,
+  pressed, reason, current, width}`; `current` = disabled with reason "current") and
+  `footer` (`{reasons, width}`, loaded only when some button is disabled for a reason).
+  Clicks, keys and focus stay on the behaviour's own row item; the button delegate only
+  draws. DebugPopover went from 232 lines to 111, PlainPopover from 304 to 199: what is
+  left is look.
+- **Placement modes**, chosen by the look (`popover.mjs` `place()`, `fitHeight()`):
+  - `beside` (debug and plain): the look's `edgeGap` from the bar's inner edge, top at the
+    item's top clamped to the output, at most the output height less two paddings.
+  - `expandFromAnchor` (for later skins): zero gap, so the near edge is the bar's inner
+    edge (the layer surface sits beside the bar's exclusive zone; no x margin needed); top
+    at the anchor's top, clamped to the output; at most the output's height, then it
+    scrolls. A skin can draw it as the bar item growing outward. No skin uses it yet;
+    `SHELLF_TEST_POPOVER_PLACEMENT=expandFromAnchor` (harness-only, read in shell.qml)
+    switches the plain look to it for tests and the Tier B check.
+- **Unchanged look:** every popover in both looks, compared with main frame by frame
+  under headless Sway (validation, Stage 10a), matches except: the clock (time), the
+  network list (live scan), and plain's `layout` popover under Sway. There the item is
+  hidden, and main anchored it at the hidden slot's stale y (that of an item that had
+  been visible while loading); it now opens at the top of the item column, as specified.
+- **Cost** (Inspiron, headless Sway, dev instances with defaults and the real UDisks2,
+  settled 45 s, main and this branch alternating, two rounds): main 268.0/272.1 MB RSS,
+  152.9/157.2 MB PSS; Stage 10a 273.6/271.4 MB RSS, 158.5/156.3 MB PSS. No difference
+  above the noise (~±5 MB). The Loaders add a few objects per open popover, none at rest.
 
 ## Normalization (model layer)
 The model hands the contract clean, unit-consistent values. `derive()` never sees raw
@@ -1093,6 +1132,10 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `qs ipc -p <path> call …` with no instance | **observed** (0.3.2) | Exits 255 ("No running instances"), so a bind can fall back with `||`. Against a running but frozen instance (a probe under SIGSTOP) the call just waits: still waiting after 5 s. So the documented bind wraps it in `timeout 1`: exit 124 after 1011 ms, then the fallback. |
 | `Loader.visible` bound to `item.visible` | **observed** (0.3.2 / Qt 6.12.1) | `visible` reads effective visibility, which depends on the Loader itself: once false it stays false (every plain item vanished in the first smoke run). Items expose `hiddenBySkin` instead. |
 | MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
+| `Loader` with `sourceComponent` (Stage 10a) | **verified** (probes, headless Sway, Qt 6.12.1) | An inline `Component` declared in a derived file (`pragma ComponentBehavior: Bound`) and loaded by a `Loader` in the base type's file is created in the derived file's context: it reads that file's ids (`pop.t`). A Loader can't set a `required property` on it, so the parts take a plain `ctx` property set by a `Binding`. **An inactive Loader keeps its last height**: the popover grew by the footer's height after any popover that had one, until the Loader was hidden as well (`visible: active`). `Column` skips a child of height 0 (no spacing added; measured). |
+| Item `focus` vs `activeFocus` while the window loses the keyboard (Stage 10a) | **verified** (probe, headless Sway) | Each `wtype` run makes Sway send the popover a keyboard leave and enter. In between, `activeFocusItem` is null and every `activeFocus` is false; the scope's `focus` stays on the same button, and the same item has active focus again after. The dump reads `focus`. |
+| `as` cast on `LazyLoader.item` (Stage 10a) | **verified** (runtime, qmllint) | `plainPopover.item as PlainPopover` works at runtime and gives qmllint the type (`info()`), instead of a `QObject` warning. |
+| Layer surface with exclusive zone 0 next to the bar (Stage 10a) | **verified on Sway 1.12** (pixels); Hyprland: Tier B | Anchored left (or right) and top, `ExclusionMode.Normal`, margin 0: its near edge is exactly the bar's inner edge (x 56; 1223 on a right bar at 1280). This is what `expandFromAnchor` relies on. |
 
 ## Risks
 1. **The Qt ABI mismatch is live.** Quickshell 0.3.2 warns on every start: "built against Qt
