@@ -26,7 +26,7 @@ Scope {
         }
     }
     LazyLoader {
-        active: root.open && root.mode === "plain"
+        active: root.open && root.mode === "skin"
         StorageUnlockPlain {
             contract: root.contract
             skin: root.skin

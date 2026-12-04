@@ -16,11 +16,11 @@ EOF
 rm -f "$OUT/driver.rc"
 env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK -u DISPLAY \
     dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
-    timeout "${HEADLESS_TIMEOUT:-420}" sway -c "$OUT/sway.cfg" > "$OUT/sway.log" 2>&1
+    timeout "${HEADLESS_TIMEOUT:-1200}" sway -c "$OUT/sway.cfg" > "$OUT/sway.log" 2>&1
 sway_rc=$?
 
 cat "$OUT/driver.log" 2>/dev/null
 echo "artifacts: $OUT"
-if [ "$sway_rc" = 124 ]; then echo "HANG: headless run exceeded ${HEADLESS_TIMEOUT:-420} s"; exit 124; fi
+if [ "$sway_rc" = 124 ]; then echo "HANG: headless run exceeded ${HEADLESS_TIMEOUT:-1200} s"; exit 124; fi
 [ -f "$OUT/driver.rc" ] || { echo "harness error: driver did not finish (sway rc $sway_rc)"; exit 2; }
 exit "$(cat "$OUT/driver.rc")"

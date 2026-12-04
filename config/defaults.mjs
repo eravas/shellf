@@ -2,12 +2,15 @@
 // What each key means is in doc.mjs; docs/config.md and dist/config.example.json are
 // generated from both (node scripts/gen-config.mjs). Comments here are for code readers.
 export const DEFAULTS = {
-  bar: { edge: "left", thickness: 56 },
-  // debug | plain | real, per component through overrides. plain falls back to debug when
-  // its skin can't be read; real falls back to debug until real/ files exist.
-  presentation: { default: "plain", overrides: {} },
-  // The plain skin's token file: skins/plain/tokens-<scheme>.json.
-  appearance: { scheme: "dark" },
+  // compact: start with the bar compact (IPC `bar compact|expand|toggle` changes it while
+  // running; not saved). thickness is the default; a skin may declare its own.
+  bar: { edge: "left", thickness: 56, compact: false },
+  // skin | debug, per component through overrides. skin is the active skin's view (debug if
+  // the fallback chain ends there); "plain" is accepted as an old name for skin.
+  presentation: { default: "skin", overrides: {} },
+  // skin: skins/<skin>/skin.json (falls back along its manifest's fallback, then plain, then
+  // debug). scheme: the plain skin's token file, skins/plain/tokens-<scheme>.json.
+  appearance: { skin: "plain", scheme: "dark" },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
   clock: { format: "HH:mm", dateFormat: "ddd d MMM" },
@@ -43,6 +46,8 @@ export const DEFAULTS = {
   storage: { automount: false },
   // The session lock (Stage 8). fallback: the locker started when shellf can't take or keep
   // the lock (compositor refused, not confirmed within 3 s, no PAM service).
-  lock: { fallback: ["swaylock"] },
+  // transitionMaxMs: how long a skin's lock view may hold an unlock PAM has already granted,
+  // to play a transition (0–3000; 0 = never held). It can only delay an unlock, never cause one.
+  lock: { fallback: ["swaylock"], transitionMaxMs: 0 },
   deadlines: { serviceReadyMs: 8000, processMs: 3000 },
 };

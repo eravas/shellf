@@ -14,8 +14,9 @@ import "config"
 import "model"
 import "model/compositor"
 import "contract"
+import "presentation/common/skinmanifest.mjs" as SM
 import "presentation"
-import "presentation/plain"
+import "presentation/common"
 
 // Wiring only: config → models → contracts → one bar per screen.
 ShellRoot {
@@ -28,7 +29,32 @@ ShellRoot {
     readonly property bool dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1" || cfg.dryRun
 
     // The plain skin's data (presentation-side; no service behind it).
-    Skin { id: plainSkin; scheme: shell.cfg.appearance.scheme }
+    // The active skin (appearance.skin and its fallback chain), once the config has been read.
+    SkinHost {
+        id: activeSkin
+        requested: shell.cfg.appearance.skin
+        scheme: shell.cfg.appearance.scheme
+        enabled: config.ready
+    }
+    // The transition hooks skins listen to (presentation state; not a model or a contract).
+    Transitions { id: hooks }
+
+    // The bar's presentation state, shared by every bar, the background and skins. compact
+    // starts from the config's bar.compact and changes over IPC (`bar compact|expand|toggle`);
+    // it is not saved. The thickness is the skin's (expanded/compact), else bar.thickness.
+    QtObject {
+        id: barPresentation
+        property bool compact: false
+        readonly property var geometry: SM.barGeometry(shell.cfg.bar.thickness, activeSkin.ok ? activeSkin.manifest : null)
+        readonly property int thickness: compact ? geometry.compact : geometry.expanded
+        readonly property string ground: geometry.ground
+        readonly property string edge: shell.cfg.bar.edge
+        onCompactChanged: hooks.compact(compact)
+    }
+    Connections {
+        target: config
+        function onReadyChanged() { if (config.ready) barPresentation.compact = shell.cfg.bar.compact; }
+    }
 
     ClockModel { id: clockModel }
     BatteryModel { id: batteryModel; readyMs: shell.cfg.deadlines.serviceReadyMs }
@@ -103,7 +129,12 @@ ShellRoot {
     LauncherContract { id: launcherC; input: launcherModel.value; handler: launcherModel }
     LayoutContract { id: layoutC; input: layoutModel.value; cfg: shell.cfg.layout; handler: layoutModel }
     VolumeContract { id: micC; name: "microphone"; input: micModel.value; cfg: shell.cfg.volume; handler: micModel }
-    ConfigContract { id: configC; input: config.status }
+    // The config contract also says which skin is in use when that isn't the one asked for
+    // (each fallback step) and other skin warnings, at level notice.
+    ConfigContract {
+        id: configC
+        input: Object.assign({}, config.status, { notices: (config.status.notices ?? []).concat(activeSkin.notices.map(n => ({ key: "appearance.skin", message: n }))) })
+    }
     TrayModel {
         id: trayModel
         readyMs: shell.cfg.deadlines.serviceReadyMs
@@ -149,10 +180,13 @@ ShellRoot {
     }
     LockContract { id: lockC; input: lockModel.value; handler: lockModel }
     LockScreen {
+        id: lockScreen
         contract: lockC
         clock: clockC
         modes: shell.cfg.presentation
-        skin: plainSkin
+        skinHost: activeSkin
+        transitions: hooks
+        holdMaxMs: shell.cfg.lock.transitionMaxMs
         focusName: compositor.value.focusedOutput || ""
     }
     readonly property bool locked: lockC.detail.wantLocked
@@ -173,13 +207,20 @@ ShellRoot {
     PolkitDialog {
         contract: polkitC
         modes: shell.cfg.presentation
-        skin: plainSkin
+        skin: activeSkin.plainData
         screen: shell.focusScreen
+    }
+    // The skin's background surface (only if the active skin provides one).
+    BackgroundHost {
+        id: background
+        skinHost: activeSkin
+        barState: barPresentation
+        transitions: hooks
     }
     NotificationPopups {
         contract: notificationsC
         modes: shell.cfg.presentation
-        skin: plainSkin
+        skin: activeSkin.plainData
         edge: shell.cfg.bar.edge
         screen: shell.focusScreen
         // Never while locked (the compositor hides them anyway; nothing of them on the lock screen).
@@ -188,13 +229,13 @@ ShellRoot {
     StorageUnlock {
         contract: storageC
         modes: shell.cfg.presentation
-        skin: plainSkin
+        skin: activeSkin.plainData
         screen: shell.focusScreen
     }
     LauncherWindow {
         contract: launcherC
         modes: shell.cfg.presentation
-        skin: plainSkin
+        skin: activeSkin.plainData
         screen: shell.focusScreen
     }
     // The dialog, the launcher and a popover each take the keyboard (exclusive): only one
@@ -218,7 +259,7 @@ ShellRoot {
     Variants {
         id: bars
         // Wait for the config, so a bar never starts on the wrong edge.
-        model: config.ready ? Quickshell.screens : []
+        model: config.ready && activeSkin.resolved ? Quickshell.screens : []
 
         Scope {
             id: perScreen
@@ -233,14 +274,24 @@ ShellRoot {
                 output: perScreen.modelData.name
                 target: compositor
             }
+            // The workspace hook: this output's slot, as it changes.
+            Connections {
+                target: workspaceC
+                // workspaceC.output, not modelData.name: when an output goes away its contract
+                // changes while the screen object is already dangling.
+                function onDetailChanged() { hooks.workspace(workspaceC.output, workspaceC.detail.slot ?? null, workspaceC.detail.slotCount ?? 0); }
+            }
+            Component.onCompleted: hooks.workspace(workspaceC.output, workspaceC.detail.slot ?? null, workspaceC.detail.slotCount ?? 0)
 
             Bar {
                 id: barWin
                 screen: perScreen.modelData
                 edge: shell.cfg.bar.edge
-                thickness: shell.cfg.bar.thickness
+                barState: barPresentation
                 modes: shell.cfg.presentation
-                skin: plainSkin
+                skinHost: activeSkin
+                transitions: hooks
+                popoverPlacementOverride: Quickshell.env("SHELLF_TEST_POPOVER_PLACEMENT") ?? ""
                 contracts: [clockC, notificationsC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
                     networkC, bluetoothC, storageC, powerC, trayC, polkitC, configC]
             }
@@ -283,10 +334,16 @@ ShellRoot {
                 polkit: polkitC.snapshot(),
                 lock: lockC.snapshot(),
                 dryRun: shell.dryRun,
-                skin: { ok: plainSkin.ok, scheme: shell.cfg.appearance.scheme, error: plainSkin.error },
+                skin: Object.assign(activeSkin.snapshot(), { scheme: shell.cfg.appearance.scheme }),
+                bar: { thickness: barPresentation.thickness, compact: barPresentation.compact, expanded: barPresentation.geometry.expanded,
+                    compactThickness: barPresentation.geometry.compact, source: barPresentation.geometry.source, ground: barPresentation.geometry.ground },
+                regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo() })),
+                backgrounds: background.count,
+                lockView: lockScreen.snapshot(),
+                transitions: hooks.log,
                 presentation: shell.cfg.presentation,
                 workspaces: bars.instances.map(i => Object.assign({ output: i.modelData.name }, i.workspace.snapshot())),
-                popovers: bars.instances.map(i => ({ output: i.modelData.name, open: i.bar.popoverName })),
+                popovers: bars.instances.map(i => Object.assign({ output: i.modelData.name, open: i.bar.popoverName }, i.bar.popoverInfo())),
             });
         }
 
@@ -342,6 +399,17 @@ ShellRoot {
         }
 
         // Clean exit for the harness (Qt.quit works once startup has finished).
+        // Compact or expand every bar (presentation state; not saved):
+        //   qs ipc -p ~/.local/share/shellf-live call shellf bar toggle
+        // "compact" | "expanded" (the state after), or "refused: <why>".
+        function bar(how: string): string {
+            if (how === "compact") barPresentation.compact = true;
+            else if (how === "expand") barPresentation.compact = false;
+            else if (how === "toggle") barPresentation.compact = !barPresentation.compact;
+            else return "refused: use compact, expand or toggle";
+            return barPresentation.compact ? "compact" : "expanded";
+        }
+
         function quit(): void { Qt.quit(); }
     }
 }

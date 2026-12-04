@@ -87,20 +87,31 @@ contract/
   notifications.mjs polkit.mjs                     pure derive() (+ tray, polkit validate())
   <Name>Contract.qml          one per component; TrayContract and PolkitContract keep their own validate()
 presentation/
-  Bar.qml                     PanelWindow per screen; edge from config; one Loader slot per contract
+  Bar.qml                     PanelWindow per screen: the bar host. Regions from the skin's layout, the
+                              region protocol, the skin's popover (by URL); thickness/ground from the skin
+  SkinHost.qml                appearance.skin → the active skin: manifest, modules, files, data; fallback chain
+  BackgroundHost.qml          the skin's background surface (Background layer), only if the skin provides one
+  common/skinmanifest.mjs     pure: manifest and layout validation, resolveChain(), barGeometry()
+  common/regions.mjs          pure: default region rects (the old Column's rules), layout order
+  common/Transitions.qml      the transition hooks (workspaceChanged, compactChanged, popover…, lock…)
+  common/transitions.mjs      pure: workspace change direction (shortest way round, ties clockwise)
   debug/DebugItem.qml         generic: any Contract as text; click/right-click/wheel by action roles
-  debug/DebugPopover.qml      generic: any Contract's detail and actions, keyboard-operable
+  common/PopoverBehavior.qml  the popover's behaviour for any contract and any look (no colours, sizes, skins)
+  common/popover.mjs          pure: rows, focus after a list change, reasons, height, placement, anchor rect
+  debug/DebugPopover.qml      the debug look of the popover: geometry numbers and delegates
   debug/TrayDebug.qml         tray: icons and clicks (the generic view can't show either)
-  plain/Skin.qml              loads skins/plain/tokens-<scheme>.json + icons.json (sync, watched); ok/error
+  plain/Skin.qml              the plain skin's data (files.data): tokens-<scheme>.json + icons.json; ok/error; bar
   plain/skin.mjs              pure: rules → icon/tint/text, popover lines and meter, token check
-  plain/PlainItem.qml         generic plain bar item; PlainPopover.qml; TrayPlain.qml
+  plain/PlainItem.qml         generic plain bar item; PlainPopover.qml (the plain look); TrayPlain.qml
   PolkitDialog.qml            the dialog while a request is open: debug/PolkitDebug or plain/PolkitPlain
-  LockScreen.qml              WlSessionLock (always there) bound to the lock contract; debug/LockDebug, plain/LockPlain per screen
+  LockScreen.qml              WlSessionLock (always there) bound to the lock contract; the lock skin's view by
+                              URL (plain: LockPlain) or debug/LockDebug per screen; the unlock hold
   LauncherWindow.qml          the launcher while open (debug/LauncherDebug or plain/LauncherPlain), plus its outside-click catcher
   NotificationPopups.qml      popups at the bar's edge: debug/NotificationsDebug or plain/NotificationsPlain
   modes.mjs                   pure: a component's presentation mode (as Bar.modeFor)
   real/                       empty until visuals are in scope
 skins/plain/
+  skin.json layout.json       the manifest (its QML is presentation/plain) and today's bar order
   tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
   icons.json                  per component: icon rules, tint, text, hide, popover lines (data)
 tests/
@@ -118,6 +129,7 @@ tests/
   headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
   headless/run.sh driver.mjs  Tier A under headless Sway (see validation)
+  skins/                      test skins (SHELLF_SKIN_DIRS): scene-stub and its variants; never installed
 ```
 Every model and contract exposes one plain `value`/`out` object, so a binding re-derives
 the whole contract on any change. Changes are event-driven and rare, so this is cheap.
@@ -513,41 +525,98 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   draws its own white ground, so a debug override (or fallback) stays readable on it.
   Hidden items (battery absent, storage empty, config ok, layout unavailable) take no room.
 - **Popovers:** one window per style per bar; the open component's mode chooses. The plain
-  popover keeps DebugPopover's behaviour and keyboard handling unchanged, and shows a
-  header (icon, name, label, state), a meter, the skin's detail lines and the actions; a
-  disabled action with reason `current` is drawn selected.
+  look (Stage 10a: only the look; behaviour is `common/`) shows a header (icon, name,
+  label, state), a meter, the skin's detail lines and the actions; a disabled action with
+  reason `current` is drawn selected.
 - **Cost** (Inspiron, dev instances on Hyprland, defaults, 30 s after start, two alternating
   rounds): debug 252.2/260.3 MB RSS, 98.8/106.8 MB PSS; plain 261.0/251.5 MB RSS,
   107.9/98.5 MB PSS. The order flipped between rounds: no difference above the noise
   (~±5 MB). Voluntary context switches at idle under 25 per 10 s for both.
 
-### The skin boundary: what the plain skin taught (open question for Stage 8)
-- **The contract was enough.** No contract or model changed for the skin. Everything plain
-  shows (icon choice, tint, which detail lines, the meter) is a function of
-  `state`/`level`/`label`/`detail`, and every interaction is `actions` with their roles. That
-  argues for the boundary staying at the contract.
-- **Rules as data carried most of the look.** Icon choice per state and signal, hiding,
-  popover content: all JSON, no component-specific QML. Only the tray needed its own file
-  (its icons come from the items, not the theme). A real skin could likely be "tokens +
-  rules + a few QML parts" rather than QML per component.
-- **But the rule language grew.** It needed state lists, numeric comparisons, equality on
-  detail fields, a tens-rounding template, ordering, and a "never hide in error" rule kept in
-  code. A richer skin (the tetrapod scene) will want more (thresholds per level, compound
-  conditions). Either it stays deliberately small and QML takes over beyond it, or it
-  becomes a language. Decide in Stage 8 before it grows by accident.
-- **Some of the skin can't be data.** The icon theme is a launch-time pragma in shell.qml
-  (it overrides `QS_ICON_THEME`), so a skin can't choose its theme at runtime. Fonts were
-  dropped (typography is out of scope, and `Qt.application.font` isn't visible to the
-  linter). Effects (the icon tint) are QML.
-- **Behaviour must not live in the skin.** The popover's keyboard rules, focus order (safe
-  button first) and dismiss handling were copied unchanged from DebugPopover. Two copies of
-  behaviour is the first thing to fix: in Stage 8 the popover's behaviour should be one
-  component with the look injected (tokens, delegates), not re-implemented per skin.
-- **Debug as fallback works at the slot level**, but needs the debug item to carry its own
-  background; a skin can't assume the bar around it.
-- **Presentation state crept in:** `hiddenBySkin` is an item-to-bar protocol (the slot needs
-  to know, and `visible` can't be used for it). A skin API will need a small, explicit set
-  of these (hidden, preferred size, popover anchor).
+### Skins (Stage 10)
+The boundary stays at the contract (what Stage 4's plain skin showed: no contract or model
+changed for it). A skin is presentation only: it reads contracts, the transition hooks and
+its own files, and drives everything through `actions` and their roles.
+- **Manifest** `skins/<name>/skin.json`, checked by `presentation/common/skinmanifest.mjs`
+  (pure, node-tested): `name` (= its directory), `version: 1`, `provides` (`bar`, `lock`,
+  `background`, `switcher`), `requires.qmlModules`, `fallback`, `qml` (the directory of its
+  QML, relative: plain's is `../../presentation/plain`, so its files didn't move),
+  `files` (`item`, `items: {component: file}`, `popover`, `lock`, `background`, `regions`,
+  `data`), `bar` (`thickness: {expanded, compact}`, `ground: self | background`), and free
+  `options` for its own QML. Unknown keys are errors. `switcher` is accepted with a warning
+  (no host yet).
+- **Selection and fallback** (`presentation/SkinHost.qml`): `appearance.skin` (default
+  `plain`). A skin is usable if its manifest (and `layout.json`, if any) is valid, every
+  required QML module imports (API notes, "QML module presence"), every file it declares
+  compiles (`Qt.createComponent`, nothing instantiated), and its data object, if any, says
+  `ok` (plain: its token files). Otherwise its `fallback` is tried, then `plain`, then
+  `debug` (`resolveChain()`; a fallback already tried is skipped, so cycles end). Every step
+  is logged, listed in the dump (`skin.chain`), and each failed step is a config notice
+  (`config` state `notice`, level notice). Skins are searched in the shipped `skins/`, then
+  in `SHELLF_SKIN_DIRS` (colon-separated; the tests' `tests/skins`, never installed). Skin
+  QML is loaded by URL from its directory (no import of a skin anywhere in the shell).
+- **Modes:** `presentation.default`/`overrides` are `skin` or `debug`; `plain` is accepted as
+  the old name of `skin`, turned into it with a config notice. `real` is gone (it never had
+  files). The windows that aren't skin surfaces yet (polkit dialog, storage unlock,
+  launcher, notification popups) keep plain's look in skin mode, whatever skin is active
+  (`SkinHost.plainData`), or debug if plain is unusable.
+- **Layout** `skins/<name>/layout.json`: `groups` (`top`, `middle`, `bottom`, each at most
+  once) with ordered components; `padding`, `gap` (else the skin data's `bar`, else debug's
+  4/8). An unknown or repeated component is an error; one left out isn't on the bar.
+  Plain's layout is the old bar: one `top` group, all sixteen in the old order.
+- **Regions** (`Bar.qml`): one per component in the layout, a Loader with the skin's view
+  (its own file, else `files.item`) or debug (debug mode, or the view failed to load). The
+  default rects are `regions.mjs` `stack()`, the old Column's rules (hidden or empty takes no
+  room and no gap; `top` down from the padding, `bottom` up from the far end, `middle`
+  centred). A skin's regions object (`files.regions`, one per bar, given `host` and
+  `transitions`) may set `rects` (name → rect in bar coordinates) at any time; a scene skin
+  would project them. The protocol, replacing `hiddenBySkin`:
+  - view → host: `hidden` (takes no room), `preferredLength` (along the bar, else its
+    height), `popoverAnchor` (a rect in the view's coordinates, else the region's rect;
+    used by the popover's placement, Stage 10a)
+  - host → view: `compact`, `edge`; every bar view declares both.
+- **Bar geometry:** `bar.thickness: {expanded, compact}` from the skin wins over the config's
+  `bar.thickness` (the default); without a compact value compact equals expanded (plain
+  declares none, so compact changes nothing there). The dump's `bar` gives the effective
+  values and who set each. `ground: background` leaves the bar transparent over the skin's
+  background surface. **Compact** is presentation state: IPC `bar compact|expand|toggle` (all
+  bars), `bar.compact` (config) sets it at start; it changes the exclusive zone.
+- **Surfaces:** `bar` (above); `lock`: `LockScreen.qml` loads the lock skin's view by URL
+  (the active skin if it provides `lock`, else plain's), else LockDebug; a view that fails
+  to load leaves LockDebug in its place. Plain's lock view is LockPlain, as before.
+  `background`: `BackgroundHost.qml`, one PanelWindow per screen on the Background layer,
+  anchored to every edge, ignoring exclusive zones; created **only** if the active skin
+  provides `background` (none shipped does), so an external wallpaper is untouched.
+- **Transition hooks** (`presentation/common/Transitions.qml`, presentation state, not a
+  model or contract): `workspaceChanged(output, fromSlot, toSlot, direction)` per output
+  from its workspace contract (direction: `transitions.mjs`, the shortest way round the
+  slots, ties clockwise, clockwise = increasing slot); `compactChanged`; `popoverOpened(
+  component, anchor)` / `popoverClosed`; `lockShown` / `unlockRequested`. The last 32 events
+  are in the dump (`transitions`).
+- **Unlock hold** (`lock.transitionMaxMs`, 0–3000, default 0): after PAM's success a lock
+  view that declares `holdsUnlock: true` may keep the screen locked to play a transition,
+  until it calls `host.releaseUnlock()` or the deadline passes (a single-shot timer in
+  LockScreen, whatever the view does). `WlSessionLock.locked` is `want || held`; `held` can
+  only add to the contract's `wantLocked`. It is armed when a lock begins, so it is already
+  true when `want` turns false (no frame in between). A new lock request during the hold
+  keeps it locked. **The presentation may delay an unlock, never cause one**; static.sh
+  fails if any skin file (shipped, test, plain or debug) mentions the session lock,
+  assigns `locked`, `armed` or `held`, or names the unlock action. The model has already
+  removed its marker during a hold: a crash then leaves the compositor's lock up without a
+  client (Hyprland's lockdead screen): still locked, as the rule requires.
+- **Motion policy:** a skin may animate a transition, never at rest. The headless test runs
+  every transition once per skin and compares voluntary context switches over 30 s with
+  the same instance's idle 30 s before (validation, Stage 10b).
+- **Cost** (Inspiron, headless Sway, dev instances with defaults and the real UDisks2,
+  settled 45 s, alternating, two rounds; RSS/PSS in MB): main 273.8/272.4, 158.7/157.4;
+  Stage 10b with plain 275.3/277.7, 159.8/162.1 (within the ~±5 MB noise); with scene-stub
+  280.4/280.9, 165.5/165.9: about +7 MB, its background surface (a full-screen window) and
+  plain's data kept for the windows that aren't skin surfaces.
+- **What Stage 4 taught, and where it went:** rules as data carried most of plain's look and
+  the rule language stays plain's own (`skin.mjs`; another skin brings its own data and
+  QML). The icon theme is still a launch-time pragma (a skin can't choose it). Behaviour
+  stays out of skins (the popover since 10a; the four windows above are still owed the same
+  split). Debug is the fallback per region and needs its own ground.
 
 ### Launching programs (Stage 6)
 - **Why:** shellf runs as `shellf.service`, and the unit sets no `KillMode`, so systemd's
@@ -690,27 +759,63 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
 
 ### Popovers: sections, scrolling, outside click (Stage 5)
 - An action may name a `section`; `detail.sections` ([{key, title, body, level}]) gives each
-  a header. Both generic popovers list unsectioned actions first, then each section's header
-  row (not focusable) and its buttons. A popover taller than the screen scrolls and keeps the
-  focused button in view. Still two copies of the behaviour (Stage 8, "The skin boundary").
+  a header. The popover lists unsectioned actions first, then each section's header row
+  (not focusable) and its buttons (`popover.mjs` `rows()`). A popover taller than the output
+  scrolls and keeps the focused button in view.
 - **Outside click:** while a popover is open, `Bar.qml` maps a transparent full-screen layer
   surface (layer Top, under the popover's Overlay; notification popups and the polkit dialog
   are Overlay, so they stay clickable). A press on it closes the popover and goes no further.
   It exists only while a popover is open, and covers only the bar's own output. Headless:
   closed and consumed (a window under it got nothing; the next click reached it).
 
-### Popover (debug presentation, Stage 3a)
-- One per bar: `presentation/debug/DebugPopover.qml`, a layer surface (Overlay, exclusive
-  zone 0, so it sits beside the bar's zone) with `keyboardFocus: Exclusive`. It renders any
-  contract: label, state, every `detail` field, one button per action. It knows no component.
+### Popover (Stage 3a; one behaviour, two looks since Stage 10a)
+- **Behaviour:** `presentation/common/PopoverBehavior.qml`, one per look per bar, a layer
+  surface (Overlay, exclusive zone 0, so it sits beside the bar's zone) with
+  `keyboardFocus: Exclusive`. It renders any contract through the look's delegates and
+  knows no component and no skin. `tests/static.sh` keeps `common/` free of looks, skins,
+  models, colour literals and type sizes.
 - **Opening:** left click on a bar item runs its `primary` action if enabled, otherwise opens
   the popover; right click always opens it; the wheel runs `up`/`down`. By keyboard: IPC
   `popover <component> <output>`, meant for a compositor key bind (the bar itself takes no
-  keyboard). Tab/Shift+Tab move, Enter/Space press, Up/Down run `up`/`down` (or move when
-  there are none), Esc closes. Focus starts on the first enabled button; when the action
-  list changes it goes back to the first (power's `cancel`), otherwise it stays put.
+  keyboard). All three go through `Bar.openPopover`, which passes the item's rect in output
+  coordinates (`anchorRect`; a slot the skin hides anchors at the top of the item column).
+  Tab/Shift+Tab move, Enter/Space press, Up/Down run `up`/`down` (or move when there are
+  none), Esc closes. Focus starts on the first enabled button; when the action list changes
+  (ids and arguments, `actionsKey()`) it goes back to the first (power's `cancel`),
+  otherwise it stays put (`focusAfter()`). `open`/`dismiss` roles and `closes` as in
+  "Actions".
 - It closes itself after 30 s without input, so a forgotten popover can't hold the
   keyboard. Esc, the same bar item, the IPC toggle, or (Stage 5) a click outside it close it.
+- **The look** (`debug/DebugPopover.qml`, `plain/PlainPopover.qml`) derives from the
+  behaviour and sets geometry numbers (`popWidth`, `padding`, `edgeGap`, `rowSpacing`,
+  `buttonSpacing`), `surfaceColor`, `placement`, and six delegates. Each delegate's root
+  declares `property var ctx`, which the behaviour keeps current through a `Binding`
+  (`Loader` can't set required properties on a `sourceComponent`):
+  `frame` (optional, fills the window), `header` and `body` (`{contract, width}`),
+  `sectionHeader` (`{head, index, width}`), `button` (`{action, label, enabled, focused,
+  pressed, reason, current, width}`; `current` = disabled with reason "current") and
+  `footer` (`{reasons, width}`, loaded only when some button is disabled for a reason).
+  Clicks, keys and focus stay on the behaviour's own row item; the button delegate only
+  draws. DebugPopover went from 232 lines to 111, PlainPopover from 304 to 199: what is
+  left is look.
+- **Placement modes**, chosen by the look (`popover.mjs` `place()`, `fitHeight()`):
+  - `beside` (debug and plain): the look's `edgeGap` from the bar's inner edge, top at the
+    item's top clamped to the output, at most the output height less two paddings.
+  - `expandFromAnchor` (for later skins): zero gap, so the near edge is the bar's inner
+    edge (the layer surface sits beside the bar's exclusive zone; no x margin needed); top
+    at the anchor's top, clamped to the output; at most the output's height, then it
+    scrolls. A skin can draw it as the bar item growing outward. No skin uses it yet;
+    `SHELLF_TEST_POPOVER_PLACEMENT=expandFromAnchor` (harness-only, read in shell.qml)
+    switches the plain look to it for tests and the Tier B check.
+- **Unchanged look:** every popover in both looks, compared with main frame by frame
+  under headless Sway (validation, Stage 10a), matches except: the clock (time), the
+  network list (live scan), and plain's `layout` popover under Sway. There the item is
+  hidden, and main anchored it at the hidden slot's stale y (that of an item that had
+  been visible while loading); it now opens at the top of the item column, as specified.
+- **Cost** (Inspiron, headless Sway, dev instances with defaults and the real UDisks2,
+  settled 45 s, main and this branch alternating, two rounds): main 268.0/272.1 MB RSS,
+  152.9/157.2 MB PSS; Stage 10a 273.6/271.4 MB RSS, 158.5/156.3 MB PSS. No difference
+  above the noise (~±5 MB). The Loaders add a few objects per open popover, none at rest.
 
 ## Normalization (model layer)
 The model hands the contract clean, unit-consistent values. `derive()` never sees raw
@@ -942,8 +1047,8 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 ```json
 {
   "bar":        { "edge": "left", "thickness": 56 },
-  "presentation": { "default": "plain", "overrides": { "clock": "debug" } },
-  "appearance": { "scheme": "dark" },
+  "presentation": { "default": "skin", "overrides": { "clock": "debug" } },
+  "appearance": { "skin": "plain", "scheme": "dark" },
   "compositor": "auto",
   "workspaces": { "count": 6, "names": [] },
   "clock":      { "format": "HH:mm", "dateFormat": "ddd d MMM" },
@@ -962,11 +1067,11 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 - **Edge:** `Bar.qml` sets `anchors { left: edge === "left"; right: edge === "right"; top: true; bottom: true }`
   and `exclusiveZone: thickness`. Any value other than `left` or `right` is a config error,
   and the bar falls back to `left`.
-- **Presentation:** each bar slot is a `Loader`. Mode `debug` loads the generic
-  `debug/DebugItem.qml`; `plain` loads `plain/PlainItem.qml` (Stage 4, the default); mode
-  `real` loads `real/<Component>.qml` (e.g. `real/Clock.qml`). A component may have its own
-  file per mode (`tray`: `TrayDebug`, `TrayPlain`). If the file is missing or fails, the slot
-  logs it and loads debug; `plain` without a usable skin is debug outright.
+- **Presentation:** each bar region is a `Loader` (Skins, above). Mode `debug` loads the
+  generic `debug/DebugItem.qml`; `skin` loads the active skin's view by URL (plain:
+  `PlainItem.qml`). A component may have its own file per mode (`tray`: `TrayDebug`,
+  `TrayPlain`). If the file fails, the region logs it and loads debug; `skin` without a
+  usable skin is debug outright.
 - **Deadlines:** `serviceReadyMs` defaults to 8 s because the Inspiron's HDD makes cold
   starts slow. Tune it on the primary target.
 
@@ -1093,6 +1198,14 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `qs ipc -p <path> call …` with no instance | **observed** (0.3.2) | Exits 255 ("No running instances"), so a bind can fall back with `||`. Against a running but frozen instance (a probe under SIGSTOP) the call just waits: still waiting after 5 s. So the documented bind wraps it in `timeout 1`: exit 124 after 1011 ms, then the fallback. |
 | `Loader.visible` bound to `item.visible` | **observed** (0.3.2 / Qt 6.12.1) | `visible` reads effective visibility, which depends on the Loader itself: once false it stays false (every plain item vanished in the first smoke run). Items expose `hiddenBySkin` instead. |
 | MangoWC workspace state | **inferred from source** ([ext-workspace.c](https://github.com/mangowm/mango/blob/main/src/ext-protocol/ext-workspace.c), [wiki/ipc](https://github.com/mangowm/mango/wiki/ipc)), mango 0.19.4 | Advertises `ext_workspace_manager_v1` v1 with one workspace per tag, per output group, named from config `tags`, plus a temporary `"overview"` workspace. Sets active, urgent and hidden. Handles activate and deactivate. Coordinates don't seem to be set. Several tags can be active at once (tag bitmask). The alternative is `mmsg watch all-tags` (JSON over the `MANGO_INSTANCE_SIGNATURE` socket); its field names are **unverified**. Session lock: wlroots `wlr_session_lock_manager_v1_create` in `main.c`. **Nothing here has been run.** |
+| `Loader` with `sourceComponent` (Stage 10a) | **verified** (probes, headless Sway, Qt 6.12.1) | An inline `Component` declared in a derived file (`pragma ComponentBehavior: Bound`) and loaded by a `Loader` in the base type's file is created in the derived file's context: it reads that file's ids (`pop.t`). A Loader can't set a `required property` on it, so the parts take a plain `ctx` property set by a `Binding`. **An inactive Loader keeps its last height**: the popover grew by the footer's height after any popover that had one, until the Loader was hidden as well (`visible: active`). `Column` skips a child of height 0 (no spacing added; measured). |
+| Item `focus` vs `activeFocus` while the window loses the keyboard (Stage 10a) | **verified** (probe, headless Sway) | Each `wtype` run makes Sway send the popover a keyboard leave and enter. In between, `activeFocusItem` is null and every `activeFocus` is false; the scope's `focus` stays on the same button, and the same item has active focus again after. The dump reads `focus`. |
+| `as` cast on `LazyLoader.item` (Stage 10a) | **verified** (runtime, qmllint) | `plainPopover.item as PlainPopover` works at runtime and gives qmllint the type (`info()`), instead of a `QObject` warning. |
+| Layer surface with exclusive zone 0 next to the bar (Stage 10a) | **verified on Sway 1.12** (pixels); Hyprland: Tier B | Anchored left (or right) and top, `ExclusionMode.Normal`, margin 0: its near edge is exactly the bar's inner edge (x 56; 1223 on a right bar at 1280). This is what `expandFromAnchor` relies on. |
+| QML module presence at runtime (Stage 10b) | **verified** (probe under headless Sway, Quickshell 0.3.2 / Qt 6.12.1) | `Qt.createQmlObject("import <M>\nimport QtQml\nQtObject {}", parent)` in try/catch, the object destroyed at once. Throws with `qmlErrors[0].message`. Seen: `QtQuick`, `QtQuick.Effects`, `QtQuick.Controls`, `QtMultimedia`, `"QtQuick 2.15"` → importable; `No.Such.Module` and `QtQuick3D` → "module … is not installed" (only `QtQuick3D/SpatialAudio`, from another package, is on disk); `QtQuick3D.SpatialAudio`, whose qmldir and plugin exist but whose `libQt6Quick3D` doesn't → "Cannot load library …". So it tests what an import would do, not whether a directory exists. No log lines. The name is validated (dotted identifiers, optional version) before it reaches the source. |
+| Loading skin QML by URL from outside the scanned tree (Stage 10b) | **verified** (probe) | A file under `tests/skins/` (not reached by Quickshell's scan) loads through `Loader.setSource(url)`, imports a relative directory of the shell (`import "../shell/common"`) and uses a sibling file as a type. `LazyLoader { source: url }` builds a `PanelWindow` from such a file. `Qt.createComponent(url)` gives `Component.Error` with the message for a file that doesn't parse or doesn't exist (the skin check). A live reload kept a changed `IpcHandler` function's old body until restart. Files outside the scan aren't watched for live reload. |
+| Two bindings on one change (Stage 10b) | **observed** (headless Sway) | When one property feeds two bindings, either may run first. A `Variants` whose model and a `url` property both followed `wanted` built its window before `url` had updated (the background loaded nothing), so loaders follow their URL (`onUrlChanged`). In LockScreen, `locked` read `want` along two paths and was evaluated `false` for one step: Quickshell unlocked and locked again (new surfaces). `locked` now depends on `want` along one path only; `lockView.surfacesBuilt` in the dump checks it. |
+| QML `Timer` accuracy (Stage 10b) | **measured** (headless Sway) | A 500 ms single-shot Timer started from a signal fired after 469 ms of wall time: it runs on the animation clock, which can lag. The unlock-hold deadline and scene-stub's hold check `Date.now()` and wait out the remainder. |
 
 ## Risks
 1. **The Qt ABI mismatch is live.** Quickshell 0.3.2 warns on every start: "built against Qt

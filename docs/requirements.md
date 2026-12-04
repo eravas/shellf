@@ -29,6 +29,10 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
 - The lock screen is in scope and is part of the core concept. It fails locked: a crash,
   restart or reload never unlocks; only PAM (the `login` service) does. swaylock stays
   installed as the fallback locker (Stage 8).
+  The presentation may **delay** an unlock that PAM has granted, to play a transition
+  (`lock.transitionMaxMs`, at most 3 s, off by default), and never **cause** one: the skin
+  can only let a held unlock go early, the deadline is the shell's, and a new lock request
+  during the hold keeps the session locked.
 - Storage devices are small type-specific objects on the bar, and LUKS devices look
   visibly different.
 - One central user config file drives behaviour. It is plain JSON (no comments).
@@ -81,9 +85,10 @@ hour and minute hands. Every view is a camera position on this scene:
   the compositor's workspace animation so the background owns the rotation.
 - How the workspace card shows several active MangoWC tags. The model exposes the set;
   the presentation is undecided.
-- Skin mechanism: currently tokens and assets as data, with presentation as QML under the
-  contract. Where the boundary sits is open (Stage 4's plain skin findings: architecture,
-  "The skin boundary").
+- Skin mechanism: settled in Stage 10 (architecture, "Skins"): the boundary is the contract;
+  a skin is a manifest, a layout, its data and its QML, with a fallback chain to plain and
+  debug. Still open: whether the polkit dialog, storage unlock, launcher and notification
+  popups become skin surfaces (they keep plain's look under any skin for now).
 - Notification, OSD, tray menu and launcher designs in this direction.
 - Storage mount policy: our own (Stage 7), not udiskie. udiskie (extra, Python/GTK3) would
   open its own LUKS dialog on plug-in, send its own notifications, and launch the file

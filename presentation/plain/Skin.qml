@@ -18,6 +18,8 @@ Scope {
     property var icons: ({})
     property string error: ""
     readonly property bool ok: tokens !== null && error.indexOf("unusable") < 0
+    // For the bar host (Bar.qml): its ground colour and how items are spaced along it.
+    readonly property var bar: tokens ? ({ color: tokens.colors.bar, padding: tokens.spacing.barPadding, gap: tokens.spacing.itemGap }) : null
 
     // text() reads synchronously (blockLoading); a missing file gives "", which fails to parse.
     function parse(view) {

@@ -10,6 +10,9 @@ import QtQuick
 Column {
     id: root
     required property var contract
+    // Host → view (Bar.qml, the region protocol): set and kept current by the host.
+    property bool compact: false
+    property string edge: "left"
     required property var barWindow   // the PanelWindow; the menu is placed relative to it
 
     readonly property var items: contract.detail.items ?? []

@@ -3,7 +3,9 @@
 // values fall back to their default, one key at a time.
 import { DEFAULTS } from "./defaults.mjs";
 
-const MODES = ["debug", "plain", "real"];
+// "plain" is the pre-Stage-10b name of "skin" (the active skin, plain by default): accepted,
+// turned into "skin", with a notice.
+const MODES = ["debug", "skin", "plain"];
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const intIn = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi
   ? null : `must be an integer from ${lo} to ${hi}`;
@@ -17,9 +19,10 @@ const argv = (v) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s 
 export const SCHEMA = {
   "bar.edge": oneOf("left", "right"),
   "bar.thickness": intIn(8, 400),
+  "bar.compact": bool,
   "presentation.default": oneOf(...MODES),
   "presentation.overrides": (v) => isObj(v) && Object.values(v).every((m) => MODES.includes(m))
-    ? null : `must map component names to "debug", "plain" or "real"`,
+    ? null : `must map component names to "debug" or "skin"`,
   "compositor": oneOf("auto", "hyprland", "ext-workspace"),
   "workspaces.count": intIn(1, 20),
   "workspaces.names": (v) => Array.isArray(v) && v.every((s) => typeof s === "string")
@@ -33,6 +36,7 @@ export const SCHEMA = {
   "power.confirmMs": intIn(1000, 120000),
   "dryRun": bool,
   // A scheme names skins/plain/tokens-<scheme>.json; a missing file falls back to dark.
+  "appearance.skin": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a skin name (lowercase, e.g. \"plain\")",
   "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"dark\")",
   "apps.terminal": argv,
   "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => /^[a-z]+$/.test(s))
@@ -48,6 +52,8 @@ export const SCHEMA = {
   "polkit.enabled": bool,
   "storage.automount": bool,
   "lock.fallback": argv,
+  // Clamped to 0–3000 below (with a notice), not refused.
+  "lock.transitionMaxMs": (v) => Number.isInteger(v) ? null : "must be an integer (milliseconds)",
   "polkit.timeoutMs": intIn(2000, 600000),
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),
@@ -130,5 +136,18 @@ export function parseConfig(text) {
     config.battery = clone(DEFAULTS.battery);
   }
 
-  return { ok: true, config, errors };
+  // Notices: accepted, but worth saying (the config contract shows them at level notice).
+  const notices = [];
+  const alias = (where) => notices.push({ key: where, message: '"plain" is now called "skin" (accepted as an alias)' });
+  if (config.presentation.default === "plain") { config.presentation.default = "skin"; alias("presentation.default"); }
+  for (const [k, v] of Object.entries(config.presentation.overrides)) {
+    if (v === "plain") { config.presentation.overrides[k] = "skin"; alias(`presentation.overrides.${k}`); }
+  }
+  const hold = config.lock.transitionMaxMs;
+  if (hold < 0 || hold > 3000) {
+    config.lock.transitionMaxMs = Math.max(0, Math.min(3000, hold));
+    notices.push({ key: "lock.transitionMaxMs", message: `${hold} is outside 0–3000; using ${config.lock.transitionMaxMs}` });
+  }
+
+  return { ok: true, config, errors, notices };
 }

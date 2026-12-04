@@ -11,6 +11,9 @@ import "skin.mjs" as S
 Item {
     id: root
     required property var contract
+    // Host → view (Bar.qml, the region protocol): set and kept current by the host.
+    property bool compact: false
+    property string edge: "left"
     property var bar: null
     required property var skin
 
@@ -22,10 +25,10 @@ Item {
     // A missing icon falls back to the label, even where the skin asked for no text.
     readonly property string text: hasIcon ? p.text : (p.text || contract.label)
 
-    // Read by Bar's slot (not `visible`, which is effective visibility and so depends on the
-    // slot itself: once false it never comes back).
-    readonly property bool hiddenBySkin: p.hidden
-    visible: !hiddenBySkin
+    // View → host (the region protocol): read by Bar's region instead of `visible`, which is
+    // effective visibility and so depends on the region itself: once false it never comes back.
+    readonly property bool hidden: p.hidden
+    visible: !hidden
     implicitHeight: col.implicitHeight
 
     function roleAction(role) {

@@ -8,6 +8,9 @@ import QtQuick
 Column {
     id: root
     required property var contract
+    // Host → view (Bar.qml, the region protocol): set and kept current by the host.
+    property bool compact: false
+    property string edge: "left"
     required property var barWindow
     readonly property var vols: contract.detail.volumes ?? []
     readonly property var short: ({ usb: "USB", sd: "SD", disk: "HDD", optical: "CD", other: "DEV" })

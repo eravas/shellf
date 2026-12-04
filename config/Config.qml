@@ -32,8 +32,9 @@ Scope {
         } else {
             values = r.config;
             haveGood = true;
-            status = { status: "ok", path, errors: r.errors };
+            status = { status: "ok", path, errors: r.errors, notices: r.notices };
             for (const e of r.errors) console.warn(`shellf config: ${e.key}: ${e.message}`);
+            for (const n of r.notices) console.info(`shellf config: ${n.key}: ${n.message}`);
         }
         ready = true;
     }
