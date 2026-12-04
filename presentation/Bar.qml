@@ -123,6 +123,31 @@ PanelWindow {
         return R.lerpRect(b, expansion.rects[name] ?? b, expProgress);
     }
     function hasOwnRect(name) { return !!(regions && regions.rects && regions.rects[name]); }
+    // A rect's x in the window, measured from the bar's edge (rects are edge-relative).
+    function edgeX(r) { return edge === "left" ? r.x : width - r.x - r.width; }
+
+    // Group frames (Stage 10d): the skin's files.groupFrame, once per layout group, drawn
+    // behind the group's regions around where they are now (rectFor: pushed or expanding
+    // included) and around an expanded region's panel, so it moves and resizes with them.
+    // null when the group shows nothing.
+    readonly property string groupFrameUrl: skinBar ? skinHost.fileUrl("groupFrame") : ""
+    function groupRect(group) {
+        let u = null;
+        for (const n of names) {
+            const rep = reported[n];
+            if (!rep || rep.hidden || rep.length <= 0) continue;
+            const r = rectFor(n);
+            if (r.group !== group || r.height <= 0) continue;
+            u = u === null ? { x: r.x, y: r.y, x1: r.x + r.width, y1: r.y + r.height }
+                : { x: Math.min(u.x, r.x), y: Math.min(u.y, r.y), x1: Math.max(u.x1, r.x + r.width), y1: Math.max(u.y1, r.y + r.height) };
+        }
+        // An expanded region of this group counts with its panel (the frame wraps it).
+        if (u !== null && expName !== "" && expProgress > 0 && baseRect(expName).group === group) {
+            const p = panelRect;
+            u = { x: Math.min(u.x, p.x), y: Math.min(u.y, p.y), x1: Math.max(u.x1, p.x + p.width), y1: Math.max(u.y1, p.y + p.height) };
+        }
+        return u === null ? null : { x: u.x, y: u.y, width: u.x1 - u.x, height: u.y1 - u.y };
+    }
 
     // Components whose view isn't the generic item of their mode. Each gets `barWindow`.
     readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml", storage: "debug/StorageDebug.qml" })
@@ -169,6 +194,7 @@ PanelWindow {
     function startExpand() {
         widenDeadline.stop();
         if (expPhase !== "widening" && expPhase !== "closing" && expPhase !== "open") return;
+        expNotice = "";
         expPhase = "opening";
         const pl = plan("expand");
         if (pl.geometryMs > 0) { expAnim.run("expProgress", pl.geometryMs, 1, pl.easing); return; }
@@ -201,13 +227,22 @@ PanelWindow {
         if (width !== last) widthLog = widthLog.concat([{ width, progress: expProgress, phase: expPhase }]).slice(-16);
         if (wide && width === wideWidth && expPhase === "widening") startExpand();
     }
-    // Bounded: if the compositor never configures the wide size, open anyway (and say so).
+    // Bounded (Stage 10d): if the compositor hasn't applied the wide size within 500 ms, the
+    // module doesn't open (no half-drawn panel clipped to the narrow bar): the bar goes back
+    // to its own width as it was, and `expNotice` says why (dump, log) until the next open
+    // that succeeds. A configure arriving later is ignored (the phase is no longer widening).
+    property string expNotice: ""
     Timer {
         id: widenDeadline
         interval: 500
         onTriggered: {
-            console.warn(`shellf bar: the compositor did not configure the wide bar within ${interval} ms; expanding anyway`);
-            bar.startExpand();
+            if (bar.expPhase !== "widening") return;
+            const name = bar.expName;
+            bar.expNotice = `the compositor did not apply the wide bar within ${interval} ms; ${name} was not opened`;
+            console.warn(`shellf bar: ${bar.expNotice}`);
+            bar.popoverName = "";
+            bar.finishCollapse();
+            bar.transitions.popoverClose(name);
         }
     }
     NumberAnimation {
@@ -297,6 +332,14 @@ PanelWindow {
         return Object.assign({ widthLog }, w ? w.info() : {});
     }
     // Every region, for the dump: where it is, what it shows.
+    function frameInfo() {
+        const out = [];
+        for (let i = 0; i < frameRepeater.count; i++) {
+            const f = frameRepeater.itemAt(i);
+            if (f) out.push({ group: f.modelData, shown: f.visible && !!f.item && f.item.visible, x: f.x, y: f.y, width: f.width, height: f.height, z: f.z, expanded: f.expanded });
+        }
+        return out;
+    }
     function regionInfo() {
         return names.map(n => {
             const s = regionFor(n);
@@ -432,7 +475,9 @@ PanelWindow {
                 readonly property var rect: bar.rectFor(name)
                 z: name === bar.expName ? 3 : 0
                 enabled: bar.expName === ""
-                x: rect.x
+                // Measured from the bar's edge: while the window is wide (in-bar expansion) a
+                // right-edge bar's regions stay at the screen's right.
+                x: bar.edgeX(rect)
                 y: rect.y
                 width: rect.width
                 height: bar.hasOwnRect(name) ? rect.height : undefined
@@ -476,6 +521,29 @@ PanelWindow {
                         setSource("debug/DebugItem.qml", { contract, width: rect.width, bar: bar, compact: bar.barState.compact, edge: bar.edge });
                     }
                 }
+            }
+        }
+        // Group frames: behind the regions (z −1), under the expanded panel and header.
+        // Frame view API: `group` (top | middle | bottom), `skin` (data), `expanded` (a region
+        // of this group is expanded); it may set `margin` (how far it reaches past the regions).
+        Repeater {
+            id: frameRepeater
+            model: bar.groupFrameUrl !== "" ? bar.layout.groups.map(g => g.name) : []
+            Loader {
+                id: frame
+                required property string modelData
+                readonly property var r: bar.groupRect(modelData)
+                readonly property real m: item && typeof item.margin === "number" ? item.margin : 0
+                readonly property bool expanded: bar.expName !== "" && bar.baseRect(bar.expName).group === modelData
+                z: -1
+                visible: r !== null && status === Loader.Ready
+                x: r ? bar.edgeX(r) - m : 0
+                y: r ? r.y - m : 0
+                width: r ? r.width + 2 * m : 0
+                height: r ? r.height + 2 * m : 0
+                Component.onCompleted: setSource(bar.groupFrameUrl, { group: modelData, skin: bar.skinHost.skinData, expanded })
+                Binding { target: frame.item; property: "expanded"; value: frame.expanded; when: frame.status === Loader.Ready }
+                onStatusChanged: if (status === Loader.Error) console.warn(`shellf bar: the skin's group frame failed to load`)
             }
         }
     }
