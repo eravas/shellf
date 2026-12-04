@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stack, expand, lerpRect, frameRect, onEdge } from "../../presentation/common/regions.mjs";
+import { stack, expand, lerpRect, frameRect, onEdge, freeSpan, membersIn } from "../../presentation/common/regions.mjs";
 import { validateLayout } from "../../presentation/common/skinmanifest.mjs";
 
 // A bar 720 long, 48 thick: top group a, b, c (30 each), bottom group x, y, z (20 each).
@@ -102,4 +102,35 @@ test("frames: a group showing nothing has none; layout.json's frame is wrap by d
   const bad = validateLayout({ groups: [{ name: "top", components: ["clock"], frame: "spill" }] });
   assert.equal(bad.ok, false);
   assert.match(bad.errors.join(" "), /frame must be one of wrap, overflow/);
+});
+
+// Stage 10e: a group's own gap, the free span after the top group, a frame's members.
+test("stack: a group's gap replaces the layout's for that group only", () => {
+  const items = { a: { hidden: false, length: 30 }, b: { hidden: false, length: 30 }, x: { hidden: false, length: 20 }, y: { hidden: false, length: 20 } };
+  const r = stack({ groups: [{ name: "top", components: ["a", "b"] }, { name: "bottom", components: ["x", "y"], gap: 0 }] }, items, o);
+  assert.equal(r.b.y - (r.a.y + r.a.height), 6);
+  assert.equal(r.y.y, r.x.y + r.x.height);            // touching
+  assert.equal(r.y.y + r.y.height, 720 - 6);
+  assert.equal(validateLayout({ groups: [{ name: "top", components: ["clock"], gap: 0 }] }).layout.groups[0].gap, 0);
+  assert.equal(validateLayout({ groups: [{ name: "top", components: ["clock"] }] }).layout.groups[0].gap, null);
+  assert.match(validateLayout({ groups: [{ name: "top", components: ["clock"], gap: -1 }] }).errors.join(), /gap must be/);
+});
+
+test("freeSpan: from the top group's end to the next group's start; padding when a group is empty", () => {
+  const rects = { a: { x: 0, y: 6, width: 48, height: 30, group: "top" }, b: { x: 0, y: 42, width: 48, height: 30, group: "top" },
+    x: { x: 0, y: 650, width: 48, height: 20, group: "bottom" }, h: { x: 0, y: 600, width: 48, height: 0, group: "bottom" } };
+  assert.deepEqual(freeSpan(rects, { length: 720, padding: 6 }), { y: 72, height: 578 });
+  assert.deepEqual(freeSpan({ x: rects.x }, { length: 720, padding: 6 }), { y: 6, height: 644 });
+  assert.deepEqual(freeSpan({ a: rects.a }, { length: 720, padding: 6 }), { y: 36, height: 678 });
+  // A middle group that shows something ends the span; overlapping groups give 0, never negative.
+  assert.equal(freeSpan(Object.assign({ m: { x: 0, y: 300, width: 48, height: 40, group: "middle" } }, rects), { length: 720, padding: 6 }).height, 228);
+  assert.equal(freeSpan({ a: rects.a, z: { x: 0, y: 20, width: 48, height: 5, group: "bottom" } }, { length: 720, padding: 6 }).height, 0);
+});
+
+test("membersIn: the group's shown rects relative to the frame rect", () => {
+  const rects = { x: { x: 0, y: 600, width: 48, height: 20, group: "bottom" }, y: { x: 0, y: 620, width: 48, height: 30, group: "bottom" },
+    a: { x: 0, y: 6, width: 48, height: 30, group: "top" }, z: { x: 0, y: 650, width: 48, height: 0, group: "bottom" } };
+  const fr = frameRect(rects, "bottom", "wrap", null);
+  assert.deepEqual(membersIn(rects, "bottom", fr), { x: { x: 0, y: 0, width: 48, height: 20 }, y: { x: 0, y: 20, width: 48, height: 30 } });
+  assert.deepEqual(membersIn(rects, "bottom", null), {});
 });

@@ -14,18 +14,20 @@
 export function stack(layout, items, o) {
   const out = {};
   const shown = (c) => { const it = items[c]; return !!it && !it.hidden && it.length > 0; };
+  let gap = o.gap;
   const run = (comps) => {
     const rows = [];
     let total = 0;
     for (const c of comps) {
       if (!shown(c)) { rows.push({ c, y: null, h: 0 }); continue; }
-      if (rows.some((r) => r.y !== null)) total += o.gap;
+      if (rows.some((r) => r.y !== null)) total += gap;
       rows.push({ c, y: total, h: items[c].length });
       total += items[c].length;
     }
     return { rows, total };
   };
   for (const g of layout.groups) {
+    gap = typeof g.gap === "number" ? g.gap : o.gap;   // a group's own gap (Stage 10e)
     const { rows, total } = run(g.components);
     const start = g.name === "top" ? o.padding : g.name === "bottom" ? o.length - o.padding - total : (o.length - total) / 2;
     let last = start;
@@ -113,4 +115,27 @@ export function onEdge(r, edge, windowWidth) {
 export function lerpRect(a, b, t) {
   const f = (k) => Math.round(a[k] + (b[k] - a[k]) * t);
   return Object.assign({}, b, { x: f("x"), y: f("y"), width: f("width"), height: f("height") });
+}
+
+// The free span along the bar after the top group (Stage 10e; a skin's files.spacer view, e.g.
+// brut's decal rail): from the end of the top group's shown regions (else the padding) to the
+// start of the next group's (middle if it shows anything, else bottom; else length − padding).
+// rects: name → rect as they are now (pushed or expanding included); o: { length, padding }.
+// → { y, height } (height ≥ 0).
+export function freeSpan(rects, o) {
+  const by = (g) => Object.values(rects).filter((r) => r && r.group === g && r.height > 0);
+  const top = by("top"), next = by("middle").length > 0 ? by("middle") : by("bottom");
+  const y = top.length > 0 ? Math.max(...top.map((r) => r.y + r.height)) : o.padding;
+  const end = next.length > 0 ? Math.min(...next.map((r) => r.y)) : o.length - o.padding;
+  return { y, height: Math.max(0, end - y) };
+}
+
+// A group frame's members (Stage 10e): each shown rect of the group, relative to the frame's
+// rect (fr, from frameRect) → name → { x, y, width, height }. A frame view draws around part
+// of its group with it (brut's dock monolith stops above the power button).
+export function membersIn(rects, group, fr) {
+  const out = {};
+  if (!fr) return out;
+  for (const [n, r] of Object.entries(rects)) if (r && r.group === group && r.height > 0) out[n] = { x: r.x - fr.x, y: r.y - fr.y, width: r.width, height: r.height };
+  return out;
 }

@@ -96,7 +96,7 @@ PanelWindow {
         m[name] = { hidden, length };
         reported = m;
     }
-    readonly property var defaultRects: R.stack({ groups: layout.groups.map(g => ({ name: g.name, components: g.components.filter(n => n in byName) })) },
+    readonly property var defaultRects: R.stack({ groups: layout.groups.map(g => ({ name: g.name, components: g.components.filter(n => n in byName), gap: g.gap })) },
         reported, { length: height, thickness, padding, gap })
 
     // The skin's regions object (files.regions), one per bar; it may set `rects` (name → rect
@@ -131,12 +131,17 @@ PanelWindow {
     // included) and around an expanded region's panel, so it moves and resizes with them.
     // null when the group shows nothing.
     readonly property string groupFrameUrl: skinBar ? skinHost.fileUrl("groupFrame") : ""
-    function groupRect(group) {
+    // Every shown region's rect as it is now (pushed or expanding included).
+    function shownRects() {
         const shown = {};
         for (const n of names) {
             const rep = reported[n];
             if (rep && !rep.hidden && rep.length > 0) shown[n] = rectFor(n);
         }
+        return shown;
+    }
+    function groupRect(group) {
+        const shown = shownRects();
         // An expanded region of this group counts with its panel: the frame wraps it, or (mode
         // overflow, Stage 10e) keeps the bar's width and lets it overflow sideways.
         const panel = expName !== "" && expProgress > 0 && baseRect(expName).group === group ? panelRect : null;
@@ -327,6 +332,14 @@ PanelWindow {
         return Object.assign({ widthLog }, w ? w.info() : {});
     }
     // Every region, for the dump: where it is, what it shows.
+    // The spacer (Stage 10e, files.spacer): the skin's view of the free span after the top
+    // group (regions.mjs freeSpan), the bar's width, behind the regions; it follows a push or
+    // an expansion. Decoration only: it takes no input. View API: `skin`, `compact`, `edge`.
+    readonly property string spacerUrl: skinBar ? skinHost.fileUrl("spacer") : ""
+    readonly property var spacerSpan: R.freeSpan(shownRects(), { length: height, padding })
+    function spacerInfo() {
+        return { shown: spacer.visible, x: spacer.x, y: spacer.y, width: spacer.width, height: spacer.height, z: spacer.z };
+    }
     function frameInfo() {
         const out = [];
         for (let i = 0; i < frameRepeater.count; i++) {
@@ -518,9 +531,33 @@ PanelWindow {
                 }
             }
         }
+        // The spacer (files.spacer): behind the regions, the free span after the top group.
+        Loader {
+            id: spacer
+            readonly property string url: bar.spacerUrl
+            z: -1
+            enabled: false
+            x: bar.edge === "left" ? 0 : bar.width - bar.thickness
+            y: bar.spacerSpan.y
+            width: bar.thickness
+            height: bar.spacerSpan.height
+            visible: status === Loader.Ready && height > 0
+            function load() {
+                if (url === "") source = "";
+                else setSource(url, { skin: bar.skinHost.skinData, compact: bar.barState.compact, edge: bar.edge });
+            }
+            Component.onCompleted: load()
+            onUrlChanged: load()
+            Binding { target: spacer.item; property: "compact"; value: bar.barState.compact; when: spacer.status === Loader.Ready }
+            Binding { target: spacer.item; property: "edge"; value: bar.edge; when: spacer.status === Loader.Ready }
+            onStatusChanged: if (status === Loader.Error) console.warn(`shellf bar: the skin's spacer failed to load`)
+        }
+
         // Group frames: behind the regions (z −1), under the expanded panel and header.
         // Frame view API: `group` (top | middle | bottom), `skin` (data), `expanded` (a region
-        // of this group is expanded); it may set `margin` (how far it reaches past the regions).
+        // of this group is expanded); it may set `margin` (how far it reaches past the regions)
+        // and, if it declares `rects` or `compact`, gets its members' rects relative to it and
+        // the bar's compact state (Stage 10e).
         Repeater {
             id: frameRepeater
             model: bar.groupFrameUrl !== "" ? bar.layout.groups.map(g => g.name) : []
@@ -536,8 +573,18 @@ PanelWindow {
                 y: r ? r.y - m : 0
                 width: r ? r.width + 2 * m : 0
                 height: r ? r.height + 2 * m : 0
+                // The group's shown regions relative to the frame's rect (Stage 10e; a view that
+                // declares `rects` gets them, e.g. to draw around part of the group).
+                readonly property var members: R.membersIn(bar.shownRects(), modelData, r)
                 Component.onCompleted: setSource(bar.groupFrameUrl, { group: modelData, skin: bar.skinHost.skinData, expanded })
                 Binding { target: frame.item; property: "expanded"; value: frame.expanded; when: frame.status === Loader.Ready }
+                // Whether the view declares them, decided once it's loaded (reading the property in
+                // `when` while the Binding writes it would loop).
+                property bool takesRects: false
+                property bool takesCompact: false
+                onLoaded: { takesRects = item.rects !== undefined; takesCompact = item.compact !== undefined; }
+                Binding { target: frame.item; property: "rects"; value: frame.members; when: frame.status === Loader.Ready && frame.takesRects }
+                Binding { target: frame.item; property: "compact"; value: bar.barState.compact; when: frame.status === Loader.Ready && frame.takesCompact }
                 onStatusChanged: if (status === Loader.Error) console.warn(`shellf bar: the skin's group frame failed to load`)
             }
         }

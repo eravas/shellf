@@ -28,7 +28,7 @@ const QMLFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.qml$/;            // a file name 
 const RELDIR = /^(\.|\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*)(\/(\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*))*$/;   // relative, no "//"
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data", "groupFrame"].concat(WINDOWS);
+const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data", "groupFrame", "spacer"].concat(WINDOWS);
 const TOP_KEYS = ["name", "version", "provides", "requires", "fallback", "qml", "files", "bar", "options"];
 
 // raw: the parsed skin.json; dir: the directory's name (a manifest names itself).
@@ -134,7 +134,9 @@ export function validateManifest(raw, dir) {
   };
 }
 
-// raw: the parsed layout.json. { groups: [{ name, components, frame? }], padding?, gap? }.
+// raw: the parsed layout.json. { groups: [{ name, components, frame?, gap? }], padding?, gap? }.
+// A group's gap (Stage 10e) replaces the layout's between that group's regions (a dock whose
+// rows touch: 0).
 // frame (Stage 10e): how the group's frame meets an expanded region of the group, "wrap"
 // (the default: the frame grows around the panel) or "overflow" (the frame keeps the bar's
 // width and the panel overflows it sideways); regions.mjs frameRect computes it.
@@ -152,7 +154,8 @@ export function validateLayout(raw) {
     if (!isObj(g) || !GROUPS.includes(g.name)) { errors.push(`a group's name must be one of ${GROUPS.join(", ")}`); continue; }
     if (seenG.has(g.name)) errors.push(`group "${g.name}" listed twice`);
     seenG.add(g.name);
-    for (const k of Object.keys(g)) if (!["name", "components", "frame"].includes(k)) errors.push(`group "${g.name}": unknown key "${k}"`);
+    for (const k of Object.keys(g)) if (!["name", "components", "frame", "gap"].includes(k)) errors.push(`group "${g.name}": unknown key "${k}"`);
+    if (g.gap !== undefined && !intIn(g.gap, 0, 200)) errors.push(`group "${g.name}": gap must be an integer from 0 to 200`);
     if (g.frame !== undefined && !FRAME_MODES.includes(g.frame)) errors.push(`group "${g.name}": frame must be one of ${FRAME_MODES.join(", ")}`);
     if (!Array.isArray(g.components)) { errors.push(`group "${g.name}": components must be a list`); continue; }
     for (const c of g.components) {
@@ -165,7 +168,7 @@ export function validateLayout(raw) {
   if (errors.length > 0) return { ok: false, errors, layout: null };
   return {
     ok: true, errors,
-    layout: { groups: groups.map((g) => ({ name: g.name, components: g.components.slice(), frame: g.frame ?? "wrap" })), padding: raw.padding ?? null, gap: raw.gap ?? null },
+    layout: { groups: groups.map((g) => ({ name: g.name, components: g.components.slice(), frame: g.frame ?? "wrap", gap: g.gap ?? null })), padding: raw.padding ?? null, gap: raw.gap ?? null },
   };
 }
 

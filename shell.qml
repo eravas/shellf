@@ -349,7 +349,7 @@ ShellRoot {
                 skin: Object.assign(activeSkin.snapshot(), { scheme: shell.cfg.appearance.scheme }),
                 bar: { thickness: barPresentation.thickness, compact: barPresentation.compact, expanded: barPresentation.geometry.expanded,
                     compactThickness: barPresentation.geometry.compact, source: barPresentation.geometry.source, ground: barPresentation.geometry.ground },
-                regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), frames: i.bar.frameInfo() })),
+                regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), frames: i.bar.frameInfo(), spacer: i.bar.spacerInfo() })),
                 backgrounds: background.count,
                 lockView: lockScreen.snapshot(),
                 // The four windows (Stage 10d): open, mode, which view was loaded and why.
