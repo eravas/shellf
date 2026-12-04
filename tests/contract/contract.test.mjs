@@ -169,8 +169,32 @@ test("workspace: MangoWC, same slot active on two outputs, several active tags",
   const b = workspace.derive(input, wcfg, "B");
   assert.equal(a.detail.slot, 3);
   assert.deepEqual(a.detail.activeSlots, [3, 5]);
+  assert.equal(a.label, "3+5");   // every active tag, not only the focused one (Stage 10e)
   assert.equal(b.detail.slot, 3);
+  assert.equal(b.label, "3");
   assert.equal(a.detail.outputFocused, null); // ext-workspace has no focus
+});
+
+test("workspace: two and three active tags on one output (MangoWC): label and slots", () => {
+  const two = workspace.derive(adapter([
+    ws({ index: 1, output: "A", active: true }), ws({ index: 2, output: "A" }),
+    ws({ index: 3, output: "A", active: true, focused: true }),
+  ], { kind: "ext-workspace", focusedOutput: null }), wcfg, "A");
+  assert.equal(two.state, "ok");
+  assert.equal(two.label, "1+3");
+  assert.equal(two.detail.slot, 3);              // the focused one
+  assert.deepEqual(two.detail.activeSlots, [1, 3]);
+  const three = workspace.derive(adapter([
+    ws({ index: 1, output: "A", active: true }), ws({ index: 2, output: "A", active: true }),
+    ws({ index: 3, output: "A", active: true, focused: true }),
+  ], { kind: "ext-workspace", focusedOutput: null }), wcfg, "A");
+  assert.equal(three.label, "1+2+3");
+  assert.deepEqual(three.detail.activeSlots, [1, 2, 3]);
+  // An active tag outside the slots isn't listed; one in-range active tag → its number only.
+  const outside = workspace.derive(adapter([
+    ws({ index: 2, output: "A", active: true, focused: true }), ws({ index: 9, output: "A", active: true }),
+  ], { kind: "ext-workspace", focusedOutput: null }), wcfg, "A");
+  assert.equal(outside.label, "2");
 });
 
 test("workspace: named/special or out-of-range is unmapped", () => {

@@ -31,8 +31,12 @@ export function derive(input, cfg, output) {
   const here = new Set(input.workspaces.filter((w) => w.output === output).map((w) => w.index).filter(inSlots));
   detail.existingSlots = [...here].sort((a, b) => a - b);
   const level = urgentSlots.some((s) => s !== slot) ? "notice" : "normal";
+  // Several tags shown at once (MangoWC): the label names every active slot ("1+3"), so
+  // every presentation that draws the label shows them all (Stage 10e); `slot` stays the
+  // focused one. One active slot: just its number, as before.
+  const label = activeSlots.length > 1 && slot !== null ? activeSlots.join("+") : String(slot);
   const c = slot === null ? make("unmapped", level, current ? current.name : "?", detail)
-    : make("ok", level, String(slot), detail);
+    : make("ok", level, label, detail);
   c.actions = Array.from({ length: cfg.count }, (_, i) => {
     const s = i + 1;
     const why = !input.canActivate ? (input.activateNote || "this compositor can't switch workspaces from the shell")

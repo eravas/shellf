@@ -3099,22 +3099,28 @@ async function activeSlots() {
   const fx = join(OUT, "workspaces-fixture.json");
   const w = (index, active, focused = false) => ({ key: `w${index}`, index, name: String(index), output: "HEADLESS-1", active, focused, urgent: false });
   writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
-  for (const skin of ["plain", "scene-stub", "scene-stub-inbar"]) {
-    const s = new Shell(`slots-${skin}`, SKINCFG(skin), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_WORKSPACE_FIXTURE: fx });
+  // Stage 10e: the debug presentation too, and the label every view draws names all active
+  // slots ("1+3", then "1+2+3"), not only the focused one.
+  for (const view of ["debug", "plain", "scene-stub", "scene-stub-inbar"]) {
+    const skin = view === "debug" ? "plain" : view;
+    const cfg = view === "debug" ? SKINCFG("plain", { presentation: { default: "debug" } }) : SKINCFG(skin);
+    const s = new Shell(`slots-${view}`, cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_WORKSPACE_FIXTURE: fx });
     let r = await s.until((d) => d.compositor === "fixture" && ws(d, "HEADLESS-1")?.state === "ok" && d.skin.active === skin, 8000);
     const det = ws(r.d, "HEADLESS-1")?.detail;
-    check(`active slots (${skin}): the contract carries both active slots; slot is the focused one`, r.ms !== null
-      && JSON.stringify(det.activeSlots) === "[1,3]" && det.slot === 3, JSON.stringify(det));
+    check(`active slots (${view}): the contract carries both active slots; slot is the focused one; label "1+3"`, r.ms !== null
+      && JSON.stringify(det.activeSlots) === "[1,3]" && det.slot === 3 && ws(r.d, "HEADLESS-1").label === "1+3", JSON.stringify([ws(r.d, "HEADLESS-1")?.label, det]));
     await sleep(800);
-    shot(`active-slots-${skin}`, "HEADLESS-1");
+    shot(`active-slots-${view}`, "HEADLESS-1");
     // Live: a third tag becomes active.
     writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, true), w(3, true, true), w(4, false)] }));
     r = await s.until((d) => JSON.stringify(ws(d, "HEADLESS-1")?.detail.activeSlots) === "[1,2,3]", 3000);
-    check(`active slots (${skin}): a change in the fixture follows live`, r.ms !== null);
+    await sleep(500);
+    shot(`active-slots-${view}-three`, "HEADLESS-1");
+    check(`active slots (${view}): three active tags follow live; label "1+2+3"`, r.ms !== null && ws(r.d, "HEADLESS-1").label === "1+2+3");
     writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
     await sleep(500);
     const bad = s.badLogLines();
-    check(`active slots (${skin}): rendered with no warnings or errors`, bad.length === 0, bad.slice(0, 4).join(" | "));
+    check(`active slots (${view}): rendered with no warnings or errors`, bad.length === 0, bad.slice(0, 4).join(" | "));
     await s.quit();
   }
 }
