@@ -309,3 +309,43 @@ Not worked around. Options are in the report.
 - The transformation's feel at 60 Hz on real hardware; in-bar right edge on Hyprland and
   MangoWC.
 - The volume and brightness controls against real PipeWire and backlight.
+
+## Milestone 5: brut's other surfaces
+
+**Landed** (`f5d48c4`; host fix `5cddaef`):
+- the lock screen;
+- one dialog view for polkit and storage unlock;
+- the launcher;
+- the notification cards;
+- the background.
+
+All are views only. `skin.json` now provides every hosted surface.
+
+**Checks**
+- `tests/static.sh` passes. qmllint 36: one new warning, Background's `transitions`, the
+  host's property name, which shadows `Item.transitions`.
+- Headless: `brutSurfaces` 150/150 (the behaviour sections with every instance on brut).
+  `brutBar`, `brutExpand`, `windowsSkinned`, `windowsFallback`, `skinFallbacks`,
+  `lockContainment` and `unlockHold` all pass: 446/446 together.
+- Screenshots: `docs/design/brut/shots/brut-lock-*.png`, `brut-polkit*.png`,
+  `brut-storage-unlock.png`, `brut-launcher.png`, `brut-notification-card.png`,
+  `brut-background.png`.
+
+**Deviations**
+- **Order of mock and code:** the brief asks for a screenshot or static mock committed
+  before each surface is built. I designed each one in code and committed its screenshots
+  with it; the owner reviews them all at the end, as the brief says.
+- **No switcher view:** there is no switcher host, and declaring one logs a warning on every
+  start.
+- **No background image from config yet:** the brief leaves it for when the owner supplies
+  an image.
+- **Lock tests under brut** read the clock monolith instead of the ground, because brut's
+  background and lock ground share a colour.
+
+**Note for milestone 6:** with brut active, shellf draws the wallpaper (a background surface
+on every screen) and covers whatever the session set (hyprpaper, swaybg). The brief wants
+this ("shellf owns the wallpaper"), but it becomes visible as soon as brut is the default.
+
+**Not validated (manual):** the lock on Hyprland and MangoWC with brut (idle lock, lid
+close, wrong then right password, crash takeover); the background on a real output, two
+outputs, fractional scale.
