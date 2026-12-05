@@ -74,7 +74,7 @@ hl.on("hyprland.start", function ()
 	-- tests/static.sh checks this list.
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME")
 	-- The bar (shellf.service), idle and lock (swayidle.service), the polkit agent
-	-- (hyprpolkitagent.service) and the wallpaper (awww.service; shellf's wallpaper switcher
+	-- (lxqt-policykit.service) and the wallpaper (awww.service; shellf's wallpaper switcher
 	-- picks the image from ~/.config/shellf/wallpapers) are user units started with
 	-- graphical-session.target.
 end)

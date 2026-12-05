@@ -1,0 +1,22 @@
+# Polkit authentication agent (lxqt-policykit; Qt6, styled via qt6ct).
+# Replaces hyprpolkitagent.service so two agents never race for registration.
+# Logs: journalctl --user -u lxqt-policykit
+# install.sh links and enables it; --remove disables and unlinks it.
+
+[Unit]
+Description=LXQt Polkit Authentication Agent
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+Conflicts=hyprpolkitagent.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/lxqt-policykit-agent
+Slice=session.slice
+TimeoutStopSec=5sec
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

@@ -18,7 +18,7 @@ depends=(
   hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
   awww                          # the wallpaper (awww.service; shellf's switcher picks the image)
   mangowm                       # MangoWC; mangowm-git (AUR) provides it too
-  hyprpolkitagent               # the polkit agent (shellf's own is off by default)
+  lxqt-policykit                # Qt6 polkit agent (styled via qt6ct; shellf's own is off by default)
   # login, idle, lock, screen
   ly swayidle swaylock wlopm brightnessctl
   # audio
