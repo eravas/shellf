@@ -1,39 +1,73 @@
 # shellf
 
-A desktop shell for Wayland, built on [Quickshell](https://quickshell.org) (QML). One bar on
-the left or right screen edge, a keyboard launcher, notifications, removable storage, a lock
-screen, and the usual status items (clock, battery, network, Bluetooth, volume, brightness,
-workspaces, tray). Hyprland is the primary compositor; MangoWC is meant to work too (see
-"Compositors").
+A desktop shell for Wayland, built on [Quickshell](https://quickshell.org) (QML), paired with a
+MangoWC-first desktop session (with Hyprland support). One bar on the left or right screen
+edge, a keyboard launcher, quick controls (clock/calendar, battery/profiles, network,
+Bluetooth, volume, microphone, brightness, workspaces/tags, tray, wallpaper switcher, light/dark
+theme toggle), and a keybind cheat sheet.
 
-It wraps the standard services instead of reimplementing them: NetworkManager, PipeWire,
-UPower, logind, UDisks2, BlueZ, PAM, polkit and the compositor's IPC. Errors and missing
-services show as explicit states on the bar, never as blanks. Nothing animates at rest.
+Peripheral subsystems on the MangoWC session are externalized into focused standard tools
+with unified `brut` theming:
 
-Status: personal software, used daily by its author on one Arch Linux laptop. The design
-notes are in `docs/` (requirements, architecture, validation).
+- **Lock screen:** `swaylock` (via `swayidle` + `~/.config/swaylock/lock.sh`), inheriting a
+  pre-cached slightly blurred copy of the active `awww` wallpaper (`ffmpeg`), falling back to
+  the active `lockGround` color.
+- **Notifications:** `swaync` (`SUPER+N`), styled with `brut` corners, typography, timeouts,
+  and 6 px left urgency markers.
+- **Polkit agent:** `lxqt-policykit` (Qt6, styled via `qt6ct`).
+- **Removable storage & files:** `pcmanfm-qt` (`SUPER+E`, Qt6 via `qt6ct`) + `gvfs` / `udisks2`
+  / `udisksctl` (`storage.enabled: false` and `notifications.enabled: false` in
+  `session/config/shellf/.config/shellf/config.json`; in-shell implementations remain available
+  for Hyprland or standalone configs).
+- **External launcher fallback:** `fuzzel`, synced to the active light/dark `brut` palette.
+
+Errors and missing services show as explicit states on the bar, never as blanks. Nothing animates
+at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validation`, `install`).
 
 ## Requirements
 
-- Arch Linux (the package below; other distributions: run it from a checkout, see
+- **Arch Linux** (the packaged desktop below; other distributions can run from a checkout, see
   "Development").
-- `quickshell` 0.3.x (in Arch's extra repository), Qt 6, systemd (user units), D-Bus, PAM.
+- `quickshell` 0.3.x, Qt 6 (`qt6-declarative`), `systemd` (user units), `dbus`, `pam`, `ttf-ibm-plex`.
 - A compositor that starts `graphical-session.target` and imports `WAYLAND_DISPLAY` into the
-  systemd user manager (Hyprland's `start-hyprland` does).
-- Optional, each for one feature: hyprland (hyprctl), pipewire + wireplumber (volume),
-  brightnessctl, awww (wallpaper switcher), NetworkManager, bluez + bluez-utils, upower,
-  power-profiles-daemon, udisks2 + glib2 (removable storage, gsettings dark/light sync),
-  polkit, swaylock (the lock fallback: keep it installed), xdg-utils, kitty (terminal),
-  fuzzel (external launcher), pavucontrol, blueman, adwaita-icon-theme (icons). The PKGBUILD
-  lists them with reasons; a missing one turns its feature off and says so.
-- Around it: an idle daemon to call the lock (swayidle or hypridle) and a polkit agent
-  (hyprpolkitagent). `docs/install.md` lists what a session must provide.
+  systemd user manager (MangoWC and Hyprland both do; `mango-session.target` / `start-hyprland`).
+- **Full desktop (`shellf-session`):** `mangowm` (repository or `mangowm-git` AUR), `hyprland`,
+  `awww`, `ffmpeg`, `swayidle`, `swaylock`, `swaync`, `lxqt-policykit`, `pcmanfm-qt`, `qt6ct`,
+  `gvfs`, `udisks2`, `glib2`, `wlopm`, `brightnessctl`, `pipewire` + `wireplumber` +
+  `pavucontrol` + `playerctl`, `networkmanager`, `bluez` + `bluez-utils`, `upower`,
+  `power-profiles-daemon`, `polkit`, `xdg-utils`, `kitty`, `fuzzel`, `grim`, `slurp`, `satty`,
+  `ly`, `stow`, `adwaita-icon-theme`, `ttf-jetbrains-mono`, `noto-fonts`.
+- See [`dist/arch/PKGBUILD`](dist/arch/PKGBUILD), [`dist/arch/session/PKGBUILD`](dist/arch/session/PKGBUILD),
+  and [`docs/install.md`](docs/install.md) for the exact dependency breakdown.
 
 ## Install
 
-The whole desktop (shellf, the packages around it, configs, services) is one script:
-`./install.sh` (a dry run; `--apply` to act, `--remove` to take it back out). See
-[`docs/install.md`](docs/install.md). shellf alone:
+### Full desktop (recommended)
+
+`./install.sh` installs or links the full desktop—Arch packages, `shellf` and `shellf-session`
+meta-package built from committed `HEAD`, stowed configs under `session/config/` into `$HOME`,
+optional root system setup in [`session/system.md`](session/system.md), and systemd user
+units (`swayidle`, `shellf`, `lxqt-policykit`, `swaync`, `awww`; automatically disabling
+conflicting `hyprpolkitagent.service`):
+
+```sh
+git clone https://github.com/eravas/shellf.git && cd shellf
+./install.sh                   # dry run: inspect every package, link, system command, and unit
+./install.sh --apply           # apply (prompts before each root command; prints yay cmd for AUR)
+./install.sh --apply --with-aur   # also installs AUR entries from dist/arch/session/aur.txt
+```
+
+To use the live worktree workflow on an already-set-up development machine (links `session/config/*`
+plus a `~/.local/bin/shellf` shim pointing at `~/.local/share/shellf-live`, skipping packages
+and system steps):
+
+```sh
+./install.sh --dev --apply
+```
+
+### shellf package alone
+
+To install only `shellf` (no `$HOME` configs or `shellf-session` tools):
 
 ```sh
 git clone https://github.com/eravas/shellf.git && cd shellf
@@ -42,39 +76,53 @@ sudo pacman -U shellf-*.pkg.tar.zst
 systemctl --user enable --now shellf.service
 ```
 
-What it installs (and nothing else): the QML tree in `/usr/share/shellf/`, `/usr/bin/shellf`,
-the user unit `/usr/lib/systemd/user/shellf.service`, and docs in `/usr/share/doc/shellf/`. It
-never writes to your home directory.
+What it installs: the QML tree in `/usr/share/shellf/`, `/usr/bin/shellf`, the user unit
+`/usr/lib/systemd/user/shellf.service` (guarded by `ConditionEnvironment=WAYLAND_DISPLAY`), and
+docs in `/usr/share/doc/shellf/`. Full compositor/idle examples live in
+[`session/config/mango/.config/mango/config.conf`](session/config/mango/.config/mango/config.conf),
+[`session/config/hypr/.config/hypr/hyprland.lua`](session/config/hypr/.config/hypr/hyprland.lua),
+and [`session/config/swayidle/.config/swayidle/config`](session/config/swayidle/.config/swayidle/config).
 
-Then, in your compositor's config (Hyprland Lua shown; MangoWC: see its checklist in
-`docs/validation.md`):
+## Usage
 
-```lua
--- The launcher; fuzzel if shellf doesn't answer within a second.
-hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf launcher || fuzzel"))
--- The notification history.
-hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("shellf ipc call shellf popover notifications ''"))
--- The keybind cheat sheet.
-hl.bind(mainMod .. " + SLASH", hl.dsp.exec_cmd("shellf ipc call shellf cheatsheet"))
--- Lock through logind, so this, idle and lid close all use the idle daemon's lock command.
-hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("loginctl lock-session"))
--- If the lock client dies, a new one (shellf restarted, or swaylock) may take the lock over.
--- misc = { allow_session_lock_restore = true }
-```
+### Session keybinds (MangoWC defaults)
 
-And in the idle daemon, to lock with shellf (swaylock if shellf can't). swayidle
-(`~/.config/swayidle/config`, run as `swayidle -w`; the full file is in
-`session/config/swayidle/`):
+| Keybind | Action |
+|---|---|
+| `SUPER + Q` | Terminal (`kitty`) |
+| `SUPER + E` | File manager & removable drives (`pcmanfm-qt`) |
+| `SUPER + SPACE` | `shellf` launcher (1 s timeout fallback to `fuzzel`) |
+| `SUPER + R` | `fuzzel` directly |
+| `SUPER + N` | Toggle `swaync` notification center (`swaync-client -t -sw`) |
+| `SUPER + L` | Lock session (`loginctl lock-session` → `~/.config/swaylock/lock.sh`) |
+| `SUPER + /` | Toggle `shellf` keybind cheat sheet |
+| `SUPER + SHIFT + Q` | `shellf` power menu (fallback to `fuzzel` power-menu script) |
+| `SUPER + SHIFT + R / F` | Region screenshot (`slurp` + `satty`) / Full-screen screenshot |
+| `SUPER + C / V / M` | Close window / Toggle floating / Exit MangoWC |
+| `SUPER + Arrows` / `1–9` | Focus direction / Switch tags (`SUPER+SHIFT+1–9` move window) |
+| `SUPER + J / Tab / CTRL+R` | Switch layout / Overview / Reload MangoWC config |
+| Hardware keys | Volume, mic mute, brightness (via `shellf` with direct `wpctl`/`brightnessctl` fallback), media (`playerctl`) |
 
-```
-lock 'shellf lock || pidof swaylock || swaylock --daemonize'
-before-sleep 'shellf lock || pidof swaylock || swaylock --daemonize'
-```
+On Hyprland (`hyprland.lua`), `SUPER + N` opens `shellf`'s built-in notification popover when
+in-shell notifications are enabled, and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
 
-hypridle instead: `lock_cmd =` the same command, `before_sleep_cmd = loginctl lock-session`.
+### Theming, Wallpapers & IPC
 
-Notifications: shellf owns `org.freedesktop.Notifications`. Stop any other notification
-daemon (mako, dunst) first, or shellf waits in standby until it exits.
+- **Light / dark toggle:** Click the theme button in the bar (or run
+  `shellf ipc call shellf theme toggle`). This switches `shellf` live, updates `gsettings`
+  freedesktop `color-scheme`, reloads `swaync` immediately (`swaync-client -rs`), and updates
+  the active scheme configs for `swaylock`, `fuzzel`, and `qt6ct` (already-open Qt6 apps like
+  `pcmanfm-qt` pick up palette changes when reopened).
+- **Customizing tokens:** Edit [`skins/brut/tokens.json`](skins/brut/tokens.json). On startup,
+  restart, `config.json` reload, or `shellf ipc call shellf theme sync`, `shellf` automatically
+  regenerates changed external theme files under `$XDG_CONFIG_HOME` without touching git-tracked
+  stow targets (for repository checks/commits, run `node scripts/gen-themes.mjs`).
+- **Wallpapers:** Drop images into `~/.config/shellf/wallpapers` and switch from the bar's
+  wallpaper module (`awww`). When an image is active and `ffmpeg` is installed, `shellf`
+  pre-caches a slightly blurred copy at `~/.cache/shellf/lock-wallpaper.png` so `swaylock`
+  displays it immediately on lock or suspend without encoding delay.
+- **Useful IPC:** `shellf ipc call shellf dump`, `launcher`, `cheatsheet`, `powerMenu`,
+  `bar toggle`, `theme toggle|light|dark|sync`, `lock`, `quit`.
 
 ## Configuration
 
@@ -82,47 +130,52 @@ daemon (mako, dunst) first, or shellf waits in standby until it exits.
 change. Invalid values fall back to their defaults and are reported in the bar's config item.
 
 - Every key with its default and meaning: [`docs/config.md`](docs/config.md).
-- A commented example to copy from: [`dist/config.example.json`](dist/config.example.json)
+- A commented example: [`dist/config.example.json`](dist/config.example.json)
   (installed as `/usr/share/doc/shellf/config.example.json`).
+- Session default: [`session/config/shellf/.config/shellf/config.json`](session/config/shellf/.config/shellf/config.json)
+  sets `"notifications": { "enabled": false }` and `"storage": { "enabled": false }` for `swaync` + `pcmanfm-qt`.
 
 ## Uninstall
 
+For the full `./install.sh` setup (`--remove` dry-runs without `--apply`):
+
 ```sh
-systemctl --user disable --now shellf.service    # each user who enabled it
-sudo pacman -R shellf
+./install.sh --remove --apply
 ```
 
-Your config and state stay: `~/.config/shellf/`, `~/.local/state/shellf/`. To remove them too:
-`rm -rf ~/.config/shellf ~/.local/state/shellf`. If your idle daemon's lock command points at
-shellf, point it back at swaylock, and restore your launcher binds. (`./install.sh --remove`
-puts back the configs it replaced, for the one-script install.)
+It disables the session units, re-enables any conflicting unit it disabled, unlinks stowed
+configs and removes runtime-synced theme files, restores backed-up originals, undoes recorded
+system changes (after prompt), and removes `shellf-session` + `shellf` (`~/.config/shellf/wallpapers`
+is kept if it contains files, and `~/.local/state/shellf` stays untouched). For standalone
+package installs:
+
+```sh
+systemctl --user disable --now shellf.service
+sudo pacman -R shellf
+```
 
 ## Recovery
 
 - **The bar is gone or broken.** `systemctl --user status shellf`, `journalctl --user -u shellf
   -b`. After 5 crashes in 60 s the unit stays failed: `systemctl --user reset-failed shellf &&
   systemctl --user start shellf`. A bad config never stops it starting (defaults are used).
-- **Locked out at the lock screen.** shellf fails locked: a crash or restart leaves the session
-  locked, never open. From a TTY (Ctrl+Alt+F3), log in, then either take the lock over with
-  swaylock:
-  `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 swaylock &` (the socket name:
-  `ls /run/user/$(id -u)/wayland-*`), switch back and unlock there; or
-  `systemctl --user restart shellf` (it locks again and takes your password). Hyprland needs
-  `misc:allow_session_lock_restore = true` for either. Last resort: end the session from the
-  TTY (`loginctl terminate-session <id>`; unsaved work is lost).
-- **Too many wrong passwords.** pam_faillock locks the account (by default 10 minutes after 3
-  failures in 15). The lock screen says until when. Wait, or as root: `faillock --user <you>
-  --reset`.
-- **A stale lock marker** (shellf locks right after login): `rm /run/user/$(id -u)/shellf/locked`.
-- **Notifications stopped.** `busctl --user status org.freedesktop.Notifications` shows who owns
-  the name; shellf's bell item says "standby" while another daemon has it.
+- **Locked out at the lock screen.** From a TTY (`Ctrl+Alt+F3`), log in and recover `swaylock`
+  or `shellf`: `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 swaylock --daemonize`
+  (check socket name with `ls /run/user/$(id -u)/wayland-*`), or restart `shellf`:
+  `systemctl --user restart shellf`. Last resort: `loginctl terminate-session <id>`.
+- **Too many wrong passwords.** `pam_faillock` locks the account (by default 10 minutes after 3
+  failures in 15); wait or reset as root: `faillock --user <you> --reset`.
+- **A stale lock marker** (in-shell lock triggers right after login): `rm /run/user/$(id -u)/shellf/locked`.
+- **Notifications stopped.** Check `busctl --user status org.freedesktop.Notifications` (on MangoWC
+  ensure `swaync.service` is active; when using in-shell notifications, another daemon leaves
+  `shellf` in standby).
 
 ## Dogfooding (developing it while using it)
 
 The author runs shellf from a git worktree, not from the checkout being edited, because
 Quickshell reloads on every file change:
 
-- `~/src/shellf`: the working checkout; one branch per stage, merged to `main` after review.
+- `~/src/shellf`: the working checkout; feature/stage branches merged to `main` after review.
 - `~/.local/share/shellf-live`: a worktree on branch `live`, run by the user unit in
   `dist/shellf.service` (installed in `~/.config/systemd/user/`, which takes precedence over a
   packaged unit of the same name).
@@ -130,30 +183,32 @@ Quickshell reloads on every file change:
   in a throwaway worktree, then fast-forwards `live` and restarts the unit;
   `scripts/rollback` steps back one promotion. Both refuse while the session is locked.
 - `scripts/check-live`: a read-only health check of the running shell.
-- `install.sh --dev`: links the session configs plus `~/.local/bin/shellf` pointing at the live worktree.
+- `install.sh --dev --apply`: links the session configs plus `~/.local/bin/shellf` pointing at
+  the live worktree.
 
-Full description: `docs/validation.md`, "Dogfooding".
+Full description: [`docs/validation.md`](docs/validation.md) ("Dogfooding").
 
 ## Development
 
 - Run a copy: `qs -p .` (or `SHELLF_ROOT=$PWD shellf`). Talk to it by PID:
   `qs ipc --pid <pid> call shellf dump`.
-- Layers: model (services, state machines) → contract (per component: level, state, label,
-  detail, actions) → presentation (debug and plain). See `docs/architecture.md`.
-- Tests: `tests/static.sh` (fast: unit tests, layer and rest checks, script sandboxes, the
-  config docs being current) and `tests/headless/run.sh` (a headless Sway on a private D-Bus
-  bus, fake services; never touches the running session).
-- Config docs: edit `config/defaults.mjs` and `config/doc.mjs`, then
-  `node scripts/gen-config.mjs`.
+- Layers: model (services, state machines, pure ES renderers) → contract (per component: level,
+  state, label, detail, actions) → presentation (`debug`, `plain`, `brut`). See [`docs/architecture.md`](docs/architecture.md).
+- Tests: `tests/static.sh` (unit tests, layer/rest/token lints, script sandboxes, generated config
+  and external theme `--check`, package & `deps.sh` checks, `shellcheck`) and
+  `tests/headless/run.sh` (headless Sway on a private D-Bus bus, fake services; never touches the running session).
+- Generators: `node scripts/gen-config.mjs`, `node scripts/gen-shadow.mjs`,
+  `node scripts/gen-patterns.mjs`, `node scripts/gen-themes.mjs`.
 
 ## Compositors
 
-- **Hyprland** (0.57, Lua config): primary; workspaces through its IPC.
-- **MangoWC**: workspaces through the ext-workspace protocol, the session lock through
-  ext-session-lock. Not yet run on it; the checklist is in `docs/validation.md`, "MangoWC".
+- **MangoWC** (primary session target): workspaces through `ext-workspace`, externalized
+  `swaylock` / `swaync` / `lxqt-policykit` / `pcmanfm-qt` (`session/config/mango/`).
+- **Hyprland** (0.57, Lua config): workspaces through Hyprland IPC, in-shell or externalized
+  subsystems (`session/config/hypr/`).
 - Headless **Sway** runs the automatic tests.
 
 ## Licence
 
 GNU LGPL 3.0 only, as Quickshell: [`LICENSE`](LICENSE), with the GNU GPL 3.0 text it builds on
-in [`LICENSE-GPL`](LICENSE-GPL).
+in [`LICENSE-GPL`](LICENSE-GPL) (and [`skins/brut/fonts/OFL.txt`](skins/brut/fonts/OFL.txt) for vendored Germania One).
