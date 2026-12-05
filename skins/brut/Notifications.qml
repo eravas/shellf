@@ -16,7 +16,7 @@ Item {
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var d: contract.detail ?? ({})
-    readonly property bool hidden: contract.state === "absent"
+    readonly property bool hidden: contract.state === "absent" || contract.state === "off"
     readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
     visible: !hidden

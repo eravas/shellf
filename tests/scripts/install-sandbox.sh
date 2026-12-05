@@ -57,7 +57,7 @@ check "install: no folded directory links (stow --no-folding)" '[ ! -L "$H/.conf
 check "install: the file in the way was moved aside, and logged" 'ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null && grep -q "^my own" "$H"/.config/hypr/hyprland.lua.pre-shellf-* && grep -qP "\tbackup\t$H/.config/hypr/hyprland.lua\t" "$LOG"'
 check "install: the dangling link in the way was moved aside" '[ -L "$(ls -d "$H"/.config/kitty/kitty.conf.pre-shellf-*)" ]'
 check "install: the four system items asked and applied through sudo, and logged" '[ "$(grep -c "^sudo systemctl enable" "$T/calls")" = 4 ] && [ "$(grep -cP "\tsystem\t" "$LOG")" = 4 ]'
-check "install: user units enabled and logged (swayidle, shellf, lxqt-policykit, awww)" 'for u in swayidle.service shellf.service lxqt-policykit.service awww.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done'
+check "install: user units enabled and logged (swayidle, shellf, lxqt-policykit, swaync, awww)" 'for u in swayidle.service shellf.service lxqt-policykit.service swaync.service awww.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done'
 check "install: the wallpapers folder created empty, and logged" '[ -d "$H/.config/shellf/wallpapers" ] && [ -z "$(ls -A "$H/.config/shellf/wallpapers")" ] && grep -qP "\tdir\t$H/.config/shellf/wallpapers$" "$LOG"'
 check "install: says where to put wallpapers" 'grep -q "no wallpapers yet: put images in $H/.config/shellf/wallpapers" "$T/out"'
 check "install: nothing from the AUR, no build, no pacman -U/-S" '! grep -qE "^yay|pacman -U|pacman -S|build-package" "$T/calls"'

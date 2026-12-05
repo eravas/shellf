@@ -28,7 +28,7 @@ function describeCmd(action, vars) {
   if (/shellf\s+.*launcher/.test(a)) return "App launcher (shellf / fuzzel)";
   if (/shellf\s+.*cheatsheet/.test(a)) return "Keybind cheat sheet";
   if (/shellf\s+.*powerMenu/.test(a)) return "Power menu";
-  if (/shellf\s+.*popover\s+notifications/.test(a)) return "Notifications";
+  if (/shellf\s+.*popover\s+notifications|swaync-client/.test(a)) return "Notifications";
   if (/loginctl\s+lock-session/.test(a)) return "Lock screen";
   if (/grim.*slurp.*satty/.test(a)) return "Region screenshot (satty)";
   if (/grim\b/.test(a)) return "Full screenshot";
@@ -184,7 +184,7 @@ export function sectionsFor(compositor, configText = "") {
     items: [
       ["SUPER + SPACE", "App launcher (shellf / fuzzel)"],
       ["SUPER + Q", "Terminal (kitty)"],
-      ["SUPER + E", "File manager (thunar)"],
+      ["SUPER + E", "File manager (pcmanfm-qt)"],
       ["SUPER + R", "External launcher (fuzzel)"],
       ["SUPER + N", "Notifications"],
       ["SUPER + L", "Lock screen"],

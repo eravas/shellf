@@ -1,0 +1,129 @@
+@import url("colors.css");
+
+* {
+  border-radius: 0px;
+  box-shadow: none;
+}
+
+.control-center {
+  background: @bg;
+  color: @text;
+  border: 2px solid @border;
+  padding: 8px;
+}
+
+.control-center .notification-row:focus,
+.control-center .notification-row:hover {
+  background: @surface_hover;
+}
+
+.notification-row {
+  outline: none;
+  margin: 4px 0;
+}
+
+.notification {
+  background: @surface;
+  color: @text;
+  border: 1px solid @border;
+  padding: 8px;
+}
+
+.notification.low {
+  border-left: 4px solid @divider;
+}
+
+.notification.normal {
+  border-left: 4px solid @accent;
+}
+
+.notification.critical {
+  border: 2px solid @critical;
+  border-left: 6px solid @critical;
+}
+
+.notification-content {
+  padding: 2px 4px;
+}
+
+.summary {
+  color: @text;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.body {
+  color: @text_body;
+  font-size: 12px;
+}
+
+.time {
+  color: @text_muted;
+  font-size: 10px;
+}
+
+.close-button {
+  background: @surface_recess;
+  color: @text;
+  border: 1px solid @border;
+  padding: 2px 6px;
+}
+
+.close-button:hover {
+  background: @critical;
+  color: @critical_text;
+}
+
+.notification-action {
+  background: @surface_recess;
+  color: @text;
+  border: 1px solid @border;
+  margin: 4px 4px 0 0;
+  padding: 4px 8px;
+}
+
+.notification-action:hover {
+  background: @accent;
+  color: @accent_text;
+}
+
+.widget-title {
+  color: @text;
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.widget-title > button {
+  font-size: 11px;
+  background: @surface;
+  color: @text;
+  border: 1px solid @border;
+  padding: 3px 8px;
+}
+
+.widget-title > button:hover {
+  background: @accent;
+  color: @accent_text;
+}
+
+.widget-dnd {
+  background: @surface;
+  color: @text;
+  border: 1px solid @border;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.widget-dnd > switch {
+  background: @surface_recess;
+  border: 1px solid @border;
+}
+
+.widget-dnd > switch:checked {
+  background: @warning;
+}
+
+.widget-dnd > switch slider {
+  background: @text;
+}

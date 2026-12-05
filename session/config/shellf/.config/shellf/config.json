@@ -1,5 +1,10 @@
 // shellf's config: JSON plus // comments, every key optional, reloaded on change.
-// This desktop runs on the defaults. Every key with its default and meaning:
-// /usr/share/doc/shellf/config.md; a commented example: /usr/share/doc/shellf/config.example.json
+// Every key with its default and meaning: /usr/share/doc/shellf/config.md
+// A commented example: /usr/share/doc/shellf/config.example.json
+//
+// MangoWM-first session defaults: notifications are handled by swaync (SUPER+N).
 {
+  "notifications": {
+    "enabled": false
+  }
 }
