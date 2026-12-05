@@ -6,13 +6,14 @@ import QtQuick
 Rectangle {
     id: root
     property bool compact: false
+    property bool keepStrip: false
     property var code: null                         // codes.<module>, or null for no strip
     property color stripColor: Tokens.ok ? Tokens.t.color.strip : "transparent"
     property color stripInk: Tokens.ok ? Tokens.t.color.stripInk : "transparent"
     property color stripIdx: Tokens.ok ? Tokens.t.color.stripIdx : "transparent"
     property string barcode: "barcode"
     default property alias content: bodyItem.data
-    readonly property bool hasStrip: code !== null && !compact
+    readonly property bool hasStrip: code !== null && (!compact || keepStrip)
     readonly property real bw: Tokens.ok ? Tokens.t.border.plate : 0
 
     color: Tokens.ok ? Tokens.t.color.plate : "transparent"
@@ -27,13 +28,14 @@ Rectangle {
     CargoStrip {
         id: strip
         visible: root.hasStrip
+        compact: root.compact
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: root.bw }
         code: root.code ?? ["", ""]
         color: root.stripColor
         ink: root.stripInk
         idx: root.stripIdx
         barcode: root.barcode
-        cornerRadius: root.radius - root.bw
+        cornerRadius: Math.max(0, root.radius - root.bw)
     }
     Item {
         id: bodyItem

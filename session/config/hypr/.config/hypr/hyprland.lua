@@ -73,9 +73,10 @@ hl.on("hyprland.start", function ()
 	-- if it lands later, shellf takes the variables from the user manager at each launch.
 	-- tests/static.sh checks this list.
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP")
-	-- The bar (shellf.service), idle and lock (swayidle.service) and the polkit agent
-	-- (hyprpolkitagent.service) are user units started with graphical-session.target.
-	hl.exec_cmd("hyprpaper") -- wallpaper from hyprpaper.conf
+	-- The bar (shellf.service), idle and lock (swayidle.service), the polkit agent
+	-- (hyprpolkitagent.service) and the wallpaper (awww.service; shellf's wallpaper switcher
+	-- picks the image from ~/.config/shellf/wallpapers) are user units started with
+	-- graphical-session.target.
 end)
 
 -------------------------------
@@ -316,6 +317,8 @@ hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 -- Notification history panel
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("shellf ipc call shellf popover notifications ''"))
+-- Keybind cheat sheet
+hl.bind(mainMod .. " + SLASH", hl.dsp.exec_cmd("shellf ipc call shellf cheatsheet"))
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
@@ -397,13 +400,13 @@ hl.window_rule({
     no_focus = true,
 })
 
--- Layer rules also return a handle.
--- local overlayLayerRule = hl.layer_rule({
---     name  = "no-anim-overlay",
---     match = { namespace = "^my-overlay$" },
---     no_anim = true,
--- })
--- overlayLayerRule:set_enabled(false)
+-- Disable compositor layer animations on shellf surfaces: in-bar expansion widens and
+-- narrows the transparent bar window, and only the module itself should animate.
+hl.layer_rule({
+    name  = "no-anim-shellf",
+    match = { namespace = "^shellf(-.*)?$" },
+    no_anim = true,
+})
 
 -- Hyprland-run windowrule
 hl.window_rule({

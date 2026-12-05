@@ -93,11 +93,11 @@ Brightness buttons and scroll.
 
 ## `layout`
 
-Hyprland's layout button.
+Hyprland's window layout switcher (e.g. dwindle, scrolling).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `layout.cycle` | `["dwindle","scrolling"]` | a list of Hyprland layout names | The layouts the button switches between, in order. |
+| `layout.cycle` | `["dwindle","scrolling"]` | a list of Hyprland window layout names | The window layouts the button switches between, in order. |
 
 ## `power`
 
@@ -146,6 +146,17 @@ The polkit authentication agent.
 |---|---|---|---|
 | `polkit.enabled` | `false` | true or false | shellf's own polkit agent. Off by default: an external agent (hyprpolkitagent) keeps working through a shell crash or reload. |
 | `polkit.timeoutMs` | `120000` | 2000–600000 (ms) | One password prompt waits this long, then the request is cancelled. |
+
+## `wallpaper`
+
+The wallpaper switcher: every image in one folder is an option, shown by awww (awww-daemon, the session's awww.service).
+
+| Key | Default | Allowed | Meaning |
+|---|---|---|---|
+| `wallpaper.dir` | `""` | a folder ("" = the default) | The folder whose images are the wallpapers. Default: $XDG_CONFIG_HOME/shellf/wallpapers (~/.config/shellf/wallpapers). A leading ~ is your home. Changes are picked up as they happen; the first image by name is the default. |
+| `wallpaper.transition` | `"fade"` | "none", "simple", "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any", "outer" or "random" | awww's transition when switching (its --transition-type). |
+| `wallpaper.durationMs` | `1000` | 0 to 10000 | How long the transition takes, in milliseconds. |
+| `wallpaper.resize` | `"crop"` | "crop", "fit", "stretch" or "no" | How awww fits the image to the screen: crop fills it, fit keeps the whole image, stretch ignores the aspect ratio, no leaves it as it is. |
 
 ## `storage`
 

@@ -76,7 +76,10 @@ export function expand(rects, name, want, o) {
   }
   const header = Object.assign({}, r, { y });
   out[name] = header;
-  return { rects: out, panel: { x: 0, y, width: Math.max(r.width, want.width), height: h }, header };
+  // Never expand towards the near screen edge: keep the panel's near edge at least at the
+  // region's (or transforming plate's) edge-relative x.
+  const px = Math.max(r.x, typeof want.x === "number" ? want.x : r.x);
+  return { rects: out, panel: { x: px, y, width: Math.max(r.width, want.width), height: h }, header };
 }
 
 // A group's frame (Stage 10d wrap; Stage 10e overflow): the rect behind the group's regions

@@ -4,7 +4,7 @@
 
 // Components a layout may name (the contracts shell.qml gives every bar), in today's order.
 export const COMPONENTS = ["clock", "notifications", "launcher", "workspace", "layout", "volume", "microphone",
-  "brightness", "battery", "network", "bluetooth", "storage", "power", "tray", "polkit", "config"];
+  "brightness", "battery", "network", "bluetooth", "storage", "power", "tray", "polkit", "config", "wallpaper"];
 // Surfaces a skin may provide, and the ones shellf hosts (switcher: declared, no host yet).
 // The four windows of Stage 10d (WINDOWS) each have a host in presentation/ that keeps the
 // window, keys, secrets and deadlines; the skin's file is only the view. A skin that doesn't

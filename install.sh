@@ -151,6 +151,7 @@ do_install() {
         # makepkg.conf's PKGEXT may not be .zst: install what was built.
         [ $APPLY = 1 ] && mapfile -t files < <(ls "$out"/*.pkg.tar.*)
         act "install ${build[*]} (pacman also installs their repository dependencies)" sudo pacman -U "${files[@]}" || die "pacman -U failed"
+        [ $APPLY = 1 ] && rm -rf -- "$out"
         for p in "${build[@]}"; do record pkg "$p"; done
     fi
 
@@ -181,7 +182,14 @@ do_stow() {
         record stow "$pkg"
     done; done
     command -v mango >/dev/null || note "mango (MangoWC) isn't installed: its config is linked; install mangowm (shellf-session) or mangowm-git (AUR)"
-
+    # The wallpapers: every image in this folder is an option in shellf's wallpaper switcher
+    # (the first by name is the default). Created empty; --remove deletes it only if empty.
+    local wp=${XDG_CONFIG_HOME:-$HOME/.config}/shellf/wallpapers
+    if [ -d "$wp" ]; then inplace "wallpapers folder $wp ($(find "$wp" -maxdepth 1 -type f | wc -l) files)"
+    else act "create the wallpapers folder $wp" mkdir -p -- "$wp" && record dir "$wp"; fi
+    if [ ! -d "$wp" ] || [ -z "$(ls -A -- "$wp" 2>/dev/null)" ]; then
+        note "no wallpapers yet: put images in $wp (the first by name is shown; the bar's wallpaper item switches)"
+    fi
 }
 
 do_system() {
@@ -203,7 +211,8 @@ do_units() {
     for u in $(units); do
         if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then inplace "user unit $u enabled"; continue; fi
         [ $reload = 1 ] || { act "reload the user manager (new unit files)" systemctl --user daemon-reload; reload=1; }
-        act "enable user unit $u" systemctl --user enable "$u" && record unit "$u"
+        if act "enable user unit $u" systemctl --user enable "$u"; then record unit "$u"
+        else note "could not enable user unit $u (enable after login: systemctl --user enable $u)"; fi
     done
 }
 
@@ -259,6 +268,13 @@ do_remove() {
         fi
         act "restore $target from $(basename "$backup")" mv -- "$backup" "$target"
     done < <(logged backup | tac)
+    # Folders install.sh created (the wallpapers): removed only when empty; images are yours.
+    local d
+    while IFS=$'\t' read -r _ d; do
+        [ -d "$d" ] || continue
+        if [ -z "$(ls -A -- "$d" 2>/dev/null)" ]; then act "remove the empty folder $d" rmdir -- "$d"
+        else note "kept $d: it has files (yours)"; fi
+    done < <(logged dir | tac)
 
     section "3. system-level setup (only what install.sh applied)"
     local id item undo n=0

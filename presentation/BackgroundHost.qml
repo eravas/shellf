@@ -8,7 +8,7 @@ import Quickshell.Wayland
 // The host of the skin's `background` surface: one PanelWindow per screen on the Background
 // layer, anchored to every edge, ignoring exclusive zones (it lies under the bar too). It
 // exists only while the active skin provides `background`; with any other skin there is no
-// surface at all, so an external wallpaper (hyprpaper, swaybg) is left alone.
+// surface at all, so an external wallpaper (awww, swaybg) is left alone.
 // The view (files.background) is loaded by URL with: screen, barState (edge, thickness,
 // compact), transitions (the hooks), skin (its data, or null) and options (the manifest's).
 Scope {

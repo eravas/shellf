@@ -29,6 +29,7 @@ Item {
     readonly property var sp: Tokens.ok ? Tokens.t.space.workspace : null
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property int count: d.slotCount ?? 0
+    readonly property int shownCount: compact && sp ? Math.min(count, sp.compactMax) : count
     readonly property int columns: sp ? Tokens.pick(sp.columns, compact) : 1
     readonly property var active: d.activeSlots ?? []
     readonly property var urgent: d.urgentSlots ?? []
@@ -45,6 +46,7 @@ Item {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
         compact: root.compact
+        keepStrip: true
         code: Tokens.ok ? Tokens.t.codes.workspace : null
         color: Tokens.ok ? Tokens.t.color.workspace : "transparent"
         border.color: Tokens.ok ? Tokens.t.color.workspaceBorder : "transparent"
@@ -69,7 +71,7 @@ Item {
                 columns: root.columns
                 spacing: root.sp ? Tokens.pick(root.sp.gap, root.compact) : 0
                 Repeater {
-                    model: root.count
+                    model: root.shownCount
                     Slot {
                         required property int index
                         width: Math.floor((grid.width - grid.spacing * (root.columns - 1)) / root.columns)   // whole pixels

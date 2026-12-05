@@ -52,6 +52,10 @@ export const SCHEMA = {
   "notifications.savedDays": intIn(1, 365),
   "polkit.enabled": bool,
   "storage.automount": bool,
+  "wallpaper.dir": str,
+  "wallpaper.transition": oneOf("none", "simple", "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any", "outer", "random"),
+  "wallpaper.durationMs": intIn(0, 10000),
+  "wallpaper.resize": oneOf("crop", "fit", "stretch", "no"),
   "lock.fallback": argv,
   // Clamped to 0–3000 below (with a notice), not refused.
   "lock.transitionMaxMs": (v) => Number.isInteger(v) ? null : "must be an integer (milliseconds)",

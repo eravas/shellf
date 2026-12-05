@@ -1,6 +1,6 @@
 {
   "groups": [
     { "name": "top", "components": ["clock", "notifications", "launcher", "workspace", "layout", "volume", "microphone",
-      "brightness", "battery", "network", "bluetooth", "storage", "power", "tray", "polkit", "config"] }
+      "brightness", "battery", "network", "bluetooth", "storage", "power", "tray", "polkit", "config", "wallpaper"] }
   ]
 }

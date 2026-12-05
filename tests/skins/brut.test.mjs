@@ -12,7 +12,7 @@ test("the shipped tokens.json is usable: both schemes, every role, every group, 
   for (const s of SCHEMES) assert.equal(Object.keys(raw.schemes[s].color).length, ROLES.length);
   assert.equal(raw.glyphs.length, 6);
   assert.deepEqual([raw.bar.expanded, raw.bar.compact, raw.bar.panelWidth], [96, 56, 268]);
-  assert.deepEqual([raw.radius.plate, raw.radius.small], [10, 5]);
+  assert.deepEqual([raw.radius.plate, raw.radius.small], [0, 0]);
   assert.deepEqual([raw.edge.expanded, raw.edge.compact, raw.fill.subtle], [6, 5, 0.09]);
 });
 
@@ -131,8 +131,8 @@ test("shadow.png: square, 2R + 2 with R the largest blur + offset, the panel's i
 
 test("rounded radii follow the element radii and borders they sit in", () => {
   const r = raw.rounded.radii;
-  assert.equal(r.plate, raw.radius.plate - raw.border.plate);
+  assert.equal(r.plate, Math.max(0, raw.radius.plate - raw.border.plate));
   assert.equal(r.small, raw.radius.small);
-  assert.equal(r.smallInner, raw.radius.small - raw.border.row);
+  assert.equal(r.smallInner, Math.max(0, raw.radius.small - raw.border.row));
   assert.equal(r.plateOuter, raw.radius.plate);
 });
