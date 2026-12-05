@@ -3,11 +3,16 @@
 The desktop around shellf, as `install.sh` sets it up (docs/install.md).
 
 - `config/<program>/`: one stow package per program, mirroring paths from `$HOME`
-  (`config/kitty/.config/kitty/kitty.conf` → `~/.config/kitty/kitty.conf`).
+  (`config/kitty/.config/kitty/kitty.conf` → `~/.config/kitty/kitty.conf`), including
+  `config/environment/` (`~/.config/environment.d/10-shellf.conf` for `~/.local/bin` on
+  `PATH` and `QT_QPA_PLATFORMTHEME=qt6ct`), `config/lxqt-policykit/`, `config/qt6ct/`,
+  `config/swaylock/`, and `config/swaync/`. Light/dark variants for `qt6ct`, `swaylock`,
+  and `swaync` are generated from `skins/brut/tokens.json` via `scripts/gen-themes.mjs`.
 - `system.md`: system-level setup (system services), with the apply and undo commands that
   `install.sh` reads from its `system-items` block.
-- `user-units.txt`: packaged user units the session enables. Units under
-  `config/*/.config/systemd/user/` are enabled too.
+- `user-units.txt`: packaged user units the session enables (`shellf.service`). Units under
+  `config/*/.config/systemd/user/` (`awww`, `swayidle`, `lxqt-policykit`, `swaync`) are
+  enabled too.
 - The package list is `dist/arch/session/PKGBUILD` (`aur.txt`, `unsorted.txt` beside it).
 
 ## Add a package

@@ -74,9 +74,9 @@ hl.on("hyprland.start", function ()
 	-- tests/static.sh checks this list.
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME")
 	-- The bar (shellf.service), idle and lock (swayidle.service), the polkit agent
-	-- (lxqt-policykit.service) and the wallpaper (awww.service; shellf's wallpaper switcher
-	-- picks the image from ~/.config/shellf/wallpapers) are user units started with
-	-- graphical-session.target.
+	-- (lxqt-policykit.service), notifications (swaync.service), and the wallpaper
+	-- (awww.service; shellf's switcher picks from ~/.config/shellf/wallpapers) are user units
+	-- started with graphical-session.target.
 end)
 
 -------------------------------
@@ -316,8 +316,8 @@ local powerMenuFallback = [[case "$(printf 'lock\nsuspend\nlogout\nreboot\npower
 hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf powerMenu || " .. powerMenuFallback))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
--- Notification history panel
-hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("shellf ipc call shellf popover notifications ''"))
+-- Notifications (swaync, falling back to shellf if enabled)
+hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("timeout 1 swaync-client -t -sw || shellf ipc call shellf popover notifications ''"))
 -- Keybind cheat sheet
 hl.bind(mainMod .. " + SLASH", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf cheatsheet"))
 

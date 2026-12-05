@@ -28,7 +28,46 @@ else bad "XDG_SESSION_TYPE hard-coded: $hits"; fi
 # Stage 10e: the configs call `shellf <subcommand>` on PATH (the package's or the dev shim),
 # never a path inside a tree.
 hits=$(grep -rnE '/usr/share/shellf|shellf-live|scripts/lock-cmd|qs ipc' session/config | grep -vE ':\s*(#|--)' )
-if [ -z "$hits" ]; then ok "the session configs call only \`shellf <subcommand>\`"
-else bad "a session config names a path in the tree or qs directly: $hits"; fi
+if [ -z "$hits" ]; then ok "the session configs call only \`shellf <subcommand>\`"; else bad "a session config names a path in the tree or qs directly: $hits"; fi
+
+# Externalized MangoWM session wiring: Qt6 platform theme, PATH, startup guards, unit conflicts,
+# and session shellf/swaync JSON validity.
+ENVD=session/config/environment/.config/environment.d/10-shellf.conf
+if grep -qx 'QT_QPA_PLATFORMTHEME=qt6ct' "$ENVD" &&
+   grep -qx 'PATH=\$HOME/\.local/bin:\$PATH' "$ENVD" &&
+   grep -qx 'env=QT_QPA_PLATFORMTHEME,qt6ct' "$MANGO" &&
+   grep -q 'QT_QPA_PLATFORMTHEME' "$HYPR"; then
+    ok "QT_QPA_PLATFORMTHEME=qt6ct and ~/.local/bin PATH exported across environment.d and compositors"
+else
+    bad "missing QT_QPA_PLATFORMTHEME=qt6ct or ~/.local/bin PATH in environment.d / compositor configs"
+fi
+
+if grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/arch/shellf.service &&
+   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/shellf.service &&
+   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/swayidle/.config/systemd/user/swayidle.service; then
+    ok "ConditionEnvironment=WAYLAND_DISPLAY present in shellf and swayidle units"
+else
+    bad "ConditionEnvironment=WAYLAND_DISPLAY missing in a shellf or swayidle unit"
+fi
+
+if grep -qx 'Conflicts=hyprpolkitagent.service' session/config/lxqt-policykit/.config/systemd/user/lxqt-policykit.service &&
+   ! grep -qx 'hyprpolkitagent.service' session/user-units.txt; then
+    ok "lxqt-policykit conflicts with hyprpolkitagent.service and hyprpolkitagent is not in user-units.txt"
+else
+    bad "polkit unit conflict or user-units.txt check failed"
+fi
+
+if node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { parseConfig } from "./config/parse.mjs";
+const r = parseConfig(readFileSync("session/config/shellf/.config/shellf/config.json", "utf8"));
+if (!r.ok || r.errors.length || r.config.notifications.enabled !== false || r.config.storage.enabled !== false || r.config.polkit.enabled !== false) process.exit(1);
+JSON.parse(readFileSync("session/config/swaync/.config/swaync/config.json", "utf8"));
+'; then
+    ok "session shellf config.json (notifications/storage/polkit off) and swaync config.json are valid"
+else
+    bad "session shellf config.json or swaync config.json failed validation"
+fi
+
 printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"
 exit $fail

@@ -3740,6 +3740,19 @@ async function brutDefault() {
     r.ms !== null && /Launcher\.qml/.test(r.d.skin.windows.launcher?.reason ?? "") && r.d.skin.windows.polkit?.skin === "brut-badlauncher",
     JSON.stringify(r.d?.skin.windows));
   await s.quit();
+
+  // MangoWM externalized config (notifications, storage, polkit all disabled): modules settle
+  // at "off", hide cleanly on the brut bar, and produce zero warnings.
+  const ext = new Shell("brut-externalized", { notifications: { enabled: false }, storage: { enabled: false }, polkit: { enabled: false } },
+    { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  r = await ext.until((d) => d.skin.active === "brut" && d.volume.state === "ok"
+    && d.notifications.state === "off" && d.storage.state === "off" && d.polkit.state === "off", 8000);
+  const regExt = (n) => regionsOf(r.d ?? {}).find((x) => x.name === n);
+  const badExt = ext.badLogLines([]);
+  check("externalized session config (notifications/storage/polkit off): all settle off, hide on brut bar, no warnings",
+    r.ms !== null && regExt("notifications")?.hidden === true && regExt("storage")?.hidden === true && regExt("polkit")?.hidden === true && badExt.length === 0,
+    JSON.stringify({ n: r.d?.notifications.state, st: r.d?.storage.state, p: r.d?.polkit.state, warn: badExt.slice(0, 3) }));
+  await ext.quit();
 }
 
 // ---- Stage 10e: brut's tray handles any number of items. Collapsed it shows a preview (3

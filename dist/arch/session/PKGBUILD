@@ -8,7 +8,7 @@
 pkgname=shellf-session
 pkgver=r0
 pkgrel=1
-pkgdesc="The desktop around shellf: compositors, login, idle and lock, audio, network, fonts, tools"
+pkgdesc="The desktop around shellf: compositors, login, idle/lock, notifications, polkit, audio, network, Qt6 theming, tools"
 arch=('any')
 url="https://github.com/eravas/shellf"
 license=('LGPL-3.0-only')

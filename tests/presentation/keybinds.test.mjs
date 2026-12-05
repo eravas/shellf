@@ -22,6 +22,8 @@ test("parseHyprland and parseMango parse the shipped session configs dynamically
   assert.ok(m && m.length === 4);
   const flat = (s) => s.flatMap((g) => g.items.map(([k, v]) => `${k}:${v}`)).join("\n");
   assert.match(flat(h), /SUPER \+ \/:Keybind cheat sheet/);
+  assert.match(flat(h), /SUPER \+ N:Notifications/);
+  assert.match(flat(h), /SUPER \+ E:fileManager \(pcmanfm-qt\)/);
   assert.match(flat(h), /SUPER \+ 1\.\.0:Switch workspace/);
   assert.match(flat(m), /SUPER \+ \/:Keybind cheat sheet/);
   assert.match(flat(m), /SUPER \+ N:Notifications/);

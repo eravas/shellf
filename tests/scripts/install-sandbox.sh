@@ -19,6 +19,7 @@ H=$T/home; B=$T/bin; mkdir -p "$H/.config/hypr" "$H/.config/kitty" "$B" "$T/enab
 ver="r$(git -C "$SRC" rev-list --count HEAD).$(git -C "$SRC" rev-parse --short=7 HEAD)-1"
 echo "my own hyprland.lua" > "$H/.config/hypr/hyprland.lua"            # in the way: moved aside
 ln -s /nowhere "$H/.config/kitty/kitty.conf"                          # a dangling link in the way
+: > "$T/enabled/hyprpolkitagent.service"                              # legacy agent: disabled by install, restored on remove
 # Stubs. pacman: -Q shellf* answers HEAD's version; -T none missing; -Qq mangowm-git installed.
 cat > "$B/pacman" <<STUB
 #!/bin/sh
@@ -58,6 +59,7 @@ check "install: the file in the way was moved aside, and logged" 'ls "$H"/.confi
 check "install: the dangling link in the way was moved aside" '[ -L "$(ls -d "$H"/.config/kitty/kitty.conf.pre-shellf-*)" ]'
 check "install: the four system items asked and applied through sudo, and logged" '[ "$(grep -c "^sudo systemctl enable" "$T/calls")" = 4 ] && [ "$(grep -cP "\tsystem\t" "$LOG")" = 4 ]'
 check "install: user units enabled and logged (swayidle, shellf, lxqt-policykit, swaync, awww)" 'for u in swayidle.service shellf.service lxqt-policykit.service swaync.service awww.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done'
+check "install: conflicting legacy hyprpolkitagent.service disabled and logged" '[ ! -e "$T/enabled/hyprpolkitagent.service" ] && grep -qP "\tdisabled_unit\thyprpolkitagent\.service$" "$LOG"'
 check "install: the wallpapers folder created empty, and logged" '[ -d "$H/.config/shellf/wallpapers" ] && [ -z "$(ls -A "$H/.config/shellf/wallpapers")" ] && grep -qP "\tdir\t$H/.config/shellf/wallpapers$" "$LOG"'
 check "install: says where to put wallpapers" 'grep -q "no wallpapers yet: put images in $H/.config/shellf/wallpapers" "$T/out"'
 check "install: nothing from the AUR, no build, no pacman -U/-S" '! grep -qE "^yay|pacman -U|pacman -S|build-package" "$T/calls"'
@@ -67,12 +69,20 @@ grep -q "yay -S --needed mangowm-git" "$T/out"; check "install: prints the AUR i
 run --apply; rc=$?
 check "install twice: exit 0, nothing to do, nothing logged, no sudo" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && ! grep -q "^sudo" "$T/calls"'
 
+# Runtime dark/light theme sync: replaces qt6ct.conf and repoints swaylock/swaync symlinks.
+# Re-running install.sh --apply must remain idempotent and keep the active dark selection.
+XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
+: > "$T/calls"
+run --apply; rc=$?
+check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/swaync/colors.css")" = "colors-dark.css" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
+
 : > "$T/calls"
 run --remove --apply; rc=$?
 check "remove: exit 0" '[ $rc = 0 ]'
 check "remove: no link into session/config is left" '[ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
+check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaync/colors.css" ] && [ ! -L "$H/.config/swaync/colors.css" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
 check "remove: the moved-aside files are back" 'grep -qx "my own hyprland.lua" "$H/.config/hypr/hyprland.lua" && [ "$(readlink "$H/.config/kitty/kitty.conf")" = /nowhere ] && [ -z "$(find "$H" -name "*.pre-shellf-*")" ]'
-check "remove: the recorded units disabled" '[ -z "$(ls "$T/enabled")" ]'
+check "remove: session units disabled and legacy hyprpolkitagent.service restored" 'for u in swayidle.service shellf.service lxqt-policykit.service swaync.service awww.service; do [ ! -e "$T/enabled/$u" ] || exit 1; done && [ -e "$T/enabled/hyprpolkitagent.service" ]'
 check "remove: the four system items undone through sudo" '[ "$(grep -c "^sudo systemctl disable" "$T/calls")" = 4 ]'
 check "remove: pacman -Rns shellf-session shellf" 'grep -qx "sudo pacman -Rns shellf-session shellf" "$T/calls"'
 check "remove: says the AUR package is left" 'grep -q "AUR package left installed: mangowm-git" "$T/out"'
@@ -103,6 +113,17 @@ check "dev: exit 0; the shim is a link into session/dev" '[ $rc = 0 ] && [ "$(re
 check "dev: the configs are linked too, the file in the way moved aside" '[ "$(readlink -f "$H/.config/hypr/hyprland.lua")" = "$cfg/hypr/.config/hypr/hyprland.lua" ] && ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null'
 check "dev: no packages, no AUR, no system step (no sudo at all)" '! grep -qE "^sudo|^yay|build-package" "$T/calls"'
 check "dev: says ~/.local/bin is on MangoWC PATH" 'grep -q "MangoWC: config.conf binds and environment.d/10-shellf.conf put ~/.local/bin first on PATH" "$T/out"'
+B_MIN=$T/bin-min; mkdir -p "$B_MIN"
+for t in sh bash awk cat cmp cut date dirname find grep head id ln ls mkdir mv pgrep printf readlink rm rmdir sed sort stat tac tr wc; do
+    p=$(command -v "$t") && ln -sf "$p" "$B_MIN/$t"
+done
+for t in pacman systemctl sudo yay stow qs git; do
+    p=$(command -v "$t" 2>/dev/null || true)
+    [ -e "$B/$t" ] && p="$B/$t"
+    [ -n "$p" ] && ln -sf "$p" "$B_MIN/$t"
+done
+env HOME="$H" XDG_STATE_HOME="$H/.local/state" PATH="$B_MIN" SHELLF_LIVE_TREE="$LIVE" bash "$SRC/install.sh" --dev > "$T/out-min" 2>&1
+check "dev: notes missing externalized session tools when absent" 'grep -q "session tools not on PATH.*swaync (swaync)" "$T/out-min"'
 HOME="$H" SHELLF_LIVE_TREE="$LIVE" PATH="$B:$PATH" "$H/.local/bin/shellf" ipc call shellf launcher
 check "dev: the shim talks to the live worktree (qs ipc -p <live>)" 'grep -qx "qs ipc -p $LIVE call shellf launcher" "$T/qs.log"'
 check "dev: \`shellf lock\` runs the worktree's lock-cmd" '[ "$(HOME="$H" SHELLF_LIVE_TREE="$LIVE" "$H/.local/bin/shellf" lock)" = "lock-cmd in $LIVE/scripts" ]'

@@ -9,5 +9,4 @@ ttf-junicode             nothing in the configs or skins names it (typography is
 wl-clipboard             a Wayland clipboard tool; nothing in the session calls it
 qt6-shadertools          not needed at runtime by shellf (MultiEffect's shaders ship in qt6-declarative; inference); maybe for a future skin
 sway                     the headless test compositor (docs/validation.md); also a possible session
-mako                     masked since shellf owns notifications; only scripts/notify-undo uses it
 intel-media-driver       VA-API for this machine's Intel GPU: hardware, not desktop
