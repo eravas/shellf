@@ -80,7 +80,8 @@ Scope {
             } else {
                 try {
                     const vols = U.volumes(G.parse(r.out)[0]);
-                    root.reading = { status: "ready", volumes: vols };
+                    if (root.reading.status !== "ready" || JSON.stringify(vols) !== JSON.stringify(root.reading.volumes))
+                        root.reading = { status: "ready", volumes: vols };
                     // The volume of an open unlock prompt is gone (pulled out): close the prompt.
                     if (root.unlock && !vols.some(v => v.key === root.unlock.key)) root.unlock = null;
                     root.maybeAutomount(vols);

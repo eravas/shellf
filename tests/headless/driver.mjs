@@ -2585,7 +2585,7 @@ async function frameEqualUpdate() {
     // repaint on their own (seen: 3 repaints in the 4.5 s control); storage is the fake
     // UDisks2 on its own bus (SHELLF_STORAGE_BUS), unaffected.
     const s = new Shell(`frames-equal-${look}`, SKINCFG("plain", { presentation: { default: look } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-frames-bus" });
-    await s.until((d) => d.storage.state !== "loading" && d.volume.state === "ok" && (!withStick || (d.storage.detail.volumes ?? []).length === 1), 8000);
+    await s.until((d) => d.storage.state !== "loading" && d.volume.state === "ok" && d.battery.state !== "loading" && d.network.state !== "loading" && d.wallpaper.state === "unavailable" && (!withStick || (d.storage.detail.volumes ?? []).length === 1), 15000);
     await sleep(4000);
     const bar = () => (s.dump().frames ?? {}).bar ?? 0;
     // Control: the same wait with nothing changed.
@@ -3743,15 +3743,17 @@ async function brutDefault() {
 
   // MangoWM externalized config (notifications, storage, polkit all disabled): modules settle
   // at "off", hide cleanly on the brut bar, and produce zero warnings.
-  const ext = new Shell("brut-externalized", { notifications: { enabled: false }, storage: { enabled: false }, polkit: { enabled: false } },
+  const ext = new Shell("brut-externalized", { appearance: { skin: "brut" }, notifications: { enabled: false }, storage: { enabled: false }, polkit: { enabled: false }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
     { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  r = await ext.until((d) => d.skin.active === "brut" && d.volume.state === "ok"
+  r = await ext.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok"
     && d.notifications.state === "off" && d.storage.state === "off" && d.polkit.state === "off", 8000);
-  const regExt = (n) => regionsOf(r.d ?? {}).find((x) => x.name === n);
+  await sleep(300);
+  const extDump = ext.dump();
+  const regExt = (n) => regionsOf(extDump).find((x) => x.name === n);
   const badExt = ext.badLogLines([]);
   check("externalized session config (notifications/storage/polkit off): all settle off, hide on brut bar, no warnings",
     r.ms !== null && regExt("notifications")?.hidden === true && regExt("storage")?.hidden === true && regExt("polkit")?.hidden === true && badExt.length === 0,
-    JSON.stringify({ n: r.d?.notifications.state, st: r.d?.storage.state, p: r.d?.polkit.state, warn: badExt.slice(0, 3) }));
+    JSON.stringify({ ms: r.ms, n: extDump.notifications.state, nh: regExt("notifications")?.hidden, st: extDump.storage.state, sth: regExt("storage")?.hidden, p: extDump.polkit.state, ph: regExt("polkit")?.hidden, warn: badExt.slice(0, 3) }));
   await ext.quit();
 }
 
