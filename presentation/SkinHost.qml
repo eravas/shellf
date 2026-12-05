@@ -171,7 +171,9 @@ Scope {
         // manifest last.
         manifest = null;
         skinData = null;
-        for (const p of Object.values(probed)) if (p.data) p.data.destroy();
+        lockSkin = null;
+        windows = ({});
+        for (const p of Object.values(probed)) if (p.data) { p.data.destroy(); p.data = null; }
         probed = ({});
         const c = SM.resolveChain(requested, probe);
         for (const s of c.steps) {
@@ -192,7 +194,7 @@ Scope {
         for (const win of SM.WINDOWS) w[win] = windowView(win, a, pl, c.active);
         windows = w;
         // Data objects of skins that aren't in use are let go.
-        for (const p of Object.values(probed)) if (p.data && p !== a && p !== lk && p !== pl) p.data.destroy();
+        for (const p of Object.values(probed)) if (p.data && p !== a && p !== lk && p !== pl) { p.data.destroy(); p.data = null; }
         chain = c.steps;
         notices = SM.chainNotices(c).concat(warnings.map(w => `skin "${c.active}": ${w}`));
         active = c.active;
@@ -205,7 +207,12 @@ Scope {
     onSchemeChanged: {
         if (!enabled) return;
         if (skinData && skinData.scheme !== undefined) skinData.scheme = scheme;
-        for (const d of [lockSkin ? lockSkin.data : null].concat(Object.values(windows).map(v => v.data)))
+        const extra = [lockSkin ? lockSkin.data : null];
+        for (const v of Object.values(windows)) {
+            extra.push(v.data);
+            if (v.plain) extra.push(v.plain.data);
+        }
+        for (const d of extra)
             if (d && d !== skinData && d.scheme !== undefined && d.scheme !== scheme) d.scheme = scheme;
     }
     Component.onCompleted: if (enabled) resolve()

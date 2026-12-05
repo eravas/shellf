@@ -1782,7 +1782,7 @@ async function storage() {
   r = await st.until((d) => !keys(d).includes("sdb1"), 5000);
   const calls = fakeEv().filter((e) => e.path?.includes("sdb")).map((e) => e.method).slice(-2).join(",");
   check("storage: safely remove → unmount, power off, gone", r.ms !== null && calls === "Filesystem.Unmount,Drive.PowerOff", calls);
-  const badS = st.badLogLines([/shellf storage: (unmount .*busy|unlock .*wrong passphrase|gdbus monitor exited)/, /Ignoring unexpected wl_keyboard\.leave/]);
+  const badS = st.badLogLines([/shellf storage: (unmount .*busy|unlock .*wrong passphrase)/, /shellf monitor: gdbus monitor exited/, /Ignoring unexpected wl_keyboard\.leave/]);
   check("storage: no unexpected warnings", badS.length === 0, badS.slice(0, 5).join(" | "));
   await st.quit();
 
@@ -2399,7 +2399,7 @@ async function skinSceneStub() {
 
   // Plain: no background surface; compact declared by nobody, so nothing changes.
   const p = new Shell("skin-plain", SKINCFG("plain"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  r = await p.until((d) => d.skin.active === "plain" && d.volume.state === "ok", 8000);
+  r = await p.until((d) => d.skin.active === "plain" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
   await sleep(500);
   img = shot("skin-plain", "HEADLESS-1");
   check("background: no surface for plain (an external wallpaper stays untouched)", r.d?.backgrounds === 0 && img.px(800, 400).every((v) => v < 8), JSON.stringify(img.px(800, 400)));
@@ -2409,7 +2409,7 @@ async function skinSceneStub() {
   check("plain: compact with nothing declared keeps 56 (said in the dump)", r.d?.bar.thickness === 56 && r.d.bar.source.compact === "none declared (= expanded)");
   await p.quit();
 }
-const PLAIN_ORDER = "clock,notifications,launcher,workspace,layout,volume,microphone,brightness,battery,network,bluetooth,storage,power,tray,polkit,config";
+const PLAIN_ORDER = "clock,notifications,launcher,workspace,layout,volume,microphone,brightness,battery,network,bluetooth,storage,power,tray,polkit,config,wallpaper";
 
 // Unlock hold, against the lock test's PAM stack (lockFixture).
 async function unlockHold() {

@@ -13,6 +13,7 @@ for d in $dirs; do
     [ -d "$d" ] || continue
     find -L "$d" -type f -name '*.desktop' -print0 2>/dev/null |
         xargs -0 -r awk -v base="$d" '
+            { sub(/\r$/, "") }
             FNR == 1 { if (id != "") print id "\tend\t"; grp = ""; id = substr(FILENAME, length(base) + 2); gsub("/", "-", id); sub(/\.desktop$/, "", id); print id "\tseen\t" base; print id "\tfile\t" FILENAME }
             /^\[/ { grp = $0; next }
             grp == "[Desktop Entry]" && /^(OnlyShowIn|NotShowIn|TryExec)=/ {

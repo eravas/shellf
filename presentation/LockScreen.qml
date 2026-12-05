@@ -47,6 +47,10 @@ Scope {
     property string focusName: ""
 
     readonly property bool want: contract.detail.wantLocked
+    readonly property var primaryScreen: {
+        const list = Array.from(Quickshell.screens);
+        return (root.focusName !== "" ? list.find(s => s.name === root.focusName) : null) ?? list[0] ?? null;
+    }
     readonly property var lockSkin: skinHost.lockSkin
     readonly property string mode: lockSkin ? M.modeFor(modes, "lock", lockSkin.data ? lockSkin.data.ok !== false : true) : "debug"
     readonly property string viewUrl: mode === "skin" && lockSkin ? lockSkin.url : ""
@@ -176,7 +180,7 @@ Scope {
             id: surf
             color: "black"
             Component.onCompleted: root.surfacesBuilt++
-            readonly property bool primary: root.focusName === "" ? Quickshell.screens[0] === screen : !!screen && screen.name === root.focusName
+            readonly property bool primary: !!screen && screen === root.primaryScreen
             // What the view knows of the field (Stage 10d): never its text.
             QtObject {
                 id: fieldUi

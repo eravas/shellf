@@ -8,6 +8,7 @@ import Quickshell
 // its own. Views read `Tokens.t.color.plate`, `Tokens.t.space.row.height` …, and use pick()
 // for a size that differs by bar width. `ok` is false until a usable file has been read.
 Singleton {
+    property var owner: null          // the active Brut.qml instance owning this singleton
     property var t: null              // tokens.mjs resolve(): { scheme, color, type, radius, … }
     property string display: ""       // the display family as the font loader registered it
     property string dir: ""           // skins/brut/ as a URL, for patterns

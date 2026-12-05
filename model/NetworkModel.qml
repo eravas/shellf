@@ -58,7 +58,7 @@ Scope {
             for (const d of wifiDevices()) d.scannerEnabled = arg.on;
             return "";
         }
-        const n = wifiNetworks.find(x => x.name === arg.name && (id !== "connect" || x.known));
+        const n = wifiNetworks.find(x => x.name === arg.name && (id !== "connect" || x.known) && (id !== "disconnect" || x.connected));
         if ((id === "connect" || id === "disconnect") && !n) return `no Wi-Fi network ${arg.name}`;
         if (!["toggleWifi", "connect", "disconnect"].includes(id)) return `unknown network action ${id}`;
         last = { action: id, name: arg.name ?? "", dryRun };

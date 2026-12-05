@@ -36,12 +36,10 @@ Scope {
     property string busyAction: ""
     property var lastError: null      // { key, action, reason }
     property var unlock: null         // { key, state: "prompt" | "checking" | "retry", error }
-    property string monitor: "starting"   // starting | ok | restarting | absent
-    property string monitorError: ""
-    property int backoffMs: 1000
+    readonly property string monitor: mon.status   // starting | ok | restarting | absent
+    readonly property string monitorError: mon.error
     property bool readAgain: false
     property var known: null          // keys seen by the previous read (null: none yet)
-    property double monStarted: 0
 
     readonly property var busArgs: bus ? ["--address", bus] : ["--system"]
     readonly property var value: Object.assign({}, reading, {
@@ -72,25 +70,34 @@ Scope {
                     root.reading = { status: "error", error: `UDisks2: unreadable reply (${e.message})` };
                 }
             }
-            const thens = root.pendingThen.concat(then ? [then] : []);
+            const queued = root.pendingThen;
             root.pendingThen = [];
-            if (root.readAgain) { root.readAgain = false; root.read(); }
-            for (const t of thens) t();
+            if (then) then();
+            if (root.readAgain) {
+                root.readAgain = false;
+                root.read(queued.length ? () => { for (const t of queued) t(); } : null);
+            } else {
+                for (const t of queued) t();
+            }
         });
     }
     property var pendingThen: []
 
     function maybeAutomount(vols) {
-        const keys = vols.map(v => v.key);
         const before = known;
-        known = keys;
-        if (!automount || before === null) return;   // never on the first read: only new arrivals
+        if (!automount || before === null) { known = vols.map(v => v.key); return; }   // never on the first read: only new arrivals
+        const nextKnown = [];
         for (const v of vols) {
-            if (before.includes(v.key) || v.encrypted || !v.auto || v.mountpoints.length > 0 || !v.fsObject) continue;
-            if (busy) return;   // one at a time; the next read picks up the rest
+            if (before.includes(v.key) || v.encrypted || !v.auto || v.mountpoints.length > 0 || !v.fsObject) {
+                nextKnown.push(v.key);
+                continue;
+            }
+            if (busy) continue;   // leave out of known so the next read picks it up
+            nextKnown.push(v.key);
             console.info(`shellf storage: automount ${v.device}`);
             runAction(v, "mount", [call(v.fsObject, "Filesystem.Mount")], null);
         }
+        known = nextKnown;
     }
 
     // ---- Actions (the contract has already checked id and argument)
@@ -164,8 +171,9 @@ Scope {
             root.busyAction = "";
             const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err) || `exit ${r.code}` : "";
             if (e) {
-                // A wrong passphrase: the dialog stays, says so, and clears the field.
-                root.unlock = { key: v.key, state: "retry", error: e };
+                // A wrong passphrase: the dialog stays, says so, and clears the field (unless the volume vanished).
+                if (root.unlock && root.unlock.key === v.key && root.volumeByKey(v.key))
+                    root.unlock = { key: v.key, state: "retry", error: e };
                 console.warn(`shellf storage: unlock ${v.device}: ${e}`);
                 return;
             }
@@ -195,38 +203,12 @@ Scope {
     }
 
     // ---- Monitor
-    Process {
+    Monitor {
         id: mon
-        running: true
-        command: ["sh", "-c", 'command -v gdbus >/dev/null 2>&1 || exit 127; exec gdbus monitor "$@" --dest org.freedesktop.UDisks2', "sh"].concat(root.busArgs)
-        stdout: SplitParser {
-            onRead: (line) => {
-                if (/^Monitoring signals/.test(line)) { root.monitor = "ok"; root.monitorError = ""; return; }
-                // A signal, or the name changing owner (udisksd restarted): read again.
-                root.read();
-            }
-        }
-        stderr: StdioCollector { id: monErr }
-        onStarted: { root.monStarted = Date.now(); root.read(); }   // read: anything before the subscription
-        onExited: (code) => {
-            if (code === 127) {
-                root.monitor = "absent";
-                root.monitorError = "gdbus is not installed: changes aren't followed";
-                return;
-            }
-            // The backoff starts over only after a stable run (30 s): a monitor that dies at
-            // once keeps backing off instead of restarting every second.
-            if (Date.now() - root.monStarted > 30000) root.backoffMs = 1000;
-            root.monitor = "restarting";
-            root.monitorError = `gdbus monitor exited (${code}${monErr.text.trim() ? ": " + monErr.text.trim().split("\n")[0] : ""}); restarting in ${root.backoffMs / 1000} s`;
-            console.warn(`shellf storage: ${root.monitorError}`);
-            restart.interval = root.backoffMs;
-            restart.restart();
-            root.backoffMs = Math.min(60000, root.backoffMs * 2);
-        }
-    }
-    Timer {
-        id: restart
-        onTriggered: mon.running = true
+        argv: ["gdbus", "monitor"].concat(root.busArgs, ["--dest", "org.freedesktop.UDisks2"])
+        label: "gdbus monitor"
+        readyPattern: /^Monitoring signals/
+        onStarted: root.read()   // read: anything before the subscription
+        onLine: root.read()      // a signal, or the name changing owner (udisksd restarted)
     }
 }

@@ -41,7 +41,7 @@ function value(p) {
   }
   if (c === "b" && (p.s[p.i + 1] === "'" || p.s[p.i + 1] === '"')) {
     p.i++;
-    return str(p).replace(/\0+$/, "");
+    return bytesToString(strBytes(p));
   }
   const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(p.s.slice(p.i));
   if (m) {
@@ -101,6 +101,7 @@ function str(p) {
       p.i += n;
     } else if (e === "x") {
       const m = /^[0-9a-fA-F]{1,2}/.exec(p.s.slice(p.i));
+      if (!m) fail(p, "bad hex escape");
       out += String.fromCharCode(parseInt(m[0], 16));
       p.i += m[0].length;
     } else if (/[0-7]/.test(e)) {
@@ -112,18 +113,50 @@ function str(p) {
   fail(p, "unterminated string");
 }
 
+function strBytes(p) {
+  const raw = str(p);
+  const bytes = [];
+  for (let i = 0; i < raw.length; i++) bytes.push(raw.charCodeAt(i) & 0xff);
+  return bytes;
+}
+
+function decodeUtf8(bytes) {
+  let out = "", i = 0;
+  while (i < bytes.length) {
+    const b0 = bytes[i++];
+    if (b0 < 0x80) { out += String.fromCharCode(b0); continue; }
+    if ((b0 & 0xe0) === 0xc0 && i < bytes.length && (bytes[i] & 0xc0) === 0x80) {
+      const cp = ((b0 & 0x1f) << 6) | (bytes[i++] & 0x3f);
+      out += cp >= 0x80 ? String.fromCodePoint(cp) : "\uFFFD";
+    } else if ((b0 & 0xf0) === 0xe0 && i + 1 < bytes.length && (bytes[i] & 0xc0) === 0x80 && (bytes[i + 1] & 0xc0) === 0x80) {
+      const cp = ((b0 & 0x0f) << 12) | ((bytes[i] & 0x3f) << 6) | (bytes[i + 1] & 0x3f);
+      i += 2;
+      out += cp >= 0x800 && (cp < 0xd800 || cp > 0xdfff) ? String.fromCodePoint(cp) : "\uFFFD";
+    } else if ((b0 & 0xf8) === 0xf0 && i + 2 < bytes.length && (bytes[i] & 0xc0) === 0x80 && (bytes[i + 1] & 0xc0) === 0x80 && (bytes[i + 2] & 0xc0) === 0x80) {
+      const cp = ((b0 & 0x07) << 18) | ((bytes[i] & 0x3f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f);
+      i += 3;
+      out += cp >= 0x10000 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "\uFFFD";
+    } else {
+      out += "\uFFFD";
+    }
+  }
+  return out;
+}
+
 function number(p) {
   const m = /^[-+]?(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|inf|nan)/.exec(p.s.slice(p.i));
   if (!m) fail(p, "unexpected text");
   p.i += m[0].length;
+  if (m[1] === "inf") return m[0].startsWith("-") ? -Infinity : Infinity;
+  if (m[1] === "nan") return NaN;
   return m[1].startsWith("0x") ? parseInt(m[0], 16) : Number(m[0]);
 }
 
-// [47, 100, …, 0] or "…" → "/dev/…" (a trailing NUL dropped).
+// [47, 100, …, 0] or "…" → "/dev/…" (UTF-8 decoded, trailing NULs dropped).
 export function bytesToString(v) {
   if (typeof v === "string") return v.replace(/\0+$/, "");
   if (!Array.isArray(v)) return "";
-  let out = "";
-  for (const b of v) if (b) out += String.fromCharCode(b);
-  return out;
+  let end = v.length;
+  while (end > 0 && v[end - 1] === 0) end--;
+  return decodeUtf8(v.slice(0, end).filter((b) => b !== 0));
 }

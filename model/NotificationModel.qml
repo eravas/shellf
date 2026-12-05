@@ -46,7 +46,7 @@ Scope {
     property string owner: "loading"   // loading | self | other | none | error
     property string ownerName: ""
     property string ownerError: ""
-    property bool live: true           // false: dbus-monitor missing, ownership read once
+    readonly property bool live: watcher.status !== "absent"   // false: dbus-monitor missing, ownership read once
 
     property int revision: 0           // bumped on add/remove so `items` re-reads the list
     readonly property var liveItems: {
@@ -298,16 +298,14 @@ Scope {
         running: root.enabled
         onTriggered: root.probe()
     }
-    Process {
+    Monitor {
         id: watcher
-        running: root.enabled
+        enabled: root.enabled
         // No sender='org.freedesktop.DBus' in the match: dbus-broker (the live session bus)
         // delivers nothing to a monitor whose rule has both sender= and arg0= (either alone
         // works; dbus-daemon accepts both). A forged signal only causes an extra probe.
-        command: ["sh", "-c", "command -v dbus-monitor >/dev/null || exit 127; exec dbus-monitor --session \"type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.Notifications'\""]
-        stdout: SplitParser {
-            onRead: (line) => { if (/member=NameOwnerChanged/.test(line)) root.probe(); }
-        }
-        onExited: (code) => { if (root.enabled) root.live = false; }
+        argv: ["dbus-monitor", "--session", "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.Notifications'"]
+        label: "dbus-monitor"
+        onLine: (line) => { if (/member=NameOwnerChanged/.test(line)) root.probe(); }
     }
 }

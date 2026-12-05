@@ -36,8 +36,10 @@ export function sanitize(body) {
   while ((m = tag.exec(src)) !== null) {
     addText(src.slice(at, m.index));
     at = tag.lastIndex;
-    const closing = m[1] === "/", name = m[2].toLowerCase(), attrs = m[3] ?? "";
+    if (text.length >= MAX_TEXT) break;
+    const closing = m[1] === "/", name = m[2].toLowerCase(), attrs = m[3] ?? "", selfClosing = m[4] === "/";
     if (KEEP.has(name)) {
+      if (selfClosing) continue;
       if (!closing) { open.push(name); rich += `<${name}>`; }
       else if (open.includes(name)) {
         // Close everything opened after it too, so the output always nests.

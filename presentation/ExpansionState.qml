@@ -63,7 +63,7 @@ Scope {
 
     function startExpand() {
         widenDeadline.stop();
-        if (phase !== "widening" && phase !== "closing" && phase !== "open") return;
+        if (phase !== "widening" && phase !== "opening" && phase !== "closing" && phase !== "open") return;
         notice = "";
         phase = "opening";
         const pl = plan("expand");

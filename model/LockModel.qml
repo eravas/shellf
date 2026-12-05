@@ -126,13 +126,17 @@ Scope {
 
     function submit(password) {
         if (!["locked", "wrong", "error"].includes(lockState)) return "not waiting for a password";
-        if (pam.active) return "PAM is still running";
-        pending = password;
+        if (pam.active && !pam.responseRequired) return "PAM is still running";
         message = "";
         messageIsError = false;
         prompt = "";
         error = "";
         lockState = "checking";
+        if (pam.active) {
+            pam.respond(password);
+            return "";
+        }
+        pending = password;
         if (!pam.start()) {
             pending = null;
             lockState = "error";

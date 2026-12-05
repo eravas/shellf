@@ -168,3 +168,11 @@ test("Stage 5 keys: notifications and polkit", () => {
   assert.equal(r.config.polkit.timeoutMs, 120000);
   assert.deepEqual(r.errors.map((e) => e.key).sort(), ["notifications.popupsMax", "polkit.timeoutMs"]);
 });
+
+test("body markup: self-closing kept tags are ignored and tags stop after MAX_TEXT", () => {
+  assert.deepEqual(sanitize("hi <b/>there"), { rich: "hi there", text: "hi there" });
+  const huge = "a".repeat(2000) + "<b>".repeat(500);
+  const out = sanitize(huge);
+  assert.equal(out.text.length, 2000);
+  assert.equal(out.rich, "a".repeat(2000));
+});

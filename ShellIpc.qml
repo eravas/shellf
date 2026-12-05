@@ -22,6 +22,7 @@ Scope {
             return JSON.stringify({
                 compositor: sv.compositor.kind,
                 compositorReason: sv.compositor.reason,
+                compositorCapabilities: sv.compositor.capabilities,
                 screens: Array.from(Quickshell.screens).map(sc => sc.name),
                 edge: s.cfg.bar.edge,
                 thickness: s.cfg.bar.thickness,
@@ -80,7 +81,8 @@ Scope {
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
-            if (action === "menu" && s.bars.instances.length > 0) a.window = s.bars.instances[0].bar;
+            if (a !== null && typeof a === "object" && !Array.isArray(a) && action === "menu" && s.bars.instances.length > 0)
+                a.window = s.bars.instances[0].bar;
             return c.invoke(action, a) ? "ok" : "refused";
         }
 
@@ -89,6 +91,7 @@ Scope {
             const b = s.barFor(output);
             if (!b) return "refused";
             if (b.bar.popoverName === component) { b.bar.closePopover(); return "closed"; }
+            if (s.dialogUp || s.locked) return "refused";
             s.closeOverlays("popover");
             return b.bar.openPopover(component) ? "open" : "refused";
         }
@@ -106,7 +109,7 @@ Scope {
         function launcher(): string {
             const s = root.rootShell;
             if (s.contracts.launcher.state === "open") return s.contracts.launcher.invoke("close", {}) ? "closed" : "refused";
-            if (s.dialogUp) return "refused";
+            if (s.dialogUp || s.locked) return "refused";
             return s.contracts.launcher.invoke("open", {}) ? "open" : "refused";
         }
 

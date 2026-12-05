@@ -17,7 +17,7 @@ hits=$(grep -rnE '"#[0-9A-Fa-f]{3,8}"|Qt\.(rgba|hsla|hsva|color)\(|color:\s*"|pi
 if [ -n "$hits" ]; then say "FAIL layer: presentation/common has a colour, a type size or a skin path:"; say "$hits"; fail=1; else say "ok   layer (common/ has no colours or sizes)"; fi
 
 # Pure modules: no Qt.*, no QML imports, no object spread (Qt 6.12's QML engine rejects it).
-mjs=$(find model config contract presentation -name '*.mjs')
+mjs=$(find model config contract presentation skins -name '*.mjs')
 hits=$(grep -nE '\bQt\.|^\s*import\s+(Qt|Quickshell)' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL pure: .mjs uses Qt or a QML import:"; say "$hits"; fail=1; else say "ok   pure (no Qt.*)"; fi
 hits=$(grep -nE '\{\s*\.\.\.|,\s*\.\.\.[A-Za-z_][A-Za-z0-9_.]*\s*\}' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)

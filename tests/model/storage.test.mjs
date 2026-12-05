@@ -144,3 +144,11 @@ test("storage: unlock prompt; the passphrase is free text, checked, never echoed
   // a prompt for a volume that is gone isn't shown
   assert.equal(storage.derive(input({ unlock: { key: "gone", state: "prompt", error: "" } })).detail.unlock, null);
 });
+
+test("gvariant: UTF-8 byte strings, inf/nan, and bad \\x escape", () => {
+  assert.equal(parse("b'/run/media/u/Photos \\xe2\\x80\\x94 2026\\x00'"), "/run/media/u/Photos — 2026");
+  assert.equal(bytesToString([0x2f, 0x6d, 0x2f, 0xe6, 0x97, 0xa5, 0xe6, 0x9c, 0xac, 0x00]), "/m/日本");
+  assert.deepEqual(parse("(inf, -inf)"), [Infinity, -Infinity]);
+  assert.ok(Number.isNaN(parse("nan")));
+  assert.throws(() => parse("'\\xZZ'"), /bad hex escape/);
+});

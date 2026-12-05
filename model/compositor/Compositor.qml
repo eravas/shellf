@@ -31,6 +31,13 @@ Scope {
     property var hyprDirs: []
     property int hyprAttempt: 0
 
+    readonly property var capabilities: ({
+        workspaces: kind === "hyprland" || kind === "ext-workspace" || kind === "fixture",
+        focusedOutput: kind === "hyprland" || kind === "fixture",
+        layout: kind === "hyprland",
+        capsLock: kind === "hyprland",
+    })
+
     readonly property var value: {
         if (kind === "") return { status: "loading", kind: "", focusedOutput: null, workspaces: [], error: "" };
         if (kind === "none") return { status: "unavailable", kind: "none", focusedOutput: null, workspaces: [], error: reason };

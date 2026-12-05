@@ -65,33 +65,25 @@ Scope {
     Timer {
         interval: Math.min(1500, root.readyMs)
         running: true
-        onTriggered: { probe.running = true; probeDeadline.restart(); }
-    }
-    Process {
-        id: probe
-        // busctl gives up at half the deadline, so its own error normally wins the race.
-        command: ["busctl", "--user", `--timeout=${Math.max(1, Math.floor(root.processMs / 2000))}`, "get-property",
-                  "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
-                  "org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered"]
-        stdout: StdioCollector { id: probeOut }
-        stderr: StdioCollector { id: probeErr }
-        onExited: (code) => {
-            if (!probeDeadline.running) return; // killed by the deadline, which set the error
-            probeDeadline.stop();
-            if (code === 0 && probeOut.text.trim() === "b true") { root.watcher = "ok"; return; }
+        onTriggered: probeCmd.run([
+            "busctl", "--user", `--timeout=${Math.max(1, Math.floor(root.processMs / 2000))}`, "get-property",
+            "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+            "org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered",
+        ], r => {
+            if (r.timedOut) {
+                root.watcher = "error";
+                root.watcherError = `StatusNotifierWatcher probe did not answer within ${probeCmd.ms} ms`;
+                return;
+            }
+            if (r.code === 0 && r.out.trim() === "b true") { root.watcher = "ok"; return; }
             root.watcher = "error";
-            root.watcherError = code === 0
+            root.watcherError = r.code === 0
                 ? "StatusNotifierWatcher has no host registered"
-                : `no StatusNotifierWatcher on the session bus (busctl: ${probeErr.text.trim() || "exit " + code})`;
-        }
+                : `no StatusNotifierWatcher on the session bus (busctl: ${r.err || "exit " + r.code})`;
+        })
     }
-    Timer {
-        id: probeDeadline
-        interval: root.processMs
-        onTriggered: {
-            probe.running = false;
-            root.watcher = "error";
-            root.watcherError = `StatusNotifierWatcher probe did not answer within ${root.processMs} ms`;
-        }
+    Command {
+        id: probeCmd
+        ms: root.processMs
     }
 }

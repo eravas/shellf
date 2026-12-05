@@ -33,7 +33,6 @@ Scope {
     Deadline {
         id: deadline
         ms: root.readyMs
-        Component.onCompleted: arm()
     }
 
     readonly property var value: {
@@ -102,6 +101,7 @@ Scope {
     LazyLoader {
         id: loader
         active: root.probe === "ok"
+        onItemChanged: if (item) deadline.arm()
         Scope {
             readonly property var adapter: Bluetooth.defaultAdapter
         }

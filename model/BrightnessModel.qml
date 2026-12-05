@@ -75,13 +75,10 @@ Scope {
         id: set
         ms: root.processMs
     }
-    Process {
+    Monitor {
         id: watch
-        // Through sh's `command -v` guard, as in Command: a missing udevadm exits 127 quietly.
-        command: ["sh", "-c", 'command -v udevadm >/dev/null 2>&1 || exit 127; exec udevadm monitor --kernel --subsystem-match=backlight']
-        running: true
-        stdout: SplitParser {
-            onRead: line => { if (N.isBacklightChange(line)) root.read(); }
-        }
+        argv: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight"]
+        label: "udevadm monitor"
+        onLine: (line) => { if (N.isBacklightChange(line)) root.read(); }
     }
 }

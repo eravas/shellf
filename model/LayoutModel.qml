@@ -31,13 +31,25 @@ Scope {
     onKindChanged: if (kind === "hyprland") read()
     Component.onCompleted: if (kind === "hyprland") read()
 
+    property bool readAgain: false
+    property string pendingExpect: ""
     function read(expect) {
-        if (cmd.busy) return;
+        if (cmd.busy) {
+            readAgain = true;
+            if (expect) pendingExpect = expect;
+            return;
+        }
         cmd.run(["hyprctl", "-j", "getoption", "general:layout"], r => {
             const l = r.code === 0 && !r.timedOut ? N.parseHyprLayout(r.out) : null;
             root.reading = l ? { status: "ready", layout: l }
                 : { status: "error", error: r.timedOut ? `hyprctl: no answer within ${cmd.ms} ms` : `hyprctl getoption: ${r.err || r.out.trim() || "exit " + r.code}` };
             if (expect && l && l !== expect) root.lastError = `layout is still ${l} after asking for ${expect}`;
+            if (root.readAgain) {
+                const nextExpect = root.pendingExpect;
+                root.readAgain = false;
+                root.pendingExpect = "";
+                root.read(nextExpect || undefined);
+            }
         });
     }
 

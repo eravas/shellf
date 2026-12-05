@@ -28,17 +28,7 @@ Scope {
             console.info(`shellf theme (dry run): ${actionId} → ${next}`);
             return "";
         }
-        const pref = next === "dark" ? "prefer-dark" : "prefer-light";
-        cmd.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", pref], r => {
-            if (r.code === 0 && !r.timedOut) {
-                root.lastError = "";
-            } else {
-                const msg = r.timedOut ? `gsettings timed out after ${root.processMs} ms`
-                    : (r.err || "").trim() || `gsettings exited ${r.code}`;
-                root.lastError = msg;
-                console.warn(`shellf theme: ${msg}`);
-            }
-        });
+        gsettingsWriter.submit(next === "dark" ? "prefer-dark" : "prefer-light");
         return "";
     }
 
@@ -50,5 +40,21 @@ Scope {
         return `unknown theme action ${id}`;
     }
 
+    LatestWins {
+        id: gsettingsWriter
+        writer: (pref, done) => {
+            if (!cmd.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", pref], r => {
+                if (r.code === 0 && !r.timedOut) {
+                    root.lastError = "";
+                } else {
+                    const msg = r.timedOut ? `gsettings timed out after ${root.processMs} ms`
+                        : (r.err || "").trim() || `gsettings exited ${r.code}`;
+                    root.lastError = msg;
+                    console.warn(`shellf theme: ${msg}`);
+                }
+                done();
+            })) done();
+        }
+    }
     Command { id: cmd; ms: root.processMs }
 }

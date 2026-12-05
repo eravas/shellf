@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import "compositor"
+import "lib"
 
 // All shared model-layer services instantiated in one Scope (no visual types).
 Scope {
@@ -32,6 +33,9 @@ Scope {
     readonly property alias notifications: notificationModel
     readonly property alias wallpaper: wallpaperModel
     readonly property alias lock: lockModel
+
+    Command { id: stateDirCmd; ms: root.cfg.deadlines.processMs }
+    Component.onCompleted: if (root.stateDir !== "") stateDirCmd.run(["mkdir", "-p", "--", root.stateDir], () => {})
 
     ClockModel { id: clockModel }
     BatteryModel { id: batteryModel; readyMs: root.cfg.deadlines.serviceReadyMs }

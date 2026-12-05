@@ -48,6 +48,7 @@ Scope {
         }
         if (display.status === FontLoader.Error) notes.push(`the display font (${raw.type.displayFile}) did not load; titles fall back`);
         for (const n of notes) note(n);
+        Tokens.owner = root;
         Tokens.dir = dir;
         Tokens.t = K.resolve(raw, s.scheme);
         error = notes.join("; ");
@@ -59,7 +60,7 @@ Scope {
         id: display
         source: root.displayFile !== "" ? root.dir + root.displayFile : ""   // type.displayFile
         onStatusChanged: {
-            if (status === FontLoader.Ready) Tokens.display = name;
+            if (status === FontLoader.Ready && (Tokens.owner === null || Tokens.owner === root)) Tokens.display = name;
             if (status === FontLoader.Error) root.update();
         }
     }
@@ -74,4 +75,5 @@ Scope {
         onLoadFailed: root.update()
     }
     Component.onCompleted: update()
+    Component.onDestruction: if (Tokens.owner === root) Tokens.owner = null
 }

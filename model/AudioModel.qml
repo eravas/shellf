@@ -128,6 +128,7 @@ Scope {
             const v = r.code === 0 && !r.timedOut ? N.parseWpctlVolume(r.out) : null;
             if (!v) {
                 root.fb = { status: "error", error: `PipeWire not ready within ${root.readyMs} ms; ${describe(vol, r.code === 0 ? { code: 0, err: "unreadable output: " + r.out.trim() } : r)}` };
+                if (root.rereadQueued) { root.rereadQueued = false; root.readFallback(); }
                 return;
             }
             const insp = ["wpctl", "inspect", root.wpTarget];
