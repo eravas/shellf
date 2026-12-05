@@ -1870,8 +1870,8 @@ async function lockScreen() {
   const marker = join(fx.run, "locked");
   const tally = () => { try { return (sh("faillock", ["--dir", fx.tally, "--user", process.env.USER]).match(/ V\s*$/gm) ?? []).length; } catch { return -1; } };
   // What shows the lock surface is up: plain's ground (its bar colour) at (1200, 700). Under
-  // brut (brutSurfaces) its background is the same concrete as its lock ground, so the check
-  // reads the clock monolith instead (warm black; the default light scheme), which only the lock draws:
+  // brut (brutSurfaces) the check reads the clock monolith instead (warm black; the default
+  // light scheme), which only the lock draws (its ground is a plain concrete colour):
   // inside its left padding, half way down (the lock column is centred, 420 wide).
   const brutLock = WSKIN === "brut";
   const BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.light.color.clock) : rgb(TOKENS.colors.bar);
@@ -3547,8 +3547,8 @@ async function brutExpand() {
 // ---- Stage 10e milestone 5: brut's other surfaces. The behaviour sections again with every
 // instance on brut (as windowsSkinned does for scene-stub-inbar): the notification cards,
 // the polkit dialog, the launcher, storage and its unlock dialog, the lock screen (wrong
-// password, right password, takeover). Then brut's background: one per screen, on the
-// background layer, static (no repaint after it settles).
+// password, right password, takeover). brut draws no background (the owner keeps hyprpaper):
+// none is created, so the compositor's wallpaper shows.
 async function brutSurfaces() {
   WSKIN = "brut";
   try {
@@ -3558,22 +3558,13 @@ async function brutSurfaces() {
     await storage();
     await lockScreen();
   } finally { WSKIN = null; }
-  const s = new Shell("brut-background", { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1" });
-  let r = await s.until((d) => d.skin.active === "brut" && d.backgrounds > 0, 8000);
-  check("brut background: brut provides it; one per screen", r.ms !== null && r.d.backgrounds === 1, JSON.stringify({ active: r.d?.skin.active, backgrounds: r.d?.backgrounds }));
+  const s = new Shell("brut-background", { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  const r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0, 8000);
   await sleep(1500);
-  const f0 = s.dump().frames?.background ?? 0;
-  await sleep(3000);
-  const f1 = s.dump().frames?.background ?? 0;
-  check("brut background: static (no frame rendered over 3 s at rest)", f1 === f0, `${f0} → ${f1}`);
-  const img = shot("brut-background", "HEADLESS-1");
-  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
-  const want = [1, 3, 5].map((i) => parseInt(tokens.schemes.light.color.lockGround.slice(i, i + 2), 16));
-  const px = img.px(700, 360);
-  check("brut background: the lock ground's concrete where no window is", near(px, want, 6), JSON.stringify({ px, want }));
-  savePngRect(img, 0, 0, img.w, img.h, join(OUT, "brut-background.png"));
+  const d = s.dump();
+  check("brut draws no background (the compositor's wallpaper shows)", r.ms !== null && d.backgrounds === 0, JSON.stringify({ active: d.skin.active, backgrounds: d.backgrounds }));
   const bad = s.badLogLines([]);
-  check("brut background: no warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
+  check("brut without a background: no warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
   await s.quit();
 }
 
