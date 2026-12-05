@@ -426,3 +426,18 @@ live shell reads it.
   the sections were rewritten. They are back as `tray` (19/19).
 - **Answered:** KBD is the keyboard-layout module (a click cycles `layout.cycle`; N/A
   headless, where there is no layout); RUN is the launcher button.
+
+**Milestone 6 done** (docs and quick checks)
+- **Architecture:** the group frame mode (`wrap`/`overflow`), dev mode, brut's rounded
+  patterns, whole-pixel layout and network steps. The default and tokens were already there.
+- **Validation:** `brutDefault`, `brutTray`, the motion policy with brut, the power menu
+  on-screen check, memory, and section times. Manual checks for the default, the background
+  and the tray.
+- **Install:** brut is the default (fonts, its background, how to keep plain).
+- **Requirements:** changed earlier (several tags, skin surfaces, switcher deferred).
+- **Quick checks:** `tests/static.sh` passes; it covers the config and skin-fallback node
+  tests and deps.
+- **Open, for the owner:** the session still starts hyprpaper (`session/config/hypr/…/
+  hyprland.lua`) and `shellf-session` depends on it. brut's background covers it, so it is
+  now redundant. Removing it is a session change, not made here. It's on the manual list.
+- **Milestone 7 is on hold** at the owner's request.

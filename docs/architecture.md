@@ -162,6 +162,11 @@ gets its own debug file only if the generic view hides something it needs to sho
   linked by `install.sh` with `stow --no-folding`; system services in `session/system.md`.
   `install.sh` records each change in `$XDG_STATE_HOME/shellf-install/install.log` and
   `--remove` undoes only those. Dry run by default; no AUR without `--with-aur`.
+- **Dev mode** (Stage 10e, `install.sh --dev`; docs/install.md): the session configs call only
+  `shellf <subcommand>` on PATH, never a path inside a tree. `~/.local/bin/shellf`
+  (`session/dev/`) runs the live worktree's `dist/shellf` with `SHELLF_ROOT` set, so the same
+  configs serve a packaged and a development machine. `shellf lock` runs the tree's
+  lock-cmd; `session-env.sh` fails on any path inside a tree.
 - **Dependency policy:** shellf `depends` = what it can't start or run its core without
   (quickshell, qt6-declarative, dbus, systemd, pam, the shell utilities). `optdepends` =
   what it does without, showing a state or disabling an action, each with the model that
@@ -696,6 +701,11 @@ its own files, and drives everything through `actions` and their roles.
   Since 10e a frame view that declares `rects` gets its group's shown regions relative to
   itself, and one that declares `compact` the bar's compact state (brut's dock monolith ends
   above the power button and drops its strip in compact).
+- **Frame mode** (Stage 10e, a `layout.json` group's `frame`: `wrap`, the default, or
+  `overflow`): `wrap` fits the frame round the group's regions, an expanded panel included.
+  `overflow` keeps the frame the bar's width and grows it only along the bar, while an
+  expanded panel overflows it sideways; a bottom-anchored group grows upward. The host
+  computes the rect (`regions.mjs` `frameRect`, `onEdge`); a skin only declares the mode.
 - **Group gap** (Stage 10e): a `layout.json` group may set `gap`, used between that group's
   regions instead of the layout's (brut's dock rows touch: 0).
 - **Spacer** (Stage 10e, `files.spacer`): one view per bar in the free span after the top
@@ -714,7 +724,18 @@ its own files, and drives everything through `actions` and their roles.
     gives its reason.
   - **Patterns:** small tiles generated from the tokens per scheme by
     `scripts/gen-patterns.mjs` (committed; static.sh fails if stale), drawn with
-    `Image.Tile`. Icons are token path data drawn by Qt Quick Shapes. No shaders.
+    `Image.Tile`. A pattern inside a rounded element (edge markers, the muted and urgent
+    fills, dashed outlines) follows its corners: the generator bakes them into 9-slice
+    images (tokens `rounded`: each element's corner radius; a marker under a cargo strip
+    rounds only its bottom corner), which `RoundTile` draws with `BorderImage`. Icons are
+    token path data drawn by Qt Quick Shapes. No shaders, no masks.
+  - **Whole pixels:** views report whole-pixel lengths and plates place their content at
+    whole-pixel offsets, so the 1.5 px plate border doesn't put the borders inside it on
+    half pixels (they render uneven).
+  - **Network row:** Wi-Fi shows four dots and a fill in quarters, never a percentage (that
+    is in the expanded panel). The shown step moves only once the signal is
+    `row.signalMargin` (5) past an edge (`signal.mjs`, node-tested), so a signal hovering
+    on an edge repaints nothing.
   - **Fonts:** IBM Plex Sans Condensed and Mono from `ttf-ibm-plex` (a hard dependency);
     Germania One vendored unmodified in `skins/brut/fonts/` with its OFL, loaded by
     `FontLoader`. Tabular figures from `font.features`.

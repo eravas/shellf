@@ -507,8 +507,8 @@ Stage 10e specifics (brut's foundation, milestone 3):
   motion equal to tokens.json); deps.sh resolves each font family a skin names (vendored, or
   its package).
 - **Headless `brutBar`**: brut active in light and dark, on both edges, at 96 and 56: no
-  fallback, no skin notices, no warnings of its own (the one allowed: plain, probed as the
-  fallback, has no light tokens); each region brut's own view; the dock frame for the bottom
+  fallback, no skin notices, no warnings at all (plain, probed as the fallback, notes that it
+  has no light tokens as information since milestone 6); each region brut's own view; the dock frame for the bottom
   group only, ending above power; the rail in the span between the groups; the ground, the
   workspace casing and the clock monolith in the scheme's colours. A copy of brut with a
   malformed glyph still loads and logs that glyph once. The bar strips are saved as PNG; the
@@ -517,7 +517,8 @@ Stage 10e specifics (brut's foundation, milestone 3):
   transforms in place: the panel starts at the module's plate inside its region, begins
   where the module is (no header row), the collapsed view has faded out (row 0, content 1)
   and is back after the close; the panel is 268 wide, lifted 2 out and 3 up, with brut's
-  shadow (border 40); no warnings. The level rows: focus on the slider, the content over the
+  shadow (border 40), entirely on the output (the power menu at the bottom: 566–713 of
+  720); no warnings. The level rows: focus on the slider, the content over the
   row, the dock frame still the bar's width. `appearance.motion: none`: the hand-over is
   instant. The volume control by keyboard (Right, Left, Home, End, Down; Shift+Tab to the
   mute toggle, Space), Esc; power's reboot asks to confirm with cancel focused, Esc cancels.
@@ -531,6 +532,25 @@ Stage 10e specifics (brut's foundation, milestone 3):
   check reads the clock monolith (440, 300), because brut's background is the lock ground's
   colour; the popup area is checked against the lock ground. brut's background: one per
   screen, the lock ground where no window is, no frame rendered over 3 s at rest.
+- **Headless `brutDefault`** (milestone 6; the harness gives plain to every other instance
+  whose config names no skin, so the plain sections are unchanged; this one uses the real
+  defaults): no config → brut, light, every surface brut's, no warnings; a config naming
+  plain keeps plain; a brut copy with an invalid manifest → plain, the reason, config
+  `degraded`; a brut copy whose launcher view doesn't compile → plain's launcher only, the
+  reason. Nothing rendered over 10 s at rest collapsed, with a module expanded, and after
+  it closed (FrameMeter; one frame per minute boundary allowed: the clock).
+- **Motion policy with brut:** `motionPolicy` runs brut too. Its instances, and
+  `brutDefault`'s idle one, get an unreachable system bus (as `tests/memory/measure.sh`):
+  the motion rules are about motion, and the host's real Wi-Fi signal is data that changes.
+- **Headless `brutTray`**: nine test items at 96 and 56: collapsed the tray fits the bar
+  with a preview and "+N"; a click expands it in place showing every icon; a real click on
+  an icon activates that item. The plain `tray` section runs again (it had dropped out of
+  the run in `4718c65`).
+- **Memory:** brut +28.7 MB USS over plain at idle (architecture, "Memory"); accepted by the
+  owner: brut owns the background, which replaces the wallpaper service.
+- **Section times** (Inspiron, `QUICK=1`, one at a time): brutBar 20 s, brutExpand 122,
+  brutSurfaces 132, brutDefault 57, brutTray 10, tray 7; motionPolicy 605 for its seven
+  skins (brut included). The full suite's total is measured in milestone 7.
 
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):
@@ -978,6 +998,16 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
   MangoWC: SUPER+SHIFT+1–6 move a window to tags 1–6 (shifted keysyms, as dwl does: an
   inference). `scripts/check-live` under MangoWC lists the shellf layer from
   `mmsg get all-layers` (its format is unverified).
+- **brut as the default:** with no `appearance` in the config the bar is brut, light. A
+  config naming `"skin": "plain"` keeps plain. On the Inspiron, `"bar": {"compact": true}`
+  keeps the compact width (the defaults don't set it).
+- **brut's background replaces the wallpaper:** brut draws the desktop background on every
+  output, over hyprpaper's wallpaper. Check it covers each output, including one plugged in
+  after start; then hyprpaper can go (the session still starts it: `hyprland.lua`, and
+  `shellf-session` depends on it).
+- **brut tray:** with real tray apps (e.g. nm-applet, blueman-applet), the collapsed preview
+  and "+N"; click to expand; left click activates, right click opens the app's menu next
+  to the icon (the menu opens relative to the bar's window), middle and wheel reach it.
 - **Lock:** idle lock; lid close (stop Remote Control first: its inhibitor blocks lid
   suspend): the screen is locked before the machine sleeps (`shellf lock` waits for the
   confirmed lock). Crash takeover while locked: the procedure in docs/progress/stage-10e.md,

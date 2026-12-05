@@ -137,3 +137,10 @@ What a session must provide for it:
 - No other notification daemon (mako, dunst): shellf owns `org.freedesktop.Notifications`.
 - The services for whichever items you want (the optdepends above). The rest show as
   unavailable.
+
+The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark). Its
+fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and Germania One, shipped with shellf. brut
+draws the desktop background on every output, so a wallpaper program isn't needed, and one
+that runs is covered. `"appearance": {"skin": "plain"}` keeps the earlier look, which leaves
+the background to your wallpaper program. The session package and Hyprland config still
+include hyprpaper; removing them is a separate change.
