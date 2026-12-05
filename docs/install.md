@@ -33,7 +33,7 @@ What it does, in order:
    in the way is moved to `<name>.pre-shellf-<date>`.
 5. The root commands in `session/system.md` (enabling ly, NetworkManager, Bluetooth,
    power-profiles-daemon), each after a prompt, skipped when already done.
-6. Enables the session's user units (swayidle, shellf, hyprpolkitagent) for the next login.
+6. Enables the session's user units (swayidle, shellf, lxqt-policykit, swaync, awww) for the next login.
 
 Every change is recorded in `$XDG_STATE_HOME/shellf-install/install.log`. `--remove`
 disables the units it enabled, unlinks (only links that point into this repository) and
@@ -60,10 +60,9 @@ the same configs serve both:
 - The same backup log and `--remove` as the packaged path. No packages, AUR or system steps:
   `--dev --remove` never removes packages.
 - PATH: swayidle's unit sets `~/.local/bin` first itself (the lock path). hyprland.lua prepends
-  it to Hyprland's PATH, which Hyprland imports into the user manager. Mango's `env=` can't
-  prepend to an inherited PATH, so for a MangoWC session `~/.local/bin` must be on the login
-  PATH (ly sources `~/.bash_profile`). Until then mango's shellf binds fall back or do
-  nothing; the dry run says so.
+  it to Hyprland's PATH, which Hyprland imports into the user manager. `environment.d/10-shellf.conf`
+  sets `~/.local/bin` first on `PATH` and `QT_QPA_PLATFORMTHEME=qt6ct` for user services, and
+  MangoWC's `config.conf` binds prepend `~/.local/bin` and export `QT_QPA_PLATFORMTHEME=qt6ct`.
 - Safe on the development machine. It replaces the live compositor configs with links to
   the repository's copies (the originals are kept as `*.pre-shellf-<date>`), and Hyprland
   reloads its config at once. Read the dry run first.
@@ -132,15 +131,19 @@ What a session must provide for it:
   `lock` and `before-sleep`, or hypridle's `lock_cmd`), and keybinds that call
   `loginctl lock-session`, `shellf ipc call shellf launcher` and
   `shellf ipc call shellf popover notifications ''`.
-- A polkit agent (hyprpolkitagent or similar), unless you turn on shellf's own
-  (`polkit.enabled`).
-- No other notification daemon (mako, dunst): shellf owns `org.freedesktop.Notifications`.
+- A polkit agent (`lxqt-policykit` in `shellf-session`, styled via `qt6ct`), unless you turn
+  on shellf's own (`polkit.enabled`).
+- No other notification daemon when shellf owns `org.freedesktop.Notifications` (in `shellf-session`,
+  `session/config/shellf/.config/shellf/config.json` sets `notifications.enabled: false` and `storage.enabled: false`
+  so `swaync` handles notifications on `SUPER+N` and `pcmanfm-qt` + `udisksctl` handle removable drives).
 - The services for whichever items you want (the optdepends above). The rest show as
   unavailable.
 
 The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark, or toggle
-at runtime from the bottom dock button, which also syncs `gsettings` system color-scheme). Its
-fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and Germania One, shipped with shellf.
+at runtime from the bottom dock button, which also syncs `gsettings` system color-scheme plus
+`qt6ct`, `swaylock`, and `swaync` configs; already-open Qt6 apps like `pcmanfm-qt` may need
+reopening to pick up palette changes). Its fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and
+Germania One, shipped with shellf.
 `"appearance": {"skin": "plain"}` keeps the earlier look. Neither draws the desktop
 background: that stays with `awww` (`awww.service`, controlled by shellf's wallpaper switcher
 reading `~/.config/shellf/wallpapers`, falling back to a plain black background when empty).

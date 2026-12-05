@@ -1052,8 +1052,15 @@ swaylock installed.
     locker on MangoWC until that is solved; write down what happened.
 11. Idle and suspend: with hypridle (or MangoWC's own idle tool) and lock_cmd pointing at
     lock-cmd, idle locks, suspend locks first.
-12. Polkit (external agent) and the volume/brightness keys behave as on Hyprland.
-13. Exit MangoWC: shellf stops with the session (the unit is PartOf graphical-session.target),
+12. Polkit (`lxqt-policykit`, styled via `qt6ct`) and the volume/brightness keys behave as on Hyprland.
+    Check `pkexec true` opens `lxqt-policykit-agent` with the active `brut` palette and only one agent is running.
+13. MangoWC externalized subsystems & live theme sync (when `shellf-session` configs are linked):
+    - Reload MangoWC config (`SUPER+CTRL+R`) and verify no duplicate `swaync`, `lxqt-policykit-agent`, `swayidle`, or `awww-daemon` processes spawn.
+    - Idle / `SUPER+L` / lid-close suspend locks immediately with `swaylock` styled to match the active scheme.
+    - `notify-send` pops up via `swaync` and `SUPER+N` toggles the `swaync` control center (`swaync-client -t -sw`).
+    - Removable drive / LUKS unlock opens and mounts cleanly in `pcmanfm-qt` (`SUPER+E`) via `gvfs`/`udisks2`.
+    - Toggling dark/light in `shellf` updates `shellf`, `swaylock` (next lock), `swaync` immediately (`swaync-client -rs`), and `qt6ct` (`pcmanfm-qt` / `lxqt-policykit` when newly opened; already-open Qt6 apps may need reopening).
+14. Exit MangoWC: shellf stops with the session (the unit is PartOf graphical-session.target),
     or, if it ran from autostart, exits with the compositor; nothing is left running
     (`pgrep -a qs`).
 

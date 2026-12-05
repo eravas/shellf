@@ -76,6 +76,7 @@ rm -f /tmp/shellf-scripts-test.$$
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
 if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 if out=$(node scripts/gen-patterns.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+if out=$(node scripts/gen-themes.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 if out=$(node tests/scripts/brut-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
 # The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.

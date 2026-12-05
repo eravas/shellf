@@ -3,9 +3,10 @@ import Quickshell
 import "lib"
 
 // Runtime light/dark colour scheme toggle. Starts from appearance.scheme in config.json
-// (and follows config reloads), and on toggle/set switches the active skin's scheme and
-// updates the desktop's freedesktop/GTK color-scheme preference via gsettings (which
-// xdg-desktop-portal-gtk exposes to apps that defer to system dark/light mode).
+// (and follows config reloads), and on toggle/set switches the active skin's scheme,
+// updates freedesktop/GTK color-scheme via gsettings, and syncs qt6ct, swaylock, and
+// swaync configs via lib/sync-theme.sh. Already-open Qt6 apps (e.g. pcmanfm-qt) may need
+// reopening to pick up palette changes.
 Scope {
     id: root
     required property string defaultScheme
@@ -15,6 +16,8 @@ Scope {
     property string scheme: defaultScheme === "dark" ? "dark" : "light"
     property string lastError: ""
     property var last: null
+
+    readonly property string syncScript: Qt.resolvedUrl("lib/sync-theme.sh").toString().replace(/^file:\/\//, "")
 
     onDefaultSchemeChanged: scheme = defaultScheme === "dark" ? "dark" : "light"
 
@@ -28,7 +31,7 @@ Scope {
             console.info(`shellf theme (dry run): ${actionId} → ${next}`);
             return "";
         }
-        gsettingsWriter.submit(next === "dark" ? "prefer-dark" : "prefer-light");
+        themeWriter.submit(next);
         return "";
     }
 
@@ -41,20 +44,32 @@ Scope {
     }
 
     LatestWins {
-        id: gsettingsWriter
-        writer: (pref, done) => {
-            if (!cmd.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", pref], r => {
-                if (r.code === 0 && !r.timedOut) {
-                    root.lastError = "";
-                } else {
-                    const msg = r.timedOut ? `gsettings timed out after ${root.processMs} ms`
-                        : (r.err || "").trim() || `gsettings exited ${r.code}`;
-                    root.lastError = msg;
-                    console.warn(`shellf theme: ${msg}`);
+        id: themeWriter
+        writer: (next, done) => {
+            const pref = next === "dark" ? "prefer-dark" : "prefer-light";
+            const runSync = (gErr) => {
+                if (!syncCmd.run(["sh", root.syncScript, next], sr => {
+                    const sErr = (sr.code === 0 && !sr.timedOut) ? ""
+                        : (sr.timedOut ? `sync-theme timed out after ${root.processMs} ms`
+                            : (sr.err || "").trim() || `sync-theme exited ${sr.code}`);
+                    const combined = [gErr, sErr].filter(Boolean).join("; ");
+                    root.lastError = combined;
+                    if (combined) console.warn(`shellf theme: ${combined}`);
+                    done();
+                })) {
+                    root.lastError = gErr;
+                    if (gErr) console.warn(`shellf theme: ${gErr}`);
+                    done();
                 }
-                done();
-            })) done();
+            };
+            if (!cmd.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", pref], r => {
+                const gErr = (r.code === 0 && !r.timedOut) ? ""
+                    : (r.timedOut ? `gsettings timed out after ${root.processMs} ms`
+                        : (r.err || "").trim() || `gsettings exited ${r.code}`);
+                runSync(gErr);
+            })) runSync("");
         }
     }
     Command { id: cmd; ms: root.processMs }
+    Command { id: syncCmd; ms: root.processMs }
 }

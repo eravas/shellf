@@ -60,7 +60,8 @@ model/
   udisks.mjs                  pure: managed objects → removable volumes; error text → reason
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
   WallpaperModel.qml          awww wallpaper switcher (FolderListModel, awww query/img/clear)
-  ThemeModel.qml              light/dark scheme toggle + gsettings org.gnome.desktop.interface color-scheme
+  ThemeModel.qml              light/dark scheme toggle + gsettings color-scheme + lib/sync-theme.sh (qt6ct, swaylock, swaync)
+  lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, swaync colors.css (+ swaync-client -rs); no-ops if absent
   LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
   apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
   lib/desktop-keys.sh         reads the three keys DesktopEntries doesn't expose (bounded)
@@ -201,6 +202,11 @@ gets its own debug file only if the generic view hides something it needs to sho
   description (or a description has no key). The config parser accepts `//` comments.
 - Generated asset: `scripts/gen-shadow.mjs` writes `presentation/common/shadow.png` (Node's
   zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
+  `scripts/gen-themes.mjs` writes `qt6ct`, `swaylock`, and `swaync` light/dark configs under
+  `session/config/` from `skins/brut/tokens.json` (`--check` in static.sh). Already-open Qt6
+  apps (`pcmanfm-qt`) may need reopening to pick up `qt6ct` palette changes.
+  `storage.enabled: false` disables `StorageModel`'s UDisks2 monitor/UI when `pcmanfm-qt` +
+  `udisksctl` handle removable drives.
 - `tests/scripts/package.sh`: the layout (nothing outside /usr, no tests or dev scripts, nothing
   from `session/`, modes), the wrapper, lock-cmd, a real makepkg build whose files equal the
   layout, and a `shellf-session` build with no files and no AUR package in `depends`.
