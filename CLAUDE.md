@@ -56,11 +56,11 @@ Don't treat timings measured here as numbers for the primary target (Intel iGPU 
   its last commit.
 - The owner's daily shell runs from the worktree `~/.local/share/shellf-live` (branch
   `live`, systemd user unit `shellf.service`). That worktree, the `live` branch, its
-  `.promote.log` and `shellf.service` change **only** through `scripts/promote`,
-  `scripts/rollback` and `uncutover`, and the owner runs those, not you. Never edit,
+  `.promote.log` and `shellf.service` change **only** through `scripts/promote` and
+  `scripts/rollback`, and the owner runs those, not you. Never edit,
   start, stop, restart, disable or kill the live instance or its unit, and never touch
   that directory. Read-only checks are fine (`scripts/check-live`, `systemctl --user
-  status|show`, `journalctl --user -u shellf`). The Stage 2 cutover exception is closed.
+  status|show`, `journalctl --user -u shellf`).
   See docs/validation.md, "Dogfooding".
 - Dev instances only via `qs -p ~/src/shellf` (or the harness). Address them by PID
   (`qs ipc --pid <pid> ...`, `kill <pid>` of a PID you started), never by config name

@@ -34,14 +34,16 @@ Rules:
 
 ## Directory layout
 ```
-shell.qml                     wiring: Config, models, contracts, Variants(screens) → Bar,
-                              one WorkspaceContract per bar; IpcHandler "shellf" (dump, invoke,
-                              popover, quit); SHELLF_DRY_RUN
+shell.qml                     top-level wiring: Config, Services, ShellContracts, Variants(screens) → Bar,
+                              overlay hosts, ShellIpc
+ShellIpc.qml                  IpcHandler "shellf" (dump, invoke, popover, powerMenu, key, launcher,
+                              cheatsheet, lock, lockCheck, bar, theme, quit)
 config/
   Config.qml                  FileView (text) → parse.mjs, last-good, `values` + `status`
   parse.mjs                   pure: JSON text → {config, errors}, per-key defaults
   defaults.mjs                every key with its default (one source for QML and node)
 model/
+  Services.qml                all shared service models instantiated in one Scope
   ClockModel.qml              SystemClock (minute precision)
   BatteryModel.qml            UPower.displayDevice
   NetworkModel.qml            Networking singleton
@@ -82,6 +84,7 @@ model/
   lib/ScopedLaunch.qml        the one way programs are started: scoped-launch.sh, bounded, errors reported
   lib/scoped-launch.sh        systemd-run --user --scope --slice=app.slice --unit=app-shellf-<name>-<rand>
 contract/
+  ShellContracts.qml          all shared Contract instances derived from Services
   Contract.qml                base type: level, state, label, detail, actions, handler,
                               invoke() (shape.validate, then handler.act), snapshot()
   shape.mjs format.mjs        common shape, shared states, action(), validate(); date tokens
@@ -95,6 +98,8 @@ contract/
 presentation/
   Bar.qml                     PanelWindow per screen: the bar host. Regions from the skin's layout, the
                               region protocol, the skin's popover (by URL); thickness/ground from the skin
+  ExpansionState.qml          in-bar expansion state machine, animations, and 500 ms widen deadline
+  ExpandedPanel.qml           in-bar expanded shadow, growing panel, look frame, and PopoverCore
   SkinHost.qml                appearance.skin → the active skin: manifest, modules, files, data; fallback chain
   BackgroundHost.qml          the skin's background surface (Background layer), only if the skin provides one
   common/skinmanifest.mjs     pure: manifest and layout validation, resolveChain(), barGeometry()
@@ -138,7 +143,6 @@ tests/
   headless/notify-client.py   a scripted notification sender; logs ActionInvoked/NotificationClosed
   headless/polkit-authority.py a stand-in polkitd on a private system bus (refuses the real one)
   headless/vpointer.py        a wlr virtual pointer (raw Wayland wire protocol): real clicks headless
-  scripts/notify-handover.sh  notify-handover / notify-undo in a sandbox HOME
   live/scoped-launch-survives.sh  live only: a scoped launch survives a restart of its parent unit
   live/uptime-sample.sh       manual, read-only: the live shell's memory every 10 min into a CSV
   memory/measure.sh inner.mjs the one memory method: commits in their own headless Sway (Stage 10d)
@@ -903,8 +907,8 @@ its own files, and drives everything through `actions` and their roles.
   from disk) took 141 ms.
 
 ### Polkit agent (Stage 5; off by default since 5x)
-- **Default off** (`polkit.enabled: false`): during development the session's agent is
-  external (hyprpolkitagent; docs/cutover.md has the reasons and the setup). Only one agent
+- **Default off** (`polkit.enabled: false`): an external session agent (`hyprpolkitagent`,
+  enabled by `install.sh`) keeps working across shell reloads or crashes. Only one agent
   can register per session, so turning shellf's on means stopping the external one. Revisit
   after Stage 9 from the crash history. Everything below applies when it is on.
 - **Back end:** Quickshell's `PolkitAgent` (libpolkit-agent-1). It registers with polkitd
@@ -947,7 +951,7 @@ its own files, and drives everything through `actions` and their roles.
   toward `pam_faillock` (observed for uid 65534: one wrong password and two cancels → "The
   account is locked due to 3 failed logins"). Arch defaults: 3 in 15 min lock the account
   for 10 min, swaylock included. Inherent to polkit with this PAM stack (the conversation
-  starts with the request); the fallback doc in docs/cutover.md says how to recover.
+  starts with the request); README.md ("Recovery") explains how to unlock with `faillock --reset`.
 - `polkit.enabled` (default false) turns it on; `SHELLF_POLKIT=off` (env) forces it off
   whatever the config says: test instances (unless on the harness's private system bus) and
   dev instances next to the live shell.

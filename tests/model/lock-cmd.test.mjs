@@ -90,3 +90,13 @@ test("a bad SHELLF_LOCK_TIMEOUT_MS falls back to 3000 and says so", async () => 
   assert.match(r.err, /not a number of ms/);
   rmSync(sb.dir, { recursive: true });
 });
+
+test("hung qs: bounded by lock-cmd's 1 s IPC timeout, exits 1", async () => {
+  const sb = sandbox("locking");
+  writeFileSync(join(sb.dir, "bin/qs"), "#!/bin/sh\nsleep 10\n");
+  chmodSync(join(sb.dir, "bin/qs"), 0o755);
+  const r = await lockCmd(sb);
+  assert.equal(r.code, 1);
+  assert.ok(r.ms >= 900 && r.ms < 2500, `hung qs returned after ${r.ms} ms`);
+  rmSync(sb.dir, { recursive: true });
+});

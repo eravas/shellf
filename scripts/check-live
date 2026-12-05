@@ -9,7 +9,6 @@ set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 . "$REPO/scripts/lib/compositor.sh"
 UNIT=${SHELLF_UNIT:-shellf.service}   # SHELLF_UNIT: point the unit checks at another unit (tests)
-STATE=${XDG_STATE_HOME:-$HOME/.local/state}/shellf
 fail=0
 ok() { printf 'ok   %s\n' "$*"; }
 bad() { printf 'FAIL %s\n' "$*"; fail=1; }
@@ -116,8 +115,6 @@ for mon, v in layers.items():
     names = [l["namespace"] for lvl in v["levels"].values() for l in lvl]
     good = "shellf" in names; bad |= not good
     print(("ok  " if good else "FAIL"), f"layer shellf on {mon}" + ("" if good else f" (layers: {names})"))
-    old = [n for n in names if n.startswith("illuminated")]
-    if old: print("FAIL", f"Illuminated layers still on {mon}: {old}"); bad = 1
 sys.exit(bad)' || fail=1
     if [ -n "$edge" ]; then
         timeout 5 hyprctl -j monitors | python3 -I -c "$PY_MONITORS" $edge || fail=1
@@ -136,31 +133,19 @@ none) info "compositor none (shellf has no workspace IPC: the dwl path): composi
 *) info "compositor $kind: no compositor checks for it; skipped" ;;
 esac
 
-# Exact command line, as cutover/uncutover match it: a loose -f pattern also matched any
-# shell whose own command line merely mentioned the path (a false FAIL, seen in Stage 2).
-pgrep -u "$(id -u)" -f -x "quickshell -p $HOME/.local/share/illuminated/quickshell/shell.qml --no-duplicate" >/dev/null &&
-    bad "Illuminated is running too" || ok "Illuminated not running"
 w=$(busctl --user status org.kde.StatusNotifierWatcher 2>/dev/null | sed -n 's/^PID=//p')
 [ -n "$w" ] && [ "$w" = "$pid" ] && ok "tray watcher owned by shellf" || bad "tray watcher owner: ${w:-nobody} (shellf is $pid)"
 n=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^Comm=//p')
 np=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^PID=//p')
-if [ -e "$STATE/notify-handover-active" ]; then   # after scripts/notify-handover: shellf, mako masked
-    [ -n "$np" ] && [ "$np" = "$pid" ] && ok "notifications: shellf owns them (handover active)" ||
-        bad "notifications owned by ${n:-nobody} ${np:+(pid $np)}, not shellf (handover active; undo: $STATE/notify-undo)"
-    [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" = masked ] && ok "mako masked" || bad "mako is not masked (handover active)"
+if [ -n "$np" ] && [ "$np" = "$pid" ]; then
+    ok "notifications: shellf owns org.freedesktop.Notifications"
+elif [ -n "$n" ]; then
+    info "notifications owned by $n (pid $np)"
 else
-    case "$n" in
-        mako) ok "notifications: mako running" ;;
-        "") if [ "$(systemctl --user is-enabled mako.service 2>/dev/null)" = masked ]; then bad "notifications: no daemon, and mako is masked"
-            else ok "notifications: mako not started yet (starts on the first notification)"; fi ;;
-        *) if [ "$np" = "$pid" ]; then ok "notifications: shellf owns them (it started before mako; no handover yet)"
-           else info "notifications owned by $n (pid $np)"; fi ;;
-    esac
+    bad "notifications: no owner on org.freedesktop.Notifications"
 fi
-j=$(journalctl --user -u $UNIT -b -p warning -o cat --no-pager 2>/dev/null | grep -v 'built against Qt' | grep -c .)
+j=$(journalctl --user -u "$UNIT" -b -p warning -o cat --no-pager 2>/dev/null | grep -v 'built against Qt' | grep -c .)
 [ "$j" = 0 ] && ok "journal: no warnings this boot (Qt ABI warning excepted)" || info "journal: $j warning lines this boot: journalctl --user -u shellf -b -p warning"
-[ -e "$STATE/cutover-active" ] && info "cutover active; undo: $STATE/uncutover"
-[ -e "$STATE/notify-handover-active" ] && info "notification handover active; undo: $STATE/notify-undo"
 
-[ $fail = 0 ] && echo "check-live: all good" || echo "check-live: FAILED (undo: $STATE/uncutover)"
+[ $fail = 0 ] && echo "check-live: all good" || echo "check-live: FAILED"
 exit $fail

@@ -15,7 +15,9 @@ set -eu
 SRC=$1; DEST=$2
 [ -f "$SRC/shell.qml" ] || { echo "install-tree: $SRC has no shell.qml" >&2; exit 2; }
 share=$DEST/usr/share/shellf
-install -Dm644 "$SRC/shell.qml" "$share/shell.qml"
+for f in "$SRC"/*.qml; do
+    install -Dm644 "$f" "$share/$(basename "$f")"
+done
 for dir in config contract model presentation skins; do
     (cd "$SRC" && find "$dir" -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' -o -name '*.png' -o -name 'qmldir' -o -name '*.ttf' -o -name 'OFL.txt' \)) |
     while read -r f; do

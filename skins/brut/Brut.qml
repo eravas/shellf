@@ -17,8 +17,9 @@ Scope {
     readonly property string dir: Qt.resolvedUrl(".").toString()
     property bool ok: false
     property string error: ""
-    // For the bar host (Bar.qml): its ground, and spacing when layout.json doesn't set it.
+    // For the bar host (Bar.qml) and skinned overlays: ground, spacing, and resolved tokens.
     readonly property var bar: Tokens.ok ? ({ color: Tokens.t.color.bar, padding: Tokens.t.space.barPad.expanded, gap: Tokens.t.space.barPad.expanded }) : null
+    readonly property var tokens: Tokens.t
     property var said: []
     property string displayFile: ""
 

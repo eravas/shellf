@@ -130,9 +130,7 @@ Quickshell reloads on every file change:
   in a throwaway worktree, then fast-forwards `live` and restarts the unit;
   `scripts/rollback` steps back one promotion. Both refuse while the session is locked.
 - `scripts/check-live`: a read-only health check of the running shell.
-- Hand-overs from the author's previous setup, each with an undo: `scripts/cutover` (from
-  the previous shell), `notify-handover` (from mako), `lock-handover` (from swaylock as
-  hypridle's lock_cmd). They assume that machine's layout; `docs/cutover.md` is its log.
+- `install.sh --dev`: links the session configs plus `~/.local/bin/shellf` pointing at the live worktree.
 
 Full description: `docs/validation.md`, "Dogfooding".
 

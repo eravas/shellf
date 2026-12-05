@@ -52,7 +52,7 @@ if [ -n "$hits" ]; then say "FAIL views: a view or skin reaches auth, the polkit
 # only in the compositor adapters (model/compositor/) and in the models that report
 # unavailable without their compositor: LayoutModel (layouts) and LockModel (Caps Lock read).
 # No skin, view, presentation or contract file has any.
-hits=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' presentation skins tests/skins contract shell.qml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+hits=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' presentation skins tests/skins contract *.qml | grep -vE '^\S+:[0-9]+:\s*//' || true)
 hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --include='*.qml' --include='*.mjs' | grep -vE '^model/(compositor/|LayoutModel\.qml|LockModel\.qml)' | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel, LockModel)"; fi
 
@@ -71,30 +71,6 @@ else
     say "FAIL promote/rollback:"; grep -A1 '^FAIL' /tmp/shellf-scripts-test.$$; fail=1
 fi
 rm -f /tmp/shellf-scripts-test.$$
-
-# scripts/cutover and scripts/uncutover, in a sandbox HOME with stubbed tools (a few seconds).
-if tests/scripts/cutover-uncutover.sh >/tmp/shellf-cutover-test.$$ 2>&1; then
-    say "ok   cutover/uncutover ($(tail -1 /tmp/shellf-cutover-test.$$))"
-else
-    say "FAIL cutover/uncutover:"; grep -A1 '^FAIL' /tmp/shellf-cutover-test.$$; fail=1
-fi
-rm -f /tmp/shellf-cutover-test.$$
-
-# scripts/notify-handover and scripts/notify-undo, in a sandbox HOME with stubbed tools.
-if tests/scripts/notify-handover.sh >/tmp/shellf-notify-test.$$ 2>&1; then
-    say "ok   notify-handover/undo ($(tail -1 /tmp/shellf-notify-test.$$))"
-else
-    say "FAIL notify-handover/undo:"; grep -A1 '^FAIL' /tmp/shellf-notify-test.$$; fail=1
-fi
-rm -f /tmp/shellf-notify-test.$$
-
-# lock-cmd, lock-handover and lock-undo in a sandbox HOME (Stage 8).
-if sh tests/scripts/lock-handover.sh >/tmp/shellf-lock-test.$$ 2>&1; then
-    say "ok   lock-handover/undo ($(tail -1 /tmp/shellf-lock-test.$$))"
-else
-    say "FAIL lock-handover/undo:"; grep -A1 '^FAIL' /tmp/shellf-lock-test.$$; fail=1
-fi
-rm -f /tmp/shellf-lock-test.$$
 
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
@@ -149,8 +125,8 @@ else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi
 if command -v shellcheck >/dev/null 2>&1; then
     if out=$(shellcheck -S warning -x install.sh scripts/build-package scripts/lock-cmd dist/shellf dist/install-tree.sh \
             model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh \
-            scripts/check-live scripts/cutover scripts/uncutover scripts/promote scripts/rollback \
-            scripts/lock-handover scripts/lock-undo scripts/notify-handover scripts/notify-undo scripts/lib/compositor.sh tests/scripts/compositor-lib.sh tests/scripts/session-env.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
+            scripts/check-live scripts/promote scripts/rollback \
+            scripts/lib/compositor.sh tests/scripts/compositor-lib.sh tests/scripts/session-env.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
     else say "FAIL shellcheck:"; echo "$out" | head -30; fail=1; fi
 else
     say "info shellcheck not installed (install.sh and the shipped scripts not linted)"

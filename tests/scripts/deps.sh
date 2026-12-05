@@ -56,7 +56,7 @@ RUNTIME=(
 )
 
 shipped_files() {
-    { echo shell.qml; echo scripts/lock-cmd; echo dist/shellf
+    { find . -maxdepth 1 -type f -name '*.qml' | sed 's|^\./||'; echo scripts/lock-cmd; echo dist/shellf
       find config contract model presentation skins -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.sh' -o -name '*.json' \) \
         -not -name FixtureAdapter.qml; } | sort
 }

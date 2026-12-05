@@ -3,28 +3,63 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "common"
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "keybinds.mjs" as KB
 
 // Keybind cheat sheet overlay (SUPER + /). Created only while open (LazyLoader: zero
-// surfaces or timers at rest). Esc, q, /, or clicking outside closes it.
+// surfaces or timers at rest). Reads the active compositor's config file on open so user
+// customizations show automatically, and derives colours/fonts/radii from the active skin.
 Scope {
     id: root
     property bool open: false
     property string compositorKind: "auto"
+    property var skinHost: null
     property string scheme: "light"
     property var screen: null
 
+    readonly property var sd: skinHost && skinHost.ok ? skinHost.skinData : null
+    readonly property var bt: sd && sd.tokens && sd.tokens.color ? sd.tokens : null
+    readonly property var pt: sd && sd.tokens && sd.tokens.colors ? sd.tokens : null
     readonly property bool dark: scheme === "dark"
-    readonly property color bg: dark ? "#1E1B19" : "#F3F3F0"
-    readonly property color borderCol: dark ? "#3E3934" : "#191715"
-    readonly property color headerBg: dark ? "#2A2622" : "#191715"
-    readonly property color headerInk: "#F3F3F0"
-    readonly property color accent: "#FF5A1F"
-    readonly property color ink: dark ? "#F3F3F0" : "#191715"
-    readonly property color subInk: dark ? "#9E9890" : "#65605B"
-    readonly property color keyBg: dark ? "#25221F" : "#EAEAE7"
-    readonly property color divider: dark ? "#332F2B" : "#C6C5C0"
+
+    readonly property color bg: bt ? bt.color.panel : pt ? pt.colors.popover : "white"
+    readonly property color borderCol: bt ? bt.color.plateBorder : pt ? pt.colors.popoverBorder : "black"
+    readonly property color headerBg: bt ? bt.color.strip : pt ? pt.colors.bar : "black"
+    readonly property color headerInk: bt ? bt.color.stripInk : pt ? pt.colors.fg : "white"
+    readonly property color accent: bt ? bt.color.stripIdx : pt ? pt.colors.accent : "black"
+    readonly property color ink: bt ? bt.color.panelInk : pt ? pt.colors.fg : "black"
+    readonly property color subInk: bt ? bt.color.panelSub : pt ? pt.colors.dim : "gray"
+    readonly property color keyBg: bt ? bt.color.panelItem : pt ? pt.colors.button : "lightgray"
+    readonly property color divider: bt ? bt.color.panelItemBorder : pt ? pt.colors.popoverBorder : "gray"
+    readonly property real radius: bt ? bt.radius.plate : pt ? pt.radii.popover : 0
+    readonly property real smallRadius: bt ? bt.radius.small : pt ? pt.radii.button : 0
+    readonly property string monoFont: bt ? bt.type.family.mono : "monospace"
+    readonly property string uiFont: bt ? bt.type.family.ui : "sans-serif"
+
+    readonly property string cfgPath: {
+        const base = Quickshell.env("XDG_CONFIG_HOME") || `${Quickshell.env("HOME") || ""}/.config`;
+        if (compositorKind === "ext-workspace") return `${base}/mango/config.conf`;
+        if (compositorKind === "hyprland") return `${base}/hypr/hyprland.lua`;
+        return "";
+    }
+
+    Component {
+        id: cfgReader
+        FileView { blockLoading: true; printErrors: false }
+    }
+
+    function readUserConfig() {
+        if (!open || cfgPath === "") return "";
+        const fv = cfgReader.createObject(root, { path: cfgPath }) as FileView;
+        const t = fv.text();
+        fv.destroy();
+        return t;
+    }
+
+    function snapshot() {
+        return { open, compositor: compositorKind };
+    }
 
     DismissSurface {
         active: root.open
@@ -39,6 +74,7 @@ Scope {
             id: win
             FrameProbe { name: "cheatsheet" }
             screen: root.screen
+            readonly property var sections: KB.sectionsFor(root.compositorKind, root.readUserConfig())
             readonly property int maxH: screen && screen.height > 0 ? screen.height - 64 : 700
             implicitWidth: 740
             implicitHeight: Math.min(36 + bindGrid.implicitHeight + 4, maxH)
@@ -63,6 +99,7 @@ Scope {
 
             Rectangle {
                 anchors.fill: parent
+                radius: root.radius
                 color: root.bg
                 border.width: 2
                 border.color: root.borderCol
@@ -79,14 +116,14 @@ Scope {
                         Text {
                             text: "KEYBINDS"
                             color: root.accent
-                            font.family: "IBM Plex Mono"
+                            font.family: root.monoFont
                             font.pixelSize: 13
                             font.weight: Font.Bold
                         }
                         Text {
                             text: root.compositorKind === "ext-workspace" ? "MANGOWC" : root.compositorKind === "hyprland" ? "HYPRLAND" : "SHELLF"
                             color: root.headerInk
-                            font.family: "IBM Plex Mono"
+                            font.family: root.monoFont
                             font.pixelSize: 12
                         }
                     }
@@ -94,7 +131,7 @@ Scope {
                         anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                         text: "ESC / CLICK OUTSIDE TO CLOSE"
                         color: root.subInk
-                        font.family: "IBM Plex Mono"
+                        font.family: root.monoFont
                         font.pixelSize: 10
                     }
                 }
@@ -116,7 +153,7 @@ Scope {
                         readonly property real colW: Math.floor((width - 28 - columnSpacing) / 2)
 
                         Repeater {
-                            model: KB.sectionsFor(root.compositorKind)
+                            model: win.sections
                             Column {
                                 id: sec
                                 required property var modelData
@@ -126,7 +163,7 @@ Scope {
                                 Text {
                                     text: sec.modelData.title.toUpperCase()
                                     color: root.accent
-                                    font.family: "IBM Plex Mono"
+                                    font.family: root.monoFont
                                     font.pixelSize: 11
                                     font.weight: Font.Bold
                                 }
@@ -139,27 +176,29 @@ Scope {
                                         width: sec.width
                                         spacing: 8
                                         Rectangle {
-                                            width: 148
+                                            width: 154
                                             height: 22
+                                            radius: root.smallRadius
                                             color: root.keyBg
                                             border.width: 1
                                             border.color: root.divider
                                             Text {
-                                                anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                                                anchors { left: parent.left; leftMargin: 6; right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                                elide: Text.ElideRight
                                                 text: row.modelData[0]
                                                 color: root.ink
-                                                font.family: "IBM Plex Mono"
+                                                font.family: root.monoFont
                                                 font.pixelSize: 10
                                                 font.weight: Font.DemiBold
                                             }
                                         }
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: row.width - 156
+                                            width: row.width - 162
                                             elide: Text.ElideRight
                                             text: row.modelData[1]
                                             color: root.ink
-                                            font.family: "IBM Plex Sans Condensed"
+                                            font.family: root.uiFont
                                             font.pixelSize: 12
                                         }
                                     }

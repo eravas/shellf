@@ -1,0 +1,133 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import "compositor"
+
+// All shared model-layer services instantiated in one Scope (no visual types).
+Scope {
+    id: root
+    required property var cfg
+    required property bool configReady
+    required property bool dryRun
+    required property string stateDir
+
+    readonly property alias clock: clockModel
+    readonly property alias battery: batteryModel
+    readonly property alias profile: profileModel
+    readonly property alias network: networkModel
+    readonly property alias bluetooth: bluetoothModel
+    readonly property alias storage: storageModel
+    readonly property alias launcher: launcherModel
+    readonly property alias layout: layoutModel
+    readonly property alias compositor: compositorModel
+    readonly property alias audio: audioModel
+    readonly property alias mic: micModel
+    readonly property alias brightness: brightnessModel
+    readonly property alias power: powerModel
+    readonly property alias theme: themeModel
+    readonly property alias sessionEnv: sessionEnvModel
+    readonly property alias tray: trayModel
+    readonly property alias polkit: polkitModel
+    readonly property alias notifications: notificationModel
+    readonly property alias wallpaper: wallpaperModel
+    readonly property alias lock: lockModel
+
+    ClockModel { id: clockModel }
+    BatteryModel { id: batteryModel; readyMs: root.cfg.deadlines.serviceReadyMs }
+    ProfileModel { id: profileModel; processMs: root.cfg.deadlines.processMs; dryRun: root.dryRun }
+    NetworkModel {
+        id: networkModel
+        readyMs: root.cfg.deadlines.serviceReadyMs
+        dryRun: root.dryRun
+        terminal: root.cfg.apps.terminal
+    }
+    BluetoothModel {
+        id: bluetoothModel
+        readyMs: root.cfg.deadlines.serviceReadyMs
+        processMs: root.cfg.deadlines.processMs
+        dryRun: root.dryRun
+        terminal: root.cfg.apps.terminal
+    }
+    StorageModel { id: storageModel; processMs: root.cfg.deadlines.processMs; automount: root.cfg.storage.automount }
+    LauncherModel {
+        id: launcherModel
+        processMs: root.cfg.deadlines.processMs
+        terminal: root.cfg.apps.terminal
+        externalArgv: root.cfg.apps.launcher
+    }
+    Compositor {
+        id: compositorModel
+        mode: root.cfg.compositor
+        readyMs: root.cfg.deadlines.serviceReadyMs
+        processMs: root.cfg.deadlines.processMs
+        names: root.cfg.workspaces.names
+    }
+    LayoutModel {
+        id: layoutModel
+        kind: compositorModel.kind
+        processMs: root.cfg.deadlines.processMs
+        dryRun: root.dryRun
+    }
+    AudioModel {
+        id: audioModel
+        readyMs: root.cfg.deadlines.serviceReadyMs
+        processMs: root.cfg.deadlines.processMs
+    }
+    AudioModel {
+        id: micModel
+        source: true
+        readyMs: root.cfg.deadlines.serviceReadyMs
+        processMs: root.cfg.deadlines.processMs
+    }
+    BrightnessModel { id: brightnessModel; processMs: root.cfg.deadlines.processMs }
+    PowerModel {
+        id: powerModel
+        processMs: root.cfg.deadlines.processMs
+        confirmMs: root.cfg.power.confirmMs
+        dryRun: root.dryRun
+    }
+    ThemeModel {
+        id: themeModel
+        defaultScheme: root.cfg.appearance.scheme
+        processMs: root.cfg.deadlines.processMs
+        dryRun: root.dryRun
+    }
+    SessionEnvModel { id: sessionEnvModel; processMs: root.cfg.deadlines.processMs }
+    TrayModel {
+        id: trayModel
+        readyMs: root.cfg.deadlines.serviceReadyMs
+        processMs: root.cfg.deadlines.processMs
+    }
+    PolkitModel {
+        id: polkitModel
+        enabled: root.configReady && root.cfg.polkit.enabled && Quickshell.env("SHELLF_POLKIT") !== "off"
+        readyMs: root.cfg.deadlines.serviceReadyMs
+        timeoutMs: root.cfg.polkit.timeoutMs
+    }
+    NotificationModel {
+        id: notificationModel
+        enabled: root.configReady && root.cfg.notifications.enabled && Quickshell.env("SHELLF_NOTIFICATIONS") !== "off"
+        dndDefault: root.cfg.notifications.dnd
+        timeoutMs: root.cfg.notifications.timeoutMs
+        historyMax: root.cfg.notifications.historyMax
+        popupsMax: root.cfg.notifications.popupsMax
+        savedMax: root.cfg.notifications.savedMax
+        savedDays: root.cfg.notifications.savedDays
+        stateDir: root.stateDir
+        processMs: root.cfg.deadlines.processMs
+    }
+    WallpaperModel {
+        id: wallpaperModel
+        enabled: root.configReady
+        cfg: root.cfg.wallpaper
+        stateDir: root.stateDir
+        processMs: root.cfg.deadlines.processMs
+    }
+    LockModel {
+        id: lockModel
+        processMs: root.cfg.deadlines.processMs
+        compositorKind: compositorModel.kind
+        fallbackArgv: root.cfg.lock.fallback
+    }
+}

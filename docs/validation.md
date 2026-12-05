@@ -121,19 +121,7 @@ Always:
   with no `shell.qml`) and once the stack is empty. It runs from a cwd outside the repo:
   that caught `--git-common-dir` printing a relative `.git`, which made both scripts
   refuse when not run from `~/src/shellf` (fixed with `--path-format=absolute`).
-- `tests/scripts/notify-handover.sh` (run by `static.sh`): `notify-handover` and
-  `notify-undo` in a throwaway HOME; `systemctl`, `busctl`, `qs` and `notify-send` are stubs
-  sharing one small world (mako running or masked, shellf's config, who owns the name). An
-  old build is refused; handover then undo with and without a config file (other keys and a
-  later edit kept, `changed-since`, one restart, mako back as it was), a config that doesn't
-  parse (undo stops before the restart, the marker stays), nothing to undo.
-- `tests/scripts/cutover-uncutover.sh` (run by `static.sh`): the real `cutover` and
-  `uncutover` in a throwaway HOME with fixture configs; `hyprctl`, `systemctl`, `qs` and
-  `illuminated` are stubs, and "Illuminated" is a perl process with the exact command
-  line. With and without `hypridle.conf`: backup set and checksums, `AFTER`, restore,
-  files edited after the cutover kept in `changed-since/`, unit/mako/Illuminated state.
-  The old `cutover` (no `hypridle.conf`) fails it.
-- `node --test tests/config`: `parse.mjs` on valid JSON, a comment (rejected), empty text,
+- `node --test tests/config`: `parse.mjs` on valid JSON, `//` comments, empty text,
   a non-object, and an invalid value next to valid ones (only that key falls back).
 - The shell starts and loads its config with no warnings or errors in the log (allow-list:
   the Qt ABI warning, the portal app-ID warning, and `shellf config:` lines during config
@@ -279,9 +267,8 @@ PAM_AUTH_ERR, as from pam_unix). Every instance's marker directory is its own
 - The section ends unlocked (checked), so later instances aren't behind a lock.
 - Screenshots `lock-*.ppm` (headless output only). Unit tests: `tests/model/lock.test.mjs`.
   Static: the lock presentation never mentions notifications and never unlocks by itself.
-  `tests/scripts/lock-handover.sh` (25 checks, sandbox HOME): lock-cmd's exit codes
-  (locking/already 0; refused, no answer, hung → 1 within ~1 s), handover refusals, only the
-  one line changed, backup and undo, edits after the handover kept aside, hypridle failing.
+  `tests/model/lock-cmd.test.mjs`: lock-cmd's exit codes and bounded waits (confirmed,
+  already, timeout, no marker, refused, hung `qs` → 1 within ~1 s).
   `promote-rollback.sh`: both refuse while the marker exists.
 
 Stage 7 specifics (storage; instances `storage`, `storage-automount`, `storage-debug`,
@@ -1021,8 +1008,7 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
   to the icon (the menu opens relative to the bar's window), middle and wheel reach it.
 - **Lock:** idle lock; lid close (stop Remote Control first: its inhibitor blocks lid
   suspend): the screen is locked before the machine sleeps (`shellf lock` waits for the
-  confirmed lock). Crash takeover while locked: the procedure in docs/progress/stage-10e.md,
-  milestone 1.
+  confirmed lock). Crash takeover while locked: kill -9 shellf's PID while locked; systemd restarts shellf and it restores the session lock from `$XDG_RUNTIME_DIR/shellf/locked`.
 
 ## MangoWC checklist (owner, after installing it)
 
@@ -1108,9 +1094,8 @@ scripts/promote             # tests main, fast-forwards live (rollback never ret
 cp dist/shellf.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now shellf.service
 ```
-*Done in Stage 2 by the agent, under an explicit exception:* the `live` branch and worktree
-(at `b34fe24`, then promoted), and the unit copied in. Switching from the old bar is
-`scripts/cutover` (undo: `scripts/uncutover`); see docs/cutover.md.
+*Done in Stage 2:* the `live` branch and worktree (at `b34fe24`, then promoted), and the unit
+copied in. Desktop session setup is now handled by `install.sh` (`install.sh --dev` on a dev machine).
 
 **`scripts/promote` (owner runs it):** resolves `main` to one commit, checks it out into a
 throwaway worktree, and runs `tests/static.sh` and `tests/headless/run.sh` there (not in
