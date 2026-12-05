@@ -14,6 +14,7 @@ Documentation=file://%h/src/shellf/docs/validation.md
 PartOf=graphical-session.target
 After=graphical-session.target
 Requisite=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
 # Crash-loop limit: at most 5 starts in 60 s. Then the unit stays failed and no longer
 # restarts by itself; `systemctl --user reset-failed shellf && systemctl --user start shellf`
 # brings it back, and so does the next login (a start more than 60 s later is allowed).

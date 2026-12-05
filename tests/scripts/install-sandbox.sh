@@ -102,7 +102,7 @@ rund --apply; rc=$?
 check "dev: exit 0; the shim is a link into session/dev" '[ $rc = 0 ] && [ "$(readlink -f "$H/.local/bin/shellf")" = "$SRC/session/dev/shellf-dev/.local/bin/shellf" ]'
 check "dev: the configs are linked too, the file in the way moved aside" '[ "$(readlink -f "$H/.config/hypr/hyprland.lua")" = "$cfg/hypr/.config/hypr/hyprland.lua" ] && ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null'
 check "dev: no packages, no AUR, no system step (no sudo at all)" '! grep -qE "^sudo|^yay|build-package" "$T/calls"'
-check "dev: says ~/.local/bin must be on mango's login PATH" 'grep -q "MangoWC: its binds find the shim only if" "$T/out"'
+check "dev: says ~/.local/bin is on MangoWC PATH" 'grep -q "MangoWC: config.conf binds and environment.d/10-shellf.conf put ~/.local/bin first on PATH" "$T/out"'
 HOME="$H" SHELLF_LIVE_TREE="$LIVE" PATH="$B:$PATH" "$H/.local/bin/shellf" ipc call shellf launcher
 check "dev: the shim talks to the live worktree (qs ipc -p <live>)" 'grep -qx "qs ipc -p $LIVE call shellf launcher" "$T/qs.log"'
 check "dev: \`shellf lock\` runs the worktree's lock-cmd" '[ "$(HOME="$H" SHELLF_LIVE_TREE="$LIVE" "$H/.local/bin/shellf" lock)" = "lock-cmd in $LIVE/scripts" ]'

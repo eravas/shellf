@@ -8,13 +8,13 @@
 # stderr (the idle daemon's journal), when shellf is down, hung for more than 1 s, refuses
 # (e.g. no PAM service), or the lock isn't confirmed within the wait; the `||` then starts
 # swaylock (one lock client wins; a second one is refused by the compositor).
-#   SHELLF_LOCK_TIMEOUT_MS  the wait for confirmation (default 3000)
+#   SHELLF_LOCK_TIMEOUT_MS  the wait for confirmation (default 2000)
 # The shell asked is the tree this script lives in (the live worktree, or /usr/share/shellf
 # when packaged). Tests only: SHELLF_LIVE (another tree), SHELLF_PID (that instance, by PID),
 # SHELLF_RUNTIME_DIR (the marker's directory, as shellf reads it).
 ROOT=${SHELLF_LIVE:-$(cd "$(dirname "$0")/.." && pwd)}
-WAIT_MS=${SHELLF_LOCK_TIMEOUT_MS:-3000}
-case $WAIT_MS in ''|*[!0-9]*) echo "lock-cmd: SHELLF_LOCK_TIMEOUT_MS is not a number of ms ($WAIT_MS); using 3000" >&2; WAIT_MS=3000 ;; esac
+WAIT_MS=${SHELLF_LOCK_TIMEOUT_MS:-2000}
+case $WAIT_MS in ''|*[!0-9]*) echo "lock-cmd: SHELLF_LOCK_TIMEOUT_MS is not a number of ms ($WAIT_MS); using 2000" >&2; WAIT_MS=2000 ;; esac
 MARKER=${SHELLF_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/tmp}/shellf}/locked
 if [ -n "${SHELLF_PID:-}" ]; then target="--pid $SHELLF_PID"; else target="-p $ROOT"; fi
 

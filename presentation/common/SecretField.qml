@@ -32,6 +32,7 @@ TextInput {
     visible: slot !== null && slotShown
     property bool slotShown: false
     echoMode: secret ? TextInput.Password : TextInput.Normal
+    inputMethodHints: secret ? (Qt.ImhSensitiveData | Qt.ImhNoPredictiveText) : Qt.ImhNone
     verticalAlignment: style.top ? TextInput.AlignTop : TextInput.AlignVCenter
     clip: true
     color: style.color ?? palette.text

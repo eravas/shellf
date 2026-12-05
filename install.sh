@@ -230,7 +230,7 @@ dev_path() {
     elif [ -n "$pid" ]; then
         note "the running compositor (pid $pid) lacks ~/.local/bin on PATH: Hyprland's binds see the shim after its config reloads with the linked hyprland.lua (or the next login)"
     fi
-    note "MangoWC: its binds find the shim only if ~/.local/bin is on the login PATH (ly sources ~/.bash_profile): export PATH=\"\$HOME/.local/bin:\$PATH\" there; until then they fall back (fuzzel, wpctl, brightnessctl) or do nothing (notifications, power menu)"
+    inplace "MangoWC: config.conf binds and environment.d/10-shellf.conf put ~/.local/bin first on PATH"
 }
 
 # ---------------------------------------------------------------- remove

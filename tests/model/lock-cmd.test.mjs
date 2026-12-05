@@ -62,11 +62,11 @@ test("never confirmed: exits 1 after the bounded wait, with a log line", async (
   rmSync(sb.dir, { recursive: true });
 });
 
-test("no marker at all: the same bounded failure (default wait is 3 s)", async () => {
+test("no marker at all: the same bounded failure (default wait is 2 s)", async () => {
   const sb = sandbox("locking");
   const r = await lockCmd(sb);
   assert.equal(r.code, 1);
-  assert.ok(r.ms >= 2900 && r.ms < 5000, `gave up after ${r.ms} ms`);
+  assert.ok(r.ms >= 1900 && r.ms < 4000, `gave up after ${r.ms} ms`);
   rmSync(sb.dir, { recursive: true });
 });
 
@@ -82,12 +82,13 @@ test("refused or no answer: exits 1 at once, says why", async () => {
   }
 });
 
-test("a bad SHELLF_LOCK_TIMEOUT_MS falls back to 3000 and says so", async () => {
+test("a bad SHELLF_LOCK_TIMEOUT_MS falls back to 2000 and says so", async () => {
   const sb = sandbox("locking");
   sb.marker("locked");
   const r = await lockCmd(sb, { SHELLF_LOCK_TIMEOUT_MS: "3s" });
   assert.equal(r.code, 0);
   assert.match(r.err, /not a number of ms/);
+  assert.match(r.err, /using 2000/);
   rmSync(sb.dir, { recursive: true });
 });
 

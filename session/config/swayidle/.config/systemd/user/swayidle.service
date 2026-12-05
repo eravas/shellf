@@ -7,6 +7,7 @@ Description=swayidle: idle, lock and sleep for the graphical session
 Documentation=man:swayidle(1)
 PartOf=graphical-session.target
 After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
 
 [Service]
 Type=simple
