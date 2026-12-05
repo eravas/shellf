@@ -544,8 +544,8 @@ Stage 10e specifics (brut's foundation, milestone 3):
   the motion rules are about motion, and the host's real Wi-Fi signal is data that changes.
 - **Headless `brutTray`**: nine test items at 96 and 56: collapsed the tray fits the bar
   with a preview and "+N"; a click expands it in place showing every icon; a real click on
-  an icon activates that item. The plain `tray` section runs again (it had dropped out of
-  the run in `4718c65`).
+  an icon activates that item. `ONLY=tray` selects the plain tray section (it always ran in
+  the full suite, but wasn't selectable).
 - **Memory:** brut vs plain at idle: architecture, "Memory".
 - **Section times** (Inspiron, `QUICK=1`, one at a time): brutBar 20 s, brutExpand 122,
   brutSurfaces 132, brutDefault 57, brutTray 10, tray 7; motionPolicy 605 for its seven

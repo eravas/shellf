@@ -422,8 +422,8 @@ live shell reads it.
   expands it in place into every icon, 7 columns, with left/right/middle/wheel input per
   item. Headless `brutTray` 10/10: 9 items at both widths; a real click on an icon in the
   expanded panel activates that item.
-- **The plain tray tests weren't running.** They were dropped from the run in `4718c65`, when
-  the sections were rewritten. They are back as `tray` (19/19).
+- **The plain tray tests:** `ONLY=tray` couldn't select them; it can now (19/19). (I first
+  wrote that they had dropped out of the full run. Wrong: the full run always ran them.)
 - **Answered:** KBD is the keyboard-layout module (a click cycles `layout.cycle`; N/A
   headless, where there is no layout); RUN is the launcher button.
 
