@@ -61,8 +61,9 @@ model/
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
   WallpaperModel.qml          awww wallpaper switcher (FolderListModel, awww query/img/clear) + lib/sync-lock-bg.sh
   lib/sync-lock-bg.sh         caches slightly blurred lock-wallpaper.png in $XDG_CACHE_HOME/shellf via ffmpeg (bounded, idempotent)
-  ThemeModel.qml              light/dark scheme toggle + gsettings color-scheme + lib/sync-theme.sh (qt6ct, swaylock, swaync, fuzzel)
-  lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, swaync colors.css (+ swaync-client -rs), fuzzel.ini; no-ops if absent
+  ThemeModel.qml              light/dark scheme toggle + startup/reload external theme regen (externalThemes.mjs + sync-theme.sh)
+  externalThemes.mjs          pure: renders qt6ct, swaylock, swaync, fuzzel configs from tokens.json for gen-themes & runtime sync
+  lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, swaync colors.css (+ swaync-client -rs), fuzzel.ini (+ --regen atomic update); no-ops if absent
   LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
   apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
   lib/desktop-keys.sh         reads the three keys DesktopEntries doesn't expose (bounded)
@@ -205,8 +206,12 @@ gets its own debug file only if the generic view hides something it needs to sho
   zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
   `scripts/gen-themes.mjs` writes `qt6ct` (palette + QSS), `swaylock`, `swaync`, and `fuzzel`
   light/dark configs under `session/config/` from `skins/brut/tokens.json` (`--check` in
-  static.sh). Already-open Qt6 apps (`pcmanfm-qt`) may need reopening to pick up `qt6ct`
-  palette changes. `~/.config/swaylock/lock.sh` launches `swaylock` with the cached blurred
+  static.sh), and `ThemeModel.qml` re-renders and syncs them automatically via
+  `externalThemes.mjs` + `lib/sync-theme.sh --regen` on `shellf` startup, restart,
+  `config.json` scheme change, or `shellf ipc call shellf theme sync` (replacing changed
+  managed files atomically without mutating stow targets). Already-open Qt6 apps
+  (`pcmanfm-qt`) may need reopening to pick up `qt6ct` palette changes.
+  `~/.config/swaylock/lock.sh` launches `swaylock` with the cached blurred
   `awww` wallpaper (`~/.cache/shellf/lock-wallpaper.png`) when present, falling back to `lockGround`.
   `storage.enabled: false` disables `StorageModel`'s UDisks2 monitor/UI when `pcmanfm-qt` +
   `udisksctl` handle removable drives.

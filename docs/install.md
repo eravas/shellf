@@ -141,8 +141,10 @@ What a session must provide for it:
 
 The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark, or toggle
 at runtime from the bottom dock button, which also syncs `gsettings` system color-scheme plus
-`qt6ct`, `swaylock`, `swaync`, and `fuzzel` configs; already-open Qt6 apps like `pcmanfm-qt` may need
-reopening to pick up palette changes). Its fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and
+`qt6ct`, `swaylock`, `swaync`, and `fuzzel` configs; on startup, reload, or
+`shellf ipc call shellf theme sync`, `shellf` also regenerates changed external theme files
+under `$XDG_CONFIG_HOME` directly from `skins/brut/tokens.json`; already-open Qt6 apps like
+`pcmanfm-qt` may need reopening to pick up palette changes). Its fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and
 Germania One, shipped with shellf.
 `"appearance": {"skin": "plain"}` keeps the earlier look. Neither draws the desktop
 background: that stays with `awww` (`awww.service`, controlled by shellf's wallpaper switcher

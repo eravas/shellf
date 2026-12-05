@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { all as genAll } from "../../scripts/gen-themes.mjs";
+import { serializeBundle } from "../../model/externalThemes.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const SYNC_SH = join(ROOT, "model/lib/sync-theme.sh");
@@ -212,6 +213,96 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, reloads 
   }
 });
 
+test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged, regenerates from modified tokens, and keeps user/standalone files safe", () => {
+  const tokens = JSON.parse(readFileSync(join(ROOT, "skins/brut/tokens.json"), "utf8"));
+  const sameRes = serializeBundle(tokens);
+  assert.equal(sameRes.ok, true);
+  assert.equal((sameRes.bundle.match(/<<<SHELLF_FILE /g) || []).length, 10);
+  assert.equal(serializeBundle({ version: 99 }).ok, false);
+
+  const dir = mkdtempSync(join(tmpdir(), "shellf-themeregen-"));
+  try {
+    const repoCopy = join(dir, "repo-cfg");
+    const homeCfg = join(dir, "xdg-cfg");
+    const bin = join(dir, "bin");
+    mkdirSync(repoCopy, { recursive: true });
+    mkdirSync(homeCfg, { recursive: true });
+    mkdirSync(bin, { recursive: true });
+
+    for (const tool of ["qt6ct", "swaylock", "swaync", "fuzzel"]) {
+      cpSync(join(ROOT, "session/config", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
+    }
+    mkdirSync(join(homeCfg, "qt6ct/colors"), { recursive: true });
+    mkdirSync(join(homeCfg, "qt6ct/qss"), { recursive: true });
+    mkdirSync(join(homeCfg, "swaylock"), { recursive: true });
+    mkdirSync(join(homeCfg, "swaync"), { recursive: true });
+    mkdirSync(join(homeCfg, "fuzzel"), { recursive: true });
+    const symlinkAll = (srcDir, dstDir) => {
+      spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
+    };
+    symlinkAll(join(repoCopy, "qt6ct"), join(homeCfg, "qt6ct"));
+    symlinkAll(join(repoCopy, "qt6ct/colors"), join(homeCfg, "qt6ct/colors"));
+    symlinkAll(join(repoCopy, "qt6ct/qss"), join(homeCfg, "qt6ct/qss"));
+    symlinkAll(join(repoCopy, "swaylock"), join(homeCfg, "swaylock"));
+    symlinkAll(join(repoCopy, "swaync"), join(homeCfg, "swaync"));
+    symlinkAll(join(repoCopy, "fuzzel"), join(homeCfg, "fuzzel"));
+
+    const ncLog = join(dir, "swaync-client.log");
+    writeFileSync(join(bin, "swaync-client"), `#!/bin/sh\necho "$*" >> "${ncLog}"\n`);
+    chmodSync(join(bin, "swaync-client"), 0o755);
+
+    const runRegen = (scheme, bundle, cfgDir = homeCfg) => spawnSync("sh", [SYNC_SH, scheme, "--regen"], {
+      env: Object.assign({}, process.env, {
+        XDG_CONFIG_HOME: cfgDir,
+        PATH: `${bin}:${process.env.PATH}`,
+        SHELLF_THEME_RELOAD_SWAYNC: "1",
+      }),
+      input: bundle,
+      encoding: "utf8",
+    });
+
+    // Unchanged tokens: symlinks to stow remain intact.
+    let r = runRegen("light", sameRes.bundle);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(lstatSync(join(homeCfg, "swaync/colors-light.css")).isSymbolicLink(), true);
+    assert.equal(lstatSync(join(homeCfg, "swaylock/config-light")).isSymbolicLink(), true);
+    assert.equal(lstatSync(join(homeCfg, "fuzzel/fuzzel-light.ini")).isSymbolicLink(), true);
+
+    // Modified notice color: replaces target files atomically without mutating repoCopy, and keeps custom qt6ct/qss untouched if unmanaged.
+    const edited = JSON.parse(JSON.stringify(tokens));
+    edited.schemes.light.color.notice = "#00AA88";
+    edited.schemes.dark.color.notice = "#00AA88";
+    const modRes = serializeBundle(edited);
+    assert.equal(modRes.ok, true);
+
+    // Custom user file without generator header stays untouched.
+    writeFileSync(join(homeCfg, "fuzzel/fuzzel-light.ini"), "[main]\n# user custom fuzzel\n");
+
+    const repoSwayncBefore = readFileSync(join(repoCopy, "swaync/colors-dark.css"), "utf8");
+    r = runRegen("dark", modRes.bundle);
+    assert.equal(r.status, 0, r.stderr);
+
+    assert.equal(lstatSync(join(homeCfg, "swaync/colors-dark.css")).isSymbolicLink(), false);
+    assert.match(readFileSync(join(homeCfg, "swaync/colors-dark.css"), "utf8"), /@define-color accent #00AA88;/);
+    assert.match(readFileSync(join(homeCfg, "swaylock/config-dark"), "utf8"), /^key-hl-color=00aa88$/m);
+    assert.match(readFileSync(join(homeCfg, "fuzzel/fuzzel-dark.ini"), "utf8"), /^selection=00aa88ff$/m);
+    assert.match(readFileSync(join(homeCfg, "qt6ct/qt6ct.conf"), "utf8"), new RegExp(`^color_scheme_path=${homeCfg}/qt6ct/colors/shellf-dark\\.conf$`, "m"));
+    assert.match(readFileSync(join(homeCfg, "fuzzel/fuzzel-light.ini"), "utf8"), /user custom fuzzel/);
+    assert.equal(readFileSync(join(repoCopy, "swaync/colors-dark.css"), "utf8"), repoSwayncBefore);
+    assert.equal(readlinkSync(join(homeCfg, "swaync/colors.css")), "colors-dark.css");
+    assert.equal(readFileSync(ncLog, "utf8").trim().split("\n").length, 2);
+
+    // Empty XDG_CONFIG_HOME (standalone install): creates nothing, exits 0.
+    const emptyCfg = join(dir, "empty-regen");
+    mkdirSync(emptyCfg);
+    r = runRegen("dark", modRes.bundle, emptyCfg);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(join(emptyCfg, "swaync")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and swaylock arg selection", () => {
   const dir = mkdtempSync(join(tmpdir(), "shellf-lockbg-"));
   try {
@@ -311,6 +402,96 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
       assert.equal(r.status, 0, r.stderr);
       assert.equal(readFileSync(lockLog, "utf8"), "");
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged, regenerates from modified tokens, and keeps user/standalone files safe", () => {
+  const tokens = JSON.parse(readFileSync(join(ROOT, "skins/brut/tokens.json"), "utf8"));
+  const sameRes = serializeBundle(tokens);
+  assert.equal(sameRes.ok, true);
+  assert.equal((sameRes.bundle.match(/<<<SHELLF_FILE /g) || []).length, 10);
+  assert.equal(serializeBundle({ version: 99 }).ok, false);
+
+  const dir = mkdtempSync(join(tmpdir(), "shellf-themeregen-"));
+  try {
+    const repoCopy = join(dir, "repo-cfg");
+    const homeCfg = join(dir, "xdg-cfg");
+    const bin = join(dir, "bin");
+    mkdirSync(repoCopy, { recursive: true });
+    mkdirSync(homeCfg, { recursive: true });
+    mkdirSync(bin, { recursive: true });
+
+    for (const tool of ["qt6ct", "swaylock", "swaync", "fuzzel"]) {
+      cpSync(join(ROOT, "session/config", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
+    }
+    mkdirSync(join(homeCfg, "qt6ct/colors"), { recursive: true });
+    mkdirSync(join(homeCfg, "qt6ct/qss"), { recursive: true });
+    mkdirSync(join(homeCfg, "swaylock"), { recursive: true });
+    mkdirSync(join(homeCfg, "swaync"), { recursive: true });
+    mkdirSync(join(homeCfg, "fuzzel"), { recursive: true });
+    const symlinkAll = (srcDir, dstDir) => {
+      spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
+    };
+    symlinkAll(join(repoCopy, "qt6ct"), join(homeCfg, "qt6ct"));
+    symlinkAll(join(repoCopy, "qt6ct/colors"), join(homeCfg, "qt6ct/colors"));
+    symlinkAll(join(repoCopy, "qt6ct/qss"), join(homeCfg, "qt6ct/qss"));
+    symlinkAll(join(repoCopy, "swaylock"), join(homeCfg, "swaylock"));
+    symlinkAll(join(repoCopy, "swaync"), join(homeCfg, "swaync"));
+    symlinkAll(join(repoCopy, "fuzzel"), join(homeCfg, "fuzzel"));
+
+    const ncLog = join(dir, "swaync-client.log");
+    writeFileSync(join(bin, "swaync-client"), `#!/bin/sh\necho "$*" >> "${ncLog}"\n`);
+    chmodSync(join(bin, "swaync-client"), 0o755);
+
+    const runRegen = (scheme, bundle, cfgDir = homeCfg) => spawnSync("sh", [SYNC_SH, scheme, "--regen"], {
+      env: Object.assign({}, process.env, {
+        XDG_CONFIG_HOME: cfgDir,
+        PATH: `${bin}:${process.env.PATH}`,
+        SHELLF_THEME_RELOAD_SWAYNC: "1",
+      }),
+      input: bundle,
+      encoding: "utf8",
+    });
+
+    // Unchanged tokens: symlinks to stow remain intact.
+    let r = runRegen("light", sameRes.bundle);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(lstatSync(join(homeCfg, "swaync/colors-light.css")).isSymbolicLink(), true);
+    assert.equal(lstatSync(join(homeCfg, "swaylock/config-light")).isSymbolicLink(), true);
+    assert.equal(lstatSync(join(homeCfg, "fuzzel/fuzzel-light.ini")).isSymbolicLink(), true);
+
+    // Modified notice color: replaces target files atomically without mutating repoCopy, and keeps custom qt6ct/qss untouched if unmanaged.
+    const edited = JSON.parse(JSON.stringify(tokens));
+    edited.schemes.light.color.notice = "#00AA88";
+    edited.schemes.dark.color.notice = "#00AA88";
+    const modRes = serializeBundle(edited);
+    assert.equal(modRes.ok, true);
+
+    // Custom user file without generator header stays untouched.
+    writeFileSync(join(homeCfg, "fuzzel/fuzzel-light.ini"), "[main]\n# user custom fuzzel\n");
+
+    const repoSwayncBefore = readFileSync(join(repoCopy, "swaync/colors-dark.css"), "utf8");
+    r = runRegen("dark", modRes.bundle);
+    assert.equal(r.status, 0, r.stderr);
+
+    assert.equal(lstatSync(join(homeCfg, "swaync/colors-dark.css")).isSymbolicLink(), false);
+    assert.match(readFileSync(join(homeCfg, "swaync/colors-dark.css"), "utf8"), /@define-color accent #00AA88;/);
+    assert.match(readFileSync(join(homeCfg, "swaylock/config-dark"), "utf8"), /^key-hl-color=00aa88$/m);
+    assert.match(readFileSync(join(homeCfg, "fuzzel/fuzzel-dark.ini"), "utf8"), /^selection=00aa88ff$/m);
+    assert.match(readFileSync(join(homeCfg, "qt6ct/qt6ct.conf"), "utf8"), new RegExp(`^color_scheme_path=${homeCfg}/qt6ct/colors/shellf-dark\\.conf$`, "m"));
+    assert.match(readFileSync(join(homeCfg, "fuzzel/fuzzel-light.ini"), "utf8"), /user custom fuzzel/);
+    assert.equal(readFileSync(join(repoCopy, "swaync/colors-dark.css"), "utf8"), repoSwayncBefore);
+    assert.equal(readlinkSync(join(homeCfg, "swaync/colors.css")), "colors-dark.css");
+    assert.equal(readFileSync(ncLog, "utf8").trim().split("\n").length, 2);
+
+    // Empty XDG_CONFIG_HOME (standalone install): creates nothing, exits 0.
+    const emptyCfg = join(dir, "empty-regen");
+    mkdirSync(emptyCfg);
+    r = runRegen("dark", modRes.bundle, emptyCfg);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(join(emptyCfg, "swaync")), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

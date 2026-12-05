@@ -144,7 +144,8 @@ Scope {
             const tm = root.rootShell.services.theme;
             if (how === "toggle") return tc.invoke("toggle", {}) ? tm.scheme : "refused";
             if (how === "light" || how === "dark") return tc.invoke("set", { scheme: how }) ? tm.scheme : "refused";
-            return "refused: use toggle, light or dark";
+            if (how === "sync") return tm.resync() ? tm.scheme : "refused";
+            return "refused: use toggle, light, dark or sync";
         }
 
         function quit(): void { Qt.quit(); }

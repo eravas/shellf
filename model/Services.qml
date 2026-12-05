@@ -98,6 +98,7 @@ Scope {
     }
     ThemeModel {
         id: themeModel
+        enabled: root.configReady
         defaultScheme: root.cfg.appearance.scheme
         processMs: root.cfg.deadlines.processMs
         dryRun: root.dryRun

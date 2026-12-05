@@ -76,11 +76,23 @@ XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
 run --apply; rc=$?
 check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/swaync/colors.css")" = "colors-dark.css" ] && [ "$(readlink "$H/.config/fuzzel/fuzzel.ini")" = "fuzzel-dark.ini" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
 
+# Runtime token regeneration (--regen): replaces variant files as regular files without mutating stow repo.
+node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { serializeBundle } from "'"$SRC"'/model/externalThemes.mjs";
+const t = JSON.parse(readFileSync("'"$SRC"'/skins/brut/tokens.json", "utf8"));
+t.schemes.dark.color.notice = "#00AA88";
+process.stdout.write(serializeBundle(t).bundle);
+' | env XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark --regen
+: > "$T/calls"
+run --apply; rc=$?
+check "install after runtime token --regen: idempotent, no backups, keeps regenerated color" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && grep -q "#00AA88" "$H/.config/swaync/colors-dark.css" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
+
 : > "$T/calls"
 run --remove --apply; rc=$?
 check "remove: exit 0" '[ $rc = 0 ]'
 check "remove: no link into session/config is left" '[ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
-check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaync/colors.css" ] && [ ! -L "$H/.config/swaync/colors.css" ] && [ ! -e "$H/.config/fuzzel/fuzzel.ini" ] && [ ! -L "$H/.config/fuzzel/fuzzel.ini" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
+check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaylock/config-dark" ] && [ ! -e "$H/.config/swaync/colors.css" ] && [ ! -L "$H/.config/swaync/colors.css" ] && [ ! -e "$H/.config/swaync/colors-dark.css" ] && [ ! -e "$H/.config/fuzzel/fuzzel.ini" ] && [ ! -L "$H/.config/fuzzel/fuzzel.ini" ] && [ ! -e "$H/.config/fuzzel/fuzzel-dark.ini" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
 check "remove: the moved-aside files are back" 'grep -qx "my own hyprland.lua" "$H/.config/hypr/hyprland.lua" && [ "$(readlink "$H/.config/kitty/kitty.conf")" = /nowhere ] && [ -z "$(find "$H" -name "*.pre-shellf-*")" ]'
 check "remove: session units disabled and legacy hyprpolkitagent.service restored" 'for u in swayidle.service shellf.service lxqt-policykit.service swaync.service awww.service; do [ ! -e "$T/enabled/$u" ] || exit 1; done && [ -e "$T/enabled/hyprpolkitagent.service" ]'
 check "remove: the four system items undone through sudo" '[ "$(grep -c "^sudo systemctl disable" "$T/calls")" = 4 ]'
