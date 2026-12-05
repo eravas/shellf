@@ -51,6 +51,7 @@ export const SCHEMA = {
   "notifications.savedMax": intIn(0, 500),
   "notifications.savedDays": intIn(1, 365),
   "polkit.enabled": bool,
+  "storage.enabled": bool,
   "storage.automount": bool,
   "wallpaper.dir": str,
   "wallpaper.transition": oneOf("none", "simple", "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any", "outer", "random"),

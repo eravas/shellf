@@ -26,6 +26,7 @@ import "udisks.mjs" as U
 //   UDisks2. Unset in daily use.
 Scope {
     id: root
+    property bool enabled: true
     required property int processMs
     required property bool automount
     property string bus: Quickshell.env("SHELLF_STORAGE_BUS") || ""
@@ -42,15 +43,32 @@ Scope {
     property var known: null          // keys seen by the previous read (null: none yet)
 
     readonly property var busArgs: bus ? ["--address", bus] : ["--system"]
-    readonly property var value: Object.assign({}, reading, {
+    readonly property var value: !enabled ? ({
+        status: "off", volumes: [], busy: "", busyAction: "", lastError: null, unlock: null,
+        monitor: "off", monitorError: "", automount: false, opener: "off",
+    }) : Object.assign({}, reading, {
         busy, busyAction, lastError, unlock, monitor, monitorError, automount, opener: opener.status,
     })
+
+    onEnabledChanged: {
+        if (!enabled) {
+            reading = { status: "loading" };
+            busy = "";
+            busyAction = "";
+            lastError = null;
+            unlock = null;
+            readAgain = false;
+            pendingThen = [];
+            known = null;
+        }
+    }
 
     function volumeByKey(k) { return (reading.volumes ?? []).find(v => v.key === k) ?? null; }
     function gdbus(args) { return ["gdbus"].concat(args.slice(0, 1), busArgs, args.slice(1)); }
 
     // ---- Reading
     function read(then) {
+        if (!enabled) { if (then) then(); return; }
         if (reader.busy) { readAgain = true; if (then) pendingThen.push(then); return; }
         reader.run(gdbus(["call", "--dest", "org.freedesktop.UDisks2", "--object-path", "/org/freedesktop/UDisks2",
                 "--method", "org.freedesktop.DBus.ObjectManager.GetManagedObjects", "--timeout", "3"]), r => {
@@ -107,6 +125,7 @@ Scope {
     }
 
     function act(id, arg) {
+        if (!enabled) return "storage is disabled";
         if (id === "unlockCancel") { unlock = null; return ""; }
         const v = volumeByKey(arg.key);
         if (!v) return `no removable volume ${arg.key}`;
@@ -205,6 +224,7 @@ Scope {
     // ---- Monitor
     Monitor {
         id: mon
+        enabled: root.enabled
         argv: ["gdbus", "monitor"].concat(root.busArgs, ["--dest", "org.freedesktop.UDisks2"])
         label: "gdbus monitor"
         readyPattern: /^Monitoring signals/

@@ -32,12 +32,12 @@ Column {
     spacing: 4
 
     Loader {
-        active: root.vols.length === 0 || root.contract.state === "error"
+        active: (root.vols.length === 0 && root.contract.state !== "off") || root.contract.state === "error"
         visible: active && item !== null && item.visible
         width: root.width
         Component.onCompleted: setSource("PlainItem.qml", { contract: root.contract, width: root.width, skin: root.skin, bar: root.barWindow })
     }
-    readonly property bool hidden: root.vols.length === 0 && root.contract.state === "empty"
+    readonly property bool hidden: root.vols.length === 0 && (root.contract.state === "empty" || root.contract.state === "off")
     visible: !hidden
 
     Repeater {

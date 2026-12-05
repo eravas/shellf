@@ -164,6 +164,7 @@ Removable storage (UDisks2).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
+| `storage.enabled` | `true` | true or false | Run the in-shell UDisks2 storage monitor and mount/unlock UI. Set false when offloading removable mounts and LUKS unlock to pcmanfm-qt + udisksctl. |
 | `storage.automount` | `false` | true or false | Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own. |
 
 ## `lock`

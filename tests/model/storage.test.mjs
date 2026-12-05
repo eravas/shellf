@@ -124,6 +124,8 @@ test("storage: busy disables actions with the reason; errors show on their volum
   assert.equal(m.level, "notice");
   assert.equal(m.detail.monitor, "restarting");
   assert.equal(storage.derive(input({ volumes: [] })).state, "empty");
+  const off = storage.derive({ status: "off" });
+  assert.deepEqual([off.state, off.level, off.label, off.actions.length, off.detail.monitor], ["off", "normal", "off", 0, "off"]);
   assert.equal(storage.derive({ status: "unavailable", error: "gdbus is not installed (glib2)" }).state, "unavailable");
   assert.equal(storage.derive({ status: "error", error: "UDisks2 is not running (udisks2.service)" }).state, "error");
   assert.equal(storage.derive(null).state, "loading");

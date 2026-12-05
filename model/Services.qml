@@ -53,7 +53,12 @@ Scope {
         dryRun: root.dryRun
         terminal: root.cfg.apps.terminal
     }
-    StorageModel { id: storageModel; processMs: root.cfg.deadlines.processMs; automount: root.cfg.storage.automount }
+    StorageModel {
+        id: storageModel
+        enabled: root.configReady && root.cfg.storage.enabled
+        processMs: root.cfg.deadlines.processMs
+        automount: root.cfg.storage.automount
+    }
     LauncherModel {
         id: launcherModel
         processMs: root.cfg.deadlines.processMs

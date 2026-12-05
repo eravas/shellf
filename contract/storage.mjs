@@ -2,16 +2,17 @@ import { make, loading, errorState, unavailable, action, validate as exact } fro
 import { humanSize } from "../model/udisks.mjs";
 
 // input (StorageModel.value):
-//   { status: "loading" | "ready" | "unavailable" | "error", error,
+//   { status: "off" | "loading" | "ready" | "unavailable" | "error", error,
 //     volumes: udisks.mjs volumes(), busy: key | "", busyAction, lastError: { key, action, reason } | null,
 //     unlock: { key, state: "prompt" | "checking" | "retry", error } | null,
-//     monitor: "starting" | "ok" | "restarting" | "absent", monitorError, automount, opener }
+//     monitor: "off" | "starting" | "ok" | "restarting" | "absent", monitorError, automount, opener }
 // One entry per removable volume (a filesystem, or a LUKS container with what it opens):
 // detail.volumes for the bar's device objects, detail.sections + section-tagged actions for
 // the popover, detail.unlock for the passphrase dialog. A monitor that is down doesn't hide
 // anything; it shows (level notice) until it is back.
 export function derive(input) {
   if (!input || input.status === "loading") return loading(empty());
+  if (input.status === "off") return make("off", "normal", "off", empty({ monitor: "off" }));
   if (input.status === "unavailable") return unavailable(input.error, empty());
   if (input.status === "error") return errorState(input.error, empty(monitorOf(input)));
 

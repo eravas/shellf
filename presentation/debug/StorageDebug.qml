@@ -23,8 +23,11 @@ Column {
     readonly property var short: ({ usb: "USB", sd: "SD", disk: "HDD", optical: "CD", other: "DEV" })
     spacing: 4
 
+    readonly property bool hidden: root.contract.state === "off"
+    visible: !hidden
+
     Loader {
-        active: root.vols.length === 0 || root.contract.state === "error"
+        active: (root.vols.length === 0 && root.contract.state !== "off") || root.contract.state === "error"
         visible: active && item !== null
         width: root.width
         Component.onCompleted: setSource("DebugItem.qml", { contract: root.contract, width: root.width, bar: root.barWindow })

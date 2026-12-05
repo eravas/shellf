@@ -45,9 +45,10 @@ export const DEFAULTS = {
   // $XDG_CONFIG_HOME/shellf/wallpapers; a leading ~ is $HOME). transition: awww's
   // --transition-type; durationMs: its length; resize: crop | fit | stretch | no.
   wallpaper: { dir: "", transition: "fade", durationMs: 1000, resize: "crop" },
-  // Removable storage (UDisks2). automount: mount a new, unencrypted volume that UDisks2
-  // marks HintAuto when it appears. LUKS volumes are never unlocked on their own.
-  storage: { automount: false },
+  // Removable storage (UDisks2). enabled: set false when offloading removable mounts & LUKS
+  // unlock to an external file manager (pcmanfm-qt) + udisksctl. automount: mount a new,
+  // unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own.
+  storage: { enabled: true, automount: false },
   // The session lock (Stage 8). fallback: the locker started when shellf can't take or keep
   // the lock (compositor refused, not confirmed within 3 s, no PAM service).
   // transitionMaxMs: how long a skin's lock view may hold an unlock PAM has already granted,

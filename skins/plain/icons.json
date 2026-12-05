@@ -100,7 +100,7 @@
   },
   "storage": {
     "rules": [{ "icon": "drive-removable-media-symbolic", "text": "label" }],
-    "hide": [{ "state": "empty" }],
+    "hide": [{ "state": ["empty", "off"] }],
     "popover": { "lines": [{ "field": "lastError", "title": "Last error" }, { "field": "monitorError", "title": "Changes" }] }
   },
   "power": {

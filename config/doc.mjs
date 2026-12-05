@@ -63,6 +63,7 @@ export const KEYS = {
   "wallpaper.transition": { allowed: '"none", "simple", "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any", "outer" or "random"', text: "awww's transition when switching (its --transition-type)." },
   "wallpaper.durationMs": { allowed: "0 to 10000", text: "How long the transition takes, in milliseconds." },
   "wallpaper.resize": { allowed: '"crop", "fit", "stretch" or "no"', text: "How awww fits the image to the screen: crop fills it, fit keeps the whole image, stretch ignores the aspect ratio, no leaves it as it is." },
+  "storage.enabled": { allowed: "true or false", text: "Run the in-shell UDisks2 storage monitor and mount/unlock UI. Set false when offloading removable mounts and LUKS unlock to pcmanfm-qt + udisksctl." },
   "storage.automount": { allowed: "true or false", text: "Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own." },
   "lock.transitionMaxMs": { allowed: "0–3000 (ms; outside values are clamped, with a notice)", text: "How long a skin's lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one." },
   "lock.fallback": { allowed: "a command (list of strings)", text: "The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service)." },
