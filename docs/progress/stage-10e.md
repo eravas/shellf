@@ -539,3 +539,21 @@ full list):
   It's not created here, because the live shell reads it.
 - **The compact-toggle button:** worth a host hook?
 - **The switcher:** when it should come back.
+
+## After the merge: the expansion blacked out the screen (the owner's report)
+
+Expanding any module blacked out the whole screen, and the collapse pulled the black back
+into the bar. Every skin did it, not only brut.
+- **Cause:** the bar's surface had no alpha channel. Its colour at creation was the solid
+  ground, so "transparent" (used while the window is wide) rendered black. Also, the colour
+  went back to the ground the moment the collapse ended, while the window was still full
+  width, which put one full-screen frame of the ground on screen.
+- **Fix** (`presentation/Bar.qml`): `surfaceFormat.opaque: false`, the window colour always
+  transparent, the ground always a strip the bar's thickness.
+- **Found with** a magenta window under the bar (`seeThrough`). Re-ran only the sections this
+  touches, at the owner's request (the full suite runs on promote): `seeThrough` 6/6;
+  `main`, `plain`, `skinSceneStub`, `inBarExpansion`, `shadowFramesEdge`, `brutBar`,
+  `brutExpand` pass; `inBarExpansion`'s "desktop beyond" check had relied on the black,
+  and now compares with the pixel before opening.
+- **Selectable sections:** every section in the full run is now in `SECTIONS`, so `ONLY=` can
+  select it (`plain`, `stage3b`, `missingTools` and `notificationsProbe` weren't).

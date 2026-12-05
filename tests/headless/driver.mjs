@@ -2186,6 +2186,8 @@ async function inBarExpansion() {
   await waitFor(() => /ready/.test(vp.out), 5000);
   const cycles = (d) => (popInfo(d).widthLog ?? []);
 
+  // What is under the bar's window far from the panel (the click recorder's window), before.
+  const under = shot("inbar-before", "HEADLESS-1").px(800, 400);
   // Open by a click on the region.
   const vol0 = reg(before.d, "volume"), net0 = reg(before.d, "network");
   const logBefore = (popInfo(before.d).widthLog ?? []).length;
@@ -2205,8 +2207,10 @@ async function inBarExpansion() {
   let img = shot("inbar-volume", "HEADLESS-1");
   const inPanel = img.px(200, Math.round(pi.panel.y + pi.panel.height / 2)), outside = img.px(800, 400);
   // (The headless desktop is black, so the black shadow can't show in pixels: its image state.)
-  check("in-bar: drawn — the look's surface in the panel, the desktop beyond; the 9-slice shadow loaded and shown", !near(inPanel, outside)
-    && pi.shadow.ready && pi.shadow.visible, JSON.stringify({ inPanel, outside, shadow: pi.shadow }));
+  // Beyond the panel the wide window is see-through: the same pixel as before it opened
+  // (Stage 10e; before, an opaque surface showed black there).
+  check("in-bar: drawn — the look's surface in the panel, what was under the bar beyond it unchanged; the 9-slice shadow loaded and shown",
+    near(outside, under) && pi.shadow.ready && pi.shadow.visible, JSON.stringify({ inPanel, outside, under, shadow: pi.shadow }));
   // Keyboard: the window took it (Exclusive); Up is the up role (+5).
   const pct = (x) => parseInt(x.volume.label, 10);
   const p0 = pct(d);
@@ -3741,7 +3745,50 @@ async function brutTray() {
   }
 }
 
-const SECTIONS = { brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+// ---- Stage 10e (the owner's report): an in-bar expansion widens the bar's window to the
+// whole output; everything outside the bar strip and the panel must stay see-through, from
+// the first frame of the open to the last of the close. A magenta window fills the screen
+// under the bar; the screen away from the panel must read magenta while opening, open and
+// closing.
+function colourWindow() {
+  const dir = join(OUT, "colour-window");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "shell.qml"), "import QtQuick\nimport Quickshell\nFloatingWindow { implicitWidth: 1280; implicitHeight: 720; color: \"#ff00ff\" }\n");
+  return spawn(QS, ["-p", dir], { stdio: "ignore", env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
+}
+async function seeThrough() {
+  const win = colourWindow();
+  try {
+    await sleep(2500);
+    const magenta = (px) => px[0] > 200 && px[1] < 60 && px[2] > 200;
+    for (const [skin, edge] of [["brut", "left"], ["brut", "right"], ["scene-stub-inbar", "left"]]) {
+      const s = new Shell(`see-through-${skin}-${edge}`, { appearance: { skin, motion: "full" }, bar: { edge } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+      await s.until((d) => d.skin.active === skin && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+      await sleep(800);
+      const far = edge === "left" ? [1100, 600] : [180, 600];
+      const rest = shot(`see-through-${skin}-${edge}-rest`, "HEADLESS-1").px(far[0], far[1]);
+      const seen = [];
+      ipc(s, "popover", "workspace", "HEADLESS-1");
+      for (let i = 0; i < 6; i++) { seen.push(["opening", shot(`see-through-${skin}-${edge}-o${i}`, "HEADLESS-1").px(far[0], far[1])]); await sleep(40); }
+      await s.until((d) => popInfo(d).phase === "open", 3000);
+      await sleep(500);
+      const pi = popInfo(s.dump());
+      const img = shot(`see-through-${skin}-${edge}-open`, "HEADLESS-1");
+      // Just beside the panel, and far from it.
+      const beside = edge === "left" ? [Math.round(pi.panel.x + pi.panel.width + 60), Math.round(pi.panel.y + 30)] : [Math.round(pi.panel.x - 60), Math.round(pi.panel.y + 30)];
+      seen.push(["open far", img.px(far[0], far[1])], ["open beside", img.px(beside[0], beside[1])]);
+      ipc(s, "popover", "workspace", "HEADLESS-1");
+      for (let i = 0; i < 6; i++) { seen.push(["closing", shot(`see-through-${skin}-${edge}-c${i}`, "HEADLESS-1").px(far[0], far[1])]); await sleep(30); }
+      await s.until((d) => popInfo(d).phase === undefined, 3000);
+      const bad = seen.filter(([, px]) => !magenta(px));
+      check(`expansion see-through (${skin}, ${edge}): the screen outside the bar and panel shows what is under it while opening, open and closing`,
+        magenta(rest) && bad.length === 0, JSON.stringify({ rest, seen: seen.map(([k, px]) => `${k}:${px.join(",")}`) }));
+      await s.quit();
+    }
+  } finally { win.kill(); }
+}
+
+const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
