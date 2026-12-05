@@ -3638,6 +3638,17 @@ async function brutDefault() {
   const p = new Shell("plain-named", { appearance: { skin: "plain" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   r = await p.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0, 8000);
   check("a config naming plain keeps plain", r.d?.skin.active === "plain", JSON.stringify(r.d?.skin.chain));
+  // A switch while running, both ways (the config reloads): no mix of two skins on the way
+  // (SkinHost.resolve: the manifest last), so no warnings and every view the new skin's.
+  p.writeConfig('{ "appearance": { "skin": "brut" } }');
+  r = await p.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && regionsOf(d).every((x) => x.mode === "skin"), 8000);
+  const toBrut = r.ms !== null && regionsOf(r.d).some((x) => x.view === "DockRow.qml");
+  p.writeConfig('{ "appearance": { "skin": "plain" } }');
+  r = await p.until((d) => d.skin.active === "plain" && regionsOf(d).length > 0, 8000);
+  const toPlain = r.ms !== null && !regionsOf(r.d).some((x) => x.view === "DockRow.qml");
+  const sw = p.badLogLines([]);
+  check("a skin switch while running, plain → brut → plain: each skin's own views, no warnings", toBrut && toPlain && sw.length === 0,
+    JSON.stringify({ toBrut, toPlain, warn: sw.slice(0, 3) }));
   await p.quit();
 
   let dir = brutCopy("brut-broken", (sk) => {
