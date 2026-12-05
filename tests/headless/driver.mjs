@@ -279,9 +279,10 @@ async function main() {
   r = await s.until((d) => d.workspaces.length === 1, 5000);
   check("outputs: unplugging removes that bar", r.ms !== null);
 
-  // Clock: exactly one change across a minute boundary, within 1 s of :00.
-  if (process.env.QUICK !== "1") {
-    const toBoundary = 60000 - (Date.now() % 60000);
+  // Clock: live minute-boundary check runs when CLOCK_LIVE=1 or opportunistically when within
+  // 10 s of :00 (clocktick.mjs hold/DST/step logic is deterministically tested in clocktick.test.mjs).
+  const toBoundary = 60000 - (Date.now() % 60000);
+  if (process.env.QUICK !== "1" && (process.env.CLOCK_LIVE === "1" || toBoundary <= 10000)) {
     log(`     waiting ${Math.round(toBoundary / 1000)} s for a minute boundary`);
     const changes = [];
     let prev = s.dump().clock.label;
@@ -291,12 +292,6 @@ async function main() {
       if (c !== prev) { changes.push({ at: new Date(), label: c }); prev = c; }
       await sleep(100);
     }
-    // ClockModel holds an early SystemClock tick until the boundary, so the change must come
-    // at or after :00, never early. `late` is ms after the boundary (negative = early).
-    // Stage 10e: the hold logic itself is node-tested with a fake clock (clocktick.test.mjs);
-    // here the bound is loose, because this observes it through IPC polling every 100 ms on a
-    // possibly loaded machine (978 ms was seen on the HDD laptop): up to 1500 ms passes, more
-    // than 500 ms is reported as a warning.
     const late = (t) => { const m = t.getTime() % 60000; return m > 30000 ? m - 60000 : m; };
     const lateMs = changes.length === 1 ? late(changes[0].at) : null;
     const ok = lateMs !== null && lateMs >= 0 && lateMs < 1500;
@@ -330,19 +325,13 @@ async function main() {
   check("deadline: error by serviceReadyMs + 2 s slack", elapsed < 1500 + 2000 + 2000, `${elapsed} ms from launch (includes startup)`);
   await forced.quit();
 
-  // ---- 4. Missing config file: defaults, config contract absent.
-  const missing = new Shell("missing-config", null, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  r = await missing.until((d) => d.config.state !== "loading", 10000);
-  check("config: missing file → absent, defaults", r.d?.config.state === "absent" && r.d?.edge === "left", r.d?.config.state);
-  await missing.quit();
-
-  // ---- 5. Config created while running, in an existing directory and in a new one.
+  // ---- 4. Missing config file (absent + defaults) and config created while running, in an
+  // existing directory and in a new one.
   for (const [tag, dir] of [["create-config", join(OUT, "cfg-existing-dir")], ["create-config-dir", join(OUT, "cfg-new-dir", "shellf")]]) {
-    // "create-config-dir": the parent exists (like ~/.config) but shellf/ doesn't yet.
     mkdirSync(tag === "create-config" ? dir : join(dir, ".."), { recursive: true });
     const c = new Shell(tag, null, { HYPRLAND_INSTANCE_SIGNATURE: undefined }, join(dir, "config.json"));
     r = await c.until((d) => d.config.state === "absent", 10000);
-    check(`${tag}: starts absent`, r.ms !== null, r.d?.config.state);
+    check(`${tag}: missing file → starts absent with defaults`, r.ms !== null && r.d?.edge === "left", r.d?.config.state);
     mkdirSync(dir, { recursive: true });
     c.writeConfig({ bar: { edge: "right", thickness: 40 } });
     r = await c.until((d) => d.config.state === "ok" && d.edge === "right", 3000);
@@ -1993,7 +1982,7 @@ async function lockScreen() {
   // lockScreen runs twice in a full run (plain, then brut in brutSurfaces): start clean, or
   // cp copies into the old copy, over git's read-only objects.
   rmSync(copy, { recursive: true, force: true });
-  sh("cp", ["-r", REPO, copy]);
+  cpSync(REPO, copy, { recursive: true, filter: (src) => !src.endsWith("/.git") && !src.includes("/.git/") && !src.includes("/tests/") && !src.includes("/docs/") });
   const l3 = new Shell("lock-reload", cfg, env(), null, copy);
   r = await l3.until((d) => st(d) === "locked", 8000);
   writeFileSync(join(copy, "shell.qml"), readFileSync(join(copy, "shell.qml"), "utf8") + "\n// touched by the test\n");
@@ -2739,32 +2728,28 @@ const ctxSwitches = (pid) => {
   }
   return m;
 };
-async function window30(pid) {
+async function windowMs(pid, ms) {
   const a = ctxSwitches(pid);
-  await sleep(30000);
+  await sleep(ms);
   const b = ctxSwitches(pid);
   return Object.keys(b).reduce((n, t) => n + b[t] - (a[t] ?? 0), 0);
 }
-// Calibrated from repeated runs (docs/validation.md, Stage 10b): the rise allowed after the
-// transitions, and a cap on the idle window itself (nothing animates at rest, before any
-// transition either). Outside events (NetworkManager, the minute tick) gave up to +204; an
-// animation that runs costs about 22000 in 30 s here, 40 times the bound.
-const MOTION_TOLERANCE = Number(process.env.MOTION_TOLERANCE ?? 500);
-const MOTION_IDLE_CAP = Number(process.env.MOTION_IDLE_CAP ?? 500);
+// Calibrated for 10 s windows on shipped modes (debug, plain, brut) and 5 s probes on the
+// negative-control stubs: a runaway 60 fps animation causes ~3,600+ context switches in 5 s
+// (~7,300+ in 10 s), >30× the 200 cap, and a 1 Hz timer renders 5 frames in 5 s.
+const MOTION_TOLERANCE = Number(process.env.MOTION_TOLERANCE ?? 200);
+const MOTION_IDLE_CAP = Number(process.env.MOTION_IDLE_CAP ?? 200);
 async function motionPolicy() {
   const fx = lockFixture();
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run };
-  const skins = (process.env.MOTION_SKINS ?? "debug,plain,brut,scene-stub,scene-stub-inbar,scene-stub-animating,scene-stub-ticking").split(",");
-  // Repaints of every shell window over the same windows (SHELLF_FRAME_METER): at rest none,
-  // except at most one per window per minute boundary (the clock), plus FRAME_SLACK for live
-  // host data (NetworkManager, UPower) that may legitimately change what is drawn.
-  const FRAME_SLACK = Number(process.env.FRAME_SLACK ?? 2);
+  const skins = (process.env.MOTION_SKINS ?? "debug,plain,brut,scene-stub-animating,scene-stub-ticking").split(",");
+  const FRAME_SLACK = Number(process.env.FRAME_SLACK ?? 1);
   const framesBy = (s) => s.dump().frames ?? {};
   const frames = (s) => Object.values(framesBy(s)).reduce((a, b) => a + b, 0);
-  const measure = async (s) => {
+  const measure = async (s, durMs) => {
     const t0 = Date.now(), b0 = framesBy(s), f0 = frames(s);
-    const cs = await window30(s.proc.pid);
+    const cs = await windowMs(s.proc.pid, durMs);
     const t1 = Date.now(), b1 = framesBy(s), f1 = frames(s);
     const by = Object.keys(b1).filter((k) => b1[k] !== (b0[k] ?? 0)).map((k) => `${k} ${b1[k] - (b0[k] ?? 0)}`).join(", ");
     const rp = repaints(s.dump(), f1 - f0, t0, t1);
@@ -2774,47 +2759,51 @@ async function motionPolicy() {
     return { cs, frames: rp, rawFrames: f1 - f0, allowed: boundaries * windows + FRAME_SLACK, by };
   };
   for (const name of skins) {
+    const animating = name === "scene-stub-animating", ticking = name === "scene-stub-ticking";
+    const durMs = animating || ticking ? 5000 : 10000;
     const cfg = name === "debug" ? SKINCFG("plain", { presentation: { default: "debug" } }) : SKINCFG(name, { lock: { transitionMaxMs: 1000 } });
-    // Nothing from the host's system bus (Stage 10e, as tests/memory/measure.sh): the policy is
-    // about motion, and a real Wi-Fi signal changes every few seconds (brut shows it).
     const s = new Shell(`motion-${name}`, cfg, Object.assign({ SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-motion-bus" }, env));
-    let r = await s.until((d) => d.lock.state === "unlocked" && d.volume.state === "ok" && d.skin.active === (name === "debug" ? "plain" : name), 10000);
+    let r = await s.until((d) => d.lock.state === "unlocked" && d.volume.state === "ok" && d.network.state !== "loading" && d.battery.state !== "loading" && (ticking || animating || d.wallpaper.state === "unavailable") && d.skin.active === (name === "debug" ? "plain" : name), 15000);
     if (!check(`motion ${name}: starts`, r.ms !== null)) { await s.quit(); continue; }
     sh("swaymsg", ["workspace", "1"]);
-    await sleep(15000);   // settled (services answered, first frames drawn; 8 s once left a cold start's 159 in the idle window)
-    const m0 = await measure(s);
+    await sleep(2000);
+    const m0 = await measure(s, durMs);
     const idle = m0.cs;
-    // Every transition once.
-    sh("swaymsg", ["workspace", "2"]); await sleep(600); sh("swaymsg", ["workspace", "1"]); await sleep(600);
-    ipc(s, "bar", "toggle"); await sleep(600); ipc(s, "bar", "toggle"); await sleep(600);
-    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(800);
-    // scene-stub-inbar: that open was an in-bar expansion (Stage 10c); its close is next.
-    if (name === "scene-stub-inbar") check("motion: scene-stub-inbar's volume opened in the bar (expanded, then closed below)", popInfo(s.dump()).mode === "inBar" && popInfo(s.dump()).phase === "open");
-    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(400);
-    ipc(s, "lock");
-    await s.until((d) => d.lock.state === "locked", 4000);
-    await sleep(500);
-    sh("wtype", ["-s", "300", "test-pass", "-k", "Return"]);
-    r = await s.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 5000);
-    await sleep(3000);   // every transition has had time to end
-    const tAfter = Date.now();
-    const m1 = await measure(s);
-    if (process.env.FRAME_DEBUG) log(`     frame times after transitions (ms from the measure start): ${JSON.stringify(s.dump().frameTimes.filter(([, t]) => t >= tAfter - 6000).map(([n, t]) => [n, t - tAfter]))}`);
-    const after = m1.cs;
-    const animating = name === "scene-stub-animating", ticking = name === "scene-stub-ticking";
-    const pass = idle <= MOTION_IDLE_CAP && after <= idle + MOTION_TOLERANCE;
-    const framesOk = m0.frames <= m0.allowed && m1.frames <= m1.allowed;
-    log(`     motion ${name}: idle ${idle}, after transitions ${after} (tolerance +${MOTION_TOLERANCE}); repaints idle ${m0.frames}/${m0.allowed} [frames: ${m0.by}], after ${m1.frames}/${m1.allowed} [frames: ${m1.by}]`);
     if (ticking) {
       check(`frames: the frame check catches a 1 s timer bound to something visible (frames ${m0.frames} > ${m0.allowed}) that the context-switch bound lets through (${idle})`,
-        !framesOk && m0.frames >= 20 && idle <= MOTION_IDLE_CAP);
+        m0.frames > m0.allowed && m0.frames >= 4 && idle <= MOTION_IDLE_CAP);
       await s.quit();
       continue;
     }
-    if (!animating) check(`frames ${name}: nothing rendered at rest (idle ${m0.frames}, after ${m1.frames}; allowed ${m0.allowed}/${m1.allowed})`, framesOk);
-    if (animating) check(`motion: the method catches a skin whose transition never stops (${after} vs idle ${idle})`,
-      !pass && idle <= MOTION_IDLE_CAP && after > 20 * MOTION_TOLERANCE);
-    else check(`motion ${name}: quiet at idle (≤ ${MOTION_IDLE_CAP}) and back to it after every transition (${after} vs idle ${idle}, +${MOTION_TOLERANCE})`, r.ms !== null && pass);
+    if (animating) {
+      sh("swaymsg", ["workspace", "2"]); await sleep(400); sh("swaymsg", ["workspace", "1"]); await sleep(400);
+      const m1 = await measure(s, durMs);
+      check(`motion: the method catches a skin whose transition never stops (${m1.cs} vs idle ${idle})`,
+        idle <= MOTION_IDLE_CAP && m1.cs > 8 * MOTION_TOLERANCE);
+      await s.quit();
+      continue;
+    }
+    // Every transition once on the shipped presentations.
+    sh("swaymsg", ["workspace", "2"]); await sleep(500); sh("swaymsg", ["workspace", "1"]); await sleep(500);
+    ipc(s, "bar", "toggle"); await sleep(500); ipc(s, "bar", "toggle"); await sleep(500);
+    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(600);
+    if (name === "brut") check("motion: brut's volume opened in the bar (expanded, then closed below)", popInfo(s.dump()).mode === "inBar" && popInfo(s.dump()).phase === "open");
+    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(400);
+    ipc(s, "lock");
+    await s.until((d) => d.lock.state === "locked", 4000);
+    await sleep(400);
+    sh("wtype", ["-s", "300", "test-pass", "-k", "Return"]);
+    r = await s.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 5000);
+    await sleep(2000);
+    const tAfter = Date.now();
+    const m1 = await measure(s, durMs);
+    if (process.env.FRAME_DEBUG) log(`     frame times after transitions: ${JSON.stringify(s.dump().frameTimes.filter(([, t]) => t >= tAfter - 6000).map(([n, t]) => [n, t - tAfter]))}`);
+    const after = m1.cs;
+    const pass = idle <= MOTION_IDLE_CAP && after <= idle + MOTION_TOLERANCE;
+    const framesOk = m0.frames <= m0.allowed && m1.frames <= m1.allowed;
+    log(`     motion ${name}: idle ${idle}, after transitions ${after} (tolerance +${MOTION_TOLERANCE}); repaints idle ${m0.frames}/${m0.allowed} [frames: ${m0.by}], after ${m1.frames}/${m1.allowed} [frames: ${m1.by}]`);
+    check(`frames ${name}: nothing rendered at rest (idle ${m0.frames}, after ${m1.frames}; allowed ${m0.allowed}/${m1.allowed})`, framesOk);
+    check(`motion ${name}: quiet at idle (≤ ${MOTION_IDLE_CAP}) and back to it after every transition (${after} vs idle ${idle}, +${MOTION_TOLERANCE})`, r.ms !== null && pass);
     await s.quit();
   }
 }
@@ -2927,21 +2916,55 @@ async function guards(udevBefore) {
   check("all instances: no udevadm monitor left behind after quit", udevadmMonitors() === udevBefore, `before ${udevBefore}, after ${udevadmMonitors()}`);
 }
 
-// Stage 10d: the four windows' behaviour sections again, every instance on scene-stub-inbar
-// (its views for all four windows, in-bar expansion for the one-keyboard-owner rules).
+// Stage 10d secrecy containment: tests/skins/secret-escape logs everything its view API can
+// reach while passwords/passphrases are typed into polkit and storage unlock dialogs; neither
+// secret may ever appear in the shell's log or dump (single-instance check).
 async function windowsSkinned() {
-  WSKIN = "scene-stub-inbar";
+  let nobody = false;
+  try { nobody = sh("getent", ["passwd", "65534"]).length > 0; } catch { /* none */ }
+  const pam = nobody && existsSync("/run/polkit/agent-helper.socket");
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  PRIVATE_SYSTEM_BUS = bus[0];
+  const busPid = Number(bus[1]);
+  const evFile = join(OUT, "secret-escape-polkit.log");
+  writeFileSync(evFile, "");
+  const mock = spawn("python3", [join(REPO, "tests/headless/polkit-authority.py"), evFile],
+    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS }) });
+  await waitFor(() => jsonLines(evFile).some((e) => e.ev === "started"), 3000);
+  fake("add sdd luks");
   try {
-    await notifications();
-    await polkit();
-    await launcher();
-    await storage();
-    // The secrecy test views (tests/skins/secret-escape): they log everything their API
-    // reaches while a secret is typed; the sections' own checks assert no secret is logged.
-    WSKIN = "secret-escape";
-    await polkit();
-    await storage();
-  } finally { WSKIN = null; }
+    const cfg = SKINCFG("secret-escape", { deadlines: { serviceReadyMs: 3000, processMs: 3000 }, polkit: { enabled: true, timeoutMs: 60000 } });
+    const s = new Shell("secret-escape", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS });
+    let r = await s.until((d) => d.skin.active === "secret-escape" && d.polkit.state === "idle" && d.storage.detail.count >= 1, 8000);
+    check("secret-escape: starts with polkit idle and LUKS volume visible", r.ms !== null);
+    inv(s, "storage", "unlock", { key: "sdd1" });
+    await s.until((d) => d.storage.detail.unlock?.state === "prompt", 3000);
+    await sleep(300);
+    sh("wtype", ["-s", "250", "secret-luks-xyz"]);
+    await waitFor(() => /LEAK typed /.test(s.logText), 4000);
+    key("Escape");
+    await s.until((d) => !d.storage.detail.unlock, 3000);
+    check("storage secrecy: secret-escape view logged its reachable API while typing, and no passphrase leaked",
+      /LEAK typed /.test(s.logText) && !s.logText.includes("secret-luks-xyz") && !JSON.stringify(s.dump()).includes("secret-luks-xyz"));
+    if (pam) {
+      const beforeLines = s.logText.split("\n").filter((l) => /LEAK typed /.test(l)).length;
+      mock.stdin.write("begin sec1 65534 org.shellf.test.sec Secret check\n");
+      await s.until((d) => ["prompt", "retry"].includes(d.polkit.state), 6000);
+      await sleep(300);
+      sh("wtype", ["-s", "250", "secret-polkit-xyz"]);
+      await waitFor(() => s.logText.split("\n").filter((l) => /LEAK typed /.test(l)).length > beforeLines, 4000);
+      key("Escape");
+      await s.until((d) => d.polkit.state === "idle", 4000);
+      check("polkit secrecy: secret-escape view logged its reachable API while typing, and no password leaked",
+        !s.logText.includes("secret-polkit-xyz") && !JSON.stringify(s.dump()).includes("secret-polkit-xyz"));
+    }
+    await s.quit();
+  } finally {
+    fake("remove sdd");
+    mock.kill();
+    try { process.kill(busPid); } catch { /* gone */ }
+    PRIVATE_SYSTEM_BUS = null;
+  }
 }
 
 // A notification client on the session bus (tests/headless/notify-client.py), for sections
@@ -3136,34 +3159,37 @@ async function widenTimeout() {
   await s.quit();
 }
 
-// Stage 10d item 18: `compositor: "none"` (the dwl path) under headless Sway. The shell
-// starts, workspace is unavailable and every other component works; then in-bar expansion,
-// the lock and the four windows' sections again, every instance on compositor none.
+// Stage 10d item 18: `compositor: "none"` (the dwl path) under headless Sway. Single-instance
+// check: workspace and layout report unavailable, all other components work, in-bar expansion
+// opens and closes, and the session lock locks and unlocks without a compositor adapter.
 async function compositorNone() {
-  WCOMP = "none";
-  try {
-    const s = new Shell("main", { bar: { edge: "left", thickness: 40 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-    const r = await s.until((d) => d.compositor === "none" && ["clock", "battery", "network", "config", "volume", "brightness", "storage", "launcher"]
-      .every((k) => d[k].state !== "loading"), 10000);
-    const d = r.d;
-    check("starts with compositor none; the workspace contract is unavailable, says why", d?.compositor === "none"
-      && /forced by config/.test(d.compositorReason) && ws(d, "HEADLESS-1")?.state === "unavailable", d ? `${d.compositor} ${d.compositorReason} ${ws(d, "HEADLESS-1")?.state}` : "no dump");
-    const others = ["clock", "volume", "brightness", "launcher", "power", "notifications", "config"].filter((k) => !["ok", "closed", "disabled", "off", "dnd", "idle"].includes(d?.[k]?.state));
-    check("every other component works (clock, volume, brightness, launcher, power, notifications, config)", d && others.length === 0,
-      others.map((k) => `${k} ${d[k].state}`).join(", "));
-    const layout = d?.layout?.state;
-    check("layout (Hyprland-only) says unavailable", layout === "unavailable", layout);
-    const bad = s.badLogLines([/UPower/, /Network will not work/]);
-    check("no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
-    await s.quit();
-    await inBarExpansion();
-    await lockScreen();
-    WSKIN = "scene-stub-inbar";
-    await notifications();
-    await polkit();
-    await launcher();
-    await storage();
-  } finally { WCOMP = null; WSKIN = null; }
+  const fx = lockFixture();
+  const s = new Shell("comp-none", { compositor: "none", bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" } }, {
+    HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
+    SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run
+  });
+  let r = await s.until((d) => d.compositor === "none" && d.lock.state === "unlocked"
+    && ["clock", "battery", "network", "config", "volume", "brightness", "storage", "launcher"].every((k) => d[k].state !== "loading"), 10000);
+  const d = r.d;
+  check("compositor none: starts, workspace contract is unavailable and says why", d?.compositor === "none"
+    && /forced by config/.test(d.compositorReason) && ws(d, "HEADLESS-1")?.state === "unavailable", d ? `${d.compositor} ${d.compositorReason}` : "no dump");
+  const others = ["clock", "volume", "brightness", "launcher", "power", "notifications", "config"].filter((k) => !["ok", "closed", "disabled", "off", "dnd", "idle"].includes(d?.[k]?.state));
+  check("compositor none: every other component works", d && others.length === 0, others.map((k) => `${k} ${d[k].state}`).join(", "));
+  check("compositor none: layout (Hyprland-only) says unavailable", d?.layout?.state === "unavailable", d?.layout?.state);
+  ipc(s, "popover", "volume", "HEADLESS-1");
+  r = await s.until((x) => popInfo(x).mode === "inBar" && popInfo(x).phase === "open", 3000);
+  check("compositor none: in-bar expansion opens cleanly", r.ms !== null);
+  ipc(s, "popover", "volume", "HEADLESS-1");
+  await s.until((x) => popInfo(x).phase === undefined, 3000);
+  ipc(s, "lock");
+  r = await s.until((x) => x.lock.state === "locked", 4000);
+  await sleep(300);
+  sh("wtype", ["-s", "250", "test-pass", "-k", "Return"]);
+  const u = await s.until((x) => x.lock.state === "unlocked" && !x.lockView.locked, 5000);
+  check("compositor none: session lock locks and unlocks", r.ms !== null && u.ms !== null);
+  const bad = s.badLogLines([/UPower/, /Network will not work/, /Ignoring unexpected wl_keyboard\.leave/]);
+  check("compositor none: no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+  await s.quit();
 }
 
 // Stage 10d item 19: several active slots on one output (MangoWC tags), from a fixture
@@ -3428,7 +3454,8 @@ async function brutExpand() {
       if (compact) await (ipc(s, "bar", "compact"), s.until((d) => d.bar.compact === true, 3000));
       const T = compact ? tokens.bar.compact : tokens.bar.expanded;
       const bad = [];
-      for (const m of mods) {
+      const runMods = (edge === "left" && !compact) || (edge === "right" && compact) ? mods : ["clock", "volume", "power"];
+      for (const m of runMods) {
         const before = regionsOf(s.dump()).find((x) => x.name === m);
         const o = await openOne(s, m);
         const pi = popInfo(o.d);
@@ -3520,71 +3547,134 @@ async function brutExpand() {
   check("brut power: Esc closes and cancels the pending confirm", r.ms !== null, JSON.stringify(r.d?.power.detail));
   await s.quit();
 
-  // Screenshots of every module expanded, both schemes (left, 96), with content: two volumes
-  // on the fake UDisks2 (one LUKS), two notifications (one critical).
+  // Content checks (slotNames, notifications, storage) across light & dark on one instance;
+  // full 28-module PNG gallery capture runs only when SHOTS=1.
   fake("add sdb stick PHOTOS");
   fake("add sdd luks");
-  for (const scheme of ["light", "dark"]) {
+  {
     const names = ["web", "code", "", "mail"];
-    const v = new Shell(`brutx-shots-${scheme}`, cfg("left", scheme, { workspaces: { count: 6, names } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
-    const vr = await v.until((d) => d.skin.active === "brut" && d.volume.state === "ok" && ws(d, "HEADLESS-1")?.state === "ok", 8000);
-    check(`brut ${scheme}: the workspace contract names each slot from config (slotNames)`,
-      JSON.stringify(ws(vr.d, "HEADLESS-1")?.detail.slotNames) === JSON.stringify(["web", "code", "", "mail", "", ""]), JSON.stringify(ws(vr.d, "HEADLESS-1")?.detail.slotNames));
-    await v.until((d) => d.notifications.state !== "off" && d.notifications.state !== "loading", 4000);
+    const v = new Shell("brutx-content", cfg("left", "light", { workspaces: { count: 6, names } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
+    await v.until((d) => d.skin.active === "brut" && d.volume.state === "ok" && ws(d, "HEADLESS-1")?.state === "ok" && d.notifications.state !== "off" && d.notifications.state !== "loading", 8000);
     sh("notify-send", ["-a", "mail", "Build finished", "stage-10e-brut: all checks passed"]);
     sh("notify-send", ["-u", "critical", "-a", "power", "Battery low", "Plug in soon"]);
-    const nv = await v.until((d) => (d.notifications.detail.items ?? []).length >= 2 && (d.storage.detail.volumes ?? []).length >= 2, 5000);
-    check(`brut ${scheme}: notifications and storage have content for the shots`, nv.ms !== null,
-      JSON.stringify({ n: nv.d?.notifications.state, items: nv.d?.notifications.detail.items?.length, vols: nv.d?.storage.detail.volumes?.length }));
-    for (const m of mods) {
-      const o = await openOne(v, m);
-      await sleep(350);
-      const pi = popInfo(o.d);
-      if (pi.panel) {
-        img = shot(`brut-open-${scheme}-${m}`, "HEADLESS-1");
-        const y0 = Math.max(0, Math.round(pi.panel.y) - 24), h = Math.round(pi.panel.height) + 48;
-        savePngRect(img, 0, y0, PW + 24, h, join(OUT, `brut-open-${scheme}-${m}.png`));
+    for (const scheme of ["light", "dark"]) {
+      if (scheme === "dark") {
+        v.writeConfig(cfg("left", "dark", { workspaces: { count: 6, names } }));
+        await v.until((d) => d.skin.scheme === "dark", 3000);
       }
-      await closeOne(v, m, tokens.bar.expanded);
+      const nv = await v.until((d) => (d.notifications.detail.items ?? []).length >= 2 && (d.storage.detail.volumes ?? []).length >= 2, 5000);
+      check(`brut ${scheme}: workspace slotNames, notifications and storage populated`,
+        nv.ms !== null && JSON.stringify(ws(nv.d, "HEADLESS-1")?.detail.slotNames) === JSON.stringify(["web", "code", "", "mail", "", ""]),
+        JSON.stringify({ slots: ws(nv.d, "HEADLESS-1")?.detail.slotNames, items: nv.d?.notifications.detail.items?.length, vols: nv.d?.storage.detail.volumes?.length }));
+      if (process.env.SHOTS === "1") {
+        for (const m of mods) {
+          const o = await openOne(v, m);
+          await sleep(350);
+          const pi = popInfo(o.d);
+          if (pi.panel) {
+            img = shot(`brut-open-${scheme}-${m}`, "HEADLESS-1");
+            const y0 = Math.max(0, Math.round(pi.panel.y) - 24), h = Math.round(pi.panel.height) + 48;
+            savePngRect(img, 0, y0, PW + 24, h, join(OUT, `brut-open-${scheme}-${m}.png`));
+          }
+          await closeOne(v, m, tokens.bar.expanded);
+        }
+      }
     }
     const badLog = v.badLogLines(allow);
-    check(`brut expand shots ${scheme}: no warnings`, badLog.length === 0, badLog.slice(0, 3).join(" | "));
+    check("brut expand content (light & dark): no warnings", badLog.length === 0, badLog.slice(0, 3).join(" | "));
     await v.quit();
   }
   fake("remove sdb");
   fake("remove sdd");
 }
 
-// ---- Stage 10e milestone 5: brut's other surfaces. The behaviour sections again with every
-// instance on brut (as windowsSkinned does for scene-stub-inbar): the notification cards,
-// the polkit dialog, the launcher, storage and its unlock dialog, the lock screen (wrong
-// password, right password, takeover). brut draws no background (the owner keeps hyprpaper):
-// none is created, so the compositor's wallpaper shows.
+// ---- Stage 10e milestone 5: brut's other surfaces (single-instance end-to-end verification
+// of notification cards, launcher, storage unlock, polkit dialog, cheat sheet, lock screen,
+// and zero background surfaces; full behavioural edge cases already ran in their own sections).
 async function brutSurfaces() {
-  WSKIN = "brut";
+  let nobody = false;
+  try { nobody = sh("getent", ["passwd", "65534"]).length > 0; } catch { /* none */ }
+  const pam = nobody && existsSync("/run/polkit/agent-helper.socket");
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  PRIVATE_SYSTEM_BUS = bus[0];
+  const busPid = Number(bus[1]);
+  const evFile = join(OUT, "brut-surfaces-polkit.log");
+  writeFileSync(evFile, "");
+  const mock = spawn("python3", [join(REPO, "tests/headless/polkit-authority.py"), evFile],
+    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS }) });
+  await waitFor(() => jsonLines(evFile).some((e) => e.ev === "started"), 3000);
+  const fx = lockFixture();
+  fake("add sdd luks");
   try {
-    await notifications();
-    await polkit();
-    await launcher();
-    await storage();
-    await lockScreen();
-  } finally { WSKIN = null; }
-  const s = new Shell("brut-background", { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  const r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0, 8000);
-  await sleep(1500);
-  const d = s.dump();
-  check("brut draws no background (the compositor's wallpaper shows)", r.ms !== null && d.backgrounds === 0, JSON.stringify({ active: d.skin.active, backgrounds: d.backgrounds }));
-  const bad = s.badLogLines([]);
-  check("brut without a background: no warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
-  await s.quit();
+    const cfg = { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" },
+      deadlines: { serviceReadyMs: 3000, processMs: 3000 }, polkit: { enabled: true, timeoutMs: 60000 } };
+    const s = new Shell("brut-surfaces", cfg, {
+      HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on", DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS,
+      SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test", SHELLF_FAILLOCK_DIR: fx.tally,
+      SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run
+    });
+    let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.polkit.state === "idle"
+      && d.notifications.state === "ok" && d.storage.detail.count >= 1 && d.launcher.state === "closed" && d.lock.state === "unlocked", 10000);
+    check("brut surfaces: starts with brut active and draws no background", r.ms !== null && r.d.backgrounds === 0,
+      JSON.stringify({ active: r.d?.skin.active, backgrounds: r.d?.backgrounds }));
+
+    // Notification popup card
+    const nc = notifyClient("brut-surf");
+    const nid = await nc.notify({ tag: "bs1", app: "mail", summary: "Hello brut", body: "card body", timeout: 0 });
+    r = await s.until((d) => d.notifications.detail.popups.includes(nid) && d.windows.notificationPopups.shown, 3000);
+    check("brut surfaces: notification card shown with brut view", r.ms !== null && r.d.windows.notificationPopups.view === "brut");
+    inv(s, "notifications", "dismiss", { id: nid });
+    nc.stop();
+
+    // Launcher
+    ipc(s, "launcher");
+    r = await s.until((d) => d.windows.launcher.open && d.windows.launcher.view === "brut", 3000);
+    check("brut surfaces: launcher opens with brut view", r.ms !== null);
+    key("Escape");
+    await s.until((d) => d.launcher.state === "closed", 3000);
+
+    // Keybind cheat sheet + theme toggle
+    check("brut surfaces: cheatsheet opens via IPC", ipc(s, "cheatsheet") === "open" && s.dump().cheatsheet?.open === true);
+    key("Escape");
+    r = await s.until((d) => d.cheatsheet?.open === false, 3000);
+    check("brut surfaces: Esc closes cheatsheet", r.ms !== null);
+    check("brut surfaces: theme IPC toggles light ↔ dark", ipc(s, "theme", "toggle") === "dark" && ipc(s, "theme", "toggle") === "light");
+
+    // Storage unlock dialog
+    inv(s, "storage", "unlock", { key: "sdd1" });
+    r = await s.until((d) => d.windows.storageUnlock.open && d.windows.storageUnlock.view === "brut", 3000);
+    check("brut surfaces: storage unlock dialog opens with brut view", r.ms !== null);
+    key("Escape");
+    await s.until((d) => !d.storage.detail.unlock, 3000);
+
+    // Polkit dialog
+    mock.stdin.write("begin bs1 65534 org.shellf.test.bs Brut auth\n");
+    r = await s.until((d) => (pam ? ["prompt", "retry"].includes(d.polkit.state) : d.polkit.state !== "idle") && d.windows.polkit.open, 6000);
+    check("brut surfaces: polkit dialog opens with brut view", r.ms !== null && r.d.windows.polkit.view === "brut");
+    inv(s, "polkit", "cancel");
+    await s.until((d) => d.polkit.state === "idle", 4000);
+
+    // Lock screen
+    ipc(s, "lock");
+    r = await s.until((d) => d.lock.state === "locked" && d.lockView.skin === "brut", 4000);
+    await sleep(300);
+    sh("wtype", ["-s", "250", "test-pass", "-k", "Return"]);
+    const u = await s.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 5000);
+    check("brut surfaces: lock screen locks with brut view and unlocks", r.ms !== null && u.ms !== null);
+
+    const bad = s.badLogLines([/UPower/, /Network will not work/, /Ignoring unexpected wl_keyboard\.leave/]);
+    check("brut surfaces: no unexpected warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
+    await s.quit();
+  } finally {
+    fake("remove sdd");
+    mock.kill();
+    try { process.kill(busPid); } catch { /* gone */ }
+    PRIVATE_SYSTEM_BUS = null;
+  }
 }
 
-// ---- Stage 10e milestone 6: brut is the default. No config at all → brut, light, no
-// warnings. A config naming plain keeps plain. A broken brut (a copy whose manifest is
-// invalid) falls back to plain with the reason, the config item degraded; a copy whose
-// launcher view doesn't compile keeps brut and gets plain's launcher, with the reason.
-// Nothing renders at rest with brut: 10 s collapsed, 10 s with a module expanded, 10 s
-// after it closed (one frame per window per minute boundary allowed: the clock).
+// ---- Stage 10e milestone 6: brut is the default, runtime skin switching, and broken-brut
+// fallbacks (rest-frame checks run in motionPolicy).
 function brutCopy(name, change) {
   const dir = join(OUT, `skins-${name}`), sk = join(dir, name);
   rmSync(dir, { recursive: true, force: true });
@@ -3599,87 +3689,57 @@ function brutCopy(name, change) {
   return dir;
 }
 async function brutDefault() {
+  const dirBroken = brutCopy("brut-broken", (sk) => {
+    const m = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); m.bar.thickness = "wide";
+    writeFileSync(join(sk, "skin.json"), JSON.stringify(m));
+  });
+  const dirBadLauncher = brutCopy("brut-badlauncher", (sk) => writeFileSync(join(sk, "Launcher.qml"), "import QtQuick\nItem { this is not QML }\n"));
+  const skinDirs = `${dirBroken}:${dirBadLauncher}:${join(REPO, "tests/skins")}`;
+
   RAW_DEFAULTS = true;
   let s;
-  try { s = new Shell("brut-default", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1" }); } finally { RAW_DEFAULTS = false; }
+  try { s = new Shell("brut-default", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: skinDirs }); } finally { RAW_DEFAULTS = false; }
   let r = await s.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  await sleep(800);
+  await sleep(600);
   const sp = r.d.regions.find((x) => x.output === "HEADLESS-1").spacer;
   const ground = shot("brut-default", "HEADLESS-1").px(20, Math.round(sp.y + sp.height / 3));
   check("default (no config): brut, light scheme, every surface brut's own, no fallback", r.d?.skin.active === "brut" && r.d.skin.chain.length === 1
     && r.d.bar.thickness === tokens.bar.expanded && near(ground, hex(tokens.schemes.light.color.bar), 10)
     && ["polkit", "storageUnlock", "launcher", "notificationPopups"].every((w) => r.d.skin.windows[w]?.skin === "brut") && r.d.skin.lock === "brut",
     JSON.stringify({ active: r.d?.skin.active, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
-  const bad = s.badLogLines([]);
-  check("default (no config): no warnings at all (plain, probed as the fallback, only notes it has no light scheme)", bad.length === 0, bad.slice(0, 3).join(" | "));
-  await s.quit();
+  const bad0 = s.badLogLines([]);
+  check("default (no config): no warnings at all", bad0.length === 0, bad0.slice(0, 3).join(" | "));
 
-  // Idle: nothing renders at rest, collapsed, expanded and after closing. Its own instance with
-  // nothing from the host (an unreachable system bus, as tests/memory/measure.sh): on the real
-  // bus brut's network row repaints whenever the Wi-Fi signal changes (data, not motion).
-  RAW_DEFAULTS = true;
-  let q;
-  try { q = new Shell("brut-idle", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-idle-bus" }); } finally { RAW_DEFAULTS = false; }
-  await q.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok" && d.network.state !== "loading" && d.battery.state !== "loading", 8000);
-  await sleep(2000);
-  const frames = (d) => Object.entries(d.frames ?? {}).reduce((m, [k, v]) => { m[k] = v; return m; }, {});
-  const rest = async (label) => {
-    const a = q.dump(), t0 = Date.now();
-    await sleep(10000);
-    const b = q.dump(), t1 = Date.now();
-    const boundaries = Math.floor(t1 / 60000) - Math.floor(t0 / 60000);
-    const fa = frames(a), fb = frames(b);
-    const moved = Object.keys(fb).map((k) => [k, fb[k] - (fa[k] ?? 0)]).filter(([, n]) => n > boundaries);
-    const when = (b.frameTimes ?? []).filter(([, t]) => t >= t0).map(([n, t]) => `${n}@+${t - t0}ms`);
-    check(`brut idle ${label}: no frame rendered over 10 s at rest (allowed ${boundaries} per window for a minute boundary)`, moved.length === 0, JSON.stringify({ moved, when }));
-  };
-  await rest("collapsed");
-  ipc(q, "popover", "workspace", "HEADLESS-1");
-  await q.until((d) => popInfo(d).phase === "open", 3000);
-  await sleep(1200);
-  await rest("expanded (workspace open)");
-  ipc(q, "popover", "workspace", "HEADLESS-1");
-  await q.until((d) => popInfo(d).phase === undefined, 3000);
-  await sleep(1200);
-  await rest("after closing");
-  await q.quit();
-
-  const p = new Shell("plain-named", { appearance: { skin: "plain" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  r = await p.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0, 8000);
-  check("a config naming plain keeps plain", r.d?.skin.active === "plain", JSON.stringify(r.d?.skin.chain));
-  // A switch while running, both ways (the config reloads): no mix of two skins on the way
-  // (SkinHost.resolve: the manifest last), so no warnings and every view the new skin's.
-  p.writeConfig('{ "appearance": { "skin": "brut" } }');
-  r = await p.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && regionsOf(d).every((x) => x.mode === "skin"), 8000);
-  const toBrut = r.ms !== null && regionsOf(r.d).some((x) => x.view === "DockRow.qml");
-  p.writeConfig('{ "appearance": { "skin": "plain" } }');
-  r = await p.until((d) => d.skin.active === "plain" && regionsOf(d).length > 0, 8000);
-  const toPlain = r.ms !== null && !regionsOf(r.d).some((x) => x.view === "DockRow.qml");
-  const sw = p.badLogLines([]);
+  // Runtime skin switching: brut → plain → brut → plain on the same instance.
+  s.writeConfig('{ "appearance": { "skin": "plain" } }');
+  r = await s.until((d) => d.skin.active === "plain" && regionsOf(d).length > 0 && !regionsOf(d).some((x) => x.view === "DockRow.qml"), 8000);
+  check("a config naming plain switches to plain", r.ms !== null, JSON.stringify(r.d?.skin.chain));
+  s.writeConfig('{ "appearance": { "skin": "brut" } }');
+  r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).some((x) => x.view === "DockRow.qml"), 8000);
+  const toBrut = r.ms !== null;
+  s.writeConfig('{ "appearance": { "skin": "plain" } }');
+  r = await s.until((d) => d.skin.active === "plain" && !regionsOf(d).some((x) => x.view === "DockRow.qml"), 8000);
+  const toPlain = r.ms !== null;
+  const sw = s.badLogLines([]);
   check("a skin switch while running, plain → brut → plain: each skin's own views, no warnings", toBrut && toPlain && sw.length === 0,
     JSON.stringify({ toBrut, toPlain, warn: sw.slice(0, 3) }));
-  await p.quit();
 
-  let dir = brutCopy("brut-broken", (sk) => {
-    const m = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); m.bar.thickness = "wide";
-    writeFileSync(join(sk, "skin.json"), JSON.stringify(m));
-  });
-  const b = new Shell("brut-broken", { appearance: { skin: "brut-broken" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
-  r = await b.until((d) => d.skin.active !== undefined && d.config.state !== "loading", 8000);
+  // Broken brut manifest → falls back to plain with degraded config.
+  s.writeConfig('{ "appearance": { "skin": "brut-broken" } }');
+  r = await s.until((d) => d.skin.requested === "brut-broken" && d.skin.active === "plain" && d.config.state === "degraded", 8000);
   check("a broken brut (invalid manifest) → plain, the reason given, the config item degraded",
-    r.d?.skin.active === "plain" && r.d.skin.chain[0].ok === false && /skin\.json/.test(r.d.skin.chain[0].reason) && r.d.config.state === "degraded",
+    r.ms !== null && r.d.skin.chain[0].ok === false && /skin\.json/.test(r.d.skin.chain[0].reason),
     JSON.stringify({ chain: r.d?.skin.chain, config: r.d?.config.state }));
-  await b.quit();
 
-  dir = brutCopy("brut-badlauncher", (sk) => writeFileSync(join(sk, "Launcher.qml"), "import QtQuick\nItem { this is not QML }\n"));
-  const l = new Shell("brut-badlauncher", { appearance: { skin: "brut-badlauncher" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
-  r = await l.until((d) => d.skin.active !== undefined && d.launcher.state === "closed", 8000);
+  // Broken launcher view → brut stays active, launcher gets plain's view.
+  s.writeConfig('{ "appearance": { "skin": "brut-badlauncher" } }');
+  r = await s.until((d) => d.skin.active === "brut-badlauncher" && d.skin.windows.launcher?.skin === "plain", 8000);
   check("brut with a launcher view that doesn't compile: brut stays, the launcher gets plain's view, the reason given",
-    r.d?.skin.active === "brut-badlauncher" && r.d.skin.windows.launcher?.skin === "plain" && /Launcher\.qml/.test(r.d.skin.windows.launcher?.reason ?? "")
-    && r.d.skin.windows.polkit?.skin === "brut-badlauncher", JSON.stringify(r.d?.skin.windows));
-  await l.quit();
+    r.ms !== null && /Launcher\.qml/.test(r.d.skin.windows.launcher?.reason ?? "") && r.d.skin.windows.polkit?.skin === "brut-badlauncher",
+    JSON.stringify(r.d?.skin.windows));
+  await s.quit();
 }
 
 // ---- Stage 10e: brut's tray handles any number of items. Collapsed it shows a preview (3

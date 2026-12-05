@@ -8,8 +8,9 @@ import Quickshell.Wayland
 import "keybinds.mjs" as KB
 
 // Keybind cheat sheet overlay (SUPER + /). Created only while open (LazyLoader: zero
-// surfaces or timers at rest). Reads the active compositor's config file on open so user
-// customizations show automatically, and derives colours/fonts/radii from the active skin.
+// surfaces, timers, or style bindings evaluated at rest). Reads the active compositor's
+// config file on open so user customizations show automatically, and derives colours,
+// fonts, and radii from the active skin's tokens.
 Scope {
     id: root
     property bool open: false
@@ -17,25 +18,6 @@ Scope {
     property var skinHost: null
     property string scheme: "light"
     property var screen: null
-
-    readonly property var sd: skinHost && skinHost.ok ? skinHost.skinData : null
-    readonly property var bt: sd && sd.tokens && sd.tokens.color ? sd.tokens : null
-    readonly property var pt: sd && sd.tokens && sd.tokens.colors ? sd.tokens : null
-    readonly property bool dark: scheme === "dark"
-
-    readonly property color bg: bt ? bt.color.panel : pt ? pt.colors.popover : "white"
-    readonly property color borderCol: bt ? bt.color.plateBorder : pt ? pt.colors.popoverBorder : "black"
-    readonly property color headerBg: bt ? bt.color.strip : pt ? pt.colors.bar : "black"
-    readonly property color headerInk: bt ? bt.color.stripInk : pt ? pt.colors.fg : "white"
-    readonly property color accent: bt ? bt.color.stripIdx : pt ? pt.colors.accent : "black"
-    readonly property color ink: bt ? bt.color.panelInk : pt ? pt.colors.fg : "black"
-    readonly property color subInk: bt ? bt.color.panelSub : pt ? pt.colors.dim : "gray"
-    readonly property color keyBg: bt ? bt.color.panelItem : pt ? pt.colors.button : "lightgray"
-    readonly property color divider: bt ? bt.color.panelItemBorder : pt ? pt.colors.popoverBorder : "gray"
-    readonly property real radius: bt ? bt.radius.plate : pt ? pt.radii.popover : 0
-    readonly property real smallRadius: bt ? bt.radius.small : pt ? pt.radii.button : 0
-    readonly property string monoFont: bt ? bt.type.family.mono : "monospace"
-    readonly property string uiFont: bt ? bt.type.family.ui : "sans-serif"
 
     readonly property string cfgPath: {
         const base = Quickshell.env("XDG_CONFIG_HOME") || `${Quickshell.env("HOME") || ""}/.config`;
@@ -74,6 +56,25 @@ Scope {
             id: win
             FrameProbe { name: "cheatsheet" }
             screen: root.screen
+
+            readonly property var sd: root.skinHost && root.skinHost.ok ? root.skinHost.skinData : null
+            readonly property var bt: sd && sd.tokens && sd.tokens.color ? sd.tokens : null
+            readonly property var pt: sd && sd.tokens && sd.tokens.colors ? sd.tokens : null
+
+            readonly property color bg: (bt ? bt.color.panel : pt ? pt.colors.popover : null) ?? "white"
+            readonly property color borderCol: (bt ? bt.color.plateBorder : pt ? pt.colors.popoverBorder : null) ?? "black"
+            readonly property color headerBg: (bt ? bt.color.strip : pt ? pt.colors.bar : null) ?? "black"
+            readonly property color headerInk: (bt ? bt.color.stripInk : pt ? pt.colors.fg : null) ?? "white"
+            readonly property color accent: (bt ? bt.color.stripIdx : pt ? pt.colors.notice : null) ?? "black"
+            readonly property color ink: (bt ? bt.color.panelInk : pt ? pt.colors.fg : null) ?? "black"
+            readonly property color subInk: (bt ? bt.color.panelSub : pt ? pt.colors.dim : null) ?? "gray"
+            readonly property color keyBg: (bt ? bt.color.panelItem : pt ? pt.colors.button : null) ?? "lightgray"
+            readonly property color divider: (bt ? bt.color.panelItemBorder : pt ? pt.colors.popoverBorder : null) ?? "gray"
+            readonly property real radius: (bt ? bt.radius.plate : pt && pt.radii ? pt.radii.popover : null) ?? 0
+            readonly property real smallRadius: (bt ? bt.radius.small : pt && pt.radii ? pt.radii.button : null) ?? 0
+            readonly property string monoFont: (bt && bt.type && bt.type.family ? bt.type.family.mono : null) ?? "monospace"
+            readonly property string uiFont: (bt && bt.type && bt.type.family ? bt.type.family.ui : null) ?? "sans-serif"
+
             readonly property var sections: KB.sectionsFor(root.compositorKind, root.readUserConfig())
             readonly property int maxH: screen && screen.height > 0 ? screen.height - 64 : 700
             implicitWidth: 740
@@ -99,39 +100,39 @@ Scope {
 
             Rectangle {
                 anchors.fill: parent
-                radius: root.radius
-                color: root.bg
+                radius: win.radius
+                color: win.bg
                 border.width: 2
-                border.color: root.borderCol
+                border.color: win.borderCol
                 clip: true
 
                 Rectangle {
                     id: headerBar
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 2 }
                     height: 36
-                    color: root.headerBg
+                    color: win.headerBg
                     Row {
                         anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
                         spacing: 10
                         Text {
                             text: "KEYBINDS"
-                            color: root.accent
-                            font.family: root.monoFont
+                            color: win.accent
+                            font.family: win.monoFont
                             font.pixelSize: 13
                             font.weight: Font.Bold
                         }
                         Text {
                             text: root.compositorKind === "ext-workspace" ? "MANGOWC" : root.compositorKind === "hyprland" ? "HYPRLAND" : "SHELLF"
-                            color: root.headerInk
-                            font.family: root.monoFont
+                            color: win.headerInk
+                            font.family: win.monoFont
                             font.pixelSize: 12
                         }
                     }
                     Text {
                         anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                         text: "ESC / CLICK OUTSIDE TO CLOSE"
-                        color: root.subInk
-                        font.family: root.monoFont
+                        color: win.subInk
+                        font.family: win.monoFont
                         font.pixelSize: 10
                     }
                 }
@@ -162,12 +163,12 @@ Scope {
 
                                 Text {
                                     text: sec.modelData.title.toUpperCase()
-                                    color: root.accent
-                                    font.family: root.monoFont
+                                    color: win.accent
+                                    font.family: win.monoFont
                                     font.pixelSize: 11
                                     font.weight: Font.Bold
                                 }
-                                Rectangle { width: parent.width; height: 1; color: root.divider }
+                                Rectangle { width: parent.width; height: 1; color: win.divider }
                                 Repeater {
                                     model: sec.modelData.items
                                     Row {
@@ -178,16 +179,16 @@ Scope {
                                         Rectangle {
                                             width: 154
                                             height: 22
-                                            radius: root.smallRadius
-                                            color: root.keyBg
+                                            radius: win.smallRadius
+                                            color: win.keyBg
                                             border.width: 1
-                                            border.color: root.divider
+                                            border.color: win.divider
                                             Text {
                                                 anchors { left: parent.left; leftMargin: 6; right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                                                 elide: Text.ElideRight
                                                 text: row.modelData[0]
-                                                color: root.ink
-                                                font.family: root.monoFont
+                                                color: win.ink
+                                                font.family: win.monoFont
                                                 font.pixelSize: 10
                                                 font.weight: Font.DemiBold
                                             }
@@ -197,8 +198,8 @@ Scope {
                                             width: row.width - 162
                                             elide: Text.ElideRight
                                             text: row.modelData[1]
-                                            color: root.ink
-                                            font.family: root.uiFont
+                                            color: win.ink
+                                            font.family: win.uiFont
                                             font.pixelSize: 12
                                         }
                                     }
