@@ -41,3 +41,8 @@ if [ -f "$cfg/swaync/colors-$scheme.css" ]; then
         fi
     fi
 fi
+
+# fuzzel: repoint ~/.config/fuzzel/fuzzel.ini symlink to fuzzel-<scheme>.ini.
+if [ -f "$cfg/fuzzel/fuzzel-$scheme.ini" ]; then
+    ln -sfn "fuzzel-$scheme.ini" "$cfg/fuzzel/fuzzel.ini"
+fi

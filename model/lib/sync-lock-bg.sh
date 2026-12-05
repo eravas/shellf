@@ -1,0 +1,47 @@
+#!/bin/sh
+# Cache a slightly blurred copy of the active awww wallpaper for swaylock at
+# $XDG_CACHE_HOME/shellf/lock-wallpaper.png so locking on idle or suspend never blocks.
+# Usage:
+#   sync-lock-bg.sh <image-path>
+#   sync-lock-bg.sh --clear
+set -eu
+
+bg_arg=${1:-}
+bg_dir=${XDG_CACHE_HOME:-$HOME/.cache}/shellf
+bg_out=$bg_dir/lock-wallpaper.png
+bg_meta=$bg_dir/lock-wallpaper.meta
+
+if [ "$bg_arg" = "--clear" ]; then
+    rm -f -- "$bg_out" "$bg_meta"
+    exit 0
+fi
+
+if [ -z "$bg_arg" ] || [ ! -r "$bg_arg" ]; then
+    exit 0
+fi
+
+bg_stat=$(stat -L -c '%Y:%s' "$bg_arg" 2>/dev/null || echo 0:0)
+bg_stamp="v1|$bg_arg|$bg_stat"
+if [ -r "$bg_out" ] && [ -r "$bg_meta" ] && [ "$(cat "$bg_meta" 2>/dev/null || true)" = "$bg_stamp" ]; then
+    exit 0
+fi
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+    exit 0
+fi
+
+mkdir -p -- "$bg_dir"
+bg_tmp=$(mktemp "$bg_dir/lock-wallpaper.XXXXXX.png") || exit 1
+if ffmpeg -nostdin -v error -y -i "$bg_arg" -vf 'scale=min(1920\,iw):-2,gblur=sigma=8' -frames:v 1 "$bg_tmp"; then
+    mv -f -- "$bg_tmp" "$bg_out"
+    bg_metatmp=$(mktemp "$bg_dir/lock-wallpaper.meta.XXXXXX") || { rm -f -- "$bg_out"; exit 1; }
+    if printf '%s\n' "$bg_stamp" > "$bg_metatmp"; then
+        mv -f -- "$bg_metatmp" "$bg_meta"
+    else
+        rm -f -- "$bg_metatmp"
+        exit 1
+    fi
+else
+    rm -f -- "$bg_tmp"
+    exit 1
+fi

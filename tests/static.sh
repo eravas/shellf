@@ -128,7 +128,8 @@ if command -v shellcheck >/dev/null 2>&1; then
             model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh \
             scripts/check-live scripts/promote scripts/rollback \
             scripts/lib/compositor.sh tests/scripts/compositor-lib.sh tests/scripts/session-env.sh \
-            session/config/mango/.config/mango/power-menu.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
+            session/config/mango/.config/mango/power-menu.sh \
+            session/config/swaylock/.config/swaylock/lock.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
     else say "FAIL shellcheck:"; echo "$out" | head -30; fail=1; fi
 else
     say "info shellcheck not installed (install.sh and the shipped scripts not linted)"

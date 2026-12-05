@@ -25,6 +25,9 @@ Scope {
     required property string stateDir
     required property int processMs
     property bool enabled: false       // the config has been read
+    property bool dryRun: false
+
+    readonly property string lockBgScript: Qt.resolvedUrl("lib/sync-lock-bg.sh").toString().replace(/^file:\/\//, "")
 
     readonly property string dir: W.resolveDir(cfg.dir, {
         HOME: Quickshell.env("HOME") ?? "",
@@ -109,11 +112,11 @@ Scope {
                 const parsed = W.parseQuery(r.out);
                 if (want === "") {
                     if (!W.showingColor(parsed, "000000") && root.currentPath === "") root.showClear();
-                    else root.settle();
+                    else { root.syncLockBg(""); root.settle(); }
                     return;
                 }
                 if (!W.showing(parsed, want) && want === root.currentPath) root.show(want);
-                else root.settle();
+                else { root.syncLockBg(want); root.settle(); }
                 return;
             }
             const why = W.describeFailure(r);
@@ -130,16 +133,43 @@ Scope {
     }
     Timer { id: retry; interval: 2000; onTriggered: root.ensureShown() }
 
+    function syncLockBg(path) {
+        if (dryRun) return;
+        lockBgWriter.submit(path || "");
+    }
+
+    LatestWins {
+        id: lockBgWriter
+        writer: (target, done) => {
+            const argv = target === ""
+                ? ["sh", root.lockBgScript, "--clear"]
+                : ["sh", root.lockBgScript, target];
+            if (!lockBgCmd.run(argv, r => {
+                if (r.code !== 0 || r.timedOut) {
+                    const msg = r.timedOut
+                        ? `sync-lock-bg timed out after ${lockBgCmd.ms} ms`
+                        : (r.err || "").trim() || `sync-lock-bg exited ${r.code}`;
+                    console.warn(`shellf wallpaper: ${msg}`);
+                }
+                done();
+            })) {
+                done();
+            }
+        }
+    }
+
     function show(path) {
-        runAwww(W.imgArgv(path, root.cfg));
+        runAwww(W.imgArgv(path, root.cfg), path);
     }
     function showClear() {
-        runAwww(W.clearArgv());
+        runAwww(W.clearArgv(), "");
     }
-    function runAwww(argv) {
+    function runAwww(argv, lockPath) {
         img.run(argv, r => {
-            if (r.code === 0 && !r.timedOut) root.lastError = "";
-            else {
+            if (r.code === 0 && !r.timedOut) {
+                root.lastError = "";
+                root.syncLockBg(lockPath);
+            } else {
                 const why = W.describeFailure(r);
                 if (why === "awww is not installed" || why === "awww-daemon is not running") root.daemon = why;
                 else root.lastError = why;
@@ -163,4 +193,5 @@ Scope {
 
     Command { id: query; ms: root.processMs }
     Command { id: img; ms: root.processMs }
+    Command { id: lockBgCmd; ms: Math.max(root.processMs, 5000) }
 }

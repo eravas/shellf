@@ -5,125 +5,346 @@
   box-shadow: none;
 }
 
+notificationwindow,
+blankwindow,
+.blank-window,
+.floating-notifications {
+  background: transparent;
+}
+
+/* ---- Control center panel (brut Popover parity) ---- */
 .control-center {
-  background: @bg;
-  color: @text;
+  background: @panel;
+  color: @panel_ink;
   border: 2px solid @border;
   padding: 8px;
 }
 
-.control-center .notification-row:focus,
-.control-center .notification-row:hover {
-  background: @surface_hover;
+.control-center .control-center-list {
+  background: transparent;
 }
 
-.notification-row {
-  outline: none;
-  margin: 4px 0;
-}
-
-.notification {
-  background: @surface;
-  color: @text;
-  border: 1px solid @border;
-  padding: 8px;
-}
-
-.notification.low {
-  border-left: 4px solid @divider;
-}
-
-.notification.normal {
-  border-left: 4px solid @accent;
-}
-
-.notification.critical {
-  border: 2px solid @critical;
-  border-left: 6px solid @critical;
-}
-
-.notification-content {
-  padding: 2px 4px;
-}
-
-.summary {
-  color: @text;
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.body {
-  color: @text_body;
-  font-size: 12px;
-}
-
-.time {
-  color: @text_muted;
-  font-size: 10px;
-}
-
-.close-button {
-  background: @surface_recess;
-  color: @text;
-  border: 1px solid @border;
-  padding: 2px 6px;
-}
-
-.close-button:hover {
-  background: @critical;
-  color: @critical_text;
-}
-
-.notification-action {
-  background: @surface_recess;
-  color: @text;
-  border: 1px solid @border;
-  margin: 4px 4px 0 0;
-  padding: 4px 8px;
-}
-
-.notification-action:hover {
-  background: @accent;
-  color: @accent_text;
-}
-
-.widget-title {
-  color: @text;
+.control-center .control-center-list-placeholder {
+  color: @panel_sub;
+  font-size: 11px;
   font-weight: 700;
-  font-size: 14px;
-  margin-bottom: 6px;
+  opacity: 0.75;
+  padding: 16px 8px;
+}
+
+/* ---- Title & Clear All header ---- */
+.widget-title {
+  color: @panel_ink;
+  border-bottom: 1px solid @divider;
+  padding: 0 0 6px 0;
+  margin: 0 0 6px 0;
+}
+
+.widget-title > label {
+  font-family: "Germania One", "IBM Plex Sans Condensed", sans-serif;
+  font-size: 19px;
+  font-weight: 400;
+  color: @panel_ink;
+  margin-right: 8px;
 }
 
 .widget-title > button {
-  font-size: 11px;
-  background: @surface;
-  color: @text;
-  border: 1px solid @border;
-  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  min-height: 24px;
+  padding: 0 8px;
+  background: @panel_item;
+  color: @panel_ink;
+  border: 1px solid @panel_item_border;
 }
 
 .widget-title > button:hover {
   background: @accent;
   color: @accent_text;
+  border-color: @accent;
 }
 
+.widget-title > button:focus {
+  outline: 2px solid @focus;
+  outline-offset: -2px;
+}
+
+/* ---- Do Not Disturb row ---- */
 .widget-dnd {
-  background: @surface;
-  color: @text;
-  border: 1px solid @border;
-  padding: 6px 8px;
-  margin-bottom: 6px;
+  background: @panel_item;
+  color: @panel_sub;
+  border: 1px solid @panel_item_border;
+  padding: 4px 8px;
+  margin: 0 0 6px 0;
+}
+
+.widget-dnd > label {
+  color: @panel_sub;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  margin-right: 8px;
 }
 
 .widget-dnd > switch {
+  min-width: 36px;
+  min-height: 18px;
   background: @surface_recess;
   border: 1px solid @border;
+  padding: 1px;
 }
 
 .widget-dnd > switch:checked {
   background: @warning;
+  border-color: @edge_line;
+}
+
+.widget-dnd > switch:focus {
+  outline: 2px solid @focus;
+  outline-offset: -2px;
 }
 
 .widget-dnd > switch slider {
-  background: @text;
+  min-width: 14px;
+  min-height: 14px;
+  background: @panel_ink;
+  border: none;
+}
+
+.widget-dnd > switch:checked slider {
+  background: @warning_text;
+}
+
+/* ---- Notification cards (popups & history) ---- */
+.notification-row {
+  background: none;
+  outline: none;
+  margin: 0;
+}
+
+.notification-row:focus {
+  background: transparent;
+  outline: 2px solid @focus;
+  outline-offset: -2px;
+}
+
+.floating-notifications .notification-row .notification-background {
+  padding: 4px 8px;
+}
+
+.floating-notifications .notification-row .notification-background .notification {
+  background-color: @panel;
+  color: @panel_ink;
+  border: 1.5px solid @border;
+  padding: 0;
+  box-shadow: none;
+}
+
+.control-center .control-center-list .notification-row .notification-background {
+  padding: 0 0 6px 0;
+}
+
+.control-center .control-center-list .notification-row .notification-background .notification {
+  background-color: @panel_item;
+  color: @panel_ink;
+  border: 1px solid @panel_item_border;
+  padding: 0;
+  box-shadow: none;
+}
+
+/* 6 px brut urgency edge markers on the left edge */
+.notification-row .notification-background .notification.normal {
+  background-image:
+    radial-gradient(circle, @accent_text 1px, transparent 1.1px),
+    linear-gradient(@accent, @accent);
+  background-size: 4px 4px, 6px 100%;
+  background-position: 1px 0px, left top;
+  background-repeat: repeat-y, no-repeat;
+}
+
+.notification-row .notification-background .notification.low {
+  background-image: linear-gradient(@divider, @divider);
+  background-size: 6px 100%;
+  background-position: left top;
+  background-repeat: no-repeat;
+}
+
+.notification-row .notification-background .notification.critical {
+  border: 2px solid @critical;
+  background-image: repeating-linear-gradient(
+    45deg,
+    @critical 0px,
+    @critical 4px,
+    @edge_line 4px,
+    @edge_line 8px
+  );
+  background-size: 6px 100%;
+  background-position: left top;
+  background-repeat: no-repeat;
+}
+
+/* Inset content by 6 px so hover never paints over the left urgency marker */
+.notification-row .notification-background .notification .notification-default-action {
+  margin: 0 0 0 6px;
+  padding: 10px;
+  background: transparent;
+  border: none;
+  color: @panel_ink;
+}
+
+.notification-row .notification-background .notification .notification-default-action:hover {
+  -gtk-icon-filter: none;
+  background: @surface_hover;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content {
+  background: transparent;
+  padding: 0;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .image {
+  -gtk-icon-filter: none;
+  -gtk-icon-size: var(--notification-icon-size);
+  border-radius: 0px;
+  margin: 0 10px 0 0;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .app-icon {
+  -gtk-icon-filter: none;
+  -gtk-icon-size: var(--notification-app-icon-size);
+  -gtk-icon-shadow: none;
+  border-radius: 0px;
+  margin: 2px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box label {
+  filter: none;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
+  font-size: var(--font-size-summary);
+  font-weight: 700;
+  color: @panel_ink;
+  background: transparent;
+  text-shadow: none;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .time {
+  font-size: 10px;
+  font-weight: 700;
+  color: @panel_sub;
+  background: transparent;
+  text-shadow: none;
+  margin-right: 26px;
+}
+
+.notification-row .notification-background .notification.critical .notification-default-action .notification-content .text-box .time {
+  color: @critical;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .text-box .body {
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  color: @panel_ink;
+  background: transparent;
+  text-shadow: none;
+  margin-top: 2px;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content .body-image {
+  margin-top: 6px;
+  border: 1px solid @panel_item_border;
+  background: @surface_recess;
+  -gtk-icon-filter: none;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content progressbar {
+  margin-top: 6px;
+  min-height: 6px;
+  background: @control_track;
+  border: 1px solid @panel_item_border;
+}
+
+.notification-row .notification-background .notification .notification-default-action .notification-content progressbar progress {
+  background: @accent;
+}
+
+/* ---- Close button ---- */
+.close-button {
+  min-width: 18px;
+  min-height: 18px;
+  margin: 4px 4px 0 0;
+  padding: 0;
+  background: transparent;
+  color: @panel_sub;
+  border: 1px solid transparent;
+  text-shadow: none;
+}
+
+.close-button:hover {
+  background: @critical;
+  color: @critical_text;
+  border-color: @critical;
+}
+
+/* ---- Action buttons ---- */
+.notification-row .notification-background .notification .notification-alt-actions {
+  margin: 0 0 0 6px;
+  padding: 0 10px 8px 10px;
+  background: transparent;
+}
+
+.notification-row .notification-background .notification .notification-action {
+  margin: 0 4px 0 0;
+  padding: 0;
+}
+
+.notification-row .notification-background .notification .notification-action > button {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  min-height: 22px;
+  padding: 0 8px;
+  background: @panel_item;
+  color: @panel_ink;
+  border: 1px solid @panel_item_border;
+}
+
+.notification-row .notification-background .notification .notification-action > button:hover {
+  background: @accent;
+  color: @accent_text;
+  border-color: @accent;
+}
+
+.notification-row .notification-background .notification .notification-action > button:focus {
+  outline: 2px solid @focus;
+  outline-offset: -2px;
+}
+
+/* ---- Notification groups (if ever enabled) & scrollbars ---- */
+.notification-group {
+  background: transparent;
+}
+
+.notification-group .notification-group-headers,
+.notification-group .notification-group-buttons {
+  margin: 0 4px 4px 4px;
+  color: @panel_ink;
+}
+
+scrollbar {
+  background: transparent;
+  border: none;
+}
+
+scrollbar slider {
+  min-width: 6px;
+  min-height: 24px;
+  background: @divider;
+  border: none;
+}
+
+scrollbar slider:hover {
+  background: @accent;
 }

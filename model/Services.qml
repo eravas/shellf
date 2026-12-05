@@ -129,6 +129,7 @@ Scope {
     WallpaperModel {
         id: wallpaperModel
         enabled: root.configReady
+        dryRun: root.dryRun
         cfg: root.cfg.wallpaper
         stateDir: root.stateDir
         processMs: root.cfg.deadlines.processMs

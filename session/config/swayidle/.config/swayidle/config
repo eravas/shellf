@@ -7,13 +7,13 @@
 # logind's Lock signal (loginctl lock-session: SUPER+L, the 300 s timeout below).
 # MangoWM locks directly via swaylock (no shell reload/hotplug risk); Hyprland keeps
 # `shellf lock` with swaylock fallback.
-lock 'if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then shellf lock || pidof swaylock || swaylock --daemonize; else pidof swaylock || swaylock --daemonize; fi'
+lock 'if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then shellf lock || "$HOME/.config/swaylock/lock.sh"; else "$HOME/.config/swaylock/lock.sh"; fi'
 
 # Lid close and every other suspend: lock first. -w holds the suspend until this returns
-# (logind allows up to InhibitDelayMaxSec, default 5 s). On MangoWM swaylock --daemonize
-# locks immediately well inside 5 s; on Hyprland `shellf lock` returns once confirmed or
-# times out at 2000 ms so swaylock takes over.
-before-sleep 'if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then shellf lock || pidof swaylock || swaylock --daemonize; else pidof swaylock || swaylock --daemonize; fi'
+# (logind allows up to InhibitDelayMaxSec, default 5 s). On MangoWM lock.sh daemonizes
+# swaylock immediately with the pre-cached blurred wallpaper (inside 5 s); on Hyprland
+# `shellf lock` returns once confirmed or times out at 2000 ms so lock.sh takes over.
+before-sleep 'if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then shellf lock || "$HOME/.config/swaylock/lock.sh"; else "$HOME/.config/swaylock/lock.sh"; fi'
 
 # Screen back on after resume (hypridle: after_sleep_cmd, via hyprctl dpms on).
 after-resume 'wlopm --on "*"'

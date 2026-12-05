@@ -74,13 +74,13 @@ check "install twice: exit 0, nothing to do, nothing logged, no sudo" '[ $rc = 0
 XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
 : > "$T/calls"
 run --apply; rc=$?
-check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/swaync/colors.css")" = "colors-dark.css" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
+check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/swaync/colors.css")" = "colors-dark.css" ] && [ "$(readlink "$H/.config/fuzzel/fuzzel.ini")" = "fuzzel-dark.ini" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
 
 : > "$T/calls"
 run --remove --apply; rc=$?
 check "remove: exit 0" '[ $rc = 0 ]'
 check "remove: no link into session/config is left" '[ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
-check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaync/colors.css" ] && [ ! -L "$H/.config/swaync/colors.css" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
+check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaync/colors.css" ] && [ ! -L "$H/.config/swaync/colors.css" ] && [ ! -e "$H/.config/fuzzel/fuzzel.ini" ] && [ ! -L "$H/.config/fuzzel/fuzzel.ini" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
 check "remove: the moved-aside files are back" 'grep -qx "my own hyprland.lua" "$H/.config/hypr/hyprland.lua" && [ "$(readlink "$H/.config/kitty/kitty.conf")" = /nowhere ] && [ -z "$(find "$H" -name "*.pre-shellf-*")" ]'
 check "remove: session units disabled and legacy hyprpolkitagent.service restored" 'for u in swayidle.service shellf.service lxqt-policykit.service swaync.service awww.service; do [ ! -e "$T/enabled/$u" ] || exit 1; done && [ -e "$T/enabled/hyprpolkitagent.service" ]'
 check "remove: the four system items undone through sudo" '[ "$(grep -c "^sudo systemctl disable" "$T/calls")" = 4 ]'

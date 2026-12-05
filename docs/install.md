@@ -127,7 +127,7 @@ What a session must provide for it:
   and shown on the config item (degraded).
 - A user session with logind (lock, suspend, logout) and a session D-Bus.
 - Something that calls the lock: an idle daemon whose lock command is
-  `shellf lock || pidof swaylock || swaylock --daemonize` (swayidle's
+  `shellf lock || ~/.config/swaylock/lock.sh` (or `pidof swaylock || swaylock --daemonize`; swayidle's
   `lock` and `before-sleep`, or hypridle's `lock_cmd`), and keybinds that call
   `loginctl lock-session`, `shellf ipc call shellf launcher` and
   `shellf ipc call shellf popover notifications ''`.
@@ -141,9 +141,11 @@ What a session must provide for it:
 
 The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark, or toggle
 at runtime from the bottom dock button, which also syncs `gsettings` system color-scheme plus
-`qt6ct`, `swaylock`, and `swaync` configs; already-open Qt6 apps like `pcmanfm-qt` may need
+`qt6ct`, `swaylock`, `swaync`, and `fuzzel` configs; already-open Qt6 apps like `pcmanfm-qt` may need
 reopening to pick up palette changes). Its fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and
 Germania One, shipped with shellf.
 `"appearance": {"skin": "plain"}` keeps the earlier look. Neither draws the desktop
 background: that stays with `awww` (`awww.service`, controlled by shellf's wallpaper switcher
-reading `~/.config/shellf/wallpapers`, falling back to a plain black background when empty).
+reading `~/.config/shellf/wallpapers`, falling back to a plain black background when empty; when an
+image is active and `ffmpeg` is installed, `WallpaperModel` pre-caches a slightly blurred copy at
+`~/.cache/shellf/lock-wallpaper.png` for `swaylock`).

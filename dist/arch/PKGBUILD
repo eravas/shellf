@@ -27,6 +27,7 @@ optdepends=(
   'wireplumber: the default audio device; wpctl for mute and volume [AudioModel]'
   'brightnessctl: screen brightness [BrightnessModel]'
   'awww: the wallpaper switcher (awww-daemon displays, awww img switches) [WallpaperModel]'
+  'ffmpeg: blurred lockscreen wallpaper cache for swaylock [WallpaperModel]'
   'networkmanager: network status, Wi-Fi, the nmtui hand-off [NetworkModel]'
   'bluez: Bluetooth [BluetoothModel]'
   'bluez-utils: the bluetoothctl pairing hand-off, used when blueman is absent [BluetoothModel]'
