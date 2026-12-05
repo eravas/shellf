@@ -22,7 +22,8 @@ Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SW
 dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 XDG_SESSION_TYPE=wayland
 XDG_CURRENT_DESKTOP=sway timeout 2400 sway`. `HEADLESS_TIMEOUT` (seconds) sets the limit: 420
 until Stage 10b, 1200 until Stage 10e. The full suite took **1266 s** on the Inspiron
-(2026-12-04, nothing else running) and overran 1200 s twice, so the default is 2400. Each
+(2026-12-04, nothing else running) and overran 1200 s twice, so the default is 2400. With
+brut's sections (Stage 10e) it takes **1712 s** (2026-12-05), still within 2400. Each
 section's time is logged as it ends (`time <section>: N s`), listed at the end
 (`timings.json`), and printed by `run.sh` on a hang.
 The sway config `exec`s `tests/headless/driver.mjs`, so the driver and every `qs` it
@@ -1000,6 +1001,15 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 - **brut as the default:** with no `appearance` in the config the bar is brut, light. A
   config naming `"skin": "plain"` keeps plain. On the Inspiron, `"bar": {"compact": true}`
   keeps the compact width (the defaults don't set it).
+- **brut on real hardware** (the Inspiron, and the primary target at 1440p/60):
+  - each module expands in place and back at both edges, smoothly at 60 Hz, pushing the
+    others out of the way; the level rows' sliders against real PipeWire and backlight;
+  - the lock with brut on Hyprland and MangoWC: idle lock, lid close, wrong then right
+    password, Caps Lock, crash takeover;
+  - the patterns (edges, stipple, dashed outlines) at a fractional scale (1.25, 1.5): even,
+    following the corners;
+  - a skin switch while running (edit `appearance.skin` between brut and plain): the bar
+    changes without a restart, and `journalctl --user -u shellf` shows no warnings.
 - **brut tray:** with real tray apps (e.g. nm-applet, blueman-applet), the collapsed preview
   and "+N"; click to expand; left click activates, right click opens the app's menu next
   to the icon (the menu opens relative to the bar's window), middle and wheel reach it.

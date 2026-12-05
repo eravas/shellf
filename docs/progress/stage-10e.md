@@ -448,3 +448,94 @@ live shell reads it.
   Re-measured without it: plain USS 81.5, brut 102.3 (`b33cd21`, three rounds each): **+20.8 MB**, within
   the brief's 25 MB limit, so the stop item no longer applies. The background had cost
   7.9 MB.
+
+## Milestone 7: the full run, and the final report
+
+**One green run, end to end** (at `074cbe8`, the Inspiron, 2026-12-05):
+- **`tests/static.sh` passes:**
+  - node tests (model, config, contract, presentation, skins);
+  - the brut token lint and the pattern check;
+  - the layer and lock-containment rules;
+  - package layout, deps (70 entries), the install sandbox and the sandboxed
+    promote/rollback, cutover/uncutover and handover tests;
+  - shellcheck, now including promote, rollback, uncutover and the handover/undo scripts;
+  - qmllint: 35 warnings, tracked, not failing.
+- **Headless, the full suite** (`HEADLESS_TIMEOUT=3600`): **1157/1157** in 1712 s. All 34
+  sections ran, brut's five and the motion policy (seven skins) included. The longest:
+  motionPolicy 603 s, compositorNone 147, brutSurfaces 124, brutExpand 110, windowsSkinned
+  100.
+- **Memory at idle** (`tests/memory/measure.sh -r 3`, headless dev instances, settled 45 s;
+  MB, mean [min–max]):
+
+  | skin | USS | PSS | RSS |
+  |---|---|---|---|
+  | plain | 81.7 [81.3–82.3] | 120.0 | 269.1 |
+  | brut (the default) | 101.6 [101.0–102.1] | 140.4 | 291.1 |
+
+  brut costs +19.9 MB USS, within the 25 MB limit.
+- **Motion:** nothing renders at rest with brut: collapsed, expanded and after closing
+  (`brutDefault`), and in the motion policy. Idle CPU is the motion policy's measure: within
+  its tolerance for every skin.
+
+**Found and fixed on the way to green**
+- **A skin switch while running mixed two skins** (`b838cc7`). It loaded brut's files from
+  plain's directory, and gave one skin's views the other's data. It's a real bug: editing
+  `appearance.skin` hits it. It surfaced once brut became the default. There is now a check
+  that fails without the fix.
+- **The brut sections weren't in the full run** (`c5b4983`); they only ran when named.
+- **Two test problems:**
+  - lockScreen running twice reused its repo copy, a harness error;
+  - frameEqualUpdate saw the host's draining battery repaint the bar. Its instances now get
+    no system bus, as the motion policy's do.
+- **The disk:** the temp volume filled with this session's test screenshots, about 500 MB per
+  full run. They were deleted with the owner's agreement.
+- **Correction:** I had written that the plain tray tests had dropped out of the full run.
+  They hadn't; only `ONLY=tray` couldn't select them.
+
+**What to read first**
+1. `docs/design/brut/shots/`: the bar in both schemes and widths, every module expanded, the
+   other surfaces, and `brut-transform-workspace.png`, a slowed open and close.
+2. `skins/brut/`, in this order:
+   - `tokens.json` (every visual value);
+   - `Brut.qml` and `Tokens.qml` (loading);
+   - `DockRow.qml`, `Plate.qml`, `RoundTile.qml` (the bar's pieces);
+   - `Popover.qml` (the expanded modules);
+   - `Tray.qml` and `TrayGrid.qml`.
+3. The host changes for the in-place expansion: `presentation/Bar.qml` (`expFrom`,
+   `handOver`, the frame inside the panel), and `presentation/common/PopoverCore.qml`
+   (`omit`, `bodyFirst`, `contentOpacity`).
+4. `presentation/SkinHost.qml` `resolve()`: the order a skin switch now follows.
+
+**Contract changes** (the owner allowed changing the contract for brut):
+- `workspace.detail.slotNames` (`dad465b`);
+- `sameArg` in `contract/shape.mjs`: only a missing argument equals `{}` (`4d4c5a1`).
+- No other contract changes; brut reads everything else from the existing contracts.
+
+**Deviations from the brief, all in the milestones above**
+- **Decided by the owner:**
+  - no brut background (hyprpaper stays);
+  - no switcher (deferred);
+  - the collapsed network row shows steps, not a percentage.
+- **Mock before code:** each surface's screenshots came with its code.
+- **Grow timing:** one curve for width and height, where the design has two.
+- **Not built:** the dock's compact-toggle button (it needs a host hook).
+- **The activation token** is blocked on Quickshell; launches run without one.
+- **The motion test and frameEqualUpdate** run without the host's system bus.
+
+**Still unverified** (manual; docs/validation.md, "Stage 10e manual checks", which holds the
+full list):
+- **brut on real hardware:** the in-place expansion at 60 Hz on both edges; the lock with
+  brut on Hyprland and MangoWC (idle, lid, wrong and right password, crash takeover);
+  patterns at a fractional scale; a skin switch on the desktop.
+- **The tray with real apps,** in particular the right-click menu: a grabbing popup needs a
+  real click.
+- **Launch focus** compared with fuzzel; launches landing in their own scope and surviving a
+  restart; the session environment (Chrome under Wayland).
+- **MangoWC:** PATH in dev mode, the binds, and the `mmsg` layer format.
+- **The primary target** (Intel iGPU, 1440p/60): nothing measured there.
+
+**Open questions for the owner**
+- Compact on the Inspiron: set `"bar": {"compact": true}` in `~/.config/shellf/config.json`.
+  It's not created here, because the live shell reads it.
+- **The compact-toggle button:** worth a host hook?
+- **The switcher:** when it should come back.
