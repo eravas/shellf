@@ -691,7 +691,7 @@ Video feasibility (open question; not tied to a stage; scratch QML, never the li
   clip, during playback and for 30 s after it stops. After playback it must fall back to
   idle. These numbers rank as second-class. They flag problems but don't set the budget.
 
-Stage 2 (after the cutover; docs/cutover.md has the commands):
+Stage 2 (manual desktop checks; setup in `install.sh` / `README.md`):
 - `scripts/check-live` after every login: all `ok`.
 - **Tray menu by a real click:** right-click a tray icon. The menu opens beside the bar,
   and choosing an entry works. (Over IPC Wayland refuses the popup; see API notes.)
@@ -779,8 +779,8 @@ Stage 6 (launching; live, by the agent):
 - Launcher latency and memory: architecture, "Launcher (Stage 6)" (headless Sway on the
   Inspiron).
 
-Stage 8 (lock; live only with the owner's approval, swaylock installed, the TTY recovery in
-cutover.md read first):
+Stage 8 (in-shell lock screen; live only with the owner's approval, swaylock installed,
+and TTY recovery in `README.md` read first):
 - Before the handover, from a dev instance (agent, once approved): `qs ipc --pid <dev> call
   shellf lock` → shellf's lock screen; one wrong password → "Wrong password. 2 attempts left
   …" and one entry in `faillock --user $USER`; the right one unlocks and clears it.
@@ -811,14 +811,14 @@ Stage 7 (storage; manual, owner, with a real USB stick and a LUKS stick):
   again.", field cleared. The right one: dialog closes, padlock opens, it's mounted.
   Lock, then safely remove.
 - If UDisks2 asks for authentication (it shouldn't for removable media in an active
-  session), hyprpolkitagent's dialog appears, not ours.
+  session), the external polkit agent (`lxqt-policykit`) handles it when `polkit.enabled` is false.
 - `ps -ef | grep udisksctl` during an unlock never shows the passphrase (it's on stdin).
 - `pkill -f "gdbus monitor --system --dest org.freedesktop.UDisks2"` (only shellf runs one):
   the popover says the monitor is restarting; a second later plugging a stick works again.
 - With `"storage": { "automount": true }`: a new plain stick is mounted on its own; the
   LUKS stick still waits for you.
 
-Stage 6 (launcher; manual, owner, after the handover in cutover.md):
+Stage 6 (launcher; manual, owner):
 - SUPER+SPACE opens it on the focused output with the cursor in the field; type, Enter
   launches; Esc closes; a click outside closes and doesn't reach the window under it.
 - A Terminal=true entry (e.g. htop, nvim) opens in kitty; a desktop action (e.g. a
@@ -828,13 +828,13 @@ Stage 6 (launcher; manual, owner, after the handover in cutover.md):
 - Apps started from it survive `scripts/promote` (it restarts shellf).
 - With shellf stopped, SUPER+SPACE falls back to fuzzel.
 
-Stage 5x: the external agent (docs/cutover.md, "Polkit: the external agent"):
-- After enabling hyprpolkitagent: `pkexec true` from a launcher shows its dialog; your
+Stage 5x: the external agent (`lxqt-policykit`, or any registered session polkit agent):
+- With `lxqt-policykit.service` active: `pkexec true` from a launcher shows its dialog; your
   password runs it. `scripts/check-live` says `polkit agent: off` (shellf's, by config).
 - Two requests at once (two `pkexec true` from a launcher): the second waits for the first.
 
-Stage 5 (after promotion; docs/cutover.md, "Stage 5", has the handover and the fallback;
-the polkit items apply only with shellf's agent turned on):
+Stage 5 (in-shell notifications & polkit when enabled in `config.json`; the polkit items apply
+only when `lxqt-policykit` is stopped and `polkit.enabled: true`):
 - **Done by the agent (dev instance on Hyprland, read-only to the live shell):** the agent
   registered with the real polkitd from a non-session shell; `pkexec true` showed the dialog
   (action `org.freedesktop.policykit.exec`, polkit's message), a cancel reached pkexec at once
@@ -854,12 +854,12 @@ the polkit items apply only with shellf's agent turned on):
   blocked that last one for the agent; it isn't run. NM doesn't prompt here (wheel rule).
 - **Timeout on the live session:** leave a `pkexec true` dialog alone: it cancels itself
   after 120 s (counts as a failed login).
-- **Handover:** run `scripts/notify-handover`, then `scripts/check-live` (notifications owned
-  by shellf, mako masked). Real apps: a Firefox/Chrome download notification with actions,
-  a replacing notifier (volume or media keys if anything sends them), `notify-send -u
-  critical`. Then `~/.local/state/shellf/notify-undo` and `check-live` again (mako back, polkit
-  agent registered), and `notify-handover` once more if you keep shellf.
-- **SUPER+N:** add the bind (docs/cutover.md); the history opens with the keyboard, Esc closes.
+- **In-shell notifications (when `notifications.enabled: true`):** verify `scripts/check-live`
+  (`notifications: shellf owns org.freedesktop.Notifications` after stopping `swaync`), a
+  Firefox/Chrome download notification with actions, a replacing notifier, and
+  `notify-send -u critical`.
+- **SUPER+N:** on MangoWC toggles `swaync` (`swaync-client -t -sw`); on Hyprland opens
+  the notification history popover when in-shell notifications are enabled.
 - **Outside click on Hyprland:** open any popover, click a window beside it: the popover
   closes and the window does *not* get that click; the next click does.
 - **dnd from the bar:** the bell's popover, "do not disturb": `notify-send x` shows nothing,
@@ -923,7 +923,7 @@ where a check needs one; config `"appearance": {"skin": "scene-stub-inbar"}`):
   the bar's edge on the focused output; expanding the notifications module hides it.
 - **Group frame:** open config (bottom group): the frame around brightness, power and
   config grows up with them and wraps the panel; it returns after.
-- **Polkit** with shellf's agent: only if you turn hyprpolkitagent off for it; note it and
+- **Polkit** with shellf's agent: only if you stop `lxqt-policykit.service` and set `polkit.enabled: true`; note it and
   skip if not.
 - **Long uptime:** start `tests/live/uptime-sample.sh 6 ~/shellf-uptime.csv &` on the live
   shell (read-only: it reads /proc of shellf.service's main process every 10 minutes) and
@@ -965,7 +965,7 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 - **Launch focus without an activation token** (deferred). shellf launches with no
   `XDG_ACTIVATION_TOKEN`: Quickshell 0.3.2 has no way to request one (no xdg-activation in
   its types or in `src/wayland` at v0.3.2). Compare with fuzzel: with Chrome (fully quit),
-  kitty and Thunar, launch each from shellf's launcher and from fuzzel while another window
+  kitty and pcmanfm-qt, launch each from shellf's launcher and from fuzzel while another window
   is focused. Expected, and to record: whether the new window takes focus and is raised the
   same way both times. Blocked on a Quickshell xdg-activation API; with one it becomes
   feasible (the launcher's own layer surface and the key press that launched give the
@@ -1012,10 +1012,10 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 
 ## MangoWC checklist (owner, after installing it)
 
-MangoWC is in Arch's extra repository as `mangowm` (0.19.6 at Stage 9). shellf has never run
-on it. What it rests on is from MangoWC's source (API notes: ext-workspace with one
-workspace per tag, ext-session-lock from wlroots) and from headless Sway, another wlroots
-compositor. Anything marked **verify** is an inference until this list is run.
+MangoWC is in Arch's extra repository as `mangowm` (and `mangowm-git` in AUR). Config syntax
+is verified automatically (`mango -c session/config/mango/.config/mango/config.conf -p`), and
+the `ext-workspace` + `ext-session-lock` paths are exercised against headless Sway (another
+wlroots compositor). Live hardware items below still need confirming in a real MangoWC session.
 
 **Tier A, already automatic (headless Sway, `tests/headless/run.sh`):** the ext-workspace
 adapter (compositor `auto` without `HYPRLAND_INSTANCE_SIGNATURE`), layer-shell bars and
@@ -1025,22 +1025,20 @@ first question is what MangoWC does differently from Sway.
 
 **Tier B, manual on the Inspiron under MangoWC.** Keep Hyprland as the session to go back to;
 swaylock installed.
-1. Session and unit. Log in to MangoWC. `systemctl --user is-active graphical-session.target`
-   and `systemctl --user show-environment | grep WAYLAND_DISPLAY`. **verify**: MangoWC may not
-   start graphical-session.target or import WAYLAND_DISPLAY. If it doesn't, the user unit
-   won't start (Requisite=); run shellf from MangoWC's autostart instead
-   (`exec-once=shellf` in `~/.config/mango/config.conf`, **verify** the key name), and note
-   which.
+1. Session and unit. Log in to MangoWC (`mango-session.target` imports `WAYLAND_DISPLAY` and
+   starts `graphical-session.target`; `config.conf` imports `XDG_SESSION_DESKTOP`, `QT_QPA_PLATFORMTHEME`,
+   and `PATH`). Check `systemctl --user is-active graphical-session.target` and
+   `systemctl --user show-environment | grep -E 'WAYLAND_DISPLAY|QT_QPA_PLATFORMTHEME'`.
 2. Bar: one per output, on the configured edge, `exclusiveZone` respected (windows tile beside
    it). `shellf ipc call shellf dump | jq .compositor` → `ext-workspace`.
 3. Workspaces: the indicator shows MangoWC's tags; switching a tag moves the highlight; a click
    on a slot activates it. Several active tags at once: note what the indicator shows (the
    model has the set; the presentation is undecided: requirements, open questions).
 4. Layout button: unavailable, says "Hyprland-only" (expected).
-5. Launcher: bind it (**verify** MangoWC's syntax, e.g.
-   `bind=SUPER,space,spawn,timeout 1 shellf ipc call shellf launcher || fuzzel`). Opens on the
-   focused output, takes the keyboard, Esc closes, an outside click closes and isn't passed
-   through, an app launched survives `systemctl --user restart shellf` (or a shellf restart).
+5. Launcher: `SUPER+SPACE` (`session/config/mango/.config/mango/config.conf`) runs `shellf`
+   launcher with `fuzzel` fallback. Opens on the focused output, takes the keyboard, Esc
+   closes, an outside click closes and isn't passed through, and launched apps survive
+   `systemctl --user restart shellf`.
 6. Popovers: keyboard focus inside them (Tab, Enter, Esc); outside click closes.
 7. Notifications: `notify-send` pops up beside the bar; history opens by bind.
 8. Tray: an SNI app (e.g. a network applet) shows and its menu opens.
@@ -1050,8 +1048,8 @@ swaylock installed.
     **verify** MangoWC keeps the session locked and lets a new client take over (swaylock or a
     restarted shellf). If it unlocks, or refuses the takeover, stop: shellf must not be the
     locker on MangoWC until that is solved; write down what happened.
-11. Idle and suspend: with hypridle (or MangoWC's own idle tool) and lock_cmd pointing at
-    lock-cmd, idle locks, suspend locks first.
+11. Idle and suspend: with `swayidle` calling `~/.config/swaylock/lock.sh`, idle locks and
+    lid/suspend locks first within logind's `InhibitDelayMaxSec`.
 12. Polkit (`lxqt-policykit`, styled via `qt6ct`) and the volume/brightness keys behave as on Hyprland.
     Check `pkexec true` opens `lxqt-policykit-agent` with the active `brut` palette and only one agent is running.
 13. MangoWC externalized subsystems & live theme sync (when `shellf-session` configs are linked):

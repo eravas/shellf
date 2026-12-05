@@ -57,7 +57,7 @@ export const KEYS = {
   "notifications.popupsMax": { allowed: "1–10", text: "At most this many popups at once; the oldest go to history." },
   "notifications.savedMax": { allowed: "0–500", text: "The history kept across restarts ($XDG_STATE_HOME/shellf/notifications.json); 0 = don't save." },
   "notifications.savedDays": { allowed: "1–365", text: "Saved notifications older than this are dropped." },
-  "polkit.enabled": { allowed: "true or false", text: "shellf's own polkit agent. Off by default: an external agent (hyprpolkitagent) keeps working through a shell crash or reload." },
+  "polkit.enabled": { allowed: "true or false", text: "shellf's own polkit agent. Off by default: an external agent (lxqt-policykit) keeps working through a shell crash or reload." },
   "polkit.timeoutMs": { allowed: "2000–600000 (ms)", text: "One password prompt waits this long, then the request is cancelled." },
   "wallpaper.dir": { allowed: 'a folder ("" = the default)', text: "The folder whose images are the wallpapers. Default: $XDG_CONFIG_HOME/shellf/wallpapers (~/.config/shellf/wallpapers). A leading ~ is your home. Changes are picked up as they happen; the first image by name is the default." },
   "wallpaper.transition": { allowed: '"none", "simple", "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any", "outer" or "random"', text: "awww's transition when switching (its --transition-type)." },

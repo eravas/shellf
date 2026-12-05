@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# Which compositor this session runs, for the dev scripts (check-live, cutover). Sourced:
+# Which compositor this session runs, for the dev scripts (check-live). Sourced:
 #   . "$REPO/scripts/lib/compositor.sh"
 # The same table the shell uses (docs/architecture.md, "Compositor adapter"):
 #   1. What the running shellf selected, if a dump says so (workspaces[].detail.compositor):

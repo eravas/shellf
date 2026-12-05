@@ -144,7 +144,7 @@ The polkit authentication agent.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `polkit.enabled` | `false` | true or false | shellf's own polkit agent. Off by default: an external agent (hyprpolkitagent) keeps working through a shell crash or reload. |
+| `polkit.enabled` | `false` | true or false | shellf's own polkit agent. Off by default: an external agent (lxqt-policykit) keeps working through a shell crash or reload. |
 | `polkit.timeoutMs` | `120000` | 2000–600000 (ms) | One password prompt waits this long, then the request is cancelled. |
 
 ## `wallpaper`

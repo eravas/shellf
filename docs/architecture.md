@@ -1,11 +1,13 @@
 # Architecture
 
-Status: **brut default skin, awww wallpaper switcher, theme toggle, keybind cheat sheet**:
-all core status items, controls, network/Bluetooth, notification server, polkit agent (off by
-default), launcher, removable storage, session lock, wallpaper switcher (`awww`, plain black
-fallback when empty), runtime light/dark theme toggle (syncs `gsettings` `color-scheme`), and
-keybind cheat sheet (`SUPER + /`). Hyprland (Lua) is the primary compositor; MangoWC has
-aligned keybinds and ext-workspace support.
+Status: **MangoWC-first externalized session, `brut` default skin, `awww` wallpaper switcher,
+unified theme sync**: core persistent shell chrome (bar, workspaces/tags, launcher, quick
+controls, clock/calendar, tray, wallpaper switcher with blurred `awww` lockscreen cache,
+light/dark theme toggle regenerating `qt6ct`/`swaylock`/`swaync`/`fuzzel`, cheat sheet
+`SUPER + /`). Notifications (`swaync`), polkit (`lxqt-policykit`), removable drives
+(`pcmanfm-qt` + `udisksctl`), and session lock (`swaylock`) are externalized by default in
+`session/config/shellf/.config/shellf/config.json`, while remaining built-in for Hyprland
+and standalone setups.
 
 ## Layers
 ```
@@ -135,6 +137,10 @@ presentation/
   DismissSurface.qml          shared top-layer outside-click catcher (popovers, launcher, cheat sheet)
   CheatsheetWindow.qml        SUPER+/ keybind cheat sheet overlay (LazyLoader, keybinds.mjs)
   modes.mjs                   pure: a component's presentation mode (as Bar.modeFor)
+skins/brut/
+  skin.json layout.json      manifest (default skin) and bar region order
+  tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
+  patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
 skins/plain/
   skin.json layout.json       the manifest (its QML is presentation/plain) and today's bar order
   tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
@@ -504,13 +510,12 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   (Hyprland: `misc:allow_session_lock_restore`, set in the owner's config); without PAM it
   starts the fallback instead. `scripts/promote` and `scripts/rollback` refuse while it
   exists.
-- **Entry points:** all through logind's Lock → hypridle's `lock_cmd`: SUPER+L
-  (`loginctl lock-session`), idle, `before_sleep_cmd` (every suspend, lid close included).
-  After the handover lock_cmd is `sh …/scripts/lock-cmd || pidof swaylock || swaylock
-  --daemonize`; lock-cmd asks `shellf lock` (1 s timeout) and succeeds only on `locking` or
-  `already`. One lock at a time: a request while locking or locked returns `already`.
-  hypridle's `inhibit_sleep = 3` waits for Hyprland's lock-notify, which any session-lock
-  client triggers, so suspend still waits for our lock.
+- **Entry points:** all through `logind` (`loginctl lock-session`) and `swayidle` (`lock` and
+  `before-sleep`): SUPER+L, idle, and sleep/lid close. On MangoWC `swayidle` runs
+  `~/.config/swaylock/lock.sh` directly (immediate lock, cached blurred `awww` wallpaper when
+  available); on Hyprland it runs `shellf lock || ~/.config/swaylock/lock.sh` (`scripts/lock-cmd`
+  waits up to 1 s for `shellf lock` and confirms within `SHELLF_LOCK_TIMEOUT_MS`, default
+  `2000` ms, on `locking`/`already`). In-shell lock also falls back on missing PAM / refused lock.
 - **Caps lock:** on Hyprland `hyprctl devices -j` (main keyboard `capsLock`), read at lock
   and 150 ms after a Caps Lock press; everywhere, inferred from typed letters (a capital
   without Shift, or a small letter with it).
@@ -570,8 +575,8 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   (`shellf launcher` is refused while one is up). The selection resets when the query
   changes (the contract re-derives a new results array on any launcher change, so it can't
   follow the array).
-- **IPC:** `qs ipc -p ~/.local/share/shellf-live call shellf launcher` toggles it (prints
-  open / closed / refused); bound to SUPER+SPACE in the handover (cutover.md, Stage 6).
+- **IPC:** `shellf ipc call shellf launcher` (or `qs ipc -p ~/.local/share/shellf-live call
+  shellf launcher`) toggles it (`open` / `closed` / `refused`); bound to `SUPER+SPACE` with `fuzzel` fallback.
 - **Open latency** (Inspiron, headless Sway 1920×1080 with the real 38 apps and icons, so
   software rendering; the GPU path on Hyprland is Tier B). From the request reaching the
   shell to the window's first frame: first open after start 240 ms, then 44–48 ms (10
@@ -584,9 +589,17 @@ out of the Lua string. A click goes to the next. Other compositors: `unavailable
   delegates), not window churn. *Inference:* mostly Qt's image cache; not traced further.
 
 ### Plain presentation (Stage 4)
-- **Data, not QML:** `skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
+- **Data, not QML:** `skins/brut/
+  skin.json layout.json      manifest (default skin) and bar region order
+  tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
+  patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
+skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
   type size, icon size and popover dimension the plain QML reads (no literal colors or sizes
-  in `presentation/plain/`). `skins/plain/icons.json` holds, per component, ordered rules:
+  in `presentation/plain/`). `skins/brut/
+  skin.json layout.json      manifest (default skin) and bar region order
+  tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
+  patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
+skins/plain/icons.json` holds, per component, ordered rules:
   `when` (state, level, detail comparisons) → `icon` (a freedesktop symbolic name; `{percent:10}`
   for battery's tens), `tint` (a color token) and `text` (label, none, or a detail field),
   plus `hide` (never applied in state `error`), `style`/`sub` (clock: time over date), and
@@ -921,10 +934,10 @@ its own files, and drives everything through `actions` and their roles.
   from disk) took 141 ms.
 
 ### Polkit agent (Stage 5; off by default since 5x)
-- **Default off** (`polkit.enabled: false`): an external session agent (`hyprpolkitagent`,
-  enabled by `install.sh`) keeps working across shell reloads or crashes. Only one agent
-  can register per session, so turning shellf's on means stopping the external one. Revisit
-  after Stage 9 from the crash history. Everything below applies when it is on.
+- **Default off** (`polkit.enabled: false`): an external session agent (`lxqt-policykit`,
+  enabled by `install.sh` with conflicting `hyprpolkitagent.service` disabled) keeps working
+  across shell reloads or crashes. Only one agent can register per session, so turning shellf's
+  on requires stopping the external one. Everything below applies when it is on.
 - **Back end:** Quickshell's `PolkitAgent` (libpolkit-agent-1). It registers with polkitd
   for the user's graphical session; the unit runs outside any logind session, and polkit
   128 falls back to `sd_uid_get_display` on both sides (verified in source, and live: a dev
@@ -1011,8 +1024,8 @@ its own files, and drives everything through `actions` and their roles.
   - **Who owns the name:** Quickshell takes it if free, and again whenever its owner leaves,
     but only logs when it can't. A bounded `busctl --user status` (owner pid vs our pid)
     runs once after start and on every NameOwnerChanged for the name (`dbus-monitor` with an
-    `arg0` match: no polling). Another owner → state `unavailable` naming it ("mako (pid
-    834); shellf takes it over when that exits"). This is what the mako handover relies on.
+    `arg0` match: no polling). Another owner → state `unavailable` naming it (e.g.
+    `swaync (pid …); shellf takes it over when that exits`).
 - **States:** `off`, `loading`, `ok`, `dnd`, `unavailable` (standby), `error`. **Label:** the
   history count (`dnd 3` under dnd). **Level:** `critical` while a critical one is in history.
   **Fields:** `items` ({id, app, summary, bodyRich, bodyText, urgency, icon, image, actions,
@@ -1632,8 +1645,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 2. **Hyprland switching** goes through `Hyprland.dispatch` (ext-workspace refuses activation
    on Hyprland, `canActivate: false`). Dispatch errors aren't reported back, and a new
    workspace is created on the focused monitor, not necessarily the clicked bar's.
-3. **MangoWC is untested.** It isn't installed here, and Codex's cloud can't run it. The
-   ext-workspace path is exercised on Sway, which only stands in for it.
+3. **MangoWC live hardware run** (config syntax is checked automatically via
+   `mango -c session/config/mango/.config/mango/config.conf -p`, and headless Sway
+   exercises `ext-workspace`). The manual live checklist is in `docs/validation.md`.
 4. **Tests and the host's system services.** The harness has a private session bus but shares
    the host's system bus, PipeWire socket and backlight. So every instance is dry-run
    (power, profiles), points `PIPEWIRE_REMOTE` nowhere, and has stubs first on `PATH`
@@ -1650,7 +1664,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    requests is dropped (worked around: answered within `timeoutMs`), and a session that fails
    synchronously recurses until `qs` crashes (reproduced on private buses with a uid that has
    no passwd entry and with a group identity). Upstream drafts: docs/upstream/. Mitigated by
-   default since Stage 5x: shellf's agent is off and hyprpolkitagent is the session's.
+   default since Stage 5x: shellf's agent is off and `lxqt-policykit` is the session's.
 6. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides
    what happens. Hyprland's behaviour is unverified here; check it before the lock
    replaces the current locker.

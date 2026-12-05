@@ -22,10 +22,11 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
   default. Keyboard comes first and the mouse second.
 - At a glance, without interaction: time (minutes take priority over the date), battery,
   connectivity.
-- The shell owns `org.freedesktop.Notifications` and the SNI tray host. It has a polkit
-  agent too, but **during development the session's agent is external** (hyprpolkitagent)
-  and shellf's is off by default (`polkit.enabled`), so a shell crash or reload never leaves
-  the session without one. Revisit after Stage 9, from the crash history.
+- The shell includes `org.freedesktop.Notifications`, the SNI tray host, and a polkit agent
+  (`polkit.enabled`, off by default in favour of `lxqt-policykit`). On MangoWC (`session/config/shellf/`),
+  notifications (`swaync`), lock (`swaylock`), and removable storage (`pcmanfm-qt` + `udisksctl`)
+  are externalized so the shell stays focused on persistent bar chrome while the in-shell
+  subsystems remain available for Hyprland or standalone configs.
 - The lock screen is in scope and is part of the core concept. It fails locked: a crash,
   restart or reload never unlocks; only PAM (the `login` service) does. swaylock stays
   installed as the fallback locker (Stage 8).
@@ -35,7 +36,7 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
   during the hold keeps the session locked.
 - Storage devices are small type-specific objects on the bar, and LUKS devices look
   visibly different.
-- One central user config file drives behaviour. It is plain JSON (no comments).
+- One central user config file drives behaviour. JSON with `//` comments is supported.
 - Multiple monitors: one bar per output, each showing that output's workspace. The shell
   has no mirroring mode; mirroring is the compositor's job.
 - Layers: **model** (services and state machines, no visual types) → **contract**

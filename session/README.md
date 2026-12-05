@@ -5,9 +5,10 @@ The desktop around shellf, as `install.sh` sets it up (docs/install.md).
 - `config/<program>/`: one stow package per program, mirroring paths from `$HOME`
   (`config/kitty/.config/kitty/kitty.conf` → `~/.config/kitty/kitty.conf`), including
   `config/environment/` (`~/.config/environment.d/10-shellf.conf` for `~/.local/bin` on
-  `PATH` and `QT_QPA_PLATFORMTHEME=qt6ct`), `config/lxqt-policykit/`, `config/qt6ct/`,
-  `config/swaylock/`, and `config/swaync/`. Light/dark variants for `qt6ct`, `swaylock`,
-  and `swaync` are generated from `skins/brut/tokens.json` via `scripts/gen-themes.mjs`.
+  `PATH` and `QT_QPA_PLATFORMTHEME=qt6ct`), `config/lxqt-policykit/`, `config/qt6ct/` (palette + QSS),
+  `config/swaylock/`, `config/swaync/`, and `config/fuzzel/`. Light/dark variants for `qt6ct`, `swaylock`,
+  `swaync`, and `fuzzel` are generated from `skins/brut/tokens.json` via `scripts/gen-themes.mjs`
+  (and regenerated at runtime on startup/reload/resync via `ThemeModel.qml` + `model/externalThemes.mjs`).
 - `system.md`: system-level setup (system services), with the apply and undo commands that
   `install.sh` reads from its `system-items` block.
 - `user-units.txt`: packaged user units the session enables (`shellf.service`). Units under

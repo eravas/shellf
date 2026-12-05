@@ -3,9 +3,9 @@
 noto-fonts-cjk           CJK glyphs; nothing in the configs names it, but it's a common fallback (large download)
 noto-fonts-emoji         emoji in notifications and the launcher; nothing names it
 ttf-nerd-fonts-symbols-mono  icon glyphs; nothing in the configs or skins names it
-adobe-source-sans-fonts  nothing in the configs or skins names it (typography is out of scope)
-ttf-cormorant            nothing in the configs or skins names it (typography is out of scope)
-ttf-junicode             nothing in the configs or skins names it (typography is out of scope)
+adobe-source-sans-fonts  unused (brut uses IBM Plex + vendored Germania One)
+ttf-cormorant            unused (brut uses IBM Plex + vendored Germania One)
+ttf-junicode             unused (brut uses IBM Plex + vendored Germania One)
 wl-clipboard             a Wayland clipboard tool; nothing in the session calls it
 qt6-shadertools          not needed at runtime by shellf (MultiEffect's shaders ship in qt6-declarative; inference); maybe for a future skin
 sway                     the headless test compositor (docs/validation.md); also a possible session

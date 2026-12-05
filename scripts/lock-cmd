@@ -1,6 +1,6 @@
 #!/bin/sh
-# The idle daemon's lock command (swayidle `lock` and `before-sleep`, hypridle `lock_cmd`):
-#   sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize
+# The idle daemon's lock command (swayidle `lock` and `before-sleep`):
+#   sh /usr/share/shellf/scripts/lock-cmd || ~/.config/swaylock/lock.sh
 # Asks the shellf in this tree to lock, then waits until the lock is confirmed shown: the
 # compositor sent ext-session-lock's `locked` and shellf rewrote its marker
 # ($XDG_RUNTIME_DIR/shellf/locked) from "locking" to "locked". Exit 0 then, so swayidle -w's

@@ -143,7 +143,7 @@
 
   // The polkit authentication agent.
   "polkit": {
-    // shellf's own polkit agent. Off by default: an external agent (hyprpolkitagent) keeps
+    // shellf's own polkit agent. Off by default: an external agent (lxqt-policykit) keeps
     // working through a shell crash or reload. Allowed: true or false.
     "enabled": false,
     // One password prompt waits this long, then the request is cancelled. Allowed:

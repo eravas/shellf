@@ -73,7 +73,7 @@ the same configs serve both:
 |---|---|---|---|
 | `shellf` | the shell: `/usr/share/shellf`, `/usr/bin/shellf`, the user unit, docs | pacman (`dist/arch/PKGBUILD`) | `pacman -R shellf` |
 | `shellf-session` | a meta-package with no files: its `depends=` is the desktop (compositors, login, idle and lock, audio, network, fonts, tools) | pacman (`dist/arch/session/PKGBUILD`) | `pacman -Rns shellf-session` removes what it pulled in that nothing else needs |
-| configs | Hyprland, mango, swayidle (and its unit), kitty, fontconfig, shellf's config.json | `install.sh` (stow, `session/config/`) | `install.sh --remove` |
+| configs | `hypr`, `mango`, `swayidle`, `swaylock`, `swaync`, `lxqt-policykit`, `qt6ct`, `fuzzel`, `awww`, `environment`, `kitty`, `fontconfig`, `shellf` | `install.sh` (stow, `session/config/`) | `install.sh --remove` |
 | system | enabled system services | `install.sh` (`session/system.md`) | `install.sh --remove`, each asked |
 
 AUR packages are never in `depends=`, so the meta-package installs on a machine with no AUR
@@ -90,13 +90,14 @@ directory.
   `unavailable`/`absent`/`error` state or disabling an action: UPower, NetworkManager,
   PipeWire/WirePlumber, BlueZ, UDisks2 and glib2's gdbus, power-profiles-daemon,
   brightnessctl, hyprctl, polkit, the hand-off programs (pavucontrol, blueman, bluetoothctl,
-  xdg-open), the terminal, fuzzel, swaylock as the lock fallback, the icon theme. The reason
-  names the model that degrades.
+  xdg-open), the terminal, fuzzel, swaylock as the lock fallback, awww and ffmpeg (blurred
+  lockscreen wallpaper cache), the icon theme. The reason names the model that degrades.
 - **`shellf-session` `depends`**: the full set the desktop uses, including those optional
   ones, so the one-script install gets everything while shellf alone stays installable on a
   leaner system. Nothing shellf already depends on is repeated.
 - **`makedepends`**: what building needs (`git`). The generated files (`docs/config.md`,
-  `shadow.png`) are committed, so the build doesn't run node.
+  `dist/config.example.json`, `presentation/common/shadow.png`, `skins/brut/patterns/`, and
+  `session/config/` external themes) are committed, so the build doesn't run node.
 - Test-only tools go in no list: docs/validation.md names them.
 
 `tests/scripts/deps.sh` (run by `tests/static.sh`) extracts every program shellf runs, every
@@ -126,11 +127,11 @@ What a session must provide for it:
   it after start (5 tries, 2 s apart). Only a variable missing there too is warned about once
   and shown on the config item (degraded).
 - A user session with logind (lock, suspend, logout) and a session D-Bus.
-- Something that calls the lock: an idle daemon whose lock command is
-  `shellf lock || ~/.config/swaylock/lock.sh` (or `pidof swaylock || swaylock --daemonize`; swayidle's
-  `lock` and `before-sleep`, or hypridle's `lock_cmd`), and keybinds that call
-  `loginctl lock-session`, `shellf ipc call shellf launcher` and
-  `shellf ipc call shellf popover notifications ''`.
+- Something that calls the lock: `swayidle`'s `lock` and `before-sleep` run
+  `~/.config/swaylock/lock.sh` directly on MangoWC (no shell reload risk) and
+  `shellf lock || ~/.config/swaylock/lock.sh` on Hyprland, alongside keybinds calling
+  `loginctl lock-session`, `shellf ipc call shellf launcher`, and `swaync-client -t -sw`
+  (or `shellf ipc call shellf popover notifications ''`).
 - A polkit agent (`lxqt-policykit` in `shellf-session`, styled via `qt6ct`), unless you turn
   on shellf's own (`polkit.enabled`).
 - No other notification daemon when shellf owns `org.freedesktop.Notifications` (in `shellf-session`,

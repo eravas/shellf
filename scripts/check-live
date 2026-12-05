@@ -28,8 +28,8 @@ for w in d.get("workspaces", []):
     good = w["state"] not in ("", "loading", "error")
     bad |= not good
     print("ok  " if good else "FAIL", f"workspace {w['output']}: {w['state']} slot {w['detail'].get('slot')}")
-# Stage 5: the polkit agent must be registered (no agent = every password prompt fails);
-# notifications are shellf's or, before the handover, in standby behind mako.
+# The polkit agent must be registered (lxqt-policykit by default when polkit.enabled is false);
+# notifications are owned by shellf when enabled, or external (swaync) when notifications.enabled is false.
 p = d.get("polkit")
 if p is None: print("info", "polkit: not in this build")
 else:
