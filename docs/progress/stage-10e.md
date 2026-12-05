@@ -382,3 +382,15 @@ owner.
 **Owner's step on the Inspiron:** keep compact with `{ "bar": { "compact": true } }` in
 `~/.config/shellf/config.json`. There's no such file today; I didn't create one, because the
 live shell reads it.
+
+**The owner's decisions after the stop**
+- **Memory:** accepted. brut (shellf) owns the background, replacing the separate wallpaper
+  service, so the session's overall memory changes much less than +28.7 MB.
+- **The collapsed network row:** a visual indicator only. Four dots, and the level fill in
+  quarters; the percentage stays in the expanded panel (`64a0f46`).
+  - **Hysteresis:** the shown step changes only once the signal is 5 points past an edge. On
+    this machine the signal hovered at 49–53 (the 50 edge) and flapped the step 9 times a
+    minute. With hysteresis, 0 repaints from the signal over 60 s on the real bus (measured
+    with a throwaway section).
+- **brutExpand** now waits for the hand-over to finish (the content fades in until 310 ms,
+  after the geometry ends at 260 ms). Under load it had read the content mid-fade.

@@ -1419,7 +1419,8 @@ Private_Dirty), and how many processes map libQt6Quick.
 - **Stage 10e, brut vs plain at idle** (`482543b`, one session, three rounds each, 1920×1080
   headless; MB, mean [min–max]): plain USS 81.5 [81.0–81.7], PSS 119.8, RSS 269.0; brut USS
   110.2 [108.4–112.9], PSS 149.1, RSS 299.7. brut costs **+28.7 MB USS**, over the brief's
-  25 MB limit (a stop item; the owner decides). Not yet broken down. *Inference:* most of it
+  25 MB limit. **Accepted by the owner** (2026-12-04): brut owns the background, which
+  replaces the separate wallpaper service, so the session's total changes far less. Not yet broken down. *Inference:* most of it
   is brut's background surface, a full-screen window on every output (scene-stub's added
   about 7 MB in Stage 10b at a smaller size; at 1920×1080 one 32-bit buffer is 8.3 MB and a
   window holds two or three), then the fonts (two Plex families and Germania One) and the

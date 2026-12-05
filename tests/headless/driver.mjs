@@ -3402,7 +3402,8 @@ async function brutExpand() {
   const cfg = (edge, scheme, extra = {}) => Object.assign({ bar: { edge }, appearance: { skin: "brut", scheme }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, extra);
   const openOne = async (s, m) => {
     ipc(s, "popover", m, "HEADLESS-1");
-    return s.until((d) => popInfo(d).component === m && popInfo(d).phase === "open", 4000);
+    // Open, and the hand-over finished (the content's fade ends after the geometry: 190 + 120 ms).
+    return s.until((d) => popInfo(d).component === m && popInfo(d).phase === "open" && (!popInfo(d).overlay || popInfo(d).content === 1), 4000);
   };
   const closeOne = async (s, m, T) => {
     ipc(s, "popover", m, "HEADLESS-1");

@@ -40,10 +40,18 @@ Item {
     readonly property string look: st === "error" ? "error" : st === "unavailable" ? "unavailable"
         : d.muted === true ? "muted" : ["off", "radioOff", "blocked", "offline"].includes(st) ? "off" : "on"
     // Wi-Fi: the signal in steps only (the owner's rule): four dots and the fill in quarters,
-    // so the row changes only when a step does; the percentage is in the expanded panel.
+    // with hysteresis, so the row changes only when a step clearly does; the percentage is in
+    // the expanded panel.
     readonly property bool wifi: name === "network" && d.kind === "wifi" && typeof d.signal === "number"
     readonly property int steps: sp ? sp.signalSteps : 1
-    readonly property int signal: wifi ? Sig.signalStep(d.signal, steps) : 0
+    // The shown step (presentation state): it moves only when the signal is past an edge by
+    // row.signalMargin (Sig.stepped), so a signal hovering on an edge repaints nothing.
+    // Updated when the contract's detail changes (not a binding: it reads its own last value).
+    property int shownSignal: -1
+    function restep() { shownSignal = wifi ? Sig.stepped(d.signal, steps, shownSignal, sp ? sp.signalMargin : 0) : 0; }
+    onDChanged: restep()
+    Component.onCompleted: restep()
+    readonly property int signal: Math.max(0, shownSignal)
     readonly property bool dots: wifi && look === "on"
     readonly property real level: typeof d.percent === "number" ? d.percent : wifi ? signal * 100 / steps : -1   // token-lint: allow (steps to percent)
     readonly property string value: {
