@@ -42,7 +42,8 @@ PopoverBehavior {
     rowSpacing: sp ? sp.rowSpacing : 0
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
-    omit: (a, c) => !!c && pop.levels.includes(c.name) && ["toggleMute", "step", "set"].includes(a.id)
+    // Tray: its actions need an item (activate, menu, …): the icons in the body are the controls.
+    omit: (a, c) => !!c && ((pop.levels.includes(c.name) && ["toggleMute", "step", "set"].includes(a.id)) || c.name === "tray")
     bodyFirst: (c) => !!c && pop.levels.includes(c.name)
 
     frame: Component {
@@ -123,6 +124,17 @@ PopoverBehavior {
                 color: body.p ? body.p.sub : "transparent"
                 text: pop.tk ? (pop.tk.codes.sections[body.n] ?? "") : ""
             }
+            TrayGrid {   // the tray: every item, with its input (the menu opens in the bar's window)
+                visible: body.n === "tray" && body.c.state === "ok"
+                contract: body.c
+                items: visible ? body.d.items ?? [] : []
+                interactive: true
+                window: pop.host
+                columns: pop.tk ? pop.tk.space.tray.panelColumns : 1
+                spacing: pop.tk ? pop.tk.space.tray.panelGap : 0
+                cell: pop.tk ? pop.tk.space.tray.panelCell : 0
+                icon: pop.tk ? pop.tk.space.tray.panelIcon : 0
+            }
             Calendar {
                 visible: body.n === "clock"
                 width: body.w
@@ -188,6 +200,9 @@ PopoverBehavior {
                     for (const x of d.notices ?? []) add(x.key ? x.key.toUpperCase() : "NOTE", x.message);
                 } else if (body.n === "workspace") {
                     if (c.state !== "ok") add("STATE", c.label);
+                } else if (body.n === "tray") {
+                    if (c.state !== "ok") add("STATE", c.label);
+                    else if ((d.items ?? []).some(i => i.status === "needsAttention")) add("", "an item asks for attention");
                 } else if (body.n === "power") {
                     if (d.pending) add("CONFIRM", `${d.pending}: cancel or confirm`);
                     if (d.dryRun) add("", "dry run: nothing is done");

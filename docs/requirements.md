@@ -69,6 +69,8 @@ hour and minute hands. Every view is a camera position on this scene:
   paper-clipped to the strip, identified by a cut-out gradient symbol, not a numeral.
   Battery and connectivity are drawn onto the stone.
 - **Switcher view** (straight down): workspace cards or flowers laid out radially.
+  Deferred (Stage 10e): no host yet; worth building once it can show what is on each
+  workspace, or with the tetrapod skin.
 - Logging in zooms from the environment view to a workspace. A workspace switch rotates
   around the tetrapod, and each workspace has a fixed position.
 - Style: stippled luminous gradients. Art is baked from Blender as stills and short

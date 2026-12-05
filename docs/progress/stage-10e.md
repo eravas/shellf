@@ -415,3 +415,14 @@ live shell reads it.
 - **The power menu stays on the output:** y 566–713 of 720 at both widths and edges. It is
   now asserted for every module.
 - **Tests:** the lock checks under brut expect the default light scheme.
+
+**The owner's review (tray, switcher)**
+- **Switcher:** left for later. requirements says why.
+- **Tray overflow:** collapsed, brut's tray shows 3 icons (1 in compact) and "+N". A click
+  expands it in place into every icon, 7 columns, with left/right/middle/wheel input per
+  item. Headless `brutTray` 10/10: 9 items at both widths; a real click on an icon in the
+  expanded panel activates that item.
+- **The plain tray tests weren't running.** They were dropped from the run in `4718c65`, when
+  the sections were rewritten. They are back as `tray` (19/19).
+- **Answered:** KBD is the keyboard-layout module (a click cycles `layout.cycle`; N/A
+  headless, where there is no layout); RUN is the launcher button.

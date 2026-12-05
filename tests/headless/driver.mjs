@@ -3669,7 +3669,71 @@ async function brutDefault() {
   await l.quit();
 }
 
-const SECTIONS = { brutBar, brutExpand, brutSurfaces, brutDefault, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+// ---- Stage 10e: brut's tray handles any number of items. Collapsed it shows a preview (3
+// icons, 1 in compact) and "+N"; a click expands it in place into every icon, and a click on
+// an icon in the expanded panel reaches the item.
+async function brutTray() {
+  const calls = join(OUT, "sni-calls-brut.log");
+  writeFileSync(calls, "");
+  const items = [];
+  for (let i = 0; i < 9; i++) {
+    const p = spawn("python3", [join(REPO, "tests/headless/sni-item.py"), calls, `item${i}`], { stdio: ["pipe", "ignore", "pipe"] });
+    p.gone = new Promise((r) => p.on("exit", r));
+    items.push(p);
+  }
+  const reds = (img, r) => {
+    let n = 0;
+    for (let y = Math.max(0, Math.floor(r.y)); y < Math.min(img.h, r.y + r.height); y++)
+      for (let x = Math.max(0, Math.floor(r.x)); x < Math.min(img.w, r.x + r.width); x++) {
+        const [R, G, B] = img.px(x, y); if (R > 200 && G < 60 && B < 60) n++;
+      }
+    return n;
+  };
+  try {
+    await waitFor(() => (readFileSync(calls, "utf8").match(/started/g) ?? []).length === 9, 8000);
+    for (const T of [96, 56]) {
+      const s = new Shell(`brut-tray-${T}`, { appearance: { skin: "brut" }, bar: { edge: "left", compact: T === 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+      let r = await s.until((d) => d.skin.active === "brut" && d.tray.detail.items.length === 9 && regionsOf(d).some((x) => x.name === "tray"), 12000);
+      await sleep(800);
+      const tr = regionsOf(s.dump()).find((x) => x.name === "tray");
+      const one = reds(shot(`brut-tray-${T}-collapsed`, "HEADLESS-1"), tr);
+      // One icon is 13 px with a red square inside: compare with the expanded panel's per-icon count.
+      ipc(s, "popover", "tray", "HEADLESS-1");
+      r = await s.until((d) => popInfo(d).component === "tray" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
+      await sleep(400);
+      const pi = popInfo(s.dump());
+      const open = shot(`brut-tray-${T}-open`, "HEADLESS-1");
+      const inPanel = reds(open, pi.panel);
+      check(`brut tray ${T}: collapsed fits the bar (${tr.height} px tall, ${T} wide) and shows the preview, not every icon`,
+        tr.width <= T && tr.height < 120 && one > 0, JSON.stringify({ tr, one }));
+      check(`brut tray ${T}: a click expands it in place (in the bar, from its plate) and shows all 9 icons`,
+        r.ms !== null && pi.mode === "inBar" && pi.from?.y !== undefined && Math.abs(pi.from.y - tr.y) <= 2 && inPanel > one * 2,
+        JSON.stringify({ mode: pi.mode, from: pi.from, tr: { y: tr.y }, inPanel, one, panel: pi.panel }));
+      // A real click on the first icon (its cell is the body's top-left; the dump's body rect is
+      // in window coordinates) reaches the item.
+      const before = (readFileSync(calls, "utf8").match(/^Activate /gm) ?? []).length;
+      const vp = virtualPointer();
+      try {
+        await vp.click(Math.round(pi.body.x + 14), Math.round(pi.body.y + 14));
+        const ms = await waitFor(() => (readFileSync(calls, "utf8").match(/^Activate /gm) ?? []).length > before, 3000);
+        const after = popInfo(s.dump());
+        shot(`brut-tray-${T}-clicked`, "HEADLESS-1");
+        check(`brut tray ${T}: a click on an icon in the expanded tray activates that item`, ms !== null, JSON.stringify({ phase: after.phase, comp: after.component, at: [Math.round(pi.body.x + 14), Math.round(pi.body.y + 14)], body: pi.body }));
+      } finally { vp.kill(); }
+      ipc(s, "popover", "tray", "HEADLESS-1");
+      await s.until((d) => popInfo(d).phase === undefined, 3000);
+      const bad = s.badLogLines([]);
+      check(`brut tray ${T}: no warnings`, bad.length === 0, bad.slice(0, 3).join(" | "));
+      await s.quit();
+    }
+  } finally {
+    for (const p of items) { try { p.stdin.write("quit\n"); } catch { /* gone */ } }
+    await Promise.race([Promise.all(items.map((p) => p.gone)), sleep(3000)]);
+    for (const p of items) p.kill();
+  }
+}
+
+const SECTIONS = { brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by

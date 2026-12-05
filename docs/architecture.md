@@ -743,7 +743,12 @@ its own files, and drives everything through `actions` and their roles.
     launcher (`Launcher.qml`), the notification cards (`NotificationCard.qml`: stipple edge,
     critical stripe, actions and × marked by hitRole), and the background (`Background.qml`:
     the lock ground's concrete with the decal marks, static). No switcher: it has no host,
-    and declaring it would warn on every start. qmllint warns once for Background's
+    and declaring it would warn on every start; deferred by the owner (Stage 10e).
+    The tray (`Tray.qml`) takes any number of items: collapsed, a preview (`tray.preview`: 3
+    icons, 1 in compact) and "+N"; a click expands it in place into every icon
+    (`TrayGrid.qml` in the panel body, 7 columns), each with the item's input. The menu opens
+    relative to the bar's window (`pop.host`): brut always expands in the bar. The contract's
+    tray actions need an item, so the panel draws no buttons for them (`omit`). qmllint warns once for Background's
     `transitions` (the host's property name shadows `Item.transitions`).
 - **Transition hooks** (`presentation/common/Transitions.qml`, presentation state, not a
   model or contract): `workspaceChanged(output, fromSlot, toSlot, direction)` per output
