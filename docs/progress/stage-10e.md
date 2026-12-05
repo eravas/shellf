@@ -437,7 +437,14 @@ live shell reads it.
 - **Requirements:** changed earlier (several tags, skin surfaces, switcher deferred).
 - **Quick checks:** `tests/static.sh` passes; it covers the config and skin-fallback node
   tests and deps.
-- **Open, for the owner:** the session still starts hyprpaper (`session/config/hypr/…/
-  hyprland.lua`) and `shellf-session` depends on it. brut's background covers it, so it is
-  now redundant. Removing it is a session change, not made here. It's on the manual list.
 - **Milestone 7 is on hold** at the owner's request.
+
+**The owner's decision: no brut background** (`b33cd21`)
+- shellf keeps hyprpaper. Removed: brut's `Background.qml`, its manifest entry and its shot.
+  `brutSurfaces` checks that brut creates no background.
+- This supersedes the milestone 5 note that brut covers the session wallpaper, and the
+  install and validation text about it.
+- **Memory:** the owner accepted +28.7 MB because the background was to replace hyprpaper.
+  Re-measured without it: plain USS 81.5, brut 102.3 (`b33cd21`, three rounds each): **+20.8 MB**, within
+  the brief's 25 MB limit, so the stop item no longer applies. The background had cost
+  7.9 MB.

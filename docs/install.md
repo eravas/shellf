@@ -139,8 +139,6 @@ What a session must provide for it:
   unavailable.
 
 The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark). Its
-fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and Germania One, shipped with shellf. brut
-draws the desktop background on every output, so a wallpaper program isn't needed, and one
-that runs is covered. `"appearance": {"skin": "plain"}` keeps the earlier look, which leaves
-the background to your wallpaper program. The session package and Hyprland config still
-include hyprpaper; removing them is a separate change.
+fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and Germania One, shipped with shellf.
+`"appearance": {"skin": "plain"}` keeps the earlier look. Neither draws the desktop
+background: that stays with the wallpaper program (hyprpaper in this session).

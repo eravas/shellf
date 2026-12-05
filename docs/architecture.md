@@ -762,8 +762,8 @@ its own files, and drives everything through `actions` and their roles.
     and storage-unlock dialogs (`Dialog.qml`, one view for both: strip, title, what is asked,
     the host's field, CANCEL and AUTHENTICATE/UNLOCK, the hazard edge on a retry), the
     launcher (`Launcher.qml`), the notification cards (`NotificationCard.qml`: stipple edge,
-    critical stripe, actions and × marked by hitRole), and the background (`Background.qml`:
-    the lock ground's concrete with the decal marks, static). No switcher: it has no host,
+    critical stripe, actions and × marked by hitRole). No background: the owner keeps the
+    compositor's wallpaper (hyprpaper); brut drew one until `b33cd21`. No switcher: it has no host,
     and declaring it would warn on every start; deferred by the owner (Stage 10e).
     The tray (`Tray.qml`) takes any number of items: collapsed, a preview (`tray.preview`: 3
     icons, 1 in compact) and "+N"; a click expands it in place into every icon
@@ -1445,12 +1445,13 @@ Private_Dirty), and how many processes map libQt6Quick.
 - **Stage 10e, brut vs plain at idle** (`482543b`, one session, three rounds each, 1920×1080
   headless; MB, mean [min–max]): plain USS 81.5 [81.0–81.7], PSS 119.8, RSS 269.0; brut USS
   110.2 [108.4–112.9], PSS 149.1, RSS 299.7. brut costs **+28.7 MB USS**, over the brief's
-  25 MB limit. **Accepted by the owner** (2026-12-04): brut owns the background, which
-  replaces the separate wallpaper service, so the session's total changes far less. Not yet broken down. *Inference:* most of it
-  is brut's background surface, a full-screen window on every output (scene-stub's added
-  about 7 MB in Stage 10b at a smaller size; at 1920×1080 one 32-bit buffer is 8.3 MB and a
-  window holds two or three), then the fonts (two Plex families and Germania One) and the
-  Shapes icons.
+  25 MB limit, accepted by the owner (2026-12-04) because brut's background was to replace
+  hyprpaper. The owner then kept hyprpaper and brut's background was removed (`b33cd21`):
+  at `b33cd21`, three rounds each, plain USS 81.5
+  [81.3–81.9], PSS 119.9, RSS 268.9; brut USS 102.3 [101.2–104.1], PSS 141.2, RSS 291.9:
+  **+20.8 MB USS**, within the 25 MB limit. The background had cost 7.9 MB USS. The rest
+  is not broken down (*inference:* the fonts, two Plex families and Germania One, the
+  Shapes icons, and brut's larger views).
 - **Around an in-bar expansion** (scene-stub-inbar, its panel in the debug look; per module
   before, 3 s open, 10 s after the close; two rounds): open adds 0.1–3.4 MB USS (volume
   most, +3.3/+3.4: the first expansion of the session), the first close leaves 0.1–2.5 MB

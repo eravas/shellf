@@ -529,9 +529,9 @@ Stage 10e specifics (brut's foundation, milestone 3):
   instance on brut (`WSKIN`, as `windowsSkinned` does for scene-stub-inbar): notifications,
   polkit, launcher, storage and the lock screen (wrong and right password, Caps Lock,
   lockout, a notification while locked, kill and takeover, reload). Under brut the lock
-  check reads the clock monolith (440, 300), because brut's background is the lock ground's
-  colour; the popup area is checked against the lock ground. brut's background: one per
-  screen, the lock ground where no window is, no frame rendered over 3 s at rest.
+  check reads the clock monolith (440, 300), which only the lock draws; the popup area is
+  checked against the lock ground. brut creates no background surface (the compositor's
+  wallpaper shows).
 - **Headless `brutDefault`** (milestone 6; the harness gives plain to every other instance
   whose config names no skin, so the plain sections are unchanged; this one uses the real
   defaults): no config → brut, light, every surface brut's, no warnings; a config naming
@@ -546,8 +546,7 @@ Stage 10e specifics (brut's foundation, milestone 3):
   with a preview and "+N"; a click expands it in place showing every icon; a real click on
   an icon activates that item. The plain `tray` section runs again (it had dropped out of
   the run in `4718c65`).
-- **Memory:** brut +28.7 MB USS over plain at idle (architecture, "Memory"); accepted by the
-  owner: brut owns the background, which replaces the wallpaper service.
+- **Memory:** brut vs plain at idle: architecture, "Memory".
 - **Section times** (Inspiron, `QUICK=1`, one at a time): brutBar 20 s, brutExpand 122,
   brutSurfaces 132, brutDefault 57, brutTray 10, tray 7; motionPolicy 605 for its seven
   skins (brut included). The full suite's total is measured in milestone 7.
@@ -1001,10 +1000,6 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 - **brut as the default:** with no `appearance` in the config the bar is brut, light. A
   config naming `"skin": "plain"` keeps plain. On the Inspiron, `"bar": {"compact": true}`
   keeps the compact width (the defaults don't set it).
-- **brut's background replaces the wallpaper:** brut draws the desktop background on every
-  output, over hyprpaper's wallpaper. Check it covers each output, including one plugged in
-  after start; then hyprpaper can go (the session still starts it: `hyprland.lua`, and
-  `shellf-session` depends on it).
 - **brut tray:** with real tray apps (e.g. nm-applet, blueman-applet), the collapsed preview
   and "+N"; click to expand; left click activates, right click opens the app's menu next
   to the icon (the menu opens relative to the bar's window), middle and wheel reach it.
