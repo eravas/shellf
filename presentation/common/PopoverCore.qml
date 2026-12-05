@@ -19,13 +19,18 @@ import "popover.mjs" as P
 // content wants), and `active` while it is shown.
 //
 // Delegates: each root declares `property var ctx`, which this sets (and keeps current):
-//   frame          (none)                  behind everything, fills the core; optional
+//   frame          { contract }            behind everything, fills the core; optional
 //   header         { contract, width }
 //   body           { contract, width }     detail lines, meter, a slider
-//   sectionHeader  { head, index, width }  head: one of detail.sections
-//   button         { action, label, enabled, focused, pressed, reason, current, width }
+//   sectionHeader  { head, index, width, contract }  head: one of detail.sections
+//   button         { action, label, enabled, focused, pressed, reason, current, width, contract }
 //                  current: disabled with reason "current" (the selected entry)
-//   footer         { reasons, width }      why buttons are disabled; only loaded if any
+//   footer         { reasons, width, contract }  why buttons are disabled; only loaded if any
+// Since Stage 10e a look may also give `omit` (function(action, contract) → true for an
+// action it draws in its body: brut's slider owns set and the steps, its icon the mute) and
+// `bodyFirst` (function(contract) → true to start focus in the body, on the body item's
+// `focusTarget`). An omitted action gets no button and no footer reason; its role still
+// works (Up/Down, primary).
 Item {
     id: core
     required property var host      // closePopover()
@@ -37,6 +42,11 @@ Item {
     required property real rowSpacing    // between header, body, buttons and footer
     required property real buttonSpacing
     property Component frame: null
+    property var omit: null          // function(action, contract) → bool, or null
+    property var bodyFirst: null     // function(contract) → bool, or null
+    // The content's opacity, not the frame's (Stage 10e): a module that transforms into its
+    // expanded form shows its frame growing while the content fades in (Bar.qml crossfade).
+    property real contentOpacity: 1
     required property Component header
     required property Component body
     required property Component sectionHeader
@@ -44,8 +54,9 @@ Item {
     required property Component footer
 
     readonly property var actions: contract ? (contract.actions ?? []) : []
-    readonly property var ordered: P.rows(actions, contract ? contract.detail.sections : [])
-    readonly property var reasons: P.reasons(actions)
+    readonly property var listed: omit ? actions.filter(a => !omit(a, contract)) : actions
+    readonly property var ordered: P.rows(listed, contract ? contract.detail.sections : [])
+    readonly property var reasons: P.reasons(listed)
     implicitHeight: col.implicitHeight + 2 * padding
 
     function roleAction(role) {
@@ -57,6 +68,15 @@ Item {
         idle.restart();
         if (!a.enabled) return;
         if (contract.invoke(a.id, a.arg) && a.closes) host.closePopover();
+    }
+    // A look's optional property on a delegate (undefined when it doesn't declare it).
+    function opt(o: var, key: string): var { return o ? o[key] : undefined; }
+    // The body's own focus target (a slider), when the look asks to start there.
+    function focusBody() {
+        const t = core.opt(bodyLd.item, "focusTarget") ?? null;
+        if (!t || !(bodyFirst && bodyFirst(contract))) return false;
+        t.forceActiveFocus();
+        return true;
     }
     function focusRow(i) {
         const b = i >= 0 ? buttons.itemAt(i) : null;
@@ -86,7 +106,7 @@ Item {
         if (active) Qt.callLater(() => focusRow(P.focusAfter(ordered, same, focusIndex)));
     }
     onActiveChanged: {
-        if (active) { idle.restart(); Qt.callLater(() => focusRow(P.focusAfter(ordered, false, 0))); }
+        if (active) { idle.restart(); Qt.callLater(() => { if (!focusBody()) focusRow(P.focusAfter(ordered, false, 0)); }); }
         else idle.stop();
     }
 
@@ -105,6 +125,8 @@ Item {
             body: { x: bp.x, y: bp.y, width: bodyLd.width, height: bodyLd.height },
             focus: focused ? focused.id + (focused.arg !== undefined ? " " + JSON.stringify(focused.arg) : "") : "",
             focusInView: focused !== null && y >= flick.contentY && y + b.height <= flick.contentY + flick.height,
+            // The look's body focus target (a slider) holds the focus (Stage 10e: bodyFirst).
+            bodyFocus: !!(core.opt(bodyLd.item, "focusTarget") && core.opt(bodyLd.item, "focusTarget").focus),
         };
     }
 
@@ -115,14 +137,19 @@ Item {
     }
 
     Loader {
+        id: frameLd
         anchors.fill: parent
         sourceComponent: core.frame
+        property bool takesCtx: false     // decided once loaded (reading ctx in `when` would loop)
+        onLoaded: takesCtx = core.opt(item, "ctx") !== undefined
+        Binding { target: frameLd.item; property: "ctx"; value: ({ contract: core.contract }); when: frameLd.status === Loader.Ready && frameLd.takesCtx }
     }
 
     FocusScope {
         id: scope
         anchors.fill: parent
         focus: true
+        opacity: core.contentOpacity
         Keys.onPressed: (e) => {
             idle.restart();
             if (e.key === Qt.Key_Escape) { core.host.closePopover(); e.accepted = true; }
@@ -186,10 +213,11 @@ Item {
                                 Binding {
                                     target: part.item
                                     property: "ctx"
-                                    value: btn.head ? { head: btn.head, index: btn.index, width: col.width } : {
+                                    value: btn.head ? { head: btn.head, index: btn.index, width: col.width, contract: core.contract } : {
                                         action: btn.action, label: btn.action.label, enabled: btn.action.enabled,
                                         focused: btn.activeFocus, pressed: mouse.pressed, reason: btn.action.reason ?? "",
                                         current: !btn.action.enabled && btn.action.reason === "current", width: col.width,
+                                        contract: core.contract,
                                     }
                                 }
                             }
@@ -208,7 +236,7 @@ Item {
                     active: core.reasons.length > 0
                     visible: active   // an unloaded Loader keeps its last height; hidden, Column skips it
                     sourceComponent: core.footer
-                    Binding { target: footLd.item; property: "ctx"; value: ({ reasons: core.reasons, width: col.width }) }
+                    Binding { target: footLd.item; property: "ctx"; value: ({ reasons: core.reasons, width: col.width, contract: core.contract }) }
                 }
             }
         }

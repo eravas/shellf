@@ -4,10 +4,11 @@
 //   exit 0 = all checks passed, 1 = a check failed, 2 = harness error,
 //   and run.sh's outer `timeout` (exit 124) = something hung.
 // Env: REPO (repo root), OUT (artifact dir), QUICK=1 skips the minute-boundary clock check.
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../presentation/common/popover.mjs";
+import { encodePng } from "../../scripts/lib/png.mjs";
 import { direction as transitionDirection } from "../../presentation/common/transitions.mjs";
 
 const REPO = process.env.REPO;
@@ -53,17 +54,23 @@ function check(name, ok, msg = "") {
 //     session bus, and only the notification tests want the name.
 let PRIVATE_SYSTEM_BUS = null;
 // A config with appearance.skin = WSKIN (unless it names a skin already) and compositor =
-// WCOMP.
+// WCOMP. Since Stage 10e brut is the default skin; the sections written for plain (most of
+// them: they read plain's pixels and layout) keep plain: a config that names no skin gets
+// plain and its dark scheme, unless RAW_DEFAULTS is set (brutDefault: the real defaults).
+let RAW_DEFAULTS = false;
 function withSkin(config) {
   if (!config || typeof config !== "object") return config;
   let c = config;
   if (WSKIN && !c.appearance?.skin) c = Object.assign({}, c, { appearance: Object.assign({}, c.appearance ?? {}, { skin: WSKIN }) });
+  if (!WSKIN && !RAW_DEFAULTS && !c.appearance?.skin)
+    c = Object.assign({}, c, { appearance: Object.assign({ scheme: "dark" }, c.appearance ?? {}, { skin: "plain" }) });
   if (WCOMP) c = Object.assign({}, c, { compositor: WCOMP });
   return c;
 }
 class Shell {
   constructor(tag, config, env = {}, cfgPath = null, repo = REPO) {
-    if (WSKIN || WCOMP) { tag = `${tag}${WSKIN ? "-" + WSKIN : ""}${WCOMP ? "-comp-" + WCOMP : ""}`; config = withSkin(config); }
+    if (WSKIN || WCOMP) tag = `${tag}${WSKIN ? "-" + WSKIN : ""}${WCOMP ? "-comp-" + WCOMP : ""}`;
+    config = withSkin(config);
     this.tag = tag;
     this.cfgPath = cfgPath ?? join(OUT, `${tag}.config.json`);
     this.logPath = join(OUT, `${tag}.qs.log`);
@@ -115,7 +122,7 @@ class Shell {
   }
 
   writeConfig(obj, { atomic = false } = {}) {
-    if ((WSKIN || WCOMP) && typeof obj !== "string") obj = withSkin(obj);
+    if (typeof obj !== "string") obj = withSkin(obj);
     const text = typeof obj === "string" ? obj : JSON.stringify(obj);
     if (atomic) { // like editors that write a temp file and rename it over
       writeFileSync(this.cfgPath + ".tmp", text);
@@ -285,11 +292,17 @@ async function main() {
       await sleep(100);
     }
     // ClockModel holds an early SystemClock tick until the boundary, so the change must come
-    // at or after :00 and less than 0.5 s late. `late` is ms after the boundary (negative = early).
+    // at or after :00, never early. `late` is ms after the boundary (negative = early).
+    // Stage 10e: the hold logic itself is node-tested with a fake clock (clocktick.test.mjs);
+    // here the bound is loose, because this observes it through IPC polling every 100 ms on a
+    // possibly loaded machine (978 ms was seen on the HDD laptop): up to 1500 ms passes, more
+    // than 500 ms is reported as a warning.
     const late = (t) => { const m = t.getTime() % 60000; return m > 30000 ? m - 60000 : m; };
-    const ok = changes.length === 1 && late(changes[0].at) >= 0 && late(changes[0].at) < 500;
-    check("clock: one change across the minute boundary, 0–0.5 s after :00", ok,
-      changes.map((c) => `${c.label} at ${c.at.toISOString()} (${late(c.at)} ms)`).join(", ") || "no change");
+    const lateMs = changes.length === 1 ? late(changes[0].at) : null;
+    const ok = lateMs !== null && lateMs >= 0 && lateMs < 1500;
+    const said = changes.map((c) => `${c.label} at ${c.at.toISOString()} (${late(c.at)} ms)`).join(", ") || "no change";
+    check("clock: one change across the minute boundary, never early, under 1.5 s after :00", ok, said);
+    if (ok && lateMs > 500) log(`WARN clock: the change came ${lateMs} ms after :00 (over 500 ms; a loaded machine?)`);
   }
 
   const bad = s.badLogLines([/shellf config:/]);
@@ -504,6 +517,57 @@ async function controls() {
   inv(c, "volume", "retry");
   r = await c.until((d) => d.volume.state === "ok", 3000);
   check("volume: retry recovers", r.ms !== null, r.d?.volume.state);
+  // Stage 10e: a session variable missing from shellf's environment → a warning once, and a
+  // notice on the config contract (state degraded), named.
+  const se = new Shell("sessionenv", { bar: { edge: "left", thickness: 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_SESSION_TYPE: undefined });
+  const ser = await se.until((d) => d.config.state !== "loading", 8000);
+  const seNotes = ser.d?.config.detail.notices ?? [];
+  // The private test bus has no systemd user manager: the bounded re-reads all fail (5 more,
+  // 2 s apart), then the warning comes once.
+  await waitFor(() => /shellf session: XDG_SESSION_TYPE is not set/.test(se.logText), 16000);
+  check("session env: XDG_SESSION_TYPE unset → config degraded with one 'session' notice naming it, logged once",
+    ser.d?.config.state === "degraded" && seNotes.length === 1 && seNotes[0].key === "session" && /^XDG_SESSION_TYPE is not set/.test(seNotes[0].message)
+    && (se.logText.match(/shellf session: XDG_SESSION_TYPE is not set/g) ?? []).length === 1, JSON.stringify(ser.d?.config));
+  check("session env: the other instances (all set) carry no session notice", !(r.d.config.detail.notices ?? []).some((n) => n.key === "session"));
+  await se.quit();
+  // Stage 10e: the variable arrived in the user manager after shellf started (a stub busctl
+  // answers the manager's Environment; every other call goes to the real busctl): recovered,
+  // no notice, logged once.
+  const seBin = join(OUT, "sessionenv-bin");
+  mkdirSync(seBin, { recursive: true });
+  writeFileSync(join(seBin, "busctl"), '#!/bin/sh\ncase "$*" in *"org.freedesktop.systemd1.Manager Environment"*) echo \'as 2 "XDG_SESSION_TYPE=wayland" "PATH=/usr/bin"\'; exit 0 ;; esac\nexec /usr/bin/busctl "$@"\n', { mode: 0o755 });
+  const sr = new Shell("sessionenv-recovered", { bar: { edge: "left", thickness: 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_SESSION_TYPE: undefined,
+    PATH: `${seBin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` });
+  const srr = await sr.until((d) => d.config.state !== "loading" && !(d.config.detail.notices ?? []).some((n) => n.key === "session"), 8000);
+  await waitFor(() => /XDG_SESSION_TYPE arrived in the user manager after shellf started/.test(sr.logText), 3000);
+  check("session env: found in the user manager after start → recovered (no notice, no warning), logged once",
+    srr.ms !== null && (sr.logText.match(/XDG_SESSION_TYPE arrived in the user manager/g) ?? []).length === 1 && !/shellf session: XDG_SESSION_TYPE is not set/.test(sr.logText),
+    JSON.stringify(srr.d?.config));
+  await sr.quit();
+
+  // Stage 10e: hardware keys through IPC `key`: the action by role/id, whatever the step.
+  ans = ipc(c, "key", "volume", "up");
+  r = await c.until((d) => d.volume.label === "50%", 3000);
+  check("key: `key volume up` → the configured step (+5) → 50%", ans === "ok" && r.ms !== null, `${ans} ${r.d?.volume.label}`);
+  ans = ipc(c, "key", "volume", "toggleMute");
+  r = await c.until((d) => d.volume.state === "muted", 3000);
+  check("key: `key volume toggleMute` → muted", ans === "ok" && r.ms !== null, `${ans} ${r.d?.volume.state}`);
+  ipc(c, "key", "volume", "toggleMute");
+  await c.until((d) => d.volume.state === "ok", 3000);
+  check("key: an unknown component or action → refused", ipc(c, "key", "nope", "up") === "refused" && ipc(c, "key", "volume", "sideways") === "refused");
+  // The binds use `shellf ipc call … || fallback`: the wrapper's exit code (0 ok, 1 refused,
+  // 2 invalid), against this real instance.
+  const wrap = (...args) => spawnSync("sh", [join(REPO, "dist/shellf"), "ipc", "call", "shellf", ...args],
+    { encoding: "utf8", timeout: 5000, env: Object.assign({}, process.env, { SHELLF_PID: String(c.proc.pid) }) }).status;
+  const codes = [wrap("key", "volume", "up"), wrap("key", "nope", "up"), wrap("nosuchfunction"), wrap("key", "volume")];
+  await c.until((d) => d.volume.state === "ok", 2000);
+  check("shellf ipc call: exit 0 ok, 1 refused, 2 unknown function, 2 too few arguments", JSON.stringify(codes) === "[0,1,2,2]", JSON.stringify(codes));
+  ipc(c, "key", "volume", "down");
+  // Power menu: the active skin's power module on the focused output, toggled.
+  ans = ipc(c, "powerMenu");
+  await sleep(500);
+  const closed = ipc(c, "powerMenu");
+  check("powerMenu: opens the power module, then closes it (as `popover power`)", ans === "open" && closed === "closed", `${ans} ${closed}`);
 
   // Brightness (stub): steps, and the 1 % floor (never 0, which would blank the panel).
   const b = r.d.brightness;
@@ -1423,9 +1487,14 @@ function launcherFixture() {
   entry(sys, "override.desktop", ["Name=Override System", "Exec=alpha-app", "OnlyShowIn=XFCE;"]);
   entry(home, "override.desktop", ["Name=Override User", "Exec=alpha-app --user"]);   // the user's copy wins
   entry(join(sys, "sub"), "nested.desktop", ["Name=Nested App", "Exec=alpha-app --nested"]);
+  // Stage 10e: Exec parsed by shellf per the spec (%c, %k, %i filled; \s; quoting; %U gone).
+  entry(sys, "parity.desktop", ["Name=Parity App", "Icon=parity-icon",
+    'Exec=parity-app --name %c --file %k %i a\\sb "q \\\\"x\\\\"" "\\\\$HOME" %U']);
   for (const b of ["alpha-app", "termy-app"]) {
     writeFileSync(join(bin, b), `#!/bin/sh\necho "${b} $*" >> "\${SHELLF_STUB_DIR:?}/calls.log"\n`, { mode: 0o755 });
   }
+  // parity-app: one argument per line, bracketed, so spaces inside arguments show.
+  writeFileSync(join(bin, "parity-app"), `#!/bin/sh\n{ echo "parity-app"; for a in "$@"; do printf '[%s]\\n' "$a"; done; } >> "\${SHELLF_STUB_DIR:?}/parity.log"\n`, { mode: 0o755 });
   return { root, home, sys, bin };
 }
 
@@ -1435,7 +1504,7 @@ async function launcher() {
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_DATA_HOME: join(fx.root, "home"), XDG_DATA_DIRS: join(fx.root, "sys"),
     XDG_CURRENT_DESKTOP: "ShellfTest", PATH: `${fx.bin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
   const l = new Shell("launcher", cfg, env);
-  const want = ["alpha", "override", "sub-nested", "termy"];
+  const want = ["alpha", "override", "parity", "sub-nested", "termy"];
   const ids = (d) => d.launcher.actions.filter((a) => a.id === "launch" && !a.arg.action).map((a) => a.arg.id).sort();
   let r = await l.until((d) => d.launcher.state === "closed" && JSON.stringify(ids(d)) === JSON.stringify(want), 10000);
   check("launcher: settles closed with exactly the visible fixture apps (NoDisplay, Hidden, OnlyShowIn, NotShowIn, TryExec out; user copy wins; subdir id)",
@@ -1459,6 +1528,19 @@ async function launcher() {
   check("launcher: Enter launches the first result (field codes stripped) and closes", r.ms !== null && /^alpha-app $/m.test(stubText(l, "calls.log")),
     stubText(l, "calls.log").trim().split("\n").join(" | "));
   check("launcher: the launch went through systemd-run in its own scope", /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-alpha-[0-9a-f]+ --collect --quiet$/m.test(stubText(l, "calls.log")));
+
+  // Stage 10e: launch parity with fuzzel: the argv is shellf's parse of the raw Exec.
+  ipc(l, "launcher");
+  await l.until((d) => d.launcher.state === "open", 2000);
+  const pAns = inv(l, "launcher", "launch", { id: "parity" });
+  const readParity = () => { try { return readFileSync(join(l.stubDir, "parity.log"), "utf8"); } catch { return null; } };
+  await waitFor(() => readParity() !== null, 4000);
+  const pLog = readParity();
+  const wantArgs = ["--name", "Parity App", "--file", join(fx.sys, "parity.desktop"), "--icon", "parity-icon", "a", "b", 'q "x"', "$HOME"];
+  check("launcher: Exec parsed per the spec (%c %k %i filled, \\s splits, quotes and \\$ kept, %U gone), through its own scope",
+    pAns === "ok" && pLog === ["parity-app", ...wantArgs.map((x) => `[${x}]`), ""].join("\n")
+    && /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-parity-[0-9a-f]+ --collect --quiet$/m.test(stubText(l, "calls.log")),
+    JSON.stringify([pAns, pLog]));
 
   // A desktop action: a secondary entry, picked with Down.
   ipc(l, "launcher");
@@ -1787,8 +1869,15 @@ async function lockScreen() {
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run }, o);
   const marker = join(fx.run, "locked");
   const tally = () => { try { return (sh("faillock", ["--dir", fx.tally, "--user", process.env.USER]).match(/ V\s*$/gm) ?? []).length; } catch { return -1; } };
-  const BG = rgb(TOKENS.colors.bar);
-  const px = (name, x = 1200, y = 700) => shot(name, "HEADLESS-1").px(x, y);
+  // What shows the lock surface is up: plain's ground (its bar colour) at (1200, 700). Under
+  // brut (brutSurfaces) the check reads the clock monolith instead (warm black; the default
+  // light scheme), which only the lock draws (its ground is a plain concrete colour):
+  // inside its left padding, half way down (the lock column is centred, 420 wide).
+  const brutLock = WSKIN === "brut";
+  const BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.light.color.clock) : rgb(TOKENS.colors.bar);
+  const px = (name, x = brutLock ? 440 : 1200, y = brutLock ? 300 : 700) => shot(name, "HEADLESS-1").px(x, y);
+  // Where a popup would be (top left): the lock's own ground there (brut: its concrete).
+  const POPUP_BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.light.color.lockGround) : BG;
   const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
   const st = (d) => d?.lock.state;
 
@@ -1798,12 +1887,28 @@ async function lockScreen() {
   if (r.ms === null) { await l.quit(); return; }
   const before = px("lock-0-unlocked");
 
-  check("lock: IPC lock → locking", ipc(l, "lock") === "locking");
+  // Stage 10e: the idle daemon's lock command returns only once the lock is confirmed shown.
+  const lockCmd = (env2) => {
+    const t0 = Date.now();
+    const p = spawnSync("sh", [join(REPO, "scripts/lock-cmd")], { encoding: "utf8", timeout: 10000,
+      env: Object.assign({}, process.env, { SHELLF_PID: String(l.proc.pid), SHELLF_RUNTIME_DIR: fx.run }, env2) });
+    return { code: p.status, ms: Date.now() - t0, err: p.stderr };
+  };
+  const lc = lockCmd({});
+  const atReturn = l.dump();
+  check("lock-cmd: exit 0 only once the compositor confirmed the lock (state 'locked', marker 'locked' when it returns)",
+    lc.code === 0 && st(atReturn) === "locked" && readFileSync(marker, "utf8").trim() === "locked", JSON.stringify([lc, st(atReturn)]));
   r = await l.until((d) => st(d) === "locked", 4000);
   await sleep(400);
   check("lock: the compositor granted it (locked), the marker is written, the screen is the lock surface",
     r.ms !== null && existsSync(marker) && near(px("lock-1-locked"), BG) && !near(before, BG), JSON.stringify(px("lock-1b")));
   check("lock: a second request while locked does nothing ('already')", ipc(l, "lock") === "already");
+  // The timeout path: shellf answers "already", but the marker it would confirm is not where
+  // this lock-cmd looks (another runtime dir), so confirmation never comes.
+  mkdirSync(join(fx.root, "elsewhere"), { recursive: true });
+  const lt = lockCmd({ SHELLF_RUNTIME_DIR: join(fx.root, "elsewhere"), SHELLF_LOCK_TIMEOUT_MS: "800" });
+  check("lock-cmd: no confirmation → exit 1 after the bounded wait (800 ms here), with a log line",
+    lt.code === 1 && lt.ms >= 750 && lt.ms < 4000 && /not confirmed within 800 ms/.test(lt.err), JSON.stringify(lt));
   check("lock: no unlock action exists", !r.d.lock.actions.some((a) => /unlock/i.test(a.id)));
 
   // A notification while locked: history, no popup; the lock surface stays on top.
@@ -1811,7 +1916,7 @@ async function lockScreen() {
   r = await l.until((d) => d.notifications.detail.items.some((x) => x.summary === "SECRET-SUBJECT"), 3000);
   await sleep(400);
   check("lock: a notification while locked goes to history; the screen still shows only the lock surface (popup area)",
-    r.ms !== null && near(px("lock-2-notified", 200, 60), BG), JSON.stringify(px("lock-2b", 200, 60)));
+    r.ms !== null && near(px("lock-2-notified", 200, 60), POPUP_BG), JSON.stringify(px("lock-2b", 200, 60)));
 
   // Wrong password by keyboard: counted (faillock), attempts left shown.
   type("nope");
@@ -1885,6 +1990,9 @@ async function lockScreen() {
   check("lock: a clean quit while locked → still locked", near(px("lock-8-quit"), [255, 0, 0]) && /destroyed without unlocking/.test(l2.logText));
   // A live reload while locked (a copy of the repo, so the working tree isn't touched).
   const copy = join(OUT, "repo-copy");
+  // lockScreen runs twice in a full run (plain, then brut in brutSurfaces): start clean, or
+  // cp copies into the old copy, over git's read-only objects.
+  rmSync(copy, { recursive: true, force: true });
   sh("cp", ["-r", REPO, copy]);
   const l3 = new Shell("lock-reload", cfg, env(), null, copy);
   r = await l3.until((d) => st(d) === "locked", 8000);
@@ -2480,7 +2588,10 @@ async function frameEqualUpdate() {
   for (const withStick of [false, true]) for (const look of (process.env.FRAME_LOOKS ?? "skin,debug").split(",")) {
     // Second pass (Stage 10d): a stick shown on the bar, so the storage view's cells are there.
     if (withStick) fake("add sdq stick KEEP");
-    const s = new Shell(`frames-equal-${look}`, SKINCFG("plain", { presentation: { default: look } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1" });
+    // No host system bus (Stage 10e, as motionPolicy): the real battery and Wi-Fi change and
+    // repaint on their own (seen: 3 repaints in the 4.5 s control); storage is the fake
+    // UDisks2 on its own bus (SHELLF_STORAGE_BUS), unaffected.
+    const s = new Shell(`frames-equal-${look}`, SKINCFG("plain", { presentation: { default: look } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-frames-bus" });
     await s.until((d) => d.storage.state !== "loading" && d.volume.state === "ok" && (!withStick || (d.storage.detail.volumes ?? []).length === 1), 8000);
     await sleep(4000);
     const bar = () => (s.dump().frames ?? {}).bar ?? 0;
@@ -2640,7 +2751,7 @@ async function motionPolicy() {
   const fx = lockFixture();
   const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run };
-  const skins = (process.env.MOTION_SKINS ?? "debug,plain,scene-stub,scene-stub-inbar,scene-stub-animating,scene-stub-ticking").split(",");
+  const skins = (process.env.MOTION_SKINS ?? "debug,plain,brut,scene-stub,scene-stub-inbar,scene-stub-animating,scene-stub-ticking").split(",");
   // Repaints of every shell window over the same windows (SHELLF_FRAME_METER): at rest none,
   // except at most one per window per minute boundary (the clock), plus FRAME_SLACK for live
   // host data (NetworkManager, UPower) that may legitimately change what is drawn.
@@ -2660,7 +2771,9 @@ async function motionPolicy() {
   };
   for (const name of skins) {
     const cfg = name === "debug" ? SKINCFG("plain", { presentation: { default: "debug" } }) : SKINCFG(name, { lock: { transitionMaxMs: 1000 } });
-    const s = new Shell(`motion-${name}`, cfg, Object.assign({ SHELLF_FRAME_METER: "1" }, env));
+    // Nothing from the host's system bus (Stage 10e, as tests/memory/measure.sh): the policy is
+    // about motion, and a real Wi-Fi signal changes every few seconds (brut shows it).
+    const s = new Shell(`motion-${name}`, cfg, Object.assign({ SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-motion-bus" }, env));
     let r = await s.until((d) => d.lock.state === "unlocked" && d.volume.state === "ok" && d.skin.active === (name === "debug" ? "plain" : name), 10000);
     if (!check(`motion ${name}: starts`, r.ms !== null)) { await s.quit(); continue; }
     sh("swaymsg", ["workspace", "1"]);
@@ -3056,22 +3169,28 @@ async function activeSlots() {
   const fx = join(OUT, "workspaces-fixture.json");
   const w = (index, active, focused = false) => ({ key: `w${index}`, index, name: String(index), output: "HEADLESS-1", active, focused, urgent: false });
   writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
-  for (const skin of ["plain", "scene-stub", "scene-stub-inbar"]) {
-    const s = new Shell(`slots-${skin}`, SKINCFG(skin), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_WORKSPACE_FIXTURE: fx });
+  // Stage 10e: the debug presentation too, and the label every view draws names all active
+  // slots ("1+3", then "1+2+3"), not only the focused one.
+  for (const view of ["debug", "plain", "scene-stub", "scene-stub-inbar"]) {
+    const skin = view === "debug" ? "plain" : view;
+    const cfg = view === "debug" ? SKINCFG("plain", { presentation: { default: "debug" } }) : SKINCFG(skin);
+    const s = new Shell(`slots-${view}`, cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_WORKSPACE_FIXTURE: fx });
     let r = await s.until((d) => d.compositor === "fixture" && ws(d, "HEADLESS-1")?.state === "ok" && d.skin.active === skin, 8000);
     const det = ws(r.d, "HEADLESS-1")?.detail;
-    check(`active slots (${skin}): the contract carries both active slots; slot is the focused one`, r.ms !== null
-      && JSON.stringify(det.activeSlots) === "[1,3]" && det.slot === 3, JSON.stringify(det));
+    check(`active slots (${view}): the contract carries both active slots; slot is the focused one; label "1+3"`, r.ms !== null
+      && JSON.stringify(det.activeSlots) === "[1,3]" && det.slot === 3 && ws(r.d, "HEADLESS-1").label === "1+3", JSON.stringify([ws(r.d, "HEADLESS-1")?.label, det]));
     await sleep(800);
-    shot(`active-slots-${skin}`, "HEADLESS-1");
+    shot(`active-slots-${view}`, "HEADLESS-1");
     // Live: a third tag becomes active.
     writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, true), w(3, true, true), w(4, false)] }));
     r = await s.until((d) => JSON.stringify(ws(d, "HEADLESS-1")?.detail.activeSlots) === "[1,2,3]", 3000);
-    check(`active slots (${skin}): a change in the fixture follows live`, r.ms !== null);
+    await sleep(500);
+    shot(`active-slots-${view}-three`, "HEADLESS-1");
+    check(`active slots (${view}): three active tags follow live; label "1+2+3"`, r.ms !== null && ws(r.d, "HEADLESS-1").label === "1+2+3");
     writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
     await sleep(500);
     const bad = s.badLogLines();
-    check(`active slots (${skin}): rendered with no warnings or errors`, bad.length === 0, bad.slice(0, 4).join(" | "));
+    check(`active slots (${view}): rendered with no warnings or errors`, bad.length === 0, bad.slice(0, 4).join(" | "));
     await s.quit();
   }
 }
@@ -3138,6 +3257,34 @@ async function shadowFramesEdge() {
   check("light: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
   await s.quit();
 
+  // Stage 10e: the same bottom group in frame mode "overflow": the frame keeps the bar's width
+  // (48 + 2×3 margin) and follows the pushed rows up; the panel overflows it sideways.
+  for (const edge of ["left", "right"]) {
+    const ov = new Shell(`inbar-overflow-${edge}`, Object.assign(SKINCFG("scene-stub-inbar-overflow"), { bar: { edge, thickness: 48 } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    r = await ov.until((x) => x.skin.active === "scene-stub-inbar-overflow" && regionsOf(x).length > 0 && x.volume.state === "ok", 8000);
+    await sleep(800);
+    const g0 = fr(ov.dump(), "bottom");
+    ipc(ov, "popover", "config", "");
+    r = await ov.until((x) => x.popovers[0]?.phase === "open", 3000);
+    await sleep(300);
+    const od = ov.dump();
+    const g1 = fr(od, "bottom"), op = od.popovers[0]?.panel ?? {};
+    const ob = ["brightness", "power", "config"].map((n) => reg(od, n)).filter((x) => x && !x.hidden && x.height > 0);
+    const otop = Math.min(...ob.map((x) => x.y));
+    // Window x of the frame: against the bar's edge of the wide window (left: −margin; right: width − 48 − margin).
+    const wantX = edge === "left" ? -3 : (od.popovers[0]?.width ?? 0) - 48 - 3;
+    check(`group frame overflow (${edge}): bar-wide while a bottom module is open, moved up with the rows, the panel wider than it`, r.ms !== null
+      && g1?.expanded === true && g1.width === 48 + 6 && g1.x === wantX && g1.y === Math.min(otop, op.y) - 3 && g1.height > g0.height && op.width === 340,
+      JSON.stringify({ g0, g1, otop, panel: op, w: od.popovers[0]?.width }));
+    shot(`frame-overflow-${edge}`, "HEADLESS-1");
+    ipc(ov, "popover", "config", "");
+    await ov.until((x) => x.popovers[0]?.open === "" && !x.popovers[0]?.wide, 3000);
+    await sleep(300);
+    const g2 = fr(ov.dump(), "bottom");
+    check(`group frame overflow (${edge}): back where it was after the collapse`, g2 && g2.y === g0.y && g2.height === g0.height && g2.width === g0.width, JSON.stringify({ g0, g2 }));
+    await ov.quit();
+  }
+
   // Right edge: while wide, the regions stay at the screen's right.
   const e = new Shell("inbar-right", Object.assign(SKINCFG("scene-stub-inbar"), { bar: { edge: "right", thickness: 56 } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   r = await e.until((x) => x.skin.active === "scene-stub-inbar" && regionsOf(x).length > 0 && x.volume.state === "ok", 8000);
@@ -3156,50 +3303,508 @@ async function shadowFramesEdge() {
 }
 
 let UDEV_BEFORE = "0";
-const SECTIONS = { launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+// ---- Stage 10e milestone 3: brut's bar, static states. Loads at 96 and 56 px on both edges
+// with no warnings of its own; every region is brut's view; the dock monolith is the bottom
+// group's frame and stops above the power button; the decal rail fills the free span. A few
+// pixels per scheme are checked against tokens.json; the bar strip is saved as PNG
+// (brut-<scheme>-<width>-<edge>.png) for docs/design/brut/shots/.
+function savePng(img, x0, w, path) {
+  writeFileSync(path, encodePng(w, img.h, (x, y) => img.px(x0 + x, y).concat([255])));
+}
+async function brutBar() {
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const views = { clock: "Clock.qml", workspace: "Workspace.qml", volume: "DockRow.qml", power: "Power.qml", launcher: "Small.qml" };
+  // The plain skin is still probed as the fallback; its data warns that it has no light tokens
+  // (it only has dark). Known; milestone 6 decides the scheme default.
+  const allow = [];
+  for (const scheme of ["light", "dark"]) {
+    for (const edge of ["left", "right"]) {
+      const s = new Shell(`brut-${scheme}-${edge}`, { bar: { edge }, appearance: { skin: "brut", scheme },
+        deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+      let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+      if (!check(`brut ${scheme} ${edge}: active, no fallback, no skin notices`, r.ms !== null && r.d.skin.chain.length === 1 && r.d.skin.notices.length === 0,
+        JSON.stringify(r.d?.skin ?? {}).slice(0, 300))) { await s.quit(); continue; }
+      for (const compact of [false, true]) {
+        if (compact) { ipc(s, "bar", "compact"); r = await s.until((d) => d.bar.compact === true && d.bar.thickness === tokens.bar.compact, 3000); }
+        await sleep(700);
+        const d = s.dump();
+        const T = compact ? tokens.bar.compact : tokens.bar.expanded;
+        const tag = `brut ${scheme} ${edge} ${T}`;
+        const reg = (n) => regionsOf(d).find((x) => x.name === n);
+        check(`${tag}: thickness from the skin; every region brut's own view`, d.bar.thickness === T
+          && Object.entries(views).every(([n, v]) => reg(n)?.view === v && reg(n)?.mode === "skin"), JSON.stringify(Object.keys(views).map((n) => [n, reg(n)?.view, reg(n)?.hidden])));
+        const info = d.regions.find((x) => x.output === "HEADLESS-1");
+        const bottom = info.frames.find((f) => f.group === "bottom"), top = info.frames.find((f) => f.group === "top");
+        const pw = reg("power"), bat = reg("battery");
+        check(`${tag}: the dock frame is drawn for the bottom group only; the rail fills the span between the groups`,
+          bottom?.shown === true && top?.shown === false && info.spacer.shown === true && info.spacer.height > 0
+          && info.spacer.y + info.spacer.height <= bat.y && pw.y > bat.y, JSON.stringify({ bottom, top, spacer: info.spacer, bat, pw }));
+        const img = shot(`brut-${scheme}-${T}-${edge}`, "HEADLESS-1");
+        const x0 = edge === "left" ? 0 : img.w - T;
+        savePng(img, x0, T, join(OUT, `brut-${scheme}-${T}-${edge}.png`));
+        // Pixels: the ground in the rail's span (away from its marks), the workspace casing
+        // next to its slots, the clock monolith below its strip.
+        const C = tokens.schemes[scheme].color;
+        const ground = img.px(x0 + Math.round(T / 2) - 12, Math.round(info.spacer.y + info.spacer.height / 3));
+        const ws = reg("workspace"), ck = reg("clock");
+        // Inside the plate border, in its inner padding (left of the slot grid, left of the time),
+        // half way down: away from antialiased corners and from text.
+        const pad = (compact ? tokens.space.barPad.compact : tokens.space.barPad.expanded) + tokens.border.plate;
+        const inX = (o) => edge === "left" ? x0 + Math.round(pad + o) : x0 + T - 1 - Math.round(pad + o);
+        const casing = img.px(inX(compact ? 1 : 2), Math.round(ws.y + ws.height / 2));
+        const clockPx = img.px(inX(1), Math.round(ck.y + ck.height / 2));
+        check(`${tag}: ground, workspace casing and clock monolith in the scheme's colours`,
+          near(ground, hex(C.bar), 10) && near(casing, hex(C.workspace), 10) && near(clockPx, hex(C.clock), 10),
+          JSON.stringify({ ground, casing, clockPx, want: [C.bar, C.workspace, C.clock] }));
+      }
+      const bad = s.badLogLines(allow);
+      check(`brut ${scheme} ${edge}: no warnings at 96 or 56`, bad.length === 0, bad.slice(0, 4).join(" | "));
+      await s.quit();
+    }
+  }
+  // A malformed glyph: a copy of brut (renamed) whose glyph 2 is broken draws slot 2's number
+  // and logs why once; the skin stays usable, the other slots keep their glyphs.
+  const dir = join(OUT, "skins-badglyph"), sk = join(dir, "brut-badglyph");
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(join(REPO, "skins/brut"), sk, { recursive: true });
+  // The copy lives outside the repository: its relative import of the host's common/ is
+  // pointed back at the repository's.
+  for (const f of readdirSync(sk).filter((x) => x.endsWith(".qml"))) {
+    const t = readFileSync(join(sk, f), "utf8");
+    if (t.includes('"../../presentation/common"')) writeFileSync(join(sk, f), t.split('"../../presentation/common"').join(JSON.stringify(`file://${join(REPO, "presentation/common")}`)));
+  }
+  const man = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); man.name = "brut-badglyph";
+  writeFileSync(join(sk, "skin.json"), JSON.stringify(man));
+  const tk = JSON.parse(readFileSync(join(sk, "tokens.json"), "utf8")); tk.glyphs[1] = "#####/#####";
+  writeFileSync(join(sk, "tokens.json"), JSON.stringify(tk));
+  const g = new Shell("brut-badglyph", { bar: { edge: "left" }, appearance: { skin: "brut-badglyph", scheme: "light" },
+    deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
+  const gr = await g.until((d) => d.skin.active === "brut-badglyph" && regionsOf(d).length > 0, 8000);
+  await sleep(700);
+  const lines = g.logText.split("\n").filter((l) => /glyph for workspace 2 is malformed/.test(l));
+  check("brut: a malformed glyph → the skin still loads (its data says ok), slot 2's number drawn, one log line",
+    gr.ms !== null && gr.d.skin.chain.length === 1 && lines.length === 1 && g.badLogLines(allow.concat([/glyph for workspace 2 is malformed/])).length === 0,
+    JSON.stringify({ skin: gr.d?.skin?.chain, lines: lines.length, bad: g.badLogLines(allow).slice(0, 3) }));
+  await g.quit();
+}
+
+// ---- Stage 10e milestone 4: brut's expanded modules (in-bar, its Popover.qml). Every module
+// opens and closes at both edges and both widths: the panel is brut's width, nothing warns,
+// the bar narrows again. The level rows' content covers the row (overlay) with focus on the
+// slider; the dock frame keeps the bar's width (overflow). Keys on the volume control, the
+// mute toggle, power's confirm with cancel focused first, Esc. Each expanded module is
+// saved as PNG in both schemes (brut-open-<scheme>-<module>.png).
+function savePngRect(img, x0, y0, w, h, path) {
+  const W = Math.max(1, Math.min(w, img.w - x0)), H = Math.max(1, Math.min(h, img.h - y0));
+  writeFileSync(path, encodePng(W, H, (x, y) => img.px(x0 + x, y0 + y).concat([255])));
+}
+async function brutExpand() {
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const PW = tokens.bar.panelWidth, pad = tokens.space.panel.pad;
+  const allow = [];
+  const mods = ["clock", "workspace", "notifications", "storage", "launcher", "layout", "config", "battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"];
+  const levels = ["volume", "microphone", "brightness"];
+  const cfg = (edge, scheme, extra = {}) => Object.assign({ bar: { edge }, appearance: { skin: "brut", scheme }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, extra);
+  const openOne = async (s, m) => {
+    ipc(s, "popover", m, "HEADLESS-1");
+    // Open, and the hand-over finished (the content's fade ends after the geometry: 190 + 120 ms).
+    return s.until((d) => popInfo(d).component === m && popInfo(d).phase === "open" && (!popInfo(d).overlay || popInfo(d).content === 1), 4000);
+  };
+  const closeOne = async (s, m, T) => {
+    ipc(s, "popover", m, "HEADLESS-1");
+    return s.until((d) => popInfo(d).phase === undefined && d.bar.thickness === T, 4000);
+  };
+  const powerOn = [];
+  for (const edge of ["left", "right"]) {
+    const s = new Shell(`brutx-${edge}`, cfg(edge, "light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+    if (!check(`brut expand ${edge}: brut active`, r.ms !== null, JSON.stringify(r.d?.skin ?? {}).slice(0, 200))) { await s.quit(); continue; }
+    for (const compact of [false, true]) {
+      if (compact) await (ipc(s, "bar", "compact"), s.until((d) => d.bar.compact === true, 3000));
+      const T = compact ? tokens.bar.compact : tokens.bar.expanded;
+      const bad = [];
+      for (const m of mods) {
+        const before = regionsOf(s.dump()).find((x) => x.name === m);
+        const o = await openOne(s, m);
+        const pi = popInfo(o.d);
+        await sleep(150);
+        const info = s.dump().regions.find((x) => x.output === "HEADLESS-1");
+        const frame = info.frames.find((f) => f.group === "bottom");
+        const lift = tokens.motion.lift;
+        const wantX = edge === "left" ? lift.dx : pi.barWidth - PW - lift.dx;
+        const okOpen = o.ms !== null && pi.mode === "inBar" && Math.round(pi.panel.width) === PW && !pi.notice
+          && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift.dy)
+          && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40
+          && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= 720;   // on the output (the power menu at the bottom included)
+        if (m === "power") powerOn.push({ T, y: pi.panel.y, bottom: pi.panel.y + pi.panel.height, height: pi.panel.height });
+        const okLevel = !levels.includes(m) || (pi.bodyFocus === true && Math.abs(pi.body.y - (pi.panel.y + pad)) <= 1 && frame && frame.width === T);
+        // It transforms: the panel starts at the module's plate (inside its region, narrower
+        // than the bar), begins where the module is (no header row: top of a top-group
+        // module, bottom of a dock row, clamped to the bar), and the collapsed view has faded.
+        const reg = regionsOf(s.dump()).find((x) => x.name === m);
+        const f = pi.from, tg = pi.target;
+        const hidden = before && before.hidden;   // a hidden module (storage, config at normal) opens from the top of the bar
+        const okForm = pi.overlay === true && pi.content === 1 && pi.row === 0 && reg && reg.opacity === 0
+          && (hidden || (f && f.width < T && f.x > 0 && f.y >= before.y && f.y + f.height <= before.y + before.height + 0.5
+            && (before.group === "bottom" ? Math.abs(tg.y + tg.height - (before.y + before.height)) <= 1 || tg.y <= tokens.space.barPad.expanded + 1 : Math.abs(tg.y - before.y) <= 1 || tg.y + tg.height >= 720 - tokens.space.barPad.expanded - 1)));
+        const c = await closeOne(s, m, T);
+        const back = regionsOf(s.dump()).find((x) => x.name === m);
+        if (!(okOpen && okLevel && okForm && c.ms !== null && back && back.opacity === 1)) bad.push(`${m}: ${JSON.stringify({ okOpen, okLevel, okForm, from: f, target: tg, before, row: pi.row, content: pi.content, regOpacity: reg?.opacity, backOpacity: back?.opacity, open: o.ms, mode: pi.mode, w: pi.panel?.width, x: pi.panel?.x, y: pi.panel?.y, ty: pi.target?.y, shadow: pi.shadow, notice: pi.notice, bodyFocus: pi.bodyFocus, body: pi.body, panelY: pi.panel?.y, frame: frame?.width, closed: c.ms })}`);
+      }
+      check(`brut expand ${edge} ${T}: every module transforms in place (from its plate, no header row, the collapsed view faded) to ${PW} px, lifted (2 out, 3 up), with brut's shadow, and back to ${T}; level rows are the control (content over the row, focus on the slider, dock frame stays ${T} wide)`,
+        bad.length === 0, bad.slice(0, 3).join(" | "));
+    }
+    const badLog = s.badLogLines(allow);
+    check(`brut expand ${edge}: no warnings while opening and closing every module`, badLog.length === 0, badLog.slice(0, 3).join(" | "));
+    await s.quit();
+  }
+
+  check("brut power menu expanded: entirely on the output at both widths and edges (top ≥ 0, bottom ≤ 720)",
+    powerOn.length === 4 && powerOn.every((p) => p.y >= 0 && p.bottom <= 720), JSON.stringify(powerOn));
+
+  // appearance.motion none: the hand-over is instant both ways.
+  {
+    const n = new Shell("brutx-none", Object.assign(cfg("left", "light"), { appearance: { skin: "brut", scheme: "light", motion: "none" } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    await n.until((d) => d.skin.active === "brut" && d.volume.state === "ok", 8000);
+    ipc(n, "popover", "battery", "HEADLESS-1");
+    const a = await n.until((d) => popInfo(d).phase === "open", 3000);
+    const at = popInfo(a.d ?? {});
+    ipc(n, "popover", "battery", "HEADLESS-1");
+    const b = await n.until((d) => popInfo(d).phase === undefined, 3000);
+    const bat = regionsOf(b.d ?? {}).find((x) => x.name === "battery");
+    check("brut, motion none: open → collapsed view gone and content shown at once; closed → back", a.ms !== null && at.row === 0 && at.content === 1 && at.progress === 1 && b.ms !== null && bat?.opacity === 1,
+      JSON.stringify({ row: at.row, content: at.content, progress: at.progress, back: bat?.opacity }));
+    await n.quit();
+  }
+
+  // Keys on the volume control, the mute toggle, power's confirm, Esc (left, 96, light).
+  const s = new Shell("brutx-keys", cfg("left", "light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let r = await s.until((d) => d.skin.active === "brut" && d.volume.state === "ok", 8000);
+  inv(s, "volume", "set", { percent: 40 });
+  await s.until((d) => d.volume.label === "40%", 4000);
+  await openOne(s, "volume");
+  await sleep(400);
+  const lvl = async (want) => (await s.until((d) => d.volume.detail.percent === want, 3000)).ms !== null;
+  key("Right"); const k1 = await lvl(41);
+  key("Left"); const k2 = await lvl(40);
+  key("Home"); const k3 = await lvl(0);
+  key("End"); const k4 = await lvl(100);
+  key("Down"); const k5 = await lvl(95);
+  check("brut volume control: Right +1, Left −1, Home, End, Down (the step) — all through the slider", k1 && k2 && k3 && k4 && k5, JSON.stringify([k1, k2, k3, k4, k5]));
+  sh("wtype", ["-s", "300", "-M", "shift", "-k", "Tab", "-m", "shift"]);   // from the slider back to the mute toggle
+  await sleep(300);
+  key("space");
+  r = await s.until((d) => d.volume.detail.muted === true, 3000);
+  await sleep(400);
+  let img = shot("brut-volume-muted", "HEADLESS-1");
+  check("brut volume control: Shift+Tab reaches the mute toggle, Space mutes", r.ms !== null);
+  key("space");
+  await s.until((d) => d.volume.detail.muted === false, 3000);
+  key("Escape");
+  r = await s.until((d) => popInfo(d).phase === undefined, 3000);
+  check("brut: Esc closes the expanded control", r.ms !== null);
+
+  await openOne(s, "power");
+  await sleep(300);
+  inv(s, "power", "reboot");
+  r = await s.until((d) => d.power.detail.pending === "reboot" && popInfo(d).focus === "cancel", 3000);
+  check("brut power: reboot asks to confirm, focus on cancel first", r.ms !== null, JSON.stringify({ pending: r.d?.power.detail.pending, focus: popInfo(r.d ?? {}).focus }));
+  key("Escape");
+  r = await s.until((d) => popInfo(d).phase === undefined && d.power.detail.pending === "", 3000);
+  check("brut power: Esc closes and cancels the pending confirm", r.ms !== null, JSON.stringify(r.d?.power.detail));
+  await s.quit();
+
+  // Screenshots of every module expanded, both schemes (left, 96), with content: two volumes
+  // on the fake UDisks2 (one LUKS), two notifications (one critical).
+  fake("add sdb stick PHOTOS");
+  fake("add sdd luks");
+  for (const scheme of ["light", "dark"]) {
+    const names = ["web", "code", "", "mail"];
+    const v = new Shell(`brutx-shots-${scheme}`, cfg("left", scheme, { workspaces: { count: 6, names } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
+    const vr = await v.until((d) => d.skin.active === "brut" && d.volume.state === "ok" && ws(d, "HEADLESS-1")?.state === "ok", 8000);
+    check(`brut ${scheme}: the workspace contract names each slot from config (slotNames)`,
+      JSON.stringify(ws(vr.d, "HEADLESS-1")?.detail.slotNames) === JSON.stringify(["web", "code", "", "mail", "", ""]), JSON.stringify(ws(vr.d, "HEADLESS-1")?.detail.slotNames));
+    await v.until((d) => d.notifications.state !== "off" && d.notifications.state !== "loading", 4000);
+    sh("notify-send", ["-a", "mail", "Build finished", "stage-10e-brut: all checks passed"]);
+    sh("notify-send", ["-u", "critical", "-a", "power", "Battery low", "Plug in soon"]);
+    const nv = await v.until((d) => (d.notifications.detail.items ?? []).length >= 2 && (d.storage.detail.volumes ?? []).length >= 2, 5000);
+    check(`brut ${scheme}: notifications and storage have content for the shots`, nv.ms !== null,
+      JSON.stringify({ n: nv.d?.notifications.state, items: nv.d?.notifications.detail.items?.length, vols: nv.d?.storage.detail.volumes?.length }));
+    for (const m of mods) {
+      const o = await openOne(v, m);
+      await sleep(350);
+      const pi = popInfo(o.d);
+      if (pi.panel) {
+        img = shot(`brut-open-${scheme}-${m}`, "HEADLESS-1");
+        const y0 = Math.max(0, Math.round(pi.panel.y) - 24), h = Math.round(pi.panel.height) + 48;
+        savePngRect(img, 0, y0, PW + 24, h, join(OUT, `brut-open-${scheme}-${m}.png`));
+      }
+      await closeOne(v, m, tokens.bar.expanded);
+    }
+    const badLog = v.badLogLines(allow);
+    check(`brut expand shots ${scheme}: no warnings`, badLog.length === 0, badLog.slice(0, 3).join(" | "));
+    await v.quit();
+  }
+  fake("remove sdb");
+  fake("remove sdd");
+}
+
+// ---- Stage 10e milestone 5: brut's other surfaces. The behaviour sections again with every
+// instance on brut (as windowsSkinned does for scene-stub-inbar): the notification cards,
+// the polkit dialog, the launcher, storage and its unlock dialog, the lock screen (wrong
+// password, right password, takeover). brut draws no background (the owner keeps hyprpaper):
+// none is created, so the compositor's wallpaper shows.
+async function brutSurfaces() {
+  WSKIN = "brut";
+  try {
+    await notifications();
+    await polkit();
+    await launcher();
+    await storage();
+    await lockScreen();
+  } finally { WSKIN = null; }
+  const s = new Shell("brut-background", { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  const r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0, 8000);
+  await sleep(1500);
+  const d = s.dump();
+  check("brut draws no background (the compositor's wallpaper shows)", r.ms !== null && d.backgrounds === 0, JSON.stringify({ active: d.skin.active, backgrounds: d.backgrounds }));
+  const bad = s.badLogLines([]);
+  check("brut without a background: no warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
+  await s.quit();
+}
+
+// ---- Stage 10e milestone 6: brut is the default. No config at all → brut, light, no
+// warnings. A config naming plain keeps plain. A broken brut (a copy whose manifest is
+// invalid) falls back to plain with the reason, the config item degraded; a copy whose
+// launcher view doesn't compile keeps brut and gets plain's launcher, with the reason.
+// Nothing renders at rest with brut: 10 s collapsed, 10 s with a module expanded, 10 s
+// after it closed (one frame per window per minute boundary allowed: the clock).
+function brutCopy(name, change) {
+  const dir = join(OUT, `skins-${name}`), sk = join(dir, name);
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(join(REPO, "skins/brut"), sk, { recursive: true });
+  for (const f of readdirSync(sk).filter((x) => x.endsWith(".qml"))) {
+    const t = readFileSync(join(sk, f), "utf8");
+    if (t.includes('"../../presentation/common"')) writeFileSync(join(sk, f), t.split('"../../presentation/common"').join(JSON.stringify(`file://${join(REPO, "presentation/common")}`)));
+  }
+  const man = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); man.name = name;
+  writeFileSync(join(sk, "skin.json"), JSON.stringify(man));
+  change(sk);
+  return dir;
+}
+async function brutDefault() {
+  RAW_DEFAULTS = true;
+  let s;
+  try { s = new Shell("brut-default", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1" }); } finally { RAW_DEFAULTS = false; }
+  let r = await s.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  await sleep(800);
+  const sp = r.d.regions.find((x) => x.output === "HEADLESS-1").spacer;
+  const ground = shot("brut-default", "HEADLESS-1").px(20, Math.round(sp.y + sp.height / 3));
+  check("default (no config): brut, light scheme, every surface brut's own, no fallback", r.d?.skin.active === "brut" && r.d.skin.chain.length === 1
+    && r.d.bar.thickness === tokens.bar.expanded && near(ground, hex(tokens.schemes.light.color.bar), 10)
+    && ["polkit", "storageUnlock", "launcher", "notificationPopups"].every((w) => r.d.skin.windows[w]?.skin === "brut") && r.d.skin.lock === "brut",
+    JSON.stringify({ active: r.d?.skin.active, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
+  const bad = s.badLogLines([]);
+  check("default (no config): no warnings at all (plain, probed as the fallback, only notes it has no light scheme)", bad.length === 0, bad.slice(0, 3).join(" | "));
+  await s.quit();
+
+  // Idle: nothing renders at rest, collapsed, expanded and after closing. Its own instance with
+  // nothing from the host (an unreachable system bus, as tests/memory/measure.sh): on the real
+  // bus brut's network row repaints whenever the Wi-Fi signal changes (data, not motion).
+  RAW_DEFAULTS = true;
+  let q;
+  try { q = new Shell("brut-idle", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-idle-bus" }); } finally { RAW_DEFAULTS = false; }
+  await q.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok" && d.network.state !== "loading" && d.battery.state !== "loading", 8000);
+  await sleep(2000);
+  const frames = (d) => Object.entries(d.frames ?? {}).reduce((m, [k, v]) => { m[k] = v; return m; }, {});
+  const rest = async (label) => {
+    const a = q.dump(), t0 = Date.now();
+    await sleep(10000);
+    const b = q.dump(), t1 = Date.now();
+    const boundaries = Math.floor(t1 / 60000) - Math.floor(t0 / 60000);
+    const fa = frames(a), fb = frames(b);
+    const moved = Object.keys(fb).map((k) => [k, fb[k] - (fa[k] ?? 0)]).filter(([, n]) => n > boundaries);
+    const when = (b.frameTimes ?? []).filter(([, t]) => t >= t0).map(([n, t]) => `${n}@+${t - t0}ms`);
+    check(`brut idle ${label}: no frame rendered over 10 s at rest (allowed ${boundaries} per window for a minute boundary)`, moved.length === 0, JSON.stringify({ moved, when }));
+  };
+  await rest("collapsed");
+  ipc(q, "popover", "workspace", "HEADLESS-1");
+  await q.until((d) => popInfo(d).phase === "open", 3000);
+  await sleep(1200);
+  await rest("expanded (workspace open)");
+  ipc(q, "popover", "workspace", "HEADLESS-1");
+  await q.until((d) => popInfo(d).phase === undefined, 3000);
+  await sleep(1200);
+  await rest("after closing");
+  await q.quit();
+
+  const p = new Shell("plain-named", { appearance: { skin: "plain" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  r = await p.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0, 8000);
+  check("a config naming plain keeps plain", r.d?.skin.active === "plain", JSON.stringify(r.d?.skin.chain));
+  // A switch while running, both ways (the config reloads): no mix of two skins on the way
+  // (SkinHost.resolve: the manifest last), so no warnings and every view the new skin's.
+  p.writeConfig('{ "appearance": { "skin": "brut" } }');
+  r = await p.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && regionsOf(d).every((x) => x.mode === "skin"), 8000);
+  const toBrut = r.ms !== null && regionsOf(r.d).some((x) => x.view === "DockRow.qml");
+  p.writeConfig('{ "appearance": { "skin": "plain" } }');
+  r = await p.until((d) => d.skin.active === "plain" && regionsOf(d).length > 0, 8000);
+  const toPlain = r.ms !== null && !regionsOf(r.d).some((x) => x.view === "DockRow.qml");
+  const sw = p.badLogLines([]);
+  check("a skin switch while running, plain → brut → plain: each skin's own views, no warnings", toBrut && toPlain && sw.length === 0,
+    JSON.stringify({ toBrut, toPlain, warn: sw.slice(0, 3) }));
+  await p.quit();
+
+  let dir = brutCopy("brut-broken", (sk) => {
+    const m = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); m.bar.thickness = "wide";
+    writeFileSync(join(sk, "skin.json"), JSON.stringify(m));
+  });
+  const b = new Shell("brut-broken", { appearance: { skin: "brut-broken" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
+  r = await b.until((d) => d.skin.active !== undefined && d.config.state !== "loading", 8000);
+  check("a broken brut (invalid manifest) → plain, the reason given, the config item degraded",
+    r.d?.skin.active === "plain" && r.d.skin.chain[0].ok === false && /skin\.json/.test(r.d.skin.chain[0].reason) && r.d.config.state === "degraded",
+    JSON.stringify({ chain: r.d?.skin.chain, config: r.d?.config.state }));
+  await b.quit();
+
+  dir = brutCopy("brut-badlauncher", (sk) => writeFileSync(join(sk, "Launcher.qml"), "import QtQuick\nItem { this is not QML }\n"));
+  const l = new Shell("brut-badlauncher", { appearance: { skin: "brut-badlauncher" } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_SKIN_DIRS: dir });
+  r = await l.until((d) => d.skin.active !== undefined && d.launcher.state === "closed", 8000);
+  check("brut with a launcher view that doesn't compile: brut stays, the launcher gets plain's view, the reason given",
+    r.d?.skin.active === "brut-badlauncher" && r.d.skin.windows.launcher?.skin === "plain" && /Launcher\.qml/.test(r.d.skin.windows.launcher?.reason ?? "")
+    && r.d.skin.windows.polkit?.skin === "brut-badlauncher", JSON.stringify(r.d?.skin.windows));
+  await l.quit();
+}
+
+// ---- Stage 10e: brut's tray handles any number of items. Collapsed it shows a preview (3
+// icons, 1 in compact) and "+N"; a click expands it in place into every icon, and a click on
+// an icon in the expanded panel reaches the item.
+async function brutTray() {
+  const calls = join(OUT, "sni-calls-brut.log");
+  writeFileSync(calls, "");
+  const items = [];
+  for (let i = 0; i < 9; i++) {
+    const p = spawn("python3", [join(REPO, "tests/headless/sni-item.py"), calls, `item${i}`], { stdio: ["pipe", "ignore", "pipe"] });
+    p.gone = new Promise((r) => p.on("exit", r));
+    items.push(p);
+  }
+  const reds = (img, r) => {
+    let n = 0;
+    for (let y = Math.max(0, Math.floor(r.y)); y < Math.min(img.h, r.y + r.height); y++)
+      for (let x = Math.max(0, Math.floor(r.x)); x < Math.min(img.w, r.x + r.width); x++) {
+        const [R, G, B] = img.px(x, y); if (R > 200 && G < 60 && B < 60) n++;
+      }
+    return n;
+  };
+  try {
+    await waitFor(() => (readFileSync(calls, "utf8").match(/started/g) ?? []).length === 9, 8000);
+    for (const T of [96, 56]) {
+      const s = new Shell(`brut-tray-${T}`, { appearance: { skin: "brut" }, bar: { edge: "left", compact: T === 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+      let r = await s.until((d) => d.skin.active === "brut" && d.tray.detail.items.length === 9 && regionsOf(d).some((x) => x.name === "tray"), 12000);
+      await sleep(800);
+      const tr = regionsOf(s.dump()).find((x) => x.name === "tray");
+      const one = reds(shot(`brut-tray-${T}-collapsed`, "HEADLESS-1"), tr);
+      // One icon is 13 px with a red square inside: compare with the expanded panel's per-icon count.
+      ipc(s, "popover", "tray", "HEADLESS-1");
+      r = await s.until((d) => popInfo(d).component === "tray" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
+      await sleep(400);
+      const pi = popInfo(s.dump());
+      const open = shot(`brut-tray-${T}-open`, "HEADLESS-1");
+      const inPanel = reds(open, pi.panel);
+      check(`brut tray ${T}: collapsed fits the bar (${tr.height} px tall, ${T} wide) and shows the preview, not every icon`,
+        tr.width <= T && tr.height < 120 && one > 0, JSON.stringify({ tr, one }));
+      check(`brut tray ${T}: a click expands it in place (in the bar, from its plate) and shows all 9 icons`,
+        r.ms !== null && pi.mode === "inBar" && pi.from?.y !== undefined && Math.abs(pi.from.y - tr.y) <= 2 && inPanel > one * 2,
+        JSON.stringify({ mode: pi.mode, from: pi.from, tr: { y: tr.y }, inPanel, one, panel: pi.panel }));
+      // A real click on the first icon (its cell is the body's top-left; the dump's body rect is
+      // in window coordinates) reaches the item.
+      const before = (readFileSync(calls, "utf8").match(/^Activate /gm) ?? []).length;
+      const vp = virtualPointer();
+      try {
+        await vp.click(Math.round(pi.body.x + 14), Math.round(pi.body.y + 14));
+        const ms = await waitFor(() => (readFileSync(calls, "utf8").match(/^Activate /gm) ?? []).length > before, 3000);
+        const after = popInfo(s.dump());
+        shot(`brut-tray-${T}-clicked`, "HEADLESS-1");
+        check(`brut tray ${T}: a click on an icon in the expanded tray activates that item`, ms !== null, JSON.stringify({ phase: after.phase, comp: after.component, at: [Math.round(pi.body.x + 14), Math.round(pi.body.y + 14)], body: pi.body }));
+      } finally { vp.kill(); }
+      ipc(s, "popover", "tray", "HEADLESS-1");
+      await s.until((d) => popInfo(d).phase === undefined, 3000);
+      const bad = s.badLogLines([]);
+      check(`brut tray ${T}: no warnings`, bad.length === 0, bad.slice(0, 3).join(" | "));
+      await s.quit();
+    }
+  } finally {
+    for (const p of items) { try { p.stdin.write("quit\n"); } catch { /* gone */ } }
+    await Promise.race([Promise.all(items.map((p) => p.gone)), sleep(3000)]);
+    for (const p of items) p.kill();
+  }
+}
+
+const SECTIONS = { brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
+// Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
+// HEADLESS_TIMEOUT still shows where the time went), and as a table at the end.
+const TIMINGS = [];
+const timed = (name, fn) => async () => {
+  const t0 = Date.now();
+  try { return await fn(); } finally {
+    const sec = (Date.now() - t0) / 1000;
+    TIMINGS.push([name, sec]);
+    log(`time ${name}: ${sec.toFixed(1)} s`);
+  }
+};
 // ONLY=a,b: those sections, in that order.
-const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(() => SECTIONS[n]()), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
+const ONLY = process.env.ONLY ? () => process.env.ONLY.split(",").reduce((p, n) => p.then(timed(n, () => SECTIONS[n]())), Promise.resolve()) : null;   // ONLY=launcher: one section, while developing
 Promise.resolve()
   .then(() => { UDEV_BEFORE = udevadmMonitors(); })
   .then(startStorageBus)
   .then(() => ONLY ? ONLY().then(() => { throw "only"; }) : null)
-  .then(main)
-  .then(tray)
-  .then(controls)
-  .then(stage3b)
-  .then(plain)
-  .then(popoverLooks)
-  .then(popoverCoreHost)
-  .then(missingTools)
-  .then(notifications)
-  .then(notificationsProbe)
-  .then(notificationsSaved)
-  .then(polkit)
-  .then(launcher)
-  .then(storage)
-  .then(lockScreen)
-  .then(skinFallbacks)
-  .then(skinSceneStub)
-  .then(unlockHold)
-  .then(lockContainment)
-  .then(frameEqualUpdate)
-  .then(levelSet)
-  .then(inBarExpansion)
-  .then(widenTimeout)
-  .then(activeSlots)
-  .then(shadowFramesEdge)
-  .then(windowsSkinned)
-  .then(windowsFallback)
-  .then(compositorNone)
-  .then(() => process.env.QUICK === "1" ? null : motionPolicy())
+  .then(timed("main", main))
+  .then(timed("tray", tray))
+  .then(timed("controls", controls))
+  .then(timed("stage3b", stage3b))
+  .then(timed("plain", plain))
+  .then(timed("popoverLooks", popoverLooks))
+  .then(timed("popoverCoreHost", popoverCoreHost))
+  .then(timed("missingTools", missingTools))
+  .then(timed("notifications", notifications))
+  .then(timed("notificationsProbe", notificationsProbe))
+  .then(timed("notificationsSaved", notificationsSaved))
+  .then(timed("polkit", polkit))
+  .then(timed("launcher", launcher))
+  .then(timed("storage", storage))
+  .then(timed("lockScreen", lockScreen))
+  .then(timed("skinFallbacks", skinFallbacks))
+  .then(timed("skinSceneStub", skinSceneStub))
+  .then(timed("unlockHold", unlockHold))
+  .then(timed("lockContainment", lockContainment))
+  .then(timed("frameEqualUpdate", frameEqualUpdate))
+  .then(timed("levelSet", levelSet))
+  .then(timed("inBarExpansion", inBarExpansion))
+  .then(timed("widenTimeout", widenTimeout))
+  .then(timed("activeSlots", activeSlots))
+  .then(timed("shadowFramesEdge", shadowFramesEdge))
+  .then(timed("windowsSkinned", windowsSkinned))
+  .then(timed("windowsFallback", windowsFallback))
+  .then(timed("compositorNone", compositorNone))
+  // brut (Stage 10e): the default skin's own sections.
+  .then(timed("brutBar", brutBar))
+  .then(timed("brutExpand", brutExpand))
+  .then(timed("brutSurfaces", brutSurfaces))
+  .then(timed("brutDefault", brutDefault))
+  .then(timed("brutTray", brutTray))
+  .then(timed("motionPolicy", () => process.env.QUICK === "1" ? null : motionPolicy()))
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
   .finally(() => {
     stopStorageBus();
     const failed = results.filter((x) => !x.ok);
     writeFileSync(join(OUT, "results.json"), JSON.stringify(results, null, 1));
+    const total = TIMINGS.reduce((t, [, sec]) => t + sec, 0);
+    log(`\nsection times (s): ${TIMINGS.map(([n, sec]) => `${n} ${sec.toFixed(0)}`).join(", ")}; total ${total.toFixed(0)}`);
+    writeFileSync(join(OUT, "timings.json"), JSON.stringify(Object.fromEntries(TIMINGS), null, 1));
     log(`\n${results.length - failed.length}/${results.length} checks passed`);
     if (process.exitCode !== 2) process.exitCode = failed.length === 0 ? 0 : 1;
   });

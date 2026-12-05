@@ -1,0 +1,31 @@
+{
+  "name": "brut",
+  "version": 1,
+  "provides": ["bar", "lock", "polkit", "storageUnlock", "launcher", "notificationPopups"],
+  "requires": { "qmlModules": ["QtQuick", "QtQuick.Shapes", "Quickshell", "Quickshell.Io"] },
+  "fallback": "plain",
+  "qml": ".",
+  "files": {
+    "item": "Small.qml",
+    "items": { "clock": "Clock.qml", "workspace": "Workspace.qml", "storage": "Storage.qml", "tray": "Tray.qml",
+      "notifications": "Notifications.qml", "battery": "DockRow.qml", "volume": "DockRow.qml", "microphone": "DockRow.qml",
+      "brightness": "DockRow.qml", "network": "DockRow.qml", "bluetooth": "DockRow.qml", "power": "Power.qml" },
+    "popover": "Popover.qml",
+    "data": "Brut.qml",
+    "lock": "Lock.qml",
+    "polkit": "Dialog.qml",
+    "storageUnlock": "Dialog.qml",
+    "launcher": "Launcher.qml",
+    "notificationPopups": "NotificationCard.qml",
+    "groupFrame": "GroupFrame.qml",
+    "spacer": "Rail.qml",
+    "shadow": "shadow.png"
+  },
+  "bar": {
+    "thickness": { "expanded": 96, "compact": 56 },
+    "expansion": "inBar",
+    "expansionWidth": 268,
+    "motion": { "expandMs": 260, "collapseMs": 170, "fadeMs": 120, "easing": "outCubic", "expandCurve": [0.2, 0, 0, 1], "collapseCurve": [0.4, 0, 1, 1], "lift": [2, -3],
+      "crossfade": { "rowOutMs": 60, "contentInDelayMs": 190, "contentInMs": 120, "contentOutMs": 60, "rowInDelayMs": 120, "rowInMs": 90 } }
+  }
+}

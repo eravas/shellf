@@ -23,11 +23,13 @@ The desktop around shellf, as `install.sh` sets it up (docs/install.md).
    machine-generated files.
 2. Check it for secrets (tokens, keys, passwords, long base64 strings). A file that mixes
    settings and a secret stays out.
-3. Mark machine-specific lines (monitor names and modes, backlight and input devices) with a
+3. A font the config names must come from a package (in shellf-session's `depends=`) or be
+   vendored in the repository with its licence; nothing from `~/.local/share/fonts`.
+4. Mark machine-specific lines (monitor names and modes, backlight and input devices) with a
    `MACHINE-SPECIFIC` comment.
-4. A new user unit goes under `config/<program>/.config/systemd/user/`. A packaged unit the
+5. A new user unit goes under `config/<program>/.config/systemd/user/`. A packaged unit the
    session needs goes in `user-units.txt`.
-5. `./install.sh` (dry run) lists the new link; `tests/scripts/install-sandbox.sh` checks
+6. `./install.sh` (dry run) lists the new link; `tests/scripts/install-sandbox.sh` checks
    install and removal in a throwaway HOME.
 
 ## Add a system-level step

@@ -9,7 +9,7 @@ pkgrel=1
 pkgdesc="A desktop shell (bar, launcher, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
 arch=('any')
 url="https://github.com/eravas/shellf"
-license=('LGPL-3.0-only')               # as Quickshell
+license=('LGPL-3.0-only' 'OFL-1.1')    # as Quickshell; OFL-1.1: Germania One, vendored in skins/brut/fonts
 # depends: what shellf can't start or run its core without. optdepends: what it does without,
 # showing unavailable/absent/error or disabling an action (the file that does so in brackets).
 # tests/scripts/deps.sh checks both lists against the code; docs/install.md has the policy.
@@ -19,6 +19,7 @@ depends=(
   systemd                              # systemd-run (every launch), loginctl, systemctl, busctl, udevadm
   pam                                  # the lock screen (PamContext, faillock)
   sh coreutils findutils gawk grep sed # lock-cmd, model/lib/*.sh
+  ttf-ibm-plex                         # brut, the default skin: IBM Plex Sans Condensed and Mono
 )
 optdepends=(
   'hyprland: workspaces on Hyprland, layout switching, Caps Lock on the lock screen (hyprctl) [LayoutModel, LockModel]'

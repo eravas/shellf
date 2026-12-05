@@ -1,0 +1,9 @@
+#!/bin/sh
+# shellf, development mode (install.sh --dev links this as ~/.local/bin/shellf): the same
+# subcommands as the packaged /usr/bin/shellf, run against the promoted live worktree
+# instead of /usr/share/shellf. ~/.local/bin comes first on PATH in the session configs, so
+# the binds and swayidle's `shellf lock` reach the live shell. install.sh --remove unlinks it.
+LIVE=${SHELLF_LIVE_TREE:-$HOME/.local/share/shellf-live}
+[ -f "$LIVE/dist/shellf" ] || { echo "shellf (dev): no live worktree at $LIVE (dist/shellf missing)" >&2; exit 127; }
+export SHELLF_ROOT="$LIVE"
+exec sh "$LIVE/dist/shellf" "$@"

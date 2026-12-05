@@ -28,8 +28,8 @@ Scope {
     readonly property var raw: Array.from(DesktopEntries.applications.values).map(e => ({
         id: e.id, name: e.name, genericName: e.genericName, comment: e.comment, icon: e.icon,
         keywords: Array.from(e.keywords), terminal: e.runInTerminal, command: Array.from(e.command),
-        workingDirectory: e.workingDirectory,
-        actions: Array.from(e.actions).map(a => ({ id: a.id, name: a.name, icon: a.icon, command: Array.from(a.command) })),
+        execString: e.execString, workingDirectory: e.workingDirectory,
+        actions: Array.from(e.actions).map(a => ({ id: a.id, name: a.name, icon: a.icon, command: Array.from(a.command), execString: a.execString })),
     }))
     property var keys: ({})
     property bool keysRead: false

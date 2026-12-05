@@ -14,6 +14,8 @@ copies nothing from tests/).
   (Stage 10c in-bar expansion).
 - scene-stub-inbar-light: scene-stub-inbar with a light background surface (`options.light`),
   so the in-bar shadow shows in pixels, and the bottom group framed (Stage 10d).
+- scene-stub-inbar-overflow: scene-stub-inbar-light with the bottom group's frame in mode
+  `overflow` (Stage 10e): the frame keeps the bar's width while a bottom module is expanded.
 - lock-escape: a hostile lock view that tries every path it is given to end the lock (Stage 10c),
   and logs everything it can reach while a password is typed (Stage 10d secrecy).
 - secret-escape: scene-stub's views with LeakDialog.qml for polkit and storage unlock, which

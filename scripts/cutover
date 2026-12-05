@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2088  # "~/…" in messages is meant literally (a path for the reader)
 # Switch the daily shell from Illuminated to shellf (Stage 2). No arguments.
 #   scripts/cutover            Undo: scripts/uncutover, or ~/.local/state/shellf/uncutover
 # What it changes (each file is backed up first; docs/cutover.md has the reasoning):
@@ -7,8 +8,10 @@
 #      regenerates ~/.config/illuminated/generated/ (the Hyprland and Mango snippets lose
 #      the start hook and the two launcher binds; nothing else changes).
 #   2. ~/.config/hypr/hyprland.lua: the commented-out fuzzel bind for SUPER+R is enabled.
-#      After each of 1 and 2, `hyprctl -j configerrors` must be empty, or that file is
-#      restored at once and the cutover stops.
+#      After each of 1 and 2 the compositor must report no config errors (Hyprland:
+#      `hyprctl -j configerrors`; MangoWC: `mango -c … -p`), or that file is restored at
+#      once and the cutover stops. Other compositors (Sway, compositor "none"): that check is
+#      skipped with a warning (scripts/lib/compositor.sh picks the compositor).
 #   3. mako is unmasked, so D-Bus activation starts it for the first notification.
 #   4. Illuminated is stopped (`illuminated stop`), shellf.service enabled and started.
 # Also backed up, not edited: ~/.config/hypr/hypridle.conf (if present), so uncutover
@@ -27,14 +30,23 @@ ILL_TOML=.config/illuminated/config.toml          # paths relative to $HOME
 ILL_GEN=.config/illuminated/generated
 HYPR=.config/hypr/hyprland.lua
 IDLE=.config/hypr/hypridle.conf                     # optional; backed up only
-MAKO_LINK=.config/systemd/user/mako.service
 UNIT=shellf.service
 
 say() { printf 'cutover: %s\n' "$*"; }
 die() { printf 'cutover: %s\n' "$2" >&2; exit "$1"; }
+. "$REPO/scripts/lib/compositor.sh"
+KIND=$(compositor_kind "")
 hc() { timeout 5 hyprctl "$@"; }                    # every hyprctl call is bounded
-cfg_errors() { hc -j configerrors | tr -d ' \n\t'; } # "[]" or '[""]' mean none
-no_cfg_errors() { e=$(cfg_errors) || return 1; [ "$e" = '[]' ] || [ "$e" = '[""]' ]; }
+cfg_errors() { compositor_config_errors "$KIND"; }
+# True when the compositor reports no errors, or can't tell (said once, then skipped).
+no_cfg_errors() {
+    compositor_config_errors "$KIND" >/dev/null; r=$?
+    if [ $r = 2 ]; then
+        [ -n "${CFG_SKIP_SAID:-}" ] || say "WARNING: compositor $KIND: config-error check skipped (no way to ask it)"
+        CFG_SKIP_SAID=1; return 0
+    fi
+    [ $r = 0 ]
+}
 has_super_space() { hc -j binds | python3 -I -c 'import json,sys; sys.exit(0 if any(b.get("modmask") == 64 and b.get("key") == "SPACE" for b in json.load(sys.stdin)) else 1)'; }
 backed_up() { echo "$ILL_TOML" "$HYPR" "$ILL_GEN"/*; [ ! -f "$IDLE" ] || echo "$IDLE"; }   # run in $HOME
 ill_pid() { pgrep -u "$(id -u)" -f -x "quickshell -p $ILL_QML --no-duplicate" | head -1; }
@@ -46,7 +58,8 @@ undo() {  # $1 = why. Runs the uncutover saved in the backup.
 
 # ---- Preconditions: refuse (exit 2) before touching anything.
 [ -e "$ACTIVE" ] && die 2 "a cutover is already active ($(cat "$ACTIVE")). Run uncutover first."
-hc -j version >/dev/null 2>&1 || die 2 "Hyprland is not answering (run this inside the Hyprland session)."
+[ "$KIND" = unknown ] && say "WARNING: no compositor answers (not Hyprland, not MangoWC): compositor checks are skipped"
+say "compositor: $KIND"
 no_cfg_errors || die 2 "Hyprland already reports config errors: $(cfg_errors). Fix those first."
 for f in "$ILL_TOML" "$HYPR" "$ILL_GEN/hyprland.lua"; do [ -f "$HOME/$f" ] || die 2 "missing ~/$f"; done
 [ -x "$ILL" ] || die 2 "missing $ILL"
@@ -73,7 +86,8 @@ mkdir -p "$BK/files" || die 2 "cannot create $BK"
     echo "ILLUMINATED_CMD=$(tr '\0' ' ' < /proc/$old/cmdline)"
     echo "MAKO=$(systemctl --user is-enabled mako.service 2>/dev/null)"
     echo "SHELLF_ENABLED=$(systemctl --user is-enabled $UNIT 2>/dev/null)"
-    echo "HYPRLAND=$(hc -j version | tr -d '\n' | sed 's/.*"tag": *"\([^"]*\)".*/\1/')"
+    echo "COMPOSITOR=$KIND"
+    [ "$KIND" != hyprland ] || echo "HYPRLAND=$(hc -j version | tr -d '\n' | sed 's/.*"tag": *"\([^"]*\)".*/\1/')"
 } > "$BK/state"
 # The undo travels with the backup, so it works whatever is checked out in the repo.
 cp "$REPO/scripts/uncutover" "$BK/uncutover" && cp "$REPO/scripts/uncutover" "$STATE/uncutover" ||
@@ -116,6 +130,7 @@ EOF
 # Hyprland reloads on its own (misc:disable_autoreload is false). Wait for it: the reload
 # drops SUPER+SPACE (modmask 64), bound only by the old snippet. Bounded; not fatal.
 i=0; reloaded=no
+[ "$KIND" = hyprland ] || { reloaded="n/a ($KIND)"; i=30; }   # only Hyprland reads hyprland.lua
 while [ $i -lt 30 ]; do
     has_super_space || { reloaded=yes; break; }
     sleep 0.2; i=$((i + 1))
@@ -143,9 +158,12 @@ while [ $i -lt 60 ]; do
     sleep 0.5; i=$((i + 1))
 done
 [ $ok = yes ] || undo "shellf did not answer IPC within 30 s"
-hc -j layers | grep -q '"namespace": *"shellf"' || undo "no shellf layer surface in hyprctl layers"
+compositor_has_layer "$KIND" shellf; r=$?
+[ $r = 1 ] && undo "no shellf layer surface ($KIND)"
+[ $r = 2 ] && say "WARNING: compositor $KIND: can't list layer surfaces; the shellf layer isn't checked"
 no_cfg_errors || undo "Hyprland config errors at the end: $(cfg_errors)"
 echo "SHELLF_PID=$pid" >> "$BK/state"
+# shellcheck disable=SC2046  # backed_up lists paths without spaces, one word each
 ( cd "$HOME" && sha256sum $(backed_up) ) > "$BK/AFTER"
 say "4/4 Illuminated stopped (was pid $old); shellf running (pid $pid)"
 say "done. Check: $REPO/scripts/check-live   Undo: $STATE/uncutover"

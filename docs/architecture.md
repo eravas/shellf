@@ -162,6 +162,11 @@ gets its own debug file only if the generic view hides something it needs to sho
   linked by `install.sh` with `stow --no-folding`; system services in `session/system.md`.
   `install.sh` records each change in `$XDG_STATE_HOME/shellf-install/install.log` and
   `--remove` undoes only those. Dry run by default; no AUR without `--with-aur`.
+- **Dev mode** (Stage 10e, `install.sh --dev`; docs/install.md): the session configs call only
+  `shellf <subcommand>` on PATH, never a path inside a tree. `~/.local/bin/shellf`
+  (`session/dev/`) runs the live worktree's `dist/shellf` with `SHELLF_ROOT` set, so the same
+  configs serve a packaged and a development machine. `shellf lock` runs the tree's
+  lock-cmd; `session-env.sh` fails on any path inside a tree.
 - **Dependency policy:** shellf `depends` = what it can't start or run its core without
   (quickshell, qt6-declarative, dbus, systemd, pam, the shell utilities). `optdepends` =
   what it does without, showing a state or disabling an action, each with the model that
@@ -604,7 +609,8 @@ its own files, and drives everything through `actions` and their roles.
   `options` for its own QML. Unknown keys are errors. `switcher` is accepted with a warning
   (no host yet).
 - **Selection and fallback** (`presentation/SkinHost.qml`): `appearance.skin` (default
-  `plain`). A skin is usable if its manifest (and `layout.json`, if any) is valid, every
+  `brut` since Stage 10e, with `appearance.scheme` `light`; was `plain`). A config that names
+  a skin keeps it. A skin is usable if its manifest (and `layout.json`, if any) is valid, every
   required QML module imports (API notes, "QML module presence"), every file it declares
   (except the four windows' views, below) compiles (`Qt.createComponent`, nothing instantiated), and its data object, if any, says
   `ok` (plain: its token files). Otherwise its `fallback` is tried, then `plain`, then
@@ -692,6 +698,79 @@ its own files, and drives everything through `actions` and their roles.
   are now (`rectFor`, so it follows a push or an expansion), reaching `margin` beyond them
   (the view's). An expanded region and its panel draw above it. View API: `group`, `skin`,
   `expanded` (a region of this group is expanded). scene-stub-inbar frames its bottom group.
+  Since 10e a frame view that declares `rects` gets its group's shown regions relative to
+  itself, and one that declares `compact` the bar's compact state (brut's dock monolith ends
+  above the power button and drops its strip in compact).
+- **Frame mode** (Stage 10e, a `layout.json` group's `frame`: `wrap`, the default, or
+  `overflow`): `wrap` fits the frame round the group's regions, an expanded panel included.
+  `overflow` keeps the frame the bar's width and grows it only along the bar, while an
+  expanded panel overflows it sideways; a bottom-anchored group grows upward. The host
+  computes the rect (`regions.mjs` `frameRect`, `onEdge`); a skin only declares the mode.
+- **Group gap** (Stage 10e): a `layout.json` group may set `gap`, used between that group's
+  regions instead of the layout's (brut's dock rows touch: 0).
+- **Spacer** (Stage 10e, `files.spacer`): one view per bar in the free span after the top
+  group (`regions.mjs` `freeSpan`: to the next group's first shown region, else the far
+  padding), the bar's width, behind the regions, no input; it follows a push or an expansion.
+  View API: `skin`, `compact`, `edge`. brut's decal rail.
+- **brut** (Stage 10e, `skins/brut`; the design is `docs/design/brut/`, `changes.md` first):
+  - **Tokens:** every visual value is in `tokens.json` (`schemes.light|dark.color` by role;
+    type, radius, border, space, bar, edge, fill, shadow, motion, glyphs, codes, icons,
+    patterns). `tokens.mjs` checks and resolves it (node-tested); `Brut.qml`, the skin's data
+    object, reads it synchronously, watches it, and fills the `Tokens` singleton (the skin's
+    `qmldir`) that every view reads. `appearance.scheme` picks light or dark at once; an
+    unknown scheme is light, with a note.
+  - **Token lint** (`tests/scripts/brut-tokens.mjs`, in static.sh): no colour, number other
+    than 0/1, curve or font family in brut's QML; a line is exempt only by a comment that
+    gives its reason.
+  - **Patterns:** small tiles generated from the tokens per scheme by
+    `scripts/gen-patterns.mjs` (committed; static.sh fails if stale), drawn with
+    `Image.Tile`. A pattern inside a rounded element (edge markers, the muted and urgent
+    fills, dashed outlines) follows its corners: the generator bakes them into 9-slice
+    images (tokens `rounded`: each element's corner radius; a marker under a cargo strip
+    rounds only its bottom corner), which `RoundTile` draws with `BorderImage`. Icons are
+    token path data drawn by Qt Quick Shapes. No shaders, no masks.
+  - **Whole pixels:** views report whole-pixel lengths and plates place their content at
+    whole-pixel offsets, so the 1.5 px plate border doesn't put the borders inside it on
+    half pixels (they render uneven).
+  - **Network row:** Wi-Fi shows four dots and a fill in quarters, never a percentage (that
+    is in the expanded panel). The shown step moves only once the signal is
+    `row.signalMargin` (5) past an edge (`signal.mjs`, node-tested), so a signal hovering
+    on an edge repaints nothing.
+  - **Fonts:** IBM Plex Sans Condensed and Mono from `ttf-ibm-plex` (a hard dependency);
+    Germania One vendored unmodified in `skins/brut/fonts/` with its OFL, loaded by
+    `FontLoader`. Tabular figures from `font.features`.
+  - **Bar:** per component a view of its own (`Clock`, `Workspace`, `Storage`, `Tray`,
+    `Notifications`, `DockRow` for the six levels, `Power`; `Small` for the rest), the dock
+    monolith as the bottom group's frame (`overflow`, gap 0), the decal rail as the spacer.
+    Workspace slots come from `activeSlots`/`urgentSlots`/`existingSlots` (names from
+    `slotNames`), never the label;
+    each draws its 5×5 glyph (`Glyph5x5`), or its number if the glyph is malformed.
+  - **Expanded modules** (milestone 4, `Popover.qml` as the look, every module transforming
+    in place): each panel keeps its module's colours (`panels`, `panelKind`), a Germania One
+    title and the strip code; the level rows become their control (`LevelControl`: the
+    cobalt fill, the 2 px marker, the value large, the icon as mute toggle, the host's
+    LevelSlider for every input; mute, the steps and `set` get no buttons); battery,
+    network, Bluetooth details and lists; the month calendar (`calendar.mjs`, the locale's
+    first day); workspace rows (glyph, number, `slotNames`, state tag); power's two-column
+    buttons with the contract's confirm; storage rows (encrypted: the striped edge) and
+    notification cards as section heads. Motion from tokens: the grow and close curves, the
+    crossfade, the lift; the two-layer shadow generated from `shadow` (`shadow.png`).
+  - **Other surfaces** (milestone 5; all views only, the hosts unchanged): the lock screen
+    (`Lock.qml`: the concrete ground with the decal marks, the clock monolith with the time
+    in Germania One, the pass plate on the primary screen stating checking, wrong + attempts
+    left, Caps Lock, locked out, error and PAM's text; it never holds an unlock), the polkit
+    and storage-unlock dialogs (`Dialog.qml`, one view for both: strip, title, what is asked,
+    the host's field, CANCEL and AUTHENTICATE/UNLOCK, the hazard edge on a retry), the
+    launcher (`Launcher.qml`), the notification cards (`NotificationCard.qml`: stipple edge,
+    critical stripe, actions and × marked by hitRole). No background: the owner keeps the
+    compositor's wallpaper (hyprpaper); brut drew one until `b33cd21`. No switcher: it has no host,
+    and declaring it would warn on every start; deferred by the owner (Stage 10e).
+    The tray (`Tray.qml`) takes any number of items: collapsed, a preview (`tray.preview`: 3
+    icons, 1 in compact) and "+N"; a click expands it in place into every icon
+    (`TrayGrid.qml` in the panel body, 7 columns), each with the item's input. The menu opens
+    relative to the bar's window (`pop.host`): brut always expands in the bar. The contract's
+    tray actions need an item, so the panel draws no buttons for them (`omit`). qmllint warns once for Background's
+    `transitions` (the host's property name shadows `Item.transitions`).
 - **Transition hooks** (`presentation/common/Transitions.qml`, presentation state, not a
   model or contract): `workspaceChanged(output, fromSlot, toSlot, direction)` per output
   from its workspace contract (direction: `transitions.mjs`, the shortest way round the
@@ -767,7 +846,27 @@ its own files, and drives everything through `actions` and their roles.
   - **Shadow:** `common/shadow.png`, a 9-slice `BorderImage` (border 16) around the panel,
     generated by `scripts/gen-shadow.mjs` (black, gaussian falloff; 34×34, 516 bytes, 4.6 KB
     decoded; static.sh fails if it is stale). One small texture; no shader, no per-frame
-    blur.
+    blur. Since 10e a skin may ship its own (`files.shadow`, a PNG in its directory, square,
+    2·border + 2 px, offsets baked in); one that fails to load falls back to common's.
+  - **Transforming modules** (Stage 10e; the owner's rule: a module grows into its expanded
+    form, never opens a panel beneath itself). A view that declares `expandedOverlay`:
+    - the panel starts at the rect the view declares as `expandFrom` (its plate, in its own
+      coordinates; else its region) and grows to the expanded size, pushing the group's other
+      regions as before; there is no header row, the content starts at the panel's top and
+      the panel is as tall as the content;
+    - the look's frame fills the panel as it is at each moment (not the content's final
+      size), so the plate keeps its border and corners while it grows;
+    - the hand-over: the collapsed view stays in place and fades out while the expanded
+      content (PopoverCore's `contentOpacity`, not its frame) fades in, with the skin's
+      `bar.motion.crossfade` timings (rowOutMs, contentInDelayMs, contentInMs; on close
+      contentOutMs, rowInDelayMs, rowInMs). `reduced`: the row fades over fadeMs while the
+      panel fades in; `none`: at once. A view that declares `expanded` is told it is open.
+  - **Motion extras** (Stage 10e, `bar.motion`): `expandCurve`/`collapseCurve` (a CSS
+    cubic-bezier, replacing `easing` for that direction), `lift: [dx, dy]` (the open panel
+    sits dx px out from the bar and dy along it, by progress).
+  - **PopoverCore for looks** (Stage 10e): a look may `omit` actions it draws in its body
+    (they keep their roles), ask focus to start in the body (`bodyFirst`, on the body's
+    `focusTarget`), and every delegate's `ctx` carries the contract (the frame's too).
 - **Cost** (10b's method, superseded by "Memory" below: dev instances with defaults and the
   real UDisks2, settled 45 s, alternating, two rounds; RSS/PSS in MB): main 273.8/272.4,
   158.7/157.4; Stage 10b with plain 275.3/277.7, 159.8/162.1; with scene-stub 280.4/280.9,
@@ -1077,7 +1176,9 @@ unit-tested like `derive()`.
   `outputFocused` (whether this output holds focus), `activeSlots` (the set of active
   slots on this output; can hold more than one on MangoWC, because the model exposes every
   active tag), `urgentSlots` (on any output, so a bar can hint at urgency elsewhere),
-  `slotCount`, `compositor`. How a presentation shows several active slots is deferred.
+  `slotCount`, `compositor`, `existingSlots` (the slots with a workspace on this output),
+  `slotNames` (Stage 10e: each slot's configured name, `workspaces.names`, "" where none).
+  Several active slots: debug and plain show the label (`1+3`), brut marks each slot.
 - **Slot meaning differs by compositor** (verified, see API notes): on Hyprland and Sway a
   workspace number is global and lives on one output at a time, so slot 3 shows on at most
   one bar. On MangoWC tags are per output, so slot 3 can be active on two bars at once
@@ -1341,6 +1442,16 @@ Private_Dirty), and how many processes map libQt6Quick.
   wider spread with this skin, the means 80.0 and 79.5): no difference. With
   `SHELLF_FRAME_METER=1` 10d reads 81.2 / 131.7 / 268.2: FrameMeter costs nothing measurable
   even on, and off no probe connects to anything.
+- **Stage 10e, brut vs plain at idle** (`482543b`, one session, three rounds each, 1920×1080
+  headless; MB, mean [min–max]): plain USS 81.5 [81.0–81.7], PSS 119.8, RSS 269.0; brut USS
+  110.2 [108.4–112.9], PSS 149.1, RSS 299.7. brut costs **+28.7 MB USS**, over the brief's
+  25 MB limit, accepted by the owner (2026-12-04) because brut's background was to replace
+  hyprpaper. The owner then kept hyprpaper and brut's background was removed (`b33cd21`):
+  at `b33cd21`, three rounds each, plain USS 81.5
+  [81.3–81.9], PSS 119.9, RSS 268.9; brut USS 102.3 [101.2–104.1], PSS 141.2, RSS 291.9:
+  **+20.8 MB USS**, within the 25 MB limit. The background had cost 7.9 MB USS. The rest
+  is not broken down (*inference:* the fonts, two Plex families and Germania One, the
+  Shapes icons, and brut's larger views).
 - **Around an in-bar expansion** (scene-stub-inbar, its panel in the debug look; per module
   before, 3 s open, 10 s after the close; two rounds): open adds 0.1–3.4 MB USS (volume
   most, +3.3/+3.4: the first expansion of the session), the first close leaves 0.1–2.5 MB
@@ -1485,6 +1596,12 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Loading skin QML by URL from outside the scanned tree (Stage 10b) | **verified** (probe) | A file under `tests/skins/` (not reached by Quickshell's scan) loads through `Loader.setSource(url)`, imports a relative directory of the shell (`import "../shell/common"`) and uses a sibling file as a type. `LazyLoader { source: url }` builds a `PanelWindow` from such a file. `Qt.createComponent(url)` gives `Component.Error` with the message for a file that doesn't parse or doesn't exist (the skin check). A live reload kept a changed `IpcHandler` function's old body until restart. Files outside the scan aren't watched for live reload. |
 | Two bindings on one change (Stage 10b) | **observed** (headless Sway) | When one property feeds two bindings, either may run first. A `Variants` whose model and a `url` property both followed `wanted` built its window before `url` had updated (the background loaded nothing), so loaders follow their URL (`onUrlChanged`). In LockScreen, `locked` read `want` along two paths and was evaluated `false` for one step: Quickshell unlocked and locked again (new surfaces). `locked` now depends on `want` along one path only; `lockView.surfacesBuilt` in the dump checks it. |
 | QML `Timer` accuracy (Stage 10b) | **measured** (headless Sway) | A 500 ms single-shot Timer started from a signal fired after 469 ms of wall time: it runs on the animation clock, which can lag. The unlock-hold deadline and scene-stub's hold check `Date.now()` and wait out the remainder. |
+| Singleton and sibling types in `skins/brut` (Stage 10e) | **observed** (0.3.2, headless Sway) | A skin directory inside the scanned tree with its own `qmldir` (`singleton Tokens 1.0 Tokens.qml`): every view loaded by `Loader.setSource(url)` from it reads `Tokens` and uses sibling files (`Plate`, `BText`, …) as types, without an import. Contrast `presentation/debug/TrayDebug.qml`, whose sibling wasn't a type (that directory has no `qmldir`; *inference:* the qmldir is what makes the difference). qmllint needs `-i skins/brut/qmldir`. |
+| `font.features` (Stage 10e) | **verified** (Qt 6.12.1, `/usr/lib/qt6/qml/QtQuick/plugins.qmltypes`) | `QQuickFontValueType` has `features: QVariantMap` (read `features`, write `setFeatures`). brut sets `{ "tnum": 1 }` from tokens for tabular figures. Not checked: that Plex's `tnum` changes the rendered advance widths (a screenshot comparison would). |
+| `FontLoader` (Stage 10e) | **verified** (same file: `QtQuick/FontLoader 6.0`, `source`, `name`, `status`) | brut loads its vendored Germania One by URL; `name` read "Germania One" once `Ready` (headless). |
+| Qt Quick Shapes (Stage 10e) | **verified** (`QtQuick/Shapes/plugins.qmltypes`: `preferredRendererType`, `CurveRenderer`; `QtQuick/PathSvg 6.0`) | brut's icons: SVG path data from tokens in a `ShapePath`, stroked in a token colour, scaled from a 16-unit box. The curve renderer antialiases without multisampling; no shader of the skin's. |
+| `Rectangle` per-corner radii (Stage 10e) | **verified** (`topLeftRadius` … `bottomRightRadius` in `QtQuick/plugins.qmltypes`) | A cargo strip follows only its plate's top corners. |
+| `Image.Tile` (Stage 10e) | **verified** (the `FillMode` enum's `Tile`), **observed** headless | brut's patterns (scripts/gen-patterns.mjs, a few px each) tile seamlessly at 1×; not checked at a fractional scale. |
 
 ## Risks
 1. **The Qt ABI mismatch is live.** Quickshell 0.3.2 warns on every start: "built against Qt

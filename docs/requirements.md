@@ -69,6 +69,8 @@ hour and minute hands. Every view is a camera position on this scene:
   paper-clipped to the strip, identified by a cut-out gradient symbol, not a numeral.
   Battery and connectivity are drawn onto the stone.
 - **Switcher view** (straight down): workspace cards or flowers laid out radially.
+  Deferred (Stage 10e): no host yet; worth building once it can show what is on each
+  workspace, or with the tetrapod skin.
 - Logging in zooms from the environment view to a workspace. A workspace switch rotates
   around the tetrapod, and each workspace has a fixed position.
 - Style: stippled luminous gradients. Art is baked from Blender as stills and short
@@ -83,12 +85,13 @@ hour and minute hands. Every view is a camera position on this scene:
 - Workspace rotation vs the compositor's own workspace animation: Hyprland exposes no
   animation start or end hook (none found). The leading option is to disable or simplify
   the compositor's workspace animation so the background owns the rotation.
-- How the workspace card shows several active MangoWC tags. The model exposes the set;
-  the presentation is undecided.
+- Several active MangoWC tags: settled in Stage 10e. The model exposes the set; debug and
+  plain show every active slot in the label (`1+3`), brut marks each slot as current.
 - Skin mechanism: settled in Stage 10 (architecture, "Skins"): the boundary is the contract;
   a skin is a manifest, a layout, its data and its QML, with a fallback chain to plain and
-  debug. Still open: whether the polkit dialog, storage unlock, launcher and notification
-  popups become skin surfaces (they keep plain's look under any skin for now).
+  debug. The polkit dialog, storage unlock, launcher and notification popups became skin
+  surfaces in Stage 10d. brut is the default skin since Stage 10e (`docs/design/brut/`);
+  plain stays as the first fallback.
 - Notification, OSD, tray menu and launcher designs in this direction.
 - Storage mount policy: our own (Stage 7), not udiskie. udiskie (extra, Python/GTK3) would
   open its own LUKS dialog on plug-in, send its own notifications, and launch the file

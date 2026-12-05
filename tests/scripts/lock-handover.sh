@@ -53,8 +53,13 @@ check() { if eval "$2"; then ok "$1"; else bad "$1" "condition: $2"; fi; }
 
 # ---- lock-cmd
 LC="$SHELLF_LIVE/scripts/lock-cmd"
-echo locking > "$T/lockreply";  expect "lock-cmd: shellf locking -> 0"  0 "" -- sh "$LC"
+# lock-cmd waits for the confirmed marker (Stage 10e; its timing is in tests/model/lock-cmd.test.mjs).
+mkdir -p "$XDG_RUNTIME_DIR/shellf"; echo locked > "$XDG_RUNTIME_DIR/shellf/locked"
+echo locking > "$T/lockreply";  expect "lock-cmd: shellf locking, confirmed -> 0"  0 "" -- sh "$LC"
 echo already > "$T/lockreply";  expect "lock-cmd: already locked -> 0"  0 "" -- sh "$LC"
+echo locking > "$XDG_RUNTIME_DIR/shellf/locked"
+echo locking > "$T/lockreply";  expect "lock-cmd: never confirmed -> 1"  1 "not confirmed within 300 ms" -- env SHELLF_LOCK_TIMEOUT_MS=300 sh "$LC"
+rm -f "$XDG_RUNTIME_DIR/shellf/locked"
 echo "refused: PAM service login not readable" > "$T/lockreply"; expect "lock-cmd: refused -> 1 (swaylock runs)" 1 "" -- sh "$LC"
 rm -f "$T/lockreply";           expect "lock-cmd: no answer -> 1"       1 "" -- sh "$LC"
 : > "$T/qs-hang"; s=$(date +%s)

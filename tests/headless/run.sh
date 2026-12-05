@@ -3,6 +3,8 @@
 # Never touches the live compositor: the Hyprland signature, WAYLAND_DISPLAY and SWAYSOCK
 # inherited from a desktop session are unset first.
 #   tests/headless/run.sh [out-dir]       QUICK=1 skips the minute-boundary clock check
+#   HEADLESS_TIMEOUT=<s>   the whole run's limit (default 2400; the full suite took 1266 s on
+#                          the Inspiron, 2026-12-04). Each section's time is printed as it ends.
 # Exit: 0 pass, 1 a check failed, 2 harness error, 124 hang (outer timeout).
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${1:-$(mktemp -d "${TMPDIR:-/tmp}/shellf-headless.XXXXXX")}
@@ -16,11 +18,16 @@ EOF
 rm -f "$OUT/driver.rc"
 env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK -u DISPLAY \
     dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
-    timeout "${HEADLESS_TIMEOUT:-1200}" sway -c "$OUT/sway.cfg" > "$OUT/sway.log" 2>&1
+    XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway \
+    timeout "${HEADLESS_TIMEOUT:-2400}" sway -c "$OUT/sway.cfg" > "$OUT/sway.log" 2>&1
 sway_rc=$?
 
 cat "$OUT/driver.log" 2>/dev/null
 echo "artifacts: $OUT"
-if [ "$sway_rc" = 124 ]; then echo "HANG: headless run exceeded ${HEADLESS_TIMEOUT:-1200} s"; exit 124; fi
+if [ "$sway_rc" = 124 ]; then
+    echo "HANG: headless run exceeded ${HEADLESS_TIMEOUT:-2400} s; sections finished before that:"
+    grep '^time ' "$OUT/driver.log" 2>/dev/null
+    exit 124
+fi
 [ -f "$OUT/driver.rc" ] || { echo "harness error: driver did not finish (sway rc $sway_rc)"; exit 2; }
 exit "$(cat "$OUT/driver.rc")"

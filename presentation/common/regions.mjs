@@ -14,18 +14,20 @@
 export function stack(layout, items, o) {
   const out = {};
   const shown = (c) => { const it = items[c]; return !!it && !it.hidden && it.length > 0; };
+  let gap = o.gap;
   const run = (comps) => {
     const rows = [];
     let total = 0;
     for (const c of comps) {
       if (!shown(c)) { rows.push({ c, y: null, h: 0 }); continue; }
-      if (rows.some((r) => r.y !== null)) total += o.gap;
+      if (rows.some((r) => r.y !== null)) total += gap;
       rows.push({ c, y: total, h: items[c].length });
       total += items[c].length;
     }
     return { rows, total };
   };
   for (const g of layout.groups) {
+    gap = typeof g.gap === "number" ? g.gap : o.gap;   // a group's own gap (Stage 10e)
     const { rows, total } = run(g.components);
     const start = g.name === "top" ? o.padding : g.name === "bottom" ? o.length - o.padding - total : (o.length - total) / 2;
     let last = start;
@@ -77,8 +79,63 @@ export function expand(rects, name, want, o) {
   return { rects: out, panel: { x: 0, y, width: Math.max(r.width, want.width), height: h }, header };
 }
 
+// A group's frame (Stage 10d wrap; Stage 10e overflow): the rect behind the group's regions
+// as they are now (pushed or expanding included), or null when the group shows nothing.
+//   rects: name → rect (edge-relative: x from the bar's edge); group: its name
+//   mode:  "wrap"     an expanded region's panel is inside the frame: it grows around it, in
+//                     width and length (a module that is a whole panel by itself: workspaces)
+//          "overflow" the frame keeps the bar's width (the regions' extent across it) and grows
+//                     only along the bar by the panel's span; the panel overflows it sideways
+//                     into the widened bar surface (a dock whose rows are single elements)
+//   panel: the expanded panel's rect when a region of this group is expanded, else null
+// The regions' own movement is expand()'s either way: the row grows inside the group and
+// pushes its siblings down (top, middle) or up (bottom).
+export function frameRect(rects, group, mode, panel) {
+  let u = null;
+  for (const r of Object.values(rects)) {
+    if (r.group !== group || !(r.height > 0)) continue;
+    u = u === null ? { x: r.x, y: r.y, x1: r.x + r.width, y1: r.y + r.height }
+      : { x: Math.min(u.x, r.x), y: Math.min(u.y, r.y), x1: Math.max(u.x1, r.x + r.width), y1: Math.max(u.y1, r.y + r.height) };
+  }
+  if (u !== null && panel) {
+    u.y = Math.min(u.y, panel.y);
+    u.y1 = Math.max(u.y1, panel.y + panel.height);
+    if (mode !== "overflow") { u.x = Math.min(u.x, panel.x); u.x1 = Math.max(u.x1, panel.x + panel.width); }
+  }
+  return u === null ? null : { x: u.x, y: u.y, width: u.x1 - u.x, height: u.y1 - u.y };
+}
+
+// An edge-relative rect placed in a window `windowWidth` wide on the given edge (left: as
+// is; right: mirrored, so x counts from the window's right side).
+export function onEdge(r, edge, windowWidth) {
+  return Object.assign({}, r, { x: edge === "left" ? r.x : windowWidth - r.x - r.width });
+}
+
 // Between two rects (t 0..1), rounded to whole pixels.
 export function lerpRect(a, b, t) {
   const f = (k) => Math.round(a[k] + (b[k] - a[k]) * t);
   return Object.assign({}, b, { x: f("x"), y: f("y"), width: f("width"), height: f("height") });
+}
+
+// The free span along the bar after the top group (Stage 10e; a skin's files.spacer view, e.g.
+// brut's decal rail): from the end of the top group's shown regions (else the padding) to the
+// start of the next group's (middle if it shows anything, else bottom; else length − padding).
+// rects: name → rect as they are now (pushed or expanding included); o: { length, padding }.
+// → { y, height } (height ≥ 0).
+export function freeSpan(rects, o) {
+  const by = (g) => Object.values(rects).filter((r) => r && r.group === g && r.height > 0);
+  const top = by("top"), next = by("middle").length > 0 ? by("middle") : by("bottom");
+  const y = top.length > 0 ? Math.max(...top.map((r) => r.y + r.height)) : o.padding;
+  const end = next.length > 0 ? Math.min(...next.map((r) => r.y)) : o.length - o.padding;
+  return { y, height: Math.max(0, end - y) };
+}
+
+// A group frame's members (Stage 10e): each shown rect of the group, relative to the frame's
+// rect (fr, from frameRect) → name → { x, y, width, height }. A frame view draws around part
+// of its group with it (brut's dock monolith stops above the power button).
+export function membersIn(rects, group, fr) {
+  const out = {};
+  if (!fr) return out;
+  for (const [n, r] of Object.entries(rects)) if (r && r.group === group && r.height > 0) out[n] = { x: r.x - fr.x, y: r.y - fr.y, width: r.width, height: r.height };
+  return out;
 }

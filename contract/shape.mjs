@@ -32,10 +32,16 @@ export function validate(name, c, id, arg) {
   return "";
 }
 
-function sameArg(a, b) {
+// Only a missing argument (undefined or null) counts as {}. Anything else must be a plain
+// object with the same keys and the same primitive values: an array, string, number or
+// boolean never matches (before Stage 10e, Object.keys made [], "", 0 and false equal {},
+// and "ab" equal ["a", "b"]).
+const isPlain = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+export function sameArg(a, b) {
   const x = a ?? {}, y = b ?? {};
+  if (!isPlain(x) || !isPlain(y)) return false;
   const kx = Object.keys(x), ky = Object.keys(y);
-  return kx.length === ky.length && kx.every((k) => x[k] === y[k]);
+  return kx.length === ky.length && kx.every((k) => Object.prototype.hasOwnProperty.call(y, k) && x[k] === y[k]);
 }
 
 // Shared states. Labels are short because the debug bar is narrow.

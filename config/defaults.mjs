@@ -9,8 +9,8 @@ export const DEFAULTS = {
   // the fallback chain ends there); "plain" is accepted as an old name for skin.
   presentation: { default: "skin", overrides: {} },
   // skin: skins/<skin>/skin.json (falls back along its manifest's fallback, then plain, then
-  // debug). scheme: the plain skin's token file, skins/plain/tokens-<scheme>.json.
-  appearance: { skin: "plain", scheme: "dark", motion: "full" },
+  // debug); brut since Stage 10e. scheme: the active skin's colour scheme (brut: light or dark).
+  appearance: { skin: "brut", scheme: "light", motion: "full" },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
   clock: { format: "HH:mm", dateFormat: "ddd d MMM" },

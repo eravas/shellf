@@ -1,17 +1,38 @@
 #!/bin/sh
-# hypridle's lock_cmd (Stage 8):
-#   lock_cmd = sh ~/.local/share/shellf-live/scripts/lock-cmd || pidof swaylock || swaylock --daemonize
-#   (packaged: sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize)
-# Asks the live shellf to lock. Exit 0 when shellf is locking or a lock is already up (then
-# nothing else may run: one lock at a time); exit 1 otherwise (shellf down, hung for more
-# than 1 s, or refusing, e.g. no PAM service), and the `||` in lock_cmd starts swaylock.
-# The lock logic lives here, not in hypridle.conf, because hyprlang reads `$name` as its own
-# variables. If this file is missing (live rolled back before Stage 8), `sh` fails: swaylock.
-# The shell to ask is the tree this script lives in (the live worktree, or /usr/share/shellf
-# when packaged); SHELLF_LIVE overrides it (tests).
+# The idle daemon's lock command (swayidle `lock` and `before-sleep`, hypridle `lock_cmd`):
+#   sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize
+# Asks the shellf in this tree to lock, then waits until the lock is confirmed shown: the
+# compositor sent ext-session-lock's `locked` and shellf rewrote its marker
+# ($XDG_RUNTIME_DIR/shellf/locked) from "locking" to "locked". Exit 0 then, so swayidle -w's
+# before-sleep holds the suspend until the screen is really locked. Exit 1, with a line on
+# stderr (the idle daemon's journal), when shellf is down, hung for more than 1 s, refuses
+# (e.g. no PAM service), or the lock isn't confirmed within the wait; the `||` then starts
+# swaylock (one lock client wins; a second one is refused by the compositor).
+#   SHELLF_LOCK_TIMEOUT_MS  the wait for confirmation (default 3000)
+# The shell asked is the tree this script lives in (the live worktree, or /usr/share/shellf
+# when packaged). Tests only: SHELLF_LIVE (another tree), SHELLF_PID (that instance, by PID),
+# SHELLF_RUNTIME_DIR (the marker's directory, as shellf reads it).
 ROOT=${SHELLF_LIVE:-$(cd "$(dirname "$0")/.." && pwd)}
-out=$(timeout 1 qs ipc -p "$ROOT" call shellf lock 2>/dev/null)
+WAIT_MS=${SHELLF_LOCK_TIMEOUT_MS:-3000}
+case $WAIT_MS in ''|*[!0-9]*) echo "lock-cmd: SHELLF_LOCK_TIMEOUT_MS is not a number of ms ($WAIT_MS); using 3000" >&2; WAIT_MS=3000 ;; esac
+MARKER=${SHELLF_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/tmp}/shellf}/locked
+if [ -n "${SHELLF_PID:-}" ]; then target="--pid $SHELLF_PID"; else target="-p $ROOT"; fi
+
+# shellcheck disable=SC2086  # $target is two words on purpose
+out=$(timeout 1 qs ipc $target call shellf lock 2>/dev/null)
 case "$out" in
-    locking|already) exit 0 ;;
-    *) exit 1 ;;
+    locking|already) ;;
+    *) echo "lock-cmd: shellf did not take the lock (${out:-no answer within 1 s})" >&2; exit 1 ;;
 esac
+
+# Every 50 ms until the marker says "locked", at most WAIT_MS. The marker is replaced
+# atomically (rename), so a read never sees half a write.
+now_ms() { date +%s%3N; }   # GNU date (coreutils)
+end=$(( $(now_ms) + WAIT_MS ))
+while [ "$(now_ms)" -lt "$end" ]; do
+    [ "$(cat "$MARKER" 2>/dev/null)" = locked ] && exit 0
+    sleep 0.05
+done
+[ "$(cat "$MARKER" 2>/dev/null)" = locked ] && exit 0
+echo "lock-cmd: shellf answered \"$out\" but the lock was not confirmed within ${WAIT_MS} ms" >&2
+exit 1

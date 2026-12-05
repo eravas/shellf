@@ -18,9 +18,14 @@ Run: `tests/static.sh` (static checks and node tests), then `tests/headless/run.
 (`QUICK=1` skips the minute-boundary wait, about a minute, and the motion-policy section, about
 six; `ONLY=a,b` runs those sections only).
 
-Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK
-dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 1200 sway`
-(`HEADLESS_TIMEOUT`; 420 until Stage 10b's motion test).
+Harness (`run.sh`): `env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK -u DISPLAY
+dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 XDG_SESSION_TYPE=wayland
+XDG_CURRENT_DESKTOP=sway timeout 2400 sway`. `HEADLESS_TIMEOUT` (seconds) sets the limit: 420
+until Stage 10b, 1200 until Stage 10e. The full suite took **1266 s** on the Inspiron
+(2026-12-04, nothing else running) and overran 1200 s twice, so the default is 2400. With
+brut's sections (Stage 10e) it takes **1712 s** (2026-12-05), still within 2400. Each
+section's time is logged as it ends (`time <section>: N s`), listed at the end
+(`timings.json`), and printed by `run.sh` on a hang.
 The sway config `exec`s `tests/headless/driver.mjs`, so the driver and every `qs` it
 starts inherit the nested `WAYLAND_DISPLAY`. Unsetting `HYPRLAND_INSTANCE_SIGNATURE` is
 required: when run from a Hyprland session it is inherited. This tier never touches the
@@ -155,8 +160,12 @@ Stage 1 specifics:
   only `edge` falls back to `left`, and the watch survives the rename. A missing config file
   gives `absent` and defaults. Creating the file while running is picked up, both when the
   directory exists and when only its parent does (the `~/.config` case).
-- **Clock:** the contract changes exactly once across a minute boundary, **0–0.5 s after**
-  `:00`, never before. Last run: +55 ms.
+- **Clock:** the contract changes exactly once across a minute boundary, never before `:00`,
+  and under **1.5 s** after it; over 0.5 s is logged as a `WARN`, not a failure (Stage 10e: the
+  live check polls IPC every 100 ms, and a loaded HDD machine once saw 978 ms). The hold logic
+  itself is deterministic in `tests/model/clocktick.test.mjs` (fake clock: early tick, late
+  timer, suspend, a clock stepping back, DST both ways, a zone with a seconds offset). Last
+  run: +215 ms.
 - **Battery:** UPower is on the *system* bus, so `dbus-run-session` doesn't hide it. The
   harness sees the host's battery (on Codex's cloud, probably none, which gives `absent`
   or `unavailable`). Check "a non-blank state". The `unavailable` and `error` paths are
@@ -488,6 +497,60 @@ Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 
   from Stage 10d on (architecture, "Memory"). It measures commits (git archive), never the
   working tree, in its own headless Sway with isolated inputs. Compare USS; PSS is reported
   but moves between sessions.
+
+Stage 10e specifics (brut's foundation, milestone 3):
+- **Static** (`static.sh`): `node tests/scripts/brut-tokens.mjs`, the token lint (colour,
+  number other than 0/1, curve and font-family literals in `skins/brut/**/*.qml`; a line is
+  exempt only with `// token-lint: allow (reason)`; its own node tests in
+  `tests/skins/brut-lint.test.mjs`); `node scripts/gen-patterns.mjs --check` (the pattern
+  tiles match tokens.json); node tests for the tokens loader and glyph parser
+  (`tests/skins/brut.test.mjs`, which also keeps skin.json's thickness, panel width and
+  motion equal to tokens.json); deps.sh resolves each font family a skin names (vendored, or
+  its package).
+- **Headless `brutBar`**: brut active in light and dark, on both edges, at 96 and 56: no
+  fallback, no skin notices, no warnings at all (plain, probed as the fallback, notes that it
+  has no light tokens as information since milestone 6); each region brut's own view; the dock frame for the bottom
+  group only, ending above power; the rail in the span between the groups; the ground, the
+  workspace casing and the clock monolith in the scheme's colours. A copy of brut with a
+  malformed glyph still loads and logs that glyph once. The bar strips are saved as PNG; the
+  ones in `docs/design/brut/shots/` are from this section.
+- **Headless `brutExpand`** (milestone 4): at both edges and both widths every module
+  transforms in place: the panel starts at the module's plate inside its region, begins
+  where the module is (no header row), the collapsed view has faded out (row 0, content 1)
+  and is back after the close; the panel is 268 wide, lifted 2 out and 3 up, with brut's
+  shadow (border 40), entirely on the output (the power menu at the bottom: 566–713 of
+  720); no warnings. The level rows: focus on the slider, the content over the
+  row, the dock frame still the bar's width. `appearance.motion: none`: the hand-over is
+  instant. The volume control by keyboard (Right, Left, Home, End, Down; Shift+Tab to the
+  mute toggle, Space), Esc; power's reboot asks to confirm with cancel focused, Esc cancels.
+  Shots of every module expanded in both schemes, with two volumes (one LUKS) and two
+  notifications (one critical); `brut-transform-workspace.png` is a slowed (×6) open and
+  close, made with a throwaway section (not committed).
+- **Headless `brutSurfaces`** (milestone 5): the behaviour sections again with every
+  instance on brut (`WSKIN`, as `windowsSkinned` does for scene-stub-inbar): notifications,
+  polkit, launcher, storage and the lock screen (wrong and right password, Caps Lock,
+  lockout, a notification while locked, kill and takeover, reload). Under brut the lock
+  check reads the clock monolith (440, 300), which only the lock draws; the popup area is
+  checked against the lock ground. brut creates no background surface (the compositor's
+  wallpaper shows).
+- **Headless `brutDefault`** (milestone 6; the harness gives plain to every other instance
+  whose config names no skin, so the plain sections are unchanged; this one uses the real
+  defaults): no config → brut, light, every surface brut's, no warnings; a config naming
+  plain keeps plain; a brut copy with an invalid manifest → plain, the reason, config
+  `degraded`; a brut copy whose launcher view doesn't compile → plain's launcher only, the
+  reason. Nothing rendered over 10 s at rest collapsed, with a module expanded, and after
+  it closed (FrameMeter; one frame per minute boundary allowed: the clock).
+- **Motion policy with brut:** `motionPolicy` runs brut too. Its instances, and
+  `brutDefault`'s idle one, get an unreachable system bus (as `tests/memory/measure.sh`):
+  the motion rules are about motion, and the host's real Wi-Fi signal is data that changes.
+- **Headless `brutTray`**: nine test items at 96 and 56: collapsed the tray fits the bar
+  with a preview and "+N"; a click expands it in place showing every icon; a real click on
+  an icon activates that item. `ONLY=tray` selects the plain tray section (it always ran in
+  the full suite, but wasn't selectable).
+- **Memory:** brut vs plain at idle: architecture, "Memory".
+- **Section times** (Inspiron, `QUICK=1`, one at a time): brutBar 20 s, brutExpand 122,
+  brutSurfaces 132, brutDefault 57, brutTray 10, tray 7; motionPolicy 605 for its seven
+  skins (brut included). The full suite's total is measured in milestone 7.
 
 Stage 10b specifics (the skin API; test skins from `tests/skins`, `SHELLF_SKIN_DIRS` set for
 every instance):
@@ -874,7 +937,7 @@ where a check needs one; config `"appearance": {"skin": "scene-stub-inbar"}`):
   leave it a few hours; attach the CSV. Columns: time, pid, uptime_s, pss_kb, rss_kb,
   rss_anon_kb, uss_kb, qt_sharers. A changed pid means the unit restarted.
 - **MangoWC** (once installed): the same list, plus several active tags on one output (the
-  workspace item shows the focused one; nothing errors).
+  workspace item shows every active one, `1+3`, since Stage 10e; nothing errors).
 
 Later stages (listed now so they aren't forgotten):
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.
@@ -904,6 +967,56 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 | Dock | click focuses a window, Shift/middle brings it here, wheel scrolls | dropped by design (no taskbar) |
 | Cards, keyboard | Up/Down select, Return activate, Right/Left flip, PgUp/PgDn page, Esc back/close | popover: Tab/Shift+Tab, Return/Space, Up/Down (level or move), Esc |
 | Binds it owned | SUPER+SPACE launcher, SUPER+A Levels, SUPER+N history, SUPER+SHIFT+Q Power; XF86 volume/brightness/mic keys | XF86 keys: hyprland.lua (wpctl, brightnessctl); popovers: IPC `popover <name>`, for binds the owner adds |
+
+## Stage 10e manual checks (owner; each on Hyprland and on MangoWC unless it says)
+- **Launch focus without an activation token** (deferred). shellf launches with no
+  `XDG_ACTIVATION_TOKEN`: Quickshell 0.3.2 has no way to request one (no xdg-activation in
+  its types or in `src/wayland` at v0.3.2). Compare with fuzzel: with Chrome (fully quit),
+  kitty and Thunar, launch each from shellf's launcher and from fuzzel while another window
+  is focused. Expected, and to record: whether the new window takes focus and is raised the
+  same way both times. Blocked on a Quickshell xdg-activation API; with one it becomes
+  feasible (the launcher's own layer surface and the key press that launched give the
+  surface and serial a token request needs).
+- **A launch lands in its own scope and survives a shellf restart** (headless only checks
+  the systemd-run call, through a stub: Tier A never touches the live user manager). Run
+  `tests/live/scoped-launch-survives.sh`, or by hand: launch kitty from the launcher,
+  `systemctl --user status app-shellf-kitty-*.scope` shows it under `app.slice`, then
+  `systemctl --user restart shellf` (dev machine: after a promote) and kitty is still open.
+- **MangoWC and `~/.local/bin` (dev mode only).** After `install.sh --dev --apply`, mango's
+  binds call `shellf …` from mango's PATH, which comes from the login shell (ly sources
+  `~/.bash_profile`) and can't be extended from mango's config. Check: `tr '\0' '\n' <
+  /proc/$(pgrep -xo mango)/environ | grep ^PATH=` contains `~/.local/bin` (expanded);
+  SUPER+SPACE opens shellf's launcher (not fuzzel) and SUPER+N the notification history.
+  If not: `export PATH="$HOME/.local/bin:$PATH"` in `~/.bash_profile`, log out and in.
+  Packaged installs (`/usr/bin/shellf`) don't need this.
+- **Session environment:** after login, `hyprctl clients` for a Chrome web app launched from
+  shellf's launcher shows `xwayland: 0` and the window tiles. With the import order
+  reversed (Hyprland: comment out the start hook's import, log in), shellf's journal says
+  `XDG_SESSION_TYPE arrived in the user manager …` or warns, and launches still get it.
+- **Binds:** SUPER+SHIFT+Q opens shellf's power module; volume, mute, mic mute and brightness
+  keys change shellf's items; with shellf stopped they still work (the direct commands).
+  MangoWC: SUPER+SHIFT+1–6 move a window to tags 1–6 (shifted keysyms, as dwl does: an
+  inference). `scripts/check-live` under MangoWC lists the shellf layer from
+  `mmsg get all-layers` (its format is unverified).
+- **brut as the default:** with no `appearance` in the config the bar is brut, light. A
+  config naming `"skin": "plain"` keeps plain. On the Inspiron, `"bar": {"compact": true}`
+  keeps the compact width (the defaults don't set it).
+- **brut on real hardware** (the Inspiron, and the primary target at 1440p/60):
+  - each module expands in place and back at both edges, smoothly at 60 Hz, pushing the
+    others out of the way; the level rows' sliders against real PipeWire and backlight;
+  - the lock with brut on Hyprland and MangoWC: idle lock, lid close, wrong then right
+    password, Caps Lock, crash takeover;
+  - the patterns (edges, stipple, dashed outlines) at a fractional scale (1.25, 1.5): even,
+    following the corners;
+  - a skin switch while running (edit `appearance.skin` between brut and plain): the bar
+    changes without a restart, and `journalctl --user -u shellf` shows no warnings.
+- **brut tray:** with real tray apps (e.g. nm-applet, blueman-applet), the collapsed preview
+  and "+N"; click to expand; left click activates, right click opens the app's menu next
+  to the icon (the menu opens relative to the bar's window), middle and wheel reach it.
+- **Lock:** idle lock; lid close (stop Remote Control first: its inhibitor blocks lid
+  suspend): the screen is locked before the machine sleeps (`shellf lock` waits for the
+  confirmed lock). Crash takeover while locked: the procedure in docs/progress/stage-10e.md,
+  milestone 1.
 
 ## MangoWC checklist (owner, after installing it)
 

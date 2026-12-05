@@ -31,6 +31,14 @@ hl.monitor({
 })
 
 
+-- ~/.local/bin first on PATH, for the binds and (Hyprland imports PATH into the systemd user
+-- manager) the user units: there `shellf` is install.sh --dev's shim when present, else
+-- /usr/bin/shellf. Every shellf call below is `shellf <subcommand>`, never a path in the tree.
+do
+    local home, path = os.getenv("HOME"), os.getenv("PATH") or ""
+    if home and not path:find(home .. "/.local/bin", 1, true) then hl.env("PATH", home .. "/.local/bin:" .. path) end
+end
+
 ---------------------
 ---- MY PROGRAMS ----
 ---------------------
@@ -57,6 +65,14 @@ local menu = "fuzzel"
 -- end)
 
 hl.on("hyprland.start", function ()
+	-- Session environment for the systemd user manager and D-Bus activation, from Hyprland's
+	-- own (the real values ly set; nothing hard-coded). Hyprland imports only DISPLAY,
+	-- WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP (and its signature) itself; without XDG_SESSION_TYPE
+	-- apps shellf launches start under XWayland. Observed: this hook runs ~3 s before Hyprland
+	-- starts hyprland-session.target (and so shellf.service), but that order isn't guaranteed:
+	-- if it lands later, shellf takes the variables from the user manager at each launch.
+	-- tests/static.sh checks this list.
+	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP")
 	-- The bar (shellf.service), idle and lock (swayidle.service) and the polkit agent
 	-- (hyprpolkitagent.service) are user units started with graphical-session.target.
 	hl.exec_cmd("hyprpaper") -- wallpaper from hyprpaper.conf
@@ -291,9 +307,11 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf launcher || " .. menu))
 -- Lock through logind, so SUPER+L, idle and lid close all run swayidle's one lock command.
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("loginctl lock-session"))
--- Power menu. "lock" is first, so a stray Enter only locks; Esc does nothing.
-local powerMenu = [[case "$(printf 'lock\nsuspend\nlogout\nreboot\npoweroff\n' | fuzzel --dmenu --prompt 'power: ')" in lock) loginctl lock-session ;; suspend) systemctl suspend ;; logout) command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()' ;; reboot) systemctl reboot ;; poweroff) systemctl poweroff ;; esac]]
-hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd(powerMenu))
+-- Power menu: shellf's power module (the skin's in-bar expansion: lock, suspend, log out,
+-- reboot, power off, with a confirm step). If shellf doesn't answer within a second, a fuzzel
+-- menu instead: "lock" is first, so a stray Enter only locks; Esc does nothing.
+local powerMenuFallback = [[case "$(printf 'lock\nsuspend\nlogout\nreboot\npoweroff\n' | fuzzel --dmenu --prompt 'power: ')" in lock) loginctl lock-session ;; suspend) systemctl suspend ;; logout) command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()' ;; reboot) systemctl reboot ;; poweroff) systemctl poweroff ;; esac]]
+hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf powerMenu || " .. powerMenuFallback))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 -- Notification history panel
@@ -325,13 +343,18 @@ hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
--- Laptop multimedia keys for volume and LCD brightness
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true })
-hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, repeating = true })
-hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"),                  { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true })
+-- Laptop multimedia keys for volume and LCD brightness: through shellf (its configured step,
+-- and the bar shows the change); the direct command if `shellf ipc call` fails: no answer
+-- within 1 s, refused (exit 1) or invalid (exit 2).
+local function viaShellf(key, fallback)
+    return "timeout 1 shellf ipc call shellf key " .. key .. " || " .. fallback
+end
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(viaShellf("volume up", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+")), { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd(viaShellf("volume down", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-")),    { locked = true, repeating = true })
+hl.bind("XF86AudioMute",        hl.dsp.exec_cmd(viaShellf("volume toggleMute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")),   { locked = true })
+hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd(viaShellf("microphone toggleMute", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle")), { locked = true })
+hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd(viaShellf("brightness up", "brightnessctl -e4 -n2 set 5%+")),                { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd(viaShellf("brightness down", "brightnessctl -e4 -n2 set 5%-")),              { locked = true, repeating = true })
 
 -- Requires playerctl
 hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true })

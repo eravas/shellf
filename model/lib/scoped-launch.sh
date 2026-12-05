@@ -15,6 +15,20 @@ unit=$1; wd=$2; shift 2
 command -v systemd-run >/dev/null 2>&1 || { echo "systemd-run: not installed (apps are launched only in their own scope)" >&2; exit 127; }
 [ "$wd" = - ] || cd "$wd" 2>/dev/null || { echo "cannot enter the working directory $wd" >&2; exit 1; }
 err=$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" shellf-launch.XXXXXX) || exit 1
+# Session variables shellf's own environment lacks (it started before the compositor imported
+# them: possible on Hyprland) come from the user manager's environment, read now, once per
+# launch and only when one is missing (Stage 10e). The same list as FORWARD in
+# model/sessionenv.mjs (a node test keeps them equal). Bounded: busctl --timeout.
+FORWARD="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP"
+need=
+for v in $FORWARD; do eval "[ -n \"\${$v:-}\" ]" || need="$need $v"; done
+if [ -n "$need" ] && menv=$(busctl --user --timeout=1 get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+        org.freedesktop.systemd1.Manager Environment 2>/dev/null); then
+    for v in $need; do
+        val=$(printf '%s' "$menv" | grep -o "\"$v=[^\"]*\"" | head -1 | sed "s/^\"$v=//; s/\"\$//")
+        [ -n "$val" ] && export "$v=$val"
+    done
+fi
 # The inner sh reports a missing program on the captured stderr, then execs the program
 # with its output detached from that file.
 systemd-run --user --scope --slice=app.slice --unit="$unit" --collect --quiet -- \

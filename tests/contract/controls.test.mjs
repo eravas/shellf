@@ -184,3 +184,12 @@ test("workspace: no actions while loading, unavailable or in error", () => {
     assert.deepEqual(workspace.derive({ status: s, error: "x", workspaces: [] }, wcfg, "A").actions, []);
   }
 });
+
+test("workspace: slotNames gives each slot its configured name, \"\" where none (Stage 10e)", () => {
+  const cfg = { count: 4, names: ["web", "", "mail"] };
+  const c = workspace.derive(wsIn("hyprland", [[1, "A", true]]), cfg, "A");
+  assert.deepEqual(c.detail.slotNames, ["web", "", "mail", ""]);
+  assert.deepEqual(workspace.derive(wsIn("hyprland", [[1, "A", true]]), { count: 2, names: [] }, "A").detail.slotNames, ["", ""]);
+  assert.deepEqual(workspace.derive(wsIn("hyprland", [[1, "A", true]]), { count: 2 }, "A").detail.slotNames, ["", ""]);
+  assert.deepEqual(workspace.derive(wsIn("hyprland", [[1, "A", true]]), { count: 3, names: ["a", 5, null, "x"] }, "A").detail.slotNames, ["a", "", ""]);
+});

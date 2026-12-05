@@ -135,9 +135,14 @@ ShellRoot {
     VolumeContract { id: micC; name: "microphone"; input: micModel.value; cfg: shell.cfg.volume; handler: micModel }
     // The config contract also says which skin is in use when that isn't the one asked for
     // (each fallback step) and other skin warnings, at level notice.
+    // Stage 10e: the session variables apps need (SessionEnvModel, sessionenv.mjs): one
+    // missing from shellf's environment is looked up in the user manager's (launches take it
+    // from there); only one missing in both stays a notice on the config contract (degraded).
+    SessionEnvModel { id: sessionEnv; processMs: shell.cfg.deadlines.processMs }
+    readonly property var sessionEnvNotices: sessionEnv.value.notices
     ConfigContract {
         id: configC
-        input: Object.assign({}, config.status, { notices: (config.status.notices ?? []).concat(activeSkin.notices.map(n => ({ key: "appearance.skin", message: n }))) })
+        input: Object.assign({}, config.status, { notices: (config.status.notices ?? []).concat(activeSkin.notices.map(n => ({ key: "appearance.skin", message: n })), shell.sessionEnvNotices) })
     }
     TrayModel {
         id: trayModel
@@ -344,7 +349,7 @@ ShellRoot {
                 skin: Object.assign(activeSkin.snapshot(), { scheme: shell.cfg.appearance.scheme }),
                 bar: { thickness: barPresentation.thickness, compact: barPresentation.compact, expanded: barPresentation.geometry.expanded,
                     compactThickness: barPresentation.geometry.compact, source: barPresentation.geometry.source, ground: barPresentation.geometry.ground },
-                regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), frames: i.bar.frameInfo() })),
+                regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), frames: i.bar.frameInfo(), spacer: i.bar.spacerInfo() })),
                 backgrounds: background.count,
                 lockView: lockScreen.snapshot(),
                 // The four windows (Stage 10d): open, mode, which view was loaded and why.
@@ -387,6 +392,24 @@ ShellRoot {
             if (b.bar.popoverName === component) { b.bar.closePopover(); return "closed"; }
             if (launcherC.state === "open") launcherC.invoke("close", {});
             return b.bar.openPopover(component) ? "open" : "refused";
+        }
+
+        // The power menu (Stage 10e), for SUPER+SHIFT+Q on both compositors: the active skin's
+        // power module (popover or in-bar expansion) on the focused output, as `popover power`.
+        //   shellf ipc call shellf powerMenu      "open" | "closed" | "refused"
+        function powerMenu(): string { return popover("power", ""); }
+
+        // A hardware key (Stage 10e): the component's action by role ("up", "down") or id
+        // ("toggleMute"), whatever step the config sets, so binds never hard-code an argument
+        // shape.validate would refuse:
+        //   shellf ipc call shellf key volume up | key microphone toggleMute | key brightness down
+        // "ok" | "refused" (no such component or action, or disabled).
+        function key(component: string, which: string): string {
+            const c = { volume: volumeC, microphone: micC, brightness: brightnessC }[component];
+            if (!c) return "refused";
+            const a = c.actions.find((x) => x.enabled && (x.role === which || x.id === which));
+            if (!a) return "refused";
+            return c.invoke(a.id, a.arg ?? {}) ? "ok" : "refused";
         }
 
         // Toggle the launcher, for the compositor key bind (SUPER+SPACE):

@@ -124,7 +124,7 @@ Scope {
             if (why !== "") return { ok: false, fallback, reason: `QML module ${mod} unavailable: ${why}` };
         }
         const qmlDir = `file://${dir}${name}/${m.qml === "." ? "" : m.qml + "/"}`;
-        const files = Object.entries(m.files).filter(([k]) => k !== "items" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
+        const files = Object.entries(m.files).filter(([k]) => k !== "items" && k !== "shadow" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
         for (const f of files) {
             const why = compileError(qmlDir + f);
             if (why !== "") return { ok: false, fallback, reason: `${f} fails to load: ${why}` };
@@ -164,6 +164,13 @@ Scope {
     }
 
     function resolve() {
+        // A switch at runtime (Stage 10e: brut ↔ plain on a config change). The views read
+        // manifest, qmlDir and skinData; they must never see a mix of two skins, nor a data
+        // object that is gone. So: no manifest first (every file URL "", the views unload),
+        // then the old data objects go, then the new directory, layout and data, and the
+        // manifest last.
+        manifest = null;
+        skinData = null;
         for (const p of Object.values(probed)) if (p.data) p.data.destroy();
         probed = ({});
         const c = SM.resolveChain(requested, probe);
@@ -172,10 +179,10 @@ Scope {
             else console.warn(`shellf skin: ${s.skin}: ${s.reason}`);
         }
         const a = c.active === "debug" ? null : probed[c.active];
-        manifest = a ? a.manifest : null;
-        layout = a ? a.layout : SM.DEFAULT_LAYOUT;
         qmlDir = a ? a.qmlDir : "";
+        layout = a ? a.layout : SM.DEFAULT_LAYOUT;
         skinData = a ? a.data : null;
+        manifest = a ? a.manifest : null;   // last: see the top of resolve()
         warnings = a ? a.warnings : [];
         for (const w of warnings) console.warn(`shellf skin: ${c.active}: ${w}`);
         const pl = probe("plain");

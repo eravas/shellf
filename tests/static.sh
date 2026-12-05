@@ -57,7 +57,7 @@ hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --incl
 if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel, LockModel)"; fi
 
 # Unit tests.
-if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
+if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" "tests/skins/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
     say "ok   node tests ($(grep -E '^ℹ pass' /tmp/shellf-node-test.$$))"
 else
     say "FAIL node tests:"; tail -30 /tmp/shellf-node-test.$$; fail=1
@@ -99,6 +99,8 @@ rm -f /tmp/shellf-lock-test.$$
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
 if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+if out=$(node scripts/gen-patterns.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+if out=$(node tests/scripts/brut-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
 # The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.
 if sh tests/scripts/package.sh >/tmp/shellf-package-test.$$ 2>&1; then
@@ -117,11 +119,38 @@ else say "FAIL deps:"; echo "$out" | grep -E '^kind|MISSING|STALE|UNRESOLVED|^de
 if out=$(bash tests/scripts/install-sandbox.sh 2>&1); then say "ok   install.sh sandbox ($(echo "$out" | tail -1))"
 else say "FAIL install.sh sandbox:"; echo "$out" | grep -A1 '^FAIL'; fail=1; fi
 
+# The session's compositor configs parse (Stage 10e). Neither command starts a compositor:
+# `mango -c FILE -p` and `Hyprland --verify-config` only parse and exit (a throwaway runtime
+# dir and no display, so nothing reaches the running session). Skipped when not installed.
+rt=$(mktemp -d "${TMPDIR:-/tmp}/shellf-cfgcheck.XXXXXX")
+if command -v mango >/dev/null 2>&1; then
+    if out=$(env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$rt" timeout 20 mango -c session/config/mango/.config/mango/config.conf -p 2>&1); then say "ok   mango config (mango -c … -p)"
+    else say "FAIL mango config:"; echo "$out" | tail -8; fail=1; fi
+    long=$(awk 'length($0) > 255 { print FILENAME ":" NR }' session/config/mango/.config/mango/config.conf)
+    if [ -n "$long" ]; then say "FAIL mango config: a line over mango's 255-character limit: $long"; fail=1; fi
+else say "info mango not installed (its config not checked)"; fi
+if command -v Hyprland >/dev/null 2>&1; then
+    out=$(env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR="$rt" timeout 30 Hyprland --verify-config -c session/config/hypr/.config/hypr/hyprland.lua 2>&1)
+    if echo "$out" | grep -qx 'config ok'; then say "ok   Hyprland config (Hyprland --verify-config)"
+    else say "FAIL Hyprland config:"; echo "$out" | sed -n '/Config parsing result/,$p' | tail -8; fail=1; fi
+else say "info Hyprland not installed (its config not checked)"; fi
+rm -rf "$rt"
+
+# Both session configs pass the whole session environment on, nothing hard-coded (Stage 10e).
+if out=$(sh tests/scripts/session-env.sh 2>&1); then say "ok   session environment ($(echo "$out" | tail -1))"
+else say "FAIL session environment:"; echo "$out" | grep '^FAIL'; fail=1; fi
+
+# scripts/lib/compositor.sh: the dev scripts pick the compositor as the shell does (Stage 10e).
+if out=$(sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   compositor lib ($(echo "$out" | tail -1))"
+else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi
+
 # shellcheck (warnings and errors) on the install script, the package scripts and the
 # shell scripts shellf ships. Skipped when shellcheck isn't installed.
 if command -v shellcheck >/dev/null 2>&1; then
     if out=$(shellcheck -S warning -x install.sh scripts/build-package scripts/lock-cmd dist/shellf dist/install-tree.sh \
-            model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
+            model/lib/*.sh tests/scripts/deps.sh tests/scripts/install-sandbox.sh \
+            scripts/check-live scripts/cutover scripts/uncutover scripts/promote scripts/rollback \
+            scripts/lock-handover scripts/lock-undo scripts/notify-handover scripts/notify-undo scripts/lib/compositor.sh tests/scripts/compositor-lib.sh tests/scripts/session-env.sh 2>&1); then say "ok   shellcheck (install, package and shipped scripts)"
     else say "FAIL shellcheck:"; echo "$out" | head -30; fail=1; fi
 else
     say "info shellcheck not installed (install.sh and the shipped scripts not linted)"
@@ -130,9 +159,9 @@ fi
 # qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then
-    # -i: common/'s qmldir declares FrameMeter a singleton; qmllint doesn't read it for a file
+    # -i: common/'s qmldir declares FrameMeter a singleton, brut's Tokens; qmllint doesn't read it for a file
     # given by a relative path unless told (Stage 10d).
-    n=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 | grep -cE '^(Warning|Error)')
+    n=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir -i skins/brut/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 | grep -cE '^(Warning|Error)')
     say "info qmllint: $n warnings (tracked, not failing)"
 else
     say "info qmllint not found"

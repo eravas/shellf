@@ -42,6 +42,32 @@ runs `pacman -Rns shellf-session shellf`. It leaves yay and AUR packages install
 them. It never touches what shellf writes (`~/.local/state/shellf`). `~/.config/shellf` holds
 only the config link.
 
+## Development mode: `install.sh --dev`
+
+For a machine that runs shellf from the live worktree (`~/.local/share/shellf-live`, moved by
+`scripts/promote`) instead of the package. The session configs call only
+`shellf <subcommand>` on PATH (`shellf lock`, `shellf ipc …`), never a path inside a tree, so
+the same configs serve both:
+
+```sh
+./install.sh --dev                    # dry run
+./install.sh --dev --apply            # link the configs and ~/.local/bin/shellf
+./install.sh --dev --remove --apply   # unlink both, put back what was moved aside
+```
+
+- `~/.local/bin/shellf` (from `session/dev/`) runs the worktree's `dist/shellf` with
+  `SHELLF_ROOT` set to it: the same subcommands as the packaged `/usr/bin/shellf`.
+- The same backup log and `--remove` as the packaged path. No packages, AUR or system steps:
+  `--dev --remove` never removes packages.
+- PATH: swayidle's unit sets `~/.local/bin` first itself (the lock path). hyprland.lua prepends
+  it to Hyprland's PATH, which Hyprland imports into the user manager. Mango's `env=` can't
+  prepend to an inherited PATH, so for a MangoWC session `~/.local/bin` must be on the login
+  PATH (ly sources `~/.bash_profile`). Until then mango's shellf binds fall back or do
+  nothing; the dry run says so.
+- Safe on the development machine. It replaces the live compositor configs with links to
+  the repository's copies (the originals are kept as `*.pre-shellf-<date>`), and Hyprland
+  reloads its config at once. Read the dry run first.
+
 ## The layers
 
 | layer | what | owned by | removal |
@@ -91,9 +117,18 @@ What a session must provide for it:
   `WAYLAND_DISPLAY` into the systemd user manager (Hyprland's `start-hyprland` and mango both
   do). Workspaces need Hyprland's IPC or `ext-workspace-v1`; the lock needs
   `ext-session-lock-v1`.
+- The session environment in the systemd user manager:
+  `WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP`, real values
+  (`dbus-update-activation-environment --systemd …` from the compositor's startup; mango imports
+  all but `XDG_SESSION_DESKTOP` itself). Apps shellf launches inherit its environment: without
+  `XDG_SESSION_TYPE`, Chrome runs under XWayland. If the import lands after shellf started
+  (possible on Hyprland, which starts its session target itself), each launch takes the missing
+  ones from the user manager's environment (`model/lib/scoped-launch.sh`), and shellf re-reads
+  it after start (5 tries, 2 s apart). Only a variable missing there too is warned about once
+  and shown on the config item (degraded).
 - A user session with logind (lock, suspend, logout) and a session D-Bus.
 - Something that calls the lock: an idle daemon whose lock command is
-  `sh /usr/share/shellf/scripts/lock-cmd || pidof swaylock || swaylock --daemonize` (swayidle's
+  `shellf lock || pidof swaylock || swaylock --daemonize` (swayidle's
   `lock` and `before-sleep`, or hypridle's `lock_cmd`), and keybinds that call
   `loginctl lock-session`, `shellf ipc call shellf launcher` and
   `shellf ipc call shellf popover notifications ''`.
@@ -102,3 +137,8 @@ What a session must provide for it:
 - No other notification daemon (mako, dunst): shellf owns `org.freedesktop.Notifications`.
 - The services for whichever items you want (the optdepends above). The rest show as
   unavailable.
+
+The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark). Its
+fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and Germania One, shipped with shellf.
+`"appearance": {"skin": "plain"}` keeps the earlier look. Neither draws the desktop
+background: that stays with the wallpaper program (hyprpaper in this session).

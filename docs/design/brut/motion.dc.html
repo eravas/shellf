@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>brut — module expand motion</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Germania+One&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer;text-align:left}
+.mono{font-family:'IBM Plex Mono',monospace}
+.cond{font-family:'IBM Plex Sans Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.germ{font-family:'Germania One',serif}
+</style>
+</helmet>
+<div style="position:relative;width:1000px;height:640px;background:#B9B8B1;color:#151515;font-family:'IBM Plex Sans Condensed',sans-serif;overflow:hidden">
+
+<div style="position:absolute;left:112px;right:16px;top:8px;bottom:8px;display:flex;gap:8px">
+<div style="flex-grow:1;background:#E3E2DC;border:1.5px solid #151515;border-radius:8px"></div>
+<div style="width:300px;background:#E3E2DC;border:1.5px solid #151515;border-radius:8px"></div>
+</div>
+
+<button aria-label="Click off to close" onClick="{{close}}" style="position:absolute;inset:0;border:none;padding:0;background:transparent;cursor:default;display:{{catcher}};z-index:1"></button>
+
+<div style="position:absolute;left:0;top:0;width:96px;height:640px;background:#C9C8C1;border-right:2px solid #151515;box-sizing:border-box"></div>
+
+<nav aria-label="Bar" style="position:absolute;left:0;top:0;width:96px;height:640px;box-sizing:border-box;padding:8px;display:flex;flex-direction:column;gap:8px;z-index:2">
+
+<section aria-label="Clock" style="flex-shrink:0;width:80px;height:92px;box-sizing:border-box;background:#ECEBE5;border:1.5px solid #151515;border-radius:10px;padding:8px">
+<div class="mono" style="font-size:9px">CLK/00</div>
+<div class="cond" style="font-size:31px;font-weight:600;line-height:1.2">14:32</div>
+<div class="mono" style="display:inline-block;background:#151515;color:#ECEBE5;font-size:10px;padding:2px 5px;border-radius:3px">THU 04 DEC</div>
+</section>
+
+<section aria-label="Workspaces" style="flex-shrink:0;position:relative;box-sizing:border-box;overflow:hidden;background:#ECEBE5;border:2px solid #151515;border-radius:10px;width:{{w}};height:{{h}};transform:{{tf}};box-shadow:{{sh}};transition:{{tr}}">
+<button aria-expanded="{{open}}" aria-label="Spaces, toggle" onClick="{{toggle}}" style="display:flex;justify-content:space-between;align-items:center;width:100%;height:30px;padding:0 8px;border:none;border-bottom:1.5px solid #151515;background:#D4F000">
+<span class="germ" style="font-size:16px">Spaces</span><span class="mono" style="font-size:9px">{{tag}}</span>
+</button>
+<div style="position:absolute;left:0;top:30px;width:76px;padding:7px 6px;box-sizing:border-box;display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:6px;opacity:{{gridOp}};transition:{{gridTr}}">
+<sc-for list="{{cells}}" as="c" hint-placeholder-count="6">
+<div style="height:30px;border-radius:5px;display:flex;align-items:center;justify-content:center;background:{{c.bg}};border:{{c.border}}">
+<div style="display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));width:15px;height:15px"><sc-for list="{{c.px}}" as="p" hint-placeholder-count="25"><div style="background:{{p.c}}"></div></sc-for></div>
+</div>
+</sc-for>
+</div>
+<div style="position:absolute;left:0;top:30px;width:396px;padding:6px 8px;box-sizing:border-box;display:flex;flex-direction:column;opacity:{{listOp}};transition:{{listTr}}">
+<sc-for list="{{cells}}" as="c" hint-placeholder-count="6">
+<div style="display:flex;align-items:center;gap:12px;padding:6px 8px">
+<div style="width:32px;height:32px;flex-shrink:0;border-radius:5px;display:flex;align-items:center;justify-content:center;background:{{c.bg}};border:{{c.border}}">
+<div style="display:grid;grid-template-columns:repeat(5, minmax(0, 1fr));width:20px;height:20px"><sc-for list="{{c.px}}" as="p" hint-placeholder-count="25"><div style="background:{{p.c}}"></div></sc-for></div>
+</div>
+<span class="cond" style="font-size:15px;font-weight:600;flex-grow:1">Space {{c.n}}</span>
+<span class="mono" style="font-size:10px;color:#3A3A36">{{c.state}}</span>
+</div>
+</sc-for>
+</div>
+</section>
+
+<div style="flex-shrink:0;width:80px;display:flex;flex-direction:column;gap:5px">
+<div style="background:#ECEBE5;border:1.5px solid #151515;border-radius:6px;padding:5px 6px" class="mono"><span style="font-size:10px">USB 32G</span></div>
+<div style="background:#151515;color:#ECEBE5;border:1.5px solid #151515;border-radius:6px;padding:5px 6px" class="mono"><span style="font-size:10px">LUKS 1T</span></div>
+</div>
+<div style="flex-shrink:0;width:80px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;background:#ECEBE5;border:1.5px solid #151515;border-radius:10px;padding:7px 8px"><span class="germ" style="font-size:15px">Notices</span><span class="mono" style="font-size:11px;font-weight:600;background:#151515;color:#ECEBE5;padding:1px 5px;border-radius:3px">3</span></div>
+
+<div style="flex-grow:1;flex-shrink:1;min-height:0"></div>
+
+<section aria-label="Status and controls" style="flex-shrink:0;width:80px;height:196px;box-sizing:border-box;background:#ECEBE5;border:1.5px solid #151515;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:7px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mono" style="font-size:9px">BAT</span><span class="cond" style="font-size:20px;font-weight:600;line-height:1">87%</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mono" style="font-size:9px">NET</span><span class="cond" style="font-size:13px;font-weight:600">HomeNet</span></div>
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:5px">
+<div style="height:30px;background:#D4F000;border:1.5px solid #151515;border-radius:6px"></div><div style="height:30px;border:1.5px solid #151515;border-radius:6px"></div>
+<div style="height:30px;border:1.5px solid #151515;border-radius:6px"></div><div style="height:30px;border:1.5px solid #151515;border-radius:6px"></div>
+<div style="height:30px;border:1.5px solid #151515;border-radius:6px"></div><div style="height:30px;background:#151515;border:1.5px solid #151515;border-radius:6px"></div>
+</div>
+</section>
+</nav>
+
+<div style="position:absolute;right:28px;bottom:24px;width:250px;background:#ECEBE5;border:1.5px solid #151515;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;z-index:3">
+<button onClick="{{toggle}}" style="background:#151515;color:#ECEBE5;border:none;border-radius:5px;padding:10px 12px" class="mono">{{cta}}</button>
+<div class="mono" style="font-size:10px;line-height:1.5;white-space:pre-line">1 LIFT   {{t1}} ms  out
+2 GROW   {{t2}} ms  emphasized
+  items below ride the height
+CLOSE    reverse, {{t3}} ms
+CLICK-OFF closes
+SPEED    {{speedLabel}}</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"speed":{"editor":"enum","options":["1x","4x slow"],"default":"1x"},"$preview":{"width":1000,"height":640}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: false }; }
+  renderVals() {
+    var self = this;
+    var open = this.state.open;
+    var k = (this.props.speed ?? "1x") === "4x slow" ? 4 : 1;
+    function s(ms) { return (ms * k / 1000) + "s"; }
+    var lift = "cubic-bezier(.3,0,.2,1)";
+    var grow = "cubic-bezier(.2,0,0,1)";
+    var shut = "cubic-bezier(.4,0,1,1)";
+    var tr = open
+      ? "transform " + s(90) + " " + lift + ", box-shadow " + s(90) + " " + lift + ", width " + s(260) + " " + grow + " " + s(70) + ", height " + s(300) + " " + grow + " " + s(70)
+      : "width " + s(180) + " " + shut + ", height " + s(180) + " " + shut + ", transform " + s(90) + " " + shut + " " + s(150) + ", box-shadow " + s(90) + " " + shut + " " + s(150);
+    var G = ["#####/#...#/#.#.#/#...#/#####", "..#../..#../#####/..#../..#..", "#...#/.#.#./..#../.#.#./#...#", "#.#.#/#.#.#/#.#.#/#.#.#/#.#.#", "..#../.###./#####/.###./..#..", "###../#..../#####/....#/..###"];
+    var st = ["occupied", "current", "occupied", "empty", "urgent", "empty"];
+    var cells = G.map(function (g, i) {
+      var x = st[i], on = x === "empty" ? "#9A9993" : "#151515";
+      return {
+        n: i + 1, state: x.toUpperCase(),
+        bg: x === "current" ? "#D4F000" : (x === "urgent" ? "#14B8C0" : (x === "empty" ? "transparent" : "#ECEBE5")),
+        border: x === "empty" ? "1.5px dashed #6B6A65" : "1.5px solid #151515",
+        px: g.replace(/\//g, "").split("").map(function (ch) { return { c: ch === "#" ? on : "transparent" }; })
+      };
+    });
+    return {
+      open: open ? "true" : "false",
+      toggle: function () { self.setState({ open: !self.state.open }); },
+      close: function () { self.setState({ open: false }); },
+      catcher: open ? "block" : "none",
+      w: open ? "400px" : "80px",
+      h: open ? "336px" : "150px",
+      tf: open ? "translate(2px,-3px)" : "translate(0,0)",
+      sh: open ? "0 2px 6px rgba(21,21,21,.18), 0 12px 28px rgba(21,21,21,.26)" : "0 0 0 rgba(21,21,21,0), 0 0 0 rgba(21,21,21,0)",
+      tr: tr,
+      gridOp: open ? 0 : 1,
+      gridTr: open ? "opacity " + s(60) : "opacity " + s(100) + " linear " + s(140),
+      listOp: open ? 1 : 0,
+      listTr: open ? "opacity " + s(120) + " linear " + s(220) : "opacity " + s(60),
+      tag: open ? "OPEN" : "WS/06",
+      cta: open ? "Close (Esc)" : "Open Spaces",
+      t1: 90 * k, t2: 300 * k, t3: 270 * k,
+      speedLabel: k === 1 ? "1x" : "4x slow",
+      cells: cells
+    };
+  }
+}
+</script>
+</body>
+</html>

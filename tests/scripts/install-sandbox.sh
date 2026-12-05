@@ -81,6 +81,29 @@ check "remove: shellf's own state untouched" '[ ! -e "$H/.local/state/shellf" ]'
 run --remove --apply; rc=$?
 check "remove twice: exit 0, no unlink, no sudo but the package removal" '[ $rc = 0 ] && ! grep -q "^do    unlink" "$T/out" && [ -z "$(grep "^sudo" "$T/calls" | grep -v "pacman -Rns")" ]'
 
+# ---- --dev: the configs plus the ~/.local/bin/shellf shim for a live worktree; no packages,
+# no system steps. The shim runs the worktree's dist/shellf; a recording qs shows where.
+LIVE=$T/live; mkdir -p "$LIVE/dist" "$LIVE/scripts"
+cp "$SRC/dist/shellf" "$LIVE/dist/shellf"; printf '#!/bin/sh\necho "lock-cmd in $(dirname "$0")"\n' > "$LIVE/scripts/lock-cmd"
+printf '#!/bin/sh\necho "qs $*" >> %s/qs.log\n' "$T" > "$B/qs"; chmod +x "$B/qs"
+echo "my own hyprland.lua" > "$H/.config/hypr/hyprland.lua"
+: > "$T/calls"; rm -f "$T/enabled/"*
+rund() { env HOME="$H" XDG_STATE_HOME="$H/.local/state" PATH="$B:$PATH" SHELLF_LIVE_TREE="$LIVE" SHELLF_INSTALL_ANSWER=y bash "$SRC/install.sh" --dev "$@" > "$T/out" 2>&1; }
+rund --apply; rc=$?
+check "dev: exit 0; the shim is a link into session/dev" '[ $rc = 0 ] && [ "$(readlink -f "$H/.local/bin/shellf")" = "$SRC/session/dev/shellf-dev/.local/bin/shellf" ]'
+check "dev: the configs are linked too, the file in the way moved aside" '[ "$(readlink -f "$H/.config/hypr/hyprland.lua")" = "$cfg/hypr/.config/hypr/hyprland.lua" ] && ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null'
+check "dev: no packages, no AUR, no system step (no sudo at all)" '! grep -qE "^sudo|^yay|build-package" "$T/calls"'
+check "dev: says ~/.local/bin must be on mango's login PATH" 'grep -q "MangoWC: its binds find the shim only if" "$T/out"'
+HOME="$H" SHELLF_LIVE_TREE="$LIVE" PATH="$B:$PATH" "$H/.local/bin/shellf" ipc call shellf launcher
+check "dev: the shim talks to the live worktree (qs ipc -p <live>)" 'grep -qx "qs ipc -p $LIVE call shellf launcher" "$T/qs.log"'
+check "dev: \`shellf lock\` runs the worktree's lock-cmd" '[ "$(HOME="$H" SHELLF_LIVE_TREE="$LIVE" "$H/.local/bin/shellf" lock)" = "lock-cmd in $LIVE/scripts" ]'
+check "dev: no worktree → the shim says so, exit 127" '{ HOME="$H" SHELLF_LIVE_TREE=/nowhere "$H/.local/bin/shellf" lock 2>/dev/null; [ $? = 127 ]; }'
+: > "$T/calls"
+rund --apply; rc=$?
+check "dev twice: nothing to do" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out"'
+rund --remove --apply; rc=$?
+check "dev remove: shim and links gone, the original back, no pacman" '[ $rc = 0 ] && [ ! -e "$H/.local/bin/shellf" ] && [ -z "$(find "$H" -type l -lname "$SRC/session/*")" ] && grep -qx "my own hyprland.lua" "$H/.config/hypr/hyprland.lua" && ! grep -q "pacman -Rns" "$T/calls"'
+
 run; rc=$?
 check "dry run changes nothing (no state, no links)" '[ $rc = 0 ] && [ ! -f "$LOG" ] && [ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
 

@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import "clocktick.mjs" as CT
 
 // Minute-precision clock. SystemClock fires on the minute boundary, but its QTimer is
 // coarse and it reports the *target* minute when the timer fires within ±500 ms of it
@@ -35,13 +36,14 @@ Scope {
     }
 
     // SystemClock changed: show its minute now, or hold it if that minute hasn't started.
+    // The decisions are clocktick.mjs's (node-tested with a fake clock).
     function consider() {
         const d = clock.date;
         if (!d) return;
         const now = new Date();
-        const early = d.getTime() - now.getTime();
-        if (early > 0) {
-            arm(early);
+        const r = CT.onTick(d.getTime(), now.getTime(), lateMarginMs);
+        if (r.holdMs !== undefined) {
+            arm(r.holdMs);
             note("tick", d, now, `hold ${hold.interval} ms`);
         } else {
             hold.stop();
@@ -51,27 +53,21 @@ Scope {
     }
 
     function arm(ms) {
-        hold.interval = ms + lateMarginMs;
+        hold.interval = ms;
         hold.restart();
     }
 
-    // Hold ended: show the wall clock's current minute, not the held value, so a clock
-    // change during the hold (NTP step, resume) is not overwritten by a stale minute.
+    // Hold ended: the wall clock's current minute, or hold again if the timer fired early.
     function release() {
         const now = new Date();
-        // If the timer itself fired early, the held minute still hasn't started: wait again.
-        // More than 1 s early means the wall clock stepped back; show it as it is.
-        const early = clock.date.getTime() - now.getTime();
-        if (early > 0 && early <= 1000) {
-            arm(early);
+        const r = CT.onRelease(clock.date.getTime(), now.getTime(), lateMarginMs);
+        if (r.holdMs !== undefined) {
+            arm(r.holdMs);
             note("hold fired", clock.date, now, `early, hold again ${hold.interval} ms`);
             return;
         }
-        const minute = new Date(now.getTime());
-        minute.setSeconds(0, 0);
-        shown = minute;
-        note("hold fired", clock.date, now, early > 0 ? `wall clock stepped back; show ${minute.toTimeString().slice(0, 5)}`
-                                                      : `show ${minute.toTimeString().slice(0, 5)}`);
+        shown = new Date(r.show);
+        note("hold fired", clock.date, now, `${r.steppedBack ? "wall clock stepped back; " : ""}show ${shown.toTimeString().slice(0, 5)}`);
     }
 
     SystemClock {

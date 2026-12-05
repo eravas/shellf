@@ -25,14 +25,21 @@ export function derive(input, cfg, output) {
     // Only Hyprland reports output focus; ext-workspace has no focus concept.
     outputFocused: input.focusedOutput == null ? null : input.focusedOutput === output,
     activeSlots, urgentSlots, slotCount: cfg.count, compositor: input.kind,
+    // Stage 10e: each slot's name from config (workspaces.names), "" where none is set, so a
+    // presentation can name the slots without reading config.
+    slotNames: Array.from({ length: cfg.count }, (_, i) => { const n = (cfg.names ?? [])[i]; return typeof n === "string" ? n : ""; }),
   };
   // Hyprland creates a numbered workspace on demand; ext-workspace can only activate one
   // that exists, and on MangoWC/Sway it has to be in this output's group.
   const here = new Set(input.workspaces.filter((w) => w.output === output).map((w) => w.index).filter(inSlots));
   detail.existingSlots = [...here].sort((a, b) => a - b);
   const level = urgentSlots.some((s) => s !== slot) ? "notice" : "normal";
+  // Several tags shown at once (MangoWC): the label names every active slot ("1+3"), so
+  // every presentation that draws the label shows them all (Stage 10e); `slot` stays the
+  // focused one. One active slot: just its number, as before.
+  const label = activeSlots.length > 1 && slot !== null ? activeSlots.join("+") : String(slot);
   const c = slot === null ? make("unmapped", level, current ? current.name : "?", detail)
-    : make("ok", level, String(slot), detail);
+    : make("ok", level, label, detail);
   c.actions = Array.from({ length: cfg.count }, (_, i) => {
     const s = i + 1;
     const why = !input.canActivate ? (input.activateNote || "this compositor can't switch workspaces from the shell")
