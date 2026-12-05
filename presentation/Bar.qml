@@ -63,10 +63,16 @@ PanelWindow {
     readonly property bool skinBar: M.modeFor(modes, "", skinHost.ok) === "skin"
     readonly property var skinBarData: skinHost.skinData && skinHost.skinData.bar ? skinHost.skinData.bar : null
     readonly property color groundColor: !skinBar ? "white" : barState.ground === "background" ? "transparent" : skinBarData ? skinBarData.color : "white"
-    // Wide, the window is transparent and the ground is drawn the bar's thickness across.
-    color: wide ? "transparent" : groundColor
+    // The window is always transparent, with an alpha channel, and the ground is a strip the
+    // bar's thickness across (Stage 10e, the owner's report). An in-bar expansion widens the
+    // window to the whole output: everything outside the strip and the panel must show what
+    // is under it. Before: the surface was created opaque (its colour was the solid ground),
+    // so "transparent" while wide came out black; and the colour went back to the ground the
+    // moment the collapse ended, while the window was still wide (one full-screen frame).
+    // surfaceFormat.opaque: verified in Quickshell 0.3.2's types (QsSurfaceFormat).
+    surfaceFormat.opaque: false
+    color: "transparent"
     Rectangle {
-        visible: bar.wide
         x: bar.edge === "left" ? 0 : bar.width - bar.thickness
         width: bar.thickness
         height: bar.height

@@ -543,6 +543,12 @@ Stage 10e specifics (brut's foundation, milestone 3):
 - **Motion policy with brut:** `motionPolicy` runs brut too. Its instances, and
   `brutDefault`'s idle one, get an unreachable system bus (as `tests/memory/measure.sh`):
   the motion rules are about motion, and the host's real Wi-Fi signal is data that changes.
+- **Headless `seeThrough`** (the owner's report, after the merge): a magenta window fills
+  the screen under the bar; while a module expands, is open and collapses (brut at both
+  edges, and scene-stub-inbar), the screen away from the panel and right beside it reads
+  magenta. Before the fix it read black (the bar's surface had no alpha), and one closing
+  frame showed the ground across the whole screen. `inBarExpansion` now checks the pixel
+  beyond the panel is what was there before it opened.
 - **Headless `brutTray`**: nine test items at 96 and 56: collapsed the tray fits the bar
   with a preview and "+N"; a click expands it in place showing every icon; a real click on
   an icon activates that item. `ONLY=tray` selects the plain tray section (it always ran in
