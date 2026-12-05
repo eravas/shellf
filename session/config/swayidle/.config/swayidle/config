@@ -5,13 +5,15 @@
 # and on every output; name one (brightnessctl -d <device>, wlopm --off <output>) to limit them.
 
 # logind's Lock signal (loginctl lock-session: SUPER+L, the 300 s timeout below).
-# Same command as hypridle's lock_cmd.
-lock 'shellf lock || pidof swaylock || swaylock --daemonize'
+# MangoWM locks directly via swaylock (no shell reload/hotplug risk); Hyprland keeps
+# `shellf lock` with swaylock fallback.
+lock 'if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then shellf lock || pidof swaylock || swaylock --daemonize; else pidof swaylock || swaylock --daemonize; fi'
 
 # Lid close and every other suspend: lock first. -w holds the suspend until this returns
-# (logind allows up to InhibitDelayMaxSec, default 5 s); `shellf lock` returns once the lock
-# is confirmed shown, or after 3 s, when swaylock takes over.
-before-sleep 'shellf lock || pidof swaylock || swaylock --daemonize'
+# (logind allows up to InhibitDelayMaxSec, default 5 s). On MangoWM swaylock --daemonize
+# locks immediately well inside 5 s; on Hyprland `shellf lock` returns once confirmed or
+# times out at 2000 ms so swaylock takes over.
+before-sleep 'if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then shellf lock || pidof swaylock || swaylock --daemonize; else pidof swaylock || swaylock --daemonize; fi'
 
 # Screen back on after resume (hypridle: after_sleep_cmd, via hyprctl dpms on).
 after-resume 'wlopm --on "*"'
