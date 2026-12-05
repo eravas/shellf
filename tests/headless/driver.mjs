@@ -3436,7 +3436,8 @@ async function brutExpand() {
         const info = s.dump().regions.find((x) => x.output === "HEADLESS-1");
         const frame = info.frames.find((f) => f.group === "bottom");
         const lift = tokens.motion.lift;
-        const wantX = edge === "left" ? lift.dx : pi.barWidth - PW - lift.dx;
+        const fx = pi.from ? Math.round(pi.from.x) : 0;
+        const wantX = edge === "left" ? fx + lift.dx : pi.barWidth - fx - PW - lift.dx;
         const okOpen = o.ms !== null && pi.mode === "inBar" && Math.round(pi.panel.width) === PW && !pi.notice
           && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift.dy)
           && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40

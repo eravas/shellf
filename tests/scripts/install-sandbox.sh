@@ -57,7 +57,9 @@ check "install: no folded directory links (stow --no-folding)" '[ ! -L "$H/.conf
 check "install: the file in the way was moved aside, and logged" 'ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null && grep -q "^my own" "$H"/.config/hypr/hyprland.lua.pre-shellf-* && grep -qP "\tbackup\t$H/.config/hypr/hyprland.lua\t" "$LOG"'
 check "install: the dangling link in the way was moved aside" '[ -L "$(ls -d "$H"/.config/kitty/kitty.conf.pre-shellf-*)" ]'
 check "install: the four system items asked and applied through sudo, and logged" '[ "$(grep -c "^sudo systemctl enable" "$T/calls")" = 4 ] && [ "$(grep -cP "\tsystem\t" "$LOG")" = 4 ]'
-check "install: user units enabled and logged (swayidle, shellf, hyprpolkitagent)" 'for u in swayidle.service shellf.service hyprpolkitagent.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done'
+check "install: user units enabled and logged (swayidle, shellf, hyprpolkitagent, awww)" 'for u in swayidle.service shellf.service hyprpolkitagent.service awww.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done'
+check "install: the wallpapers folder created empty, and logged" '[ -d "$H/.config/shellf/wallpapers" ] && [ -z "$(ls -A "$H/.config/shellf/wallpapers")" ] && grep -qP "\tdir\t$H/.config/shellf/wallpapers$" "$LOG"'
+check "install: says where to put wallpapers" 'grep -q "no wallpapers yet: put images in $H/.config/shellf/wallpapers" "$T/out"'
 check "install: nothing from the AUR, no build, no pacman -U/-S" '! grep -qE "^yay|pacman -U|pacman -S|build-package" "$T/calls"'
 grep -q "yay -S --needed mangowm-git" "$T/out"; check "install: prints the AUR install command" '[ $? = 0 ]'
 
@@ -75,11 +77,18 @@ check "remove: the four system items undone through sudo" '[ "$(grep -c "^sudo s
 check "remove: pacman -Rns shellf-session shellf" 'grep -qx "sudo pacman -Rns shellf-session shellf" "$T/calls"'
 check "remove: says the AUR package is left" 'grep -q "AUR package left installed: mangowm-git" "$T/out"'
 check "remove: the log moved aside" '[ ! -f "$LOG" ] && ls "$LOG".removed-* >/dev/null'
+check "remove: the empty wallpapers folder removed" '[ ! -e "$H/.config/shellf/wallpapers" ]'
 check "remove: shellf's own state untouched" '[ ! -e "$H/.local/state/shellf" ]'
 
 : > "$T/calls"
 run --remove --apply; rc=$?
 check "remove twice: exit 0, no unlink, no sudo but the package removal" '[ $rc = 0 ] && ! grep -q "^do    unlink" "$T/out" && [ -z "$(grep "^sudo" "$T/calls" | grep -v "pacman -Rns")" ]'
+
+# The wallpapers folder holds the user's images: --remove never deletes it when it has files.
+run --apply >/dev/null; echo image > "$H/.config/shellf/wallpapers/forest.jpg"
+run --remove --apply; rc=$?
+check "remove: a wallpapers folder with images is kept, and says so" '[ $rc = 0 ] && [ -f "$H/.config/shellf/wallpapers/forest.jpg" ] && grep -q "kept $H/.config/shellf/wallpapers: it has files" "$T/out"'
+rm -rf "$H/.config/shellf/wallpapers"
 
 # ---- --dev: the configs plus the ~/.local/bin/shellf shim for a live worktree; no packages,
 # no system steps. The shim runs the worktree's dist/shellf; a recording qs shows where.

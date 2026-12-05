@@ -23,6 +23,13 @@
     "hide": [{ "state": "unavailable" }],
     "popover": { "lines": [{ "field": "layout", "title": "Layout" }, { "field": "lastError", "title": "Last error" }] }
   },
+  "wallpaper": {
+    "rules": [
+      { "when": { "state": ["empty", "unavailable", "error", "loading"] }, "icon": "preferences-desktop-wallpaper-symbolic", "tint": "dim", "text": "none" },
+      { "icon": "preferences-desktop-wallpaper-symbolic", "text": "none" }
+    ],
+    "popover": { "lines": [{ "field": "current", "title": "Showing" }, { "field": "dir", "title": "Folder" }, { "field": "lastError", "title": "Last error" }] }
+  },
   "volume": {
     "rules": [
       { "when": { "state": ["error", "absent", "loading"] }, "icon": "audio-volume-muted-symbolic", "tint": "dim", "text": "label" },

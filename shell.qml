@@ -33,7 +33,7 @@ ShellRoot {
     SkinHost {
         id: activeSkin
         requested: shell.cfg.appearance.skin
-        scheme: shell.cfg.appearance.scheme
+        scheme: themeModel.scheme
         enabled: config.ready
     }
     // The transition hooks skins listen to (presentation state; not a model or a contract).
@@ -115,6 +115,12 @@ ShellRoot {
         confirmMs: shell.cfg.power.confirmMs
         dryRun: shell.dryRun
     }
+    ThemeModel {
+        id: themeModel
+        defaultScheme: shell.cfg.appearance.scheme
+        processMs: shell.cfg.deadlines.processMs
+        dryRun: shell.dryRun
+    }
 
     ClockContract { id: clockC; input: clockModel.value; cfg: shell.cfg.clock }
     BatteryContract {
@@ -127,6 +133,7 @@ ShellRoot {
     VolumeContract { id: volumeC; input: audioModel.value; cfg: shell.cfg.volume; handler: audioModel }
     BrightnessContract { id: brightnessC; input: brightnessModel.value; cfg: shell.cfg.brightness; handler: brightnessModel }
     PowerContract { id: powerC; input: powerModel.value; handler: powerModel }
+    ThemeContract { id: themeC; input: themeModel.value; handler: themeModel }
     NetworkContract { id: networkC; input: networkModel.value; handler: networkModel }
     BluetoothContract { id: bluetoothC; input: bluetoothModel.value; handler: bluetoothModel }
     StorageContract { id: storageC; input: storageModel.value; handler: storageModel }
@@ -179,6 +186,16 @@ ShellRoot {
     }
     NotificationsContract { id: notificationsC; input: notificationModel.value; cfg: shell.cfg.notifications; handler: notificationModel }
 
+    // Stage 10f: the wallpaper switcher (awww). Waits for the config (the folder may be set there).
+    WallpaperModel {
+        id: wallpaperModel
+        enabled: config.ready
+        cfg: shell.cfg.wallpaper
+        stateDir: Quickshell.env("SHELLF_STATE_DIR") || `${Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"}/shellf`
+        processMs: shell.cfg.deadlines.processMs
+    }
+    WallpaperContract { id: wallpaperC; input: wallpaperModel.value; handler: wallpaperModel }
+
     // Stage 8: the session lock. Not gated on the config: a shellf that restarts while the
     // session is locked must take the lock back at once (its marker), with defaults if need be.
     LockModel {
@@ -204,6 +221,7 @@ ShellRoot {
         if (!locked) return;
         for (const i of bars.instances) i.bar.closePopover();
         if (launcherC.state === "open") launcherC.invoke("close", {});
+        cheatsheetWindow.open = false;
     }
 
     // The screen for the polkit dialog and notification popups: the focused output's bar
@@ -251,6 +269,12 @@ ShellRoot {
         skinHost: activeSkin
         screen: shell.focusScreen
     }
+    CheatsheetWindow {
+        id: cheatsheetWindow
+        compositor: compositor.kind
+        scheme: themeModel.scheme
+        screen: shell.focusScreen
+    }
     // The dialogs, the launcher and a popover or expanded module each take the keyboard
     // (exclusive): only one is open at a time. A polkit request or a storage prompt wins over
     // both (closes the popover or collapses the module, closes the launcher); the launcher
@@ -260,12 +284,15 @@ ShellRoot {
         if (!dialogUp) return;
         for (const i of bars.instances) i.bar.closePopover();
         if (launcherC.state === "open") launcherC.invoke("close", {});
+        cheatsheetWindow.open = false;
     }
     Connections {
         target: launcherC
         function onStateChanged() {
-            if (launcherC.state === "open")
+            if (launcherC.state === "open") {
                 for (const i of bars.instances) i.bar.closePopover();
+                cheatsheetWindow.open = false;
+            }
         }
     }
 
@@ -305,7 +332,7 @@ ShellRoot {
                 skinHost: activeSkin
                 transitions: hooks
                 contracts: [clockC, notificationsC, launcherC, workspaceC, layoutC, volumeC, micC, brightnessC, batteryC,
-                    networkC, bluetoothC, storageC, powerC, trayC, polkitC, configC]
+                    networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC]
             }
         }
     }
@@ -337,16 +364,18 @@ ShellRoot {
                 volume: volumeC.snapshot(),
                 brightness: brightnessC.snapshot(),
                 power: powerC.snapshot(),
+                theme: themeC.snapshot(),
                 microphone: micC.snapshot(),
                 bluetooth: bluetoothC.snapshot(),
                 storage: storageC.snapshot(),
                 launcher: launcherC.snapshot(),
                 layout: layoutC.snapshot(),
+                wallpaper: wallpaperC.snapshot(),
                 notifications: notificationsC.snapshot(),
                 polkit: polkitC.snapshot(),
                 lock: lockC.snapshot(),
                 dryRun: shell.dryRun,
-                skin: Object.assign(activeSkin.snapshot(), { scheme: shell.cfg.appearance.scheme }),
+                skin: Object.assign(activeSkin.snapshot(), { scheme: themeModel.scheme }),
                 bar: { thickness: barPresentation.thickness, compact: barPresentation.compact, expanded: barPresentation.geometry.expanded,
                     compactThickness: barPresentation.geometry.compact, source: barPresentation.geometry.source, ground: barPresentation.geometry.ground },
                 regions: bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), frames: i.bar.frameInfo(), spacer: i.bar.spacerInfo() })),
@@ -372,9 +401,10 @@ ShellRoot {
             const [name, output] = component.split("@");
             const ws = name === "workspace" ? shell.barFor(output ?? "") : null;
             const c = ws ? ws.workspace
-                : { tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC,
+                : { tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC, theme: themeC,
                     microphone: micC, network: networkC, bluetooth: bluetoothC, storage: storageC,
-                    launcher: launcherC, layout: layoutC, notifications: notificationsC, polkit: polkitC, lock: lockC }[name];
+                    launcher: launcherC, layout: layoutC, notifications: notificationsC, polkit: polkitC, lock: lockC,
+                    wallpaper: wallpaperC }[name];
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
@@ -422,6 +452,17 @@ ShellRoot {
             return launcherC.invoke("open", {}) ? "open" : "refused";
         }
 
+        // Toggle the keybind cheat sheet overlay (SUPER + /):
+        //   shellf ipc call shellf cheatsheet      "open" | "closed" | "refused"
+        function cheatsheet(): string {
+            if (cheatsheetWindow.open) { cheatsheetWindow.open = false; return "closed"; }
+            if (shell.dialogUp || shell.locked) return "refused";
+            for (const i of bars.instances) i.bar.closePopover();
+            if (launcherC.state === "open") launcherC.invoke("close", {});
+            cheatsheetWindow.open = true;
+            return "open";
+        }
+
         // Lock the session (hypridle's lock_cmd, through `loginctl lock-session`):
         //   qs ipc -p ~/.local/share/shellf-live call shellf lock
         // "locking" | "already" (a lock is up or coming: nothing more is done) |
@@ -443,6 +484,14 @@ ShellRoot {
             else if (how === "toggle") barPresentation.compact = !barPresentation.compact;
             else return "refused: use compact, expand or toggle";
             return barPresentation.compact ? "compact" : "expanded";
+        }
+
+        // Toggle or set the colour scheme (also updates system color-scheme via gsettings).
+        //   shellf ipc call shellf theme toggle | light | dark
+        function theme(how: string): string {
+            if (how === "toggle") return themeC.invoke("toggle", {}) ? themeModel.scheme : "refused";
+            if (how === "light" || how === "dark") return themeC.invoke("set", { scheme: how }) ? themeModel.scheme : "refused";
+            return "refused: use toggle, light or dark";
         }
 
         function quit(): void { Qt.quit(); }

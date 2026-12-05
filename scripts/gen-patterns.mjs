@@ -152,7 +152,7 @@ function dashed(p, colors, r, lineW) {
   const fg = parseColor(colors[p.fg]);
   const fa = (fg.a / 255) * (p.alpha ?? 1);
   const D = p.widths.reduce((a, b) => a + b, 0);
-  const R = Math.ceil(r), N = 2 * R + D;
+  const R = Math.max(Math.ceil(r), Math.ceil(lineW)), N = 2 * R + D;
   const dashOn = (t) => { const m = ((t % D) + D) % D; let s2 = 0; for (let i = 0; i < p.widths.length; i++) { s2 += p.widths[i]; if (m < s2) return i % 2 === 0; } return false; };
   return encodePng(N, N, (x, y) => {
     let on = 0;

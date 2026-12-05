@@ -39,7 +39,7 @@ Item {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: root.bw }
             code: Tokens.ok ? Tokens.t.codes.dock : ["", ""]
             color: Tokens.ok ? Tokens.t.color.dockStrip : "transparent"
-            cornerRadius: plate.radius - root.bw
+            cornerRadius: Math.max(0, plate.radius - root.bw)
         }
     }
     Repeater {   // a divider in the gap each row leaves at its top (the first: the strip's edge)

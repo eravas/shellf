@@ -206,6 +206,14 @@ PopoverBehavior {
                 } else if (body.n === "power") {
                     if (d.pending) add("CONFIRM", `${d.pending}: cancel or confirm`);
                     if (d.dryRun) add("", "dry run: nothing is done");
+                } else if (body.n === "wallpaper") {
+                    if (c.state === "empty") add("", `no wallpapers in ${d.dir}`);
+                    else if (c.state === "ok") add("FOLDER", d.dir);
+                    if (d.lastError) add("LAST", d.lastError);
+                } else if (body.n === "layout") {
+                    if (c.state === "ok") add("ACTIVE", d.layout);
+                    else add("STATE", c.label);
+                    if (d.lastError) add("LAST", d.lastError);
                 } else {
                     add("STATE", c.state);
                     if (c.label !== c.state) add("NOW", c.label);
@@ -275,7 +283,7 @@ PopoverBehavior {
             readonly property var a: ctx ? ctx.action : null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool list: a !== null && ["activate", "setDevice", "connect", "disconnect", "setup", "setProfile"].includes(a.id)
+            readonly property bool list: a !== null && ["activate", "setDevice", "connect", "disconnect", "setup", "setProfile", "setWallpaper", "setLayout"].includes(a.id)
             readonly property bool power: c !== null && c.name === "power" && pop.tk !== null && pop.tk.powerButtons[a.id] !== undefined
             readonly property var ws: c && a && a.id === "activate" ? c.detail : null
             readonly property int slot: ws && a.arg ? a.arg.slot : 0

@@ -187,7 +187,7 @@ PanelWindow {
     readonly property bool expOverlay: { const s = expName === "" ? null : regionFor(expName); return !!(s && s.item && s.item.expandedOverlay === true); }
     readonly property var expansion: expName === "" ? null : R.expand(
         names.reduce((m, n) => { m[n] = baseRect(n); return m; }, {}), expName,
-        { width: expWidth, height: expOverlay ? expCore.implicitHeight : baseRect(expName).height + expCore.implicitHeight }, { length: height, padding })
+        { x: expFrom ? expFrom.x : 0, width: Math.min(expWidth, wideWidth - (expFrom ? expFrom.x : 0)), height: expOverlay ? expCore.implicitHeight : baseRect(expName).height + expCore.implicitHeight }, { length: height, padding })
     // Where the panel starts: the module's own region, or (Stage 10e) the rect its view
     // declares as `expandFrom` (its plate, in the view's coordinates), so the module's plate
     // is what grows. Edge-relative, like every rect here.
@@ -506,7 +506,7 @@ PanelWindow {
         Item {
             id: expPanel
             z: 2
-            visible: bar.expName !== "" && (bar.expProgress > 0 || bar.expPhase !== "idle")
+            visible: bar.expName !== "" && (bar.expProgress > 0 || (bar.expPhase !== "idle" && bar.expPhase !== "widening"))
             // lift (Stage 10e, the skin's motion): away from the bar and along it, by progress.
             readonly property var lift: bar.expansionCfg && bar.expansionCfg.motion && bar.expansionCfg.motion.lift ? bar.expansionCfg.motion.lift : [0, 0]
             x: (bar.edge === "left" ? bar.panelRect.x : bar.width - bar.panelRect.x - bar.panelRect.width) + (bar.edge === "left" ? lift[0] : -lift[0]) * bar.expProgress

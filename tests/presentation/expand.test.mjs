@@ -134,3 +134,10 @@ test("membersIn: the group's shown rects relative to the frame rect", () => {
   assert.deepEqual(membersIn(rects, "bottom", fr), { x: { x: 0, y: 0, width: 48, height: 20 }, y: { x: 0, y: 20, width: 48, height: 30 } });
   assert.deepEqual(membersIn(rects, "bottom", null), {});
 });
+
+test("expand: never extends towards the near screen edge when want.x > 0", () => {
+  const e = expand(rects, "b", { x: 4, width: 268, height: 200 }, o);
+  assert.equal(e.panel.x, 4);
+  assert.equal(onEdge(e.panel, "left", WIN).x, 4);
+  assert.equal(onEdge(e.panel, "right", WIN).x + e.panel.width, WIN - 4);
+});

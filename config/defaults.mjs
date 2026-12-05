@@ -41,6 +41,10 @@ export const DEFAULTS = {
   // prompt; then the request is cancelled. SHELLF_POLKIT=off forces it off whatever the
   // config says (the test harness, dev instances).
   polkit: { enabled: false, timeoutMs: 120000 },
+  // The wallpaper switcher (awww). dir: the folder whose images are the options ("" =
+  // $XDG_CONFIG_HOME/shellf/wallpapers; a leading ~ is $HOME). transition: awww's
+  // --transition-type; durationMs: its length; resize: crop | fit | stretch | no.
+  wallpaper: { dir: "", transition: "fade", durationMs: 1000, resize: "crop" },
   // Removable storage (UDisks2). automount: mount a new, unencrypted volume that UDisks2
   // marks HintAuto when it appears. LUKS volumes are never unlocked on their own.
   storage: { automount: false },

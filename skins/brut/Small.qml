@@ -1,7 +1,7 @@
 import QtQuick
 
-// A small plate for the modules CARGO doesn't draw (launcher, keyboard layout, polkit,
-// config): its strip, an icon and the contract's label, with the level edge when not normal.
+// A small plate for the modules CARGO doesn't draw (launcher, window layout, wallpaper,
+// polkit, config): its strip, an icon and the contract's label, with the level edge when not normal.
 // Status-only modules hide when there's nothing to say: polkit when off, config at level
 // normal. Anything unavailable or in error is stated (N/A, ERR), never blank.
 Item {

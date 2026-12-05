@@ -17,7 +17,7 @@ BorderImage {
     property bool compact: false
     property bool bottomOnly: false
     readonly property var tk: Tokens.ok ? Tokens.t : null
-    readonly property int r: tk ? Math.ceil(tk.rounded.radii[radius]) : 0
+    readonly property int r: !tk ? 0 : kind === "dash" ? Math.max(Math.ceil(tk.rounded.radii[radius]), Math.ceil(tk.border.row)) : Math.ceil(tk.rounded.radii[radius])
     readonly property int w: tk ? Tokens.pick(tk.edge, compact) : 0
     readonly property string file: !tk || pattern === "" ? ""
         : kind === "edge" ? `edge-${pattern}-${radius}-${w}-${bottomOnly ? "bottom" : "both"}`

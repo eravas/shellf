@@ -4,6 +4,7 @@ import QtQuick
 // Follows its plate's top corners (radius.plate). Hidden in compact by the plate.
 Rectangle {
     id: root
+    property bool compact: false
     property var code: ["", ""]                    // codes.<module>: [index, code]
     property color ink: Tokens.ok ? Tokens.t.color.stripInk : "transparent"
     property color idx: Tokens.ok ? Tokens.t.color.stripIdx : "transparent"
@@ -21,6 +22,7 @@ Rectangle {
         BText { role: "mono"; size: "strip"; spacing: "strip"; color: root.ink; text: root.code[1] }
     }
     Tile {
+        visible: !root.compact
         pattern: root.barcode
         anchors { right: parent.right; rightMargin: Tokens.ok ? Tokens.t.space.strip.padX : 0; verticalCenter: parent.verticalCenter }
         width: Tokens.ok ? Tokens.t.space.strip.barcodeWidth : 0
