@@ -69,6 +69,38 @@ test("notifications: shared states and the standby owner", () => {
   assert.equal(e.detail.error, "busctl: no session bus");
 });
 
+test("notifications: external swaync mirror states and actions", () => {
+  const ld = notifications.derive({ status: "loading", external: "swaync" });
+  assert.equal(ld.state, "loading");
+  assert.equal(ld.detail.external, "swaync");
+  assert.equal(ld.detail.owner, "swaync");
+
+  const un = notifications.derive({ status: "unavailable", external: "swaync", error: "swaync is not running" });
+  assert.equal(un.state, "unavailable");
+  assert.equal(un.detail.external, "swaync");
+  assert.match(un.detail.error, /swaync is not running/);
+  assert.deepEqual(un.actions, []);
+
+  const ok = notifications.derive({ status: "ready", external: "swaync", count: 3, dnd: false, panelOpen: false });
+  assert.equal(ok.state, "ok");
+  assert.equal(ok.label, "3");
+  assert.equal(ok.detail.external, "swaync");
+  assert.equal(ok.detail.panelOpen, false);
+  const closeClosed = ok.actions.find((a) => a.id === "closePanel");
+  assert.equal(closeClosed.role, "dismiss");
+  assert.equal(closeClosed.enabled, false);
+  assert.equal(ok.actions.find((a) => a.id === "openPanel").enabled, true);
+  assert.equal(ok.actions.find((a) => a.id === "clear").enabled, true);
+
+  const openDnd = notifications.derive({ status: "ready", external: "swaync", count: 0, dnd: true, panelOpen: true });
+  assert.equal(openDnd.state, "dnd");
+  assert.equal(openDnd.label, "dnd");
+  assert.equal(openDnd.detail.panelOpen, true);
+  assert.equal(openDnd.actions.find((a) => a.id === "closePanel").enabled, true);
+  assert.deepEqual(openDnd.actions.find((a) => a.id === "dnd").arg, { on: false });
+  assert.equal(openDnd.actions.find((a) => a.id === "clear").enabled, false);
+});
+
 test("notifications: history newest first, label, level, popups capped", () => {
   const c = notifications.derive(ready([n(1, { popup: true }), n(3, { popup: true }), n(2, { popup: true }), n(4)]), { popupsMax: 2 });
   assert.equal(c.state, "ok");
@@ -159,7 +191,7 @@ test("polkit: cancel first and always enabled; submit only at a prompt; reasons 
 // ---- config
 test("Stage 5 keys: notifications and polkit", () => {
   const d = parseConfig("{}");
-  assert.deepEqual(d.config.notifications, { enabled: true, dnd: false, timeoutMs: 5000, historyMax: 50, popupsMax: 4, savedMax: 50, savedDays: 7 });
+  assert.deepEqual(d.config.notifications, { enabled: true, external: "none", dnd: false, timeoutMs: 5000, historyMax: 50, popupsMax: 4, savedMax: 50, savedDays: 7 });
   assert.deepEqual(d.config.polkit, { enabled: false, timeoutMs: 120000 });   // external agent by default
   assert.equal(parseConfig(JSON.stringify({ polkit: { enabled: true } })).config.polkit.enabled, true);
   const r = parseConfig(JSON.stringify({ notifications: { dnd: true, popupsMax: 0 }, polkit: { timeoutMs: 5 } }));

@@ -141,3 +141,24 @@ test("expand: never extends towards the near screen edge when want.x > 0", () =>
   assert.equal(onEdge(e.panel, "left", WIN).x, 4);
   assert.equal(onEdge(e.panel, "right", WIN).x + e.panel.width, WIN - 4);
 });
+
+test("expand: cross-group collision pushes other groups out of the way (offscreen if needed), honoring frame headroom", () => {
+  // Bottom group's first region expands high enough to collide with top group, including 17 px headroom.
+  const tall = { a: { x: 0, y: 4, width: 96, height: 80, group: "top" },
+    b: { x: 0, y: 88, width: 96, height: 80, group: "top" },
+    x: { x: 0, y: 200, width: 96, height: 28, group: "bottom" },
+    y: { x: 0, y: 228, width: 96, height: 28, group: "bottom" } };
+  const e = expand(tall, "x", { x: 4, width: 268, height: 150 }, { length: 300, padding: 4, gap: 4, headroom: { bottom: 17 } });
+  // x bottom = 228 -> panel y = 228 - 150 = 78; headroom reaches 78 - 17 = 61; gap 4 -> top group must end at <= 57.
+  assert.equal(e.panel.y, 78);
+  assert.equal(e.rects.b.y + e.rects.b.height, 57);
+  // Internal spacing of top group preserved; a pushed offscreen above (< 0).
+  assert.equal(e.rects.b.y - (e.rects.a.y + e.rects.a.height), 4);
+  assert.ok(e.rects.a.y < 0);
+
+  // Top group's last region expands down into bottom group (pushing it down, offscreen if needed).
+  const f = expand(tall, "b", { x: 4, width: 268, height: 160 }, { length: 300, padding: 4, gap: 4, headroom: { bottom: 17 } });
+  // b panel = 88..248; bottom group has 17 px headroom so x.y - 17 >= 248 + 4 -> x.y >= 269.
+  assert.equal(f.rects.x.y, 269);
+  assert.equal(f.rects.y.y, 297);
+});

@@ -36,8 +36,14 @@ PanelWindow {
         top: true
         bottom: true
     }
-    implicitWidth: wide ? wideWidth : thickness
+    implicitWidth: inBarSkin ? wideWidth : thickness
     exclusiveZone: thickness
+    mask: Region {
+        x: bar.inBarSkin && exp.name === "" ? (bar.edge === "left" ? 0 : bar.width - bar.thickness) : 0
+        y: 0
+        width: bar.inBarSkin && exp.name === "" ? bar.thickness : bar.width
+        height: bar.height
+    }
 
     readonly property bool skinBar: M.modeFor(modes, "", skinHost.ok) === "skin"
     readonly property var skinBarData: skinHost.skinData && skinHost.skinData.bar ? skinHost.skinData.bar : null
@@ -54,7 +60,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "shellf"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: exp.phase === "opening" || exp.phase === "open" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") && !(expExternalHost && expContract.detail.panelOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Layout and spacing
     readonly property var layout: skinBar ? skinHost.layout : SM.DEFAULT_LAYOUT
@@ -128,6 +134,7 @@ PanelWindow {
     readonly property alias wide: exp.wide
     readonly property alias expNotice: exp.notice
     readonly property var expContract: byName[exp.name] ?? null
+    readonly property bool expExternalHost: expContract !== null && !!expContract.detail && expContract.detail.external === "swaync" && (expContract.state === "ok" || expContract.state === "dnd")
     readonly property var expLook: exp.name === "" ? null : skinPopover ?? debugPopover
     readonly property real expWidth: Math.min(expansionCfg ? expansionCfg.expansionWidth : 360, wideWidth)
     readonly property bool expOverlay: {
@@ -147,6 +154,14 @@ PanelWindow {
             bar.transitions.popoverClose(failedName);
         }
     }
+    Connections {
+        target: exp
+        function onPhaseChanged() {
+            if (exp.phase === "open" && bar.expExternalHost && !bar.expContract.detail.panelOpen) {
+                bar.expContract.invoke("openPanel", {});
+            }
+        }
+    }
 
     readonly property var expFrom: {
         if (exp.name === "") return null;
@@ -157,15 +172,28 @@ PanelWindow {
         const fx = edge === "left" ? f.x : b.width - f.x - f.width;
         return { x: fx, y: b.y + f.y, width: f.width, height: f.height, group: b.group };
     }
+    readonly property var frameHeadrooms: {
+        void bar.barState.compact;
+        const m = {};
+        for (let i = 0; i < frameRepeater.count; i++) {
+            const f = frameRepeater.itemAt(i);
+            if (f && f.topOverflow > 0) m[f.modelData] = f.topOverflow;
+        }
+        return m;
+    }
     readonly property var expansion: exp.name === "" ? null : R.expand(
         names.reduce((m, n) => { m[n] = baseRect(n); return m; }, {}), exp.name,
         { x: expFrom ? expFrom.x : 0, width: Math.min(expWidth, wideWidth - (expFrom ? expFrom.x : 0)), height: expOverlay ? expandedPanel.coreImplicitHeight : baseRect(exp.name).height + expandedPanel.coreImplicitHeight },
-        { length: height, padding })
+        { length: height, padding, gap, headroom: frameHeadrooms })
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
 
     function openPopover(name) {
         const c = byName[name];
         if (!c) return false;
+        const prev = popoverContract;
+        if (prev && prev !== c) {
+            for (const d of (prev.actions ?? []).filter(a => a.role === "dismiss" && a.enabled)) prev.invoke(d.id, d.arg);
+        }
         const s = regionFor(name);
         const a = s && s.item && s.item.popoverAnchor ? s.item.popoverAnchor : null;
         const p = s ? (a ? s.item.mapToItem(null, a.x, a.y) : s.mapToItem(null, 0, 0)) : null;
@@ -264,6 +292,7 @@ PanelWindow {
 
         ExpandedPanel {
             id: expandedPanel
+            z: 2
             host: bar
             edge: bar.edge
             thickness: bar.thickness
@@ -372,6 +401,7 @@ PanelWindow {
                 required property string modelData
                 readonly property var r: bar.groupRect(modelData)
                 readonly property real m: item && typeof item.margin === "number" ? item.margin : 0
+                readonly property real topOverflow: status === Loader.Ready && item && typeof item.topOverflow === "number" ? item.topOverflow : 0
                 readonly property bool expanded: exp.name !== "" && bar.baseRect(exp.name).group === modelData
                 z: -1
                 visible: r !== null && status === Loader.Ready

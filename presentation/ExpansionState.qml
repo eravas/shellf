@@ -55,7 +55,7 @@ Scope {
         const swap = name !== "" && name !== targetName;
         name = targetName;
         if (swap) { progress = 0; fade = 1; }
-        if (wide && barWidth === wideWidth) { startExpand(); return; }
+        if (barWidth === wideWidth) { phase = "widening"; wide = true; startExpand(); return; }
         phase = "widening";
         wide = true;
         widenDeadline.restart();

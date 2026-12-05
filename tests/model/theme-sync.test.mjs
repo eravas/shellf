@@ -89,7 +89,10 @@ test("swaync: config.json matches brut placement/timeouts and style.css parses c
   assert.equal(cfg.positionX, "left");
   assert.equal(cfg.positionY, "top");
   assert.equal(cfg["fit-to-screen"], false);
-  assert.equal(cfg["control-center-width"], 340);
+  assert.equal(cfg["control-center-layer"], "overlay");
+  assert.equal(cfg["control-center-exclusive-zone"], false);
+  assert.equal(cfg["control-center-width"], 268);
+  assert.equal(cfg["control-center-height"], 400);
   assert.equal(cfg["notification-window-width"], 356);
   assert.equal(cfg.timeout, 5);
   assert.equal(cfg["timeout-low"], 5);

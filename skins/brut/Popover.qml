@@ -36,6 +36,10 @@ PopoverBehavior {
         return out;
     }
     function act(c, id) { return c ? (c.actions ?? []).find(a => a.id === id) ?? null : null; }
+    function isBlankHost(c) {
+        return !!c && c.name === "notifications" && !!c.detail && c.detail.external === "swaync"
+            && (c.state === "ok" || c.state === "dnd");
+    }
 
     popWidth: tk ? tk.bar.panelWidth : 0
     padding: sp ? sp.pad : 0
@@ -44,7 +48,8 @@ PopoverBehavior {
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
     // Tray: its actions need an item (activate, menu, …): the icons in the body are the controls.
-    omit: (a, c) => !!c && ((pop.levels.includes(c.name) && ["toggleMute", "step", "set"].includes(a.id)) || c.name === "tray")
+    // External swaync host: blank panel surface only; swaync draws its own controls on top.
+    omit: (a, c) => pop.isBlankHost(c) || (!!c && ((pop.levels.includes(c.name) && ["toggleMute", "step", "set"].includes(a.id)) || c.name === "tray"))
     bodyFirst: (c) => !!c && pop.levels.includes(c.name)
 
     frame: Component {
@@ -64,7 +69,7 @@ PopoverBehavior {
             property var ctx: null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool none: !c || pop.levels.includes(c.name)
+            readonly property bool none: !c || pop.levels.includes(c.name) || pop.isBlankHost(c)
             width: ctx ? ctx.width : 0
             height: none ? 0 : Math.max(title.implicitHeight, codes.implicitHeight)
             visible: !none
@@ -106,11 +111,17 @@ PopoverBehavior {
             readonly property string n: c ? c.name : ""
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
+            readonly property bool blankHost: pop.isBlankHost(c)
             // PopoverCore focuses this when the look asks (bodyFirst): the level slider.
             readonly property var focusTarget: control.visible ? control.slider : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
+            Item {
+                visible: body.blankHost
+                width: body.w
+                height: pop.sp ? Math.max(0, pop.sp.externalHeight - pop.padding * 2) : 0   // token-lint: allow (two sides of padding)
+            }
             LevelControl {
                 id: control
                 visible: pop.levels.includes(body.n)
@@ -143,7 +154,7 @@ PopoverBehavior {
                 colors: body.p
             }
             Repeater {   // detail lines: battery, network, Bluetooth, notifications, the rest
-                model: body.n === "clock" || control.visible ? [] : PL.linesFor(body.c)
+                model: body.blankHost || body.n === "clock" || control.visible ? [] : PL.linesFor(body.c)
                 Row {
                     id: line
                     required property var modelData

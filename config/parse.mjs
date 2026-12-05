@@ -44,6 +44,7 @@ export const SCHEMA = {
     ? null : "must be a list of layout names (lowercase letters)",
   "apps.launcher": argv,
   "notifications.enabled": bool,
+  "notifications.external": oneOf("none", "swaync"),
   "notifications.dnd": bool,
   "notifications.timeoutMs": intIn(1000, 600000),
   "notifications.historyMax": intIn(1, 500),

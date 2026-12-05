@@ -118,6 +118,7 @@ Scope {
     NotificationModel {
         id: notificationModel
         enabled: root.configReady && root.cfg.notifications.enabled && Quickshell.env("SHELLF_NOTIFICATIONS") !== "off"
+        external: root.configReady && Quickshell.env("SHELLF_NOTIFICATIONS") !== "off" ? root.cfg.notifications.external : "none"
         dndDefault: root.cfg.notifications.dnd
         timeoutMs: root.cfg.notifications.timeoutMs
         historyMax: root.cfg.notifications.historyMax
@@ -125,6 +126,7 @@ Scope {
         savedMax: root.cfg.notifications.savedMax
         savedDays: root.cfg.notifications.savedDays
         stateDir: root.stateDir
+        readyMs: root.cfg.deadlines.serviceReadyMs
         processMs: root.cfg.deadlines.processMs
     }
     WallpaperModel {

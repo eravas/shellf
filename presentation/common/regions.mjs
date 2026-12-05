@@ -76,6 +76,33 @@ export function expand(rects, name, want, o) {
   }
   const header = Object.assign({}, r, { y });
   out[name] = header;
+  // Push colliding other groups out of the way as rigid blocks (offscreen if needed),
+  // honoring any frame headroom above a group (e.g. brut's dock cargo strip).
+  const gap = typeof o.gap === "number" ? o.gap : (o.padding ?? 0);
+  const headroomOf = (g) => (o.headroom && typeof o.headroom[g] === "number" ? o.headroom[g] : 0);
+  let gTop = y, gBot = y + h;
+  for (const q of Object.values(out)) {
+    if (q.group === r.group && q.height > 0) {
+      gTop = Math.min(gTop, q.y);
+      gBot = Math.max(gBot, q.y + q.height);
+    }
+  }
+  gTop -= headroomOf(r.group);
+  const otherGroups = [...new Set(Object.values(rects).map((q) => q.group).filter((g) => g && g !== r.group))];
+  for (const og of otherGroups) {
+    const ogKeys = Object.keys(rects).filter((n) => rects[n].group === og);
+    const shown = ogKeys.map((n) => rects[n]).filter((q) => q.height > 0);
+    if (shown.length === 0) continue;
+    let oTop = Math.min(...shown.map((q) => q.y)) - headroomOf(og);
+    const oBot = Math.max(...shown.map((q) => q.y + q.height));
+    if (oBot <= r.y + 0.5) {
+      const pushUp = (oBot + gap) - gTop;
+      if (pushUp > 0) for (const n of ogKeys) out[n] = Object.assign({}, rects[n], { y: rects[n].y - pushUp });
+    } else if (oTop >= r.y + r.height - 0.5) {
+      const pushDown = (gBot + gap) - oTop;
+      if (pushDown > 0) for (const n of ogKeys) out[n] = Object.assign({}, rects[n], { y: rects[n].y + pushDown });
+    }
+  }
   // Never expand towards the near screen edge: keep the panel's near edge at least at the
   // region's (or transforming plate's) edge-relative x.
   const px = Math.max(r.x, typeof want.x === "number" ? want.x : r.x);

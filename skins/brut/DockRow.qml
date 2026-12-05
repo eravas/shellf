@@ -23,7 +23,7 @@ Item {
     // (LevelControl in Popover.qml), the others' their details.
     property bool expanded: false
     readonly property bool expandedOverlay: true
-    readonly property var expandFrom: ({ x: bg.x, y: bg.y, width: bg.width, height: bg.height })
+    readonly property var expandFrom: ({ x: root.pad, y: bg.y, width: root.width - root.pad - root.pad, height: bg.height })
     readonly property string name: contract.name
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state
@@ -35,6 +35,7 @@ Item {
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property var sp: Tokens.ok ? Tokens.t.space.row : null
     readonly property var w: Tokens.ok ? Tokens.t.codes.words : ({})
+    readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property real inset: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) + Tokens.t.border.plate : 0
 
     readonly property string look: st === "error" ? "error" : st === "unavailable" ? "unavailable"

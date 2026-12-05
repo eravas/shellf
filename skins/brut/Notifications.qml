@@ -24,7 +24,7 @@ Item {
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property var w: Tokens.ok ? Tokens.t.codes.words : ({})
-    readonly property string tag: contract.state === "error" ? w.error : contract.state === "off" ? w.off
+    readonly property string tag: contract.state === "error" ? w.error : contract.state === "unavailable" ? w.unavailable : contract.state === "off" ? w.off
         : d.dnd ? w.dnd : String(d.count ?? 0).padStart(2, "0")   // token-lint: allow (two digits)
 
     Press { host: root.bar ?? root.barWindow; contract: root.contract }
@@ -60,13 +60,13 @@ Item {
                 width: Math.min(count.implicitWidth + (root.sp ? root.sp.countPadX * 2 : 0), parent.width - edgeW - edgeW)   // token-lint: allow (both sides)
                 height: count.implicitHeight + (root.sp ? root.sp.countPadY * 2 : 0)   // token-lint: allow (both sides)
                 radius: Tokens.ok ? Tokens.t.radius.small : 0
-                color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.contract.state === "off" ? root.c.plateRecess : root.c.count
+                color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.plateRecess : root.c.count
                 BText {
                     id: count
                     anchors.centerIn: parent
                     role: root.tag === String(root.d.count ?? 0).padStart(2, "0") ? "ui" : "mono"   // token-lint: allow (two digits)
                     size: root.tag === String(root.d.count ?? 0).padStart(2, "0") ? "count" : "rowTag"   // token-lint: allow (two digits)
-                    color: !root.c ? "transparent" : root.contract.state === "off" ? root.c.inkMuted : root.c.countInk
+                    color: !root.c ? "transparent" : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.inkMuted : root.c.countInk
                     text: root.tag
                 }
             }

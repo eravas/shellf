@@ -73,3 +73,13 @@ test("Stage 3a keys: steps, dry run, confirm time", () => {
   assert.deepEqual(bad.errors.map((e) => e.key).sort(), ["apps.terminal", "dryRun", "power.confirmMs", "volume.step"]);
   assert.equal(bad.config.dryRun, false);
 });
+
+test("notifications.external accepts none/swaync and rejects invalid values", () => {
+  const s = parseConfig(JSON.stringify({ notifications: { enabled: false, external: "swaync" } }));
+  assert.deepEqual(s.errors, []);
+  assert.equal(s.config.notifications.enabled, false);
+  assert.equal(s.config.notifications.external, "swaync");
+  const bad = parseConfig(JSON.stringify({ notifications: { external: "mako" } }));
+  assert.equal(bad.config.notifications.external, "none");
+  assert.deepEqual(bad.errors.map((e) => e.key), ["notifications.external"]);
+});

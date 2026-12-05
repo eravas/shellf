@@ -23,6 +23,7 @@ Item {
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property real bw: Tokens.ok ? Tokens.t.border.plate : 0
     readonly property real strip: !compact && Tokens.ok ? Tokens.t.space.strip.height : 0
+    readonly property real topOverflow: Math.ceil(strip + bw)
 
     Rectangle {
         id: plate

@@ -85,6 +85,8 @@ class Shell {
       SHELLF_STORAGE_BUS: STORAGE.bus ?? "unix:path=/nonexistent/shellf-test-no-udisks",
       // The lock marker: never the real $XDG_RUNTIME_DIR/shellf, which the live shell reads.
       SHELLF_RUNTIME_DIR: join(this.stubDir, "run"),
+      // Wallpapers: never read the host's ~/.config/shellf/wallpapers in headless tests.
+      SHELLF_WALLPAPER_DIR: join(OUT, "no-wallpapers"),
       // The test skins (tests/skins: scene-stub and its variants), after the shipped ones.
       SHELLF_SKIN_DIRS: join(REPO, "tests/skins"),
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
@@ -2158,7 +2160,8 @@ const regionsOf = (d) => d?.regions?.find((x) => x.output === "HEADLESS-1")?.reg
 const SS_BG = [0x1d, 0x2b, 0x3a];
 
 // ---- Stage 10c items 1–9: in-bar expansion (tests/skins/scene-stub-inbar). The bar's own
-// window widens once before anything moves and narrows once after; the zone never changes.
+// window stays output-wide with an input mask over the bar strip while collapsed, so
+// expanding/contracting never resizes the surface (zero flash) and the zone never changes.
 async function inBarExpansion() {
   const W = 1280, H = 720, T = 48;
   const s = new Shell("inbar", SKINCFG("scene-stub-inbar"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
@@ -2177,6 +2180,11 @@ async function inBarExpansion() {
 
   // What is under the bar's window far from the panel (the click recorder's window), before.
   const under = shot("inbar-before", "HEADLESS-1").px(800, 400);
+  const prePress = rec.presses();
+  await vp.click(100, 400);
+  await waitFor(() => rec.presses() > prePress, 2000);
+  check("in-bar: clicks outside the collapsed bar strip pass through the input mask to windows underneath", rec.presses() === prePress + 1, `${rec.presses() - prePress}`);
+
   // Open by a click on the region.
   const vol0 = reg(before.d, "volume"), net0 = reg(before.d, "network");
   const logBefore = (popInfo(before.d).widthLog ?? []).length;
@@ -2186,7 +2194,7 @@ async function inBarExpansion() {
   let d = s.dump(), pi = popInfo(d);
   if (!check("in-bar: a click on the module expands it in the bar's window (no popover surface)", r.ms !== null && pi.component === "volume", JSON.stringify(pi).slice(0, 200))) { vp.stdin.end(); rec.kill(); await s.quit(); return; }
   const wl = pi.widthLog.slice(logBefore);
-  check("in-bar: the window widened once, to the output's width, before anything moved", wl.length === 1 && wl[0].width === W && wl[0].progress === 0 && wl[0].phase === "widening", JSON.stringify(wl));
+  check("in-bar: the window stays at output width with zero resizes on open", wl.length === 0 && pi.barWidth === W && d.popovers[0]?.wide === true, JSON.stringify({ wl, barWidth: pi.barWidth, pop: d.popovers[0] }));
   check("in-bar: the exclusive zone and a tiled window did not change", JSON.stringify(usableRect("HEADLESS-1")) === before.zone && winRect() === before.win,
     `${JSON.stringify(usableRect("HEADLESS-1"))} ${winRect()}`);
   const vol1 = reg(d, "volume"), net1 = reg(d, "network");
@@ -2214,12 +2222,12 @@ async function inBarExpansion() {
   d = s.dump();
   const all = cycles(d).slice(logBefore);
   check("in-bar: a click off the panel closes it, and the window under it gets nothing", r.ms !== null && rec.presses() === presses0, `${rec.presses() - presses0} presses`);
-  check("in-bar: one cycle is exactly two resizes, the narrow one after the collapse finished", all.length === 2 && all[1].width === T && all[1].progress === 0,
-    JSON.stringify(all));
+  check("in-bar: one cycle has zero window resizes (fixed-width surface)", all.length === 0 && d.popovers[0]?.width === W && d.popovers[0]?.wide === false,
+    JSON.stringify({ all, pop: d.popovers[0] }));
   check("in-bar: closed, every region is back where it was", JSON.stringify(regionsOf(d)) === JSON.stringify(regionsOf(before.d)));
-  await vp.click(800, 400);
+  await vp.click(100, 400);
   await waitFor(() => rec.presses() > presses0, 2000);
-  check("in-bar: the next click goes through", rec.presses() === presses0 + 1, `${rec.presses() - presses0}`);
+  check("in-bar: the next click near the bar passes through again", rec.presses() === presses0 + 1, `${rec.presses() - presses0}`);
 
   // The bottom group grows upward; the header stays on the output. Opened over IPC, closed by Esc.
   const pw0 = reg(d, "power"), br0 = reg(d, "brightness"), cf0 = reg(d, "config");
@@ -2263,7 +2271,7 @@ async function inBarExpansion() {
   await s.until((x) => popInfo(x).mode === undefined, 3000);
   await sleep(400);
   const sw = cycles(s.dump()).slice(n0);
-  check("in-bar: switching modules while open keeps the window wide (still one widen, one narrow)", sw.length === 2 && sw[0].width === W && sw[1].width === T, JSON.stringify(sw));
+  check("in-bar: switching modules while open keeps the window at output width with zero resizes", sw.length === 0 && s.dump().popovers[0]?.width === W, JSON.stringify(sw));
   const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
   check("in-bar: no unexpected warnings or errors", bad.length === 0, bad.slice(0, 4).join(" | "));
   vp.stdin.end();
@@ -2289,7 +2297,7 @@ async function inBarExpansion() {
     await m.until((x) => popInfo(x).mode === undefined, 2000);
     await sleep(400);
     const c = cycles(m.dump()).slice(c0);
-    check(`motion ${motion}: one cycle, two resizes`, c.length === 2 && c[0].width === W && c[1].width === T, JSON.stringify(c));
+    check(`motion ${motion}: one cycle, zero resizes`, c.length === 0 && m.dump().popovers[0]?.width === W, JSON.stringify(c));
     await m.quit();
   }
 }
@@ -3121,42 +3129,44 @@ async function windowsCompare() {
 // Stage 10d item 7: the compositor doesn't apply the wide bar within 500 ms. Sway itself is
 // stopped (SIGSTOP), a real stalled compositor: the module must not open, the bar stays as it
 // was, and the dump and log say why until the next open that succeeds.
-async function widenTimeout() {
-  const ppid = (pid) => Number(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ")[1]);
-  const sway = ppid(process.ppid);   // driver ← sh -c ← sway
-  if (!/sway/.test(cmdline(String(sway)))) { check("widen timeout: found the harness's sway", false, cmdline(String(sway))); return; }
-  const s = new Shell("widen-timeout", SKINCFG("scene-stub-inbar"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  let r = await s.until((d) => d.skin.active === "scene-stub-inbar" && d.volume.state === "ok" && (d.regions[0]?.regions ?? []).length > 0, 8000);
-  await sleep(800);
-  const w0 = r.d?.popovers[0]?.width;
-  let ans;
+// Fixed-width in-bar surface input mask: clicks outside the bar strip pass through at both
+// edges and both bar thicknesses (96 and 56), and are caught while a panel is open.
+async function maskClickThrough() {
+  const rec = clickRecorder();
+  await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${rec.pid},`), 8000);
+  const vp = virtualPointer();
+  await waitFor(() => /ready/.test(vp.out), 5000);
   try {
-    process.kill(sway, "SIGSTOP");
-    ans = ipc(s, "popover", "volume", "");
-    await sleep(1000);
-    r = { d: s.dump() };
-  } finally { process.kill(sway, "SIGCONT"); }
-  const p = r.d.popovers[0];
-  check("widen timeout: the compositor stalled 1 s: the module didn't open, the bar went back to narrow (wide false, phase idle)",
-    ans === "open" && p.open === "" && p.wide === false && p.mode !== "inBar", JSON.stringify(p).slice(0, 300));
-  check("widen timeout: the notice says why (dump)", /did not apply the wide bar within 500 ms; volume was not opened/.test(p.notice), p.notice);
-  check("widen timeout: …and in the log", /shellf bar: the compositor did not apply the wide bar/.test(s.logText));
-  await sleep(1200);
-  r = { d: s.dump() };
-  const p2 = r.d.popovers[0];
-  const shotImg = shot("widen-timeout-after", "HEADLESS-1");
-  // Nothing of a panel: the bar's strip only (scene-stub's ground is its background surface).
-  const panelPx = count(shotImg, 60, 400, ([a, b, c]) => a > 200 && b > 200 && c > 200);
-  check("widen timeout: after the compositor resumes the bar is as it was (its own width, nothing expanded)", p2.open === "" && p2.width === w0
-    && p2.wide === false, `width ${w0} → ${p2.width}, ${JSON.stringify(p2).slice(0, 200)}, light px ${panelPx}`);
-  ipc(s, "popover", "volume", "");
-  r = await s.until((d) => d.popovers[0]?.phase === "open", 3000);
-  check("widen timeout: the next open succeeds and clears the notice", r.ms !== null && r.d.popovers[0].notice === "", r.d?.popovers[0]?.notice);
-  ipc(s, "popover", "volume", "");
-  await s.until((d) => d.popovers[0]?.open === "" && !d.popovers[0]?.wide, 3000);
-  const bad = s.badLogLines([/did not apply the wide bar/, /Ignoring unexpected wl_keyboard\.leave/]);
-  check("widen timeout: no other warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
-  await s.quit();
+    for (const edge of ["left", "right"]) {
+      const s = new Shell(`mask-${edge}`, { bar: { edge }, appearance: { skin: "brut", scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+      let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+      if (!check(`mask (${edge}): brut active`, r.ms !== null)) { await s.quit(); continue; }
+      await sleep(500);
+      const clickThrough = async (x, label) => {
+        const p0 = rec.presses();
+        await vp.click(x, 400);
+        await waitFor(() => rec.presses() > p0, 2000);
+        check(`mask (${edge}, ${label}): click at x=${x} passes through`, rec.presses() === p0 + 1, `${rec.presses() - p0}`);
+      };
+      await clickThrough(edge === "left" ? 104 : 1280 - 104, "96px collapsed");
+      ipc(s, "bar", "compact");
+      await s.until((d) => d.bar.compact === true && d.bar.thickness === 56, 3000);
+      await sleep(300);
+      await clickThrough(edge === "left" ? 64 : 1280 - 64, "56px compact");
+      ipc(s, "popover", "volume", "HEADLESS-1");
+      await s.until((d) => popInfo(d).phase === "open", 3000);
+      const pOpen = rec.presses();
+      await vp.click(800, 400);
+      r = await s.until((d) => popInfo(d).phase === undefined, 3000);
+      check(`mask (${edge}): click outside open panel closes it without leaking`, r.ms !== null && rec.presses() === pOpen, `${rec.presses() - pOpen}`);
+      await sleep(300);
+      await clickThrough(edge === "left" ? 64 : 1280 - 64, "56px after close");
+      await s.quit();
+    }
+  } finally {
+    vp.stdin.end();
+    rec.kill();
+  }
 }
 
 // Stage 10d item 18: `compositor: "none"` (the dwl path) under headless Sway. Single-instance
@@ -3319,14 +3329,14 @@ async function shadowFramesEdge() {
   const e = new Shell("inbar-right", Object.assign(SKINCFG("scene-stub-inbar"), { bar: { edge: "right", thickness: 56 } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   r = await e.until((x) => x.skin.active === "scene-stub-inbar" && regionsOf(x).length > 0 && x.volume.state === "ok", 8000);
   await sleep(800);
-  const v0 = reg(r.d, "volume");
+  const v0 = reg(r.d, "volume"), w0 = r.d?.popovers[0]?.width ?? 0;
   ipc(e, "popover", "network", "");
   r = await e.until((x) => x.popovers[0]?.phase === "open", 3000);
   await sleep(300);
   const v1 = reg(r.d, "volume"), p1 = r.d?.popovers[0] ?? {};
   img = shot("inbar-right", "HEADLESS-1");
   check("right edge: while wide, the regions stay at the screen's right (x = width − thickness), the panel too", r.ms !== null
-    && v0.x === 0 && v1.x === p1.width - 48 && p1.panel.x + p1.panel.width === 1280, JSON.stringify({ v0x: v0.x, v1x: v1.x, w: p1.width, panel: p1.panel }));
+    && v0.x === w0 - 48 && v1.x === p1.width - 48 && p1.panel.x + p1.panel.width === 1280, JSON.stringify({ v0x: v0.x, w0, v1x: v1.x, w: p1.width, panel: p1.panel }));
   ipc(e, "popover", "network", "");
   await e.until((x) => x.popovers[0]?.open === "" && !x.popovers[0]?.wide, 3000);
   await e.quit();
@@ -3456,18 +3466,24 @@ async function brutExpand() {
       const bad = [];
       const runMods = (edge === "left" && !compact) || (edge === "right" && compact) ? mods : ["clock", "volume", "power"];
       for (const m of runMods) {
-        const before = regionsOf(s.dump()).find((x) => x.name === m);
+        const beforeRegs = regionsOf(s.dump());
+        const before = beforeRegs.find((x) => x.name === m);
         const o = await openOne(s, m);
         const pi = popInfo(o.d);
         await sleep(150);
         const info = s.dump().regions.find((x) => x.output === "HEADLESS-1");
         const frame = info.frames.find((f) => f.group === "bottom");
         const lift = tokens.motion.lift;
+        const barPad = compact ? tokens.space.barPad.compact : tokens.space.barPad.expanded;
         const fx = pi.from ? Math.round(pi.from.x) : 0;
         const wantX = edge === "left" ? fx + lift.dx : pi.barWidth - fx - PW - lift.dx;
+        const batReg = info.regions.find((x) => x.name === "battery");
+        const noBatClip = m !== "volume" || !batReg || Math.round(pi.panel.y) >= Math.round(batReg.y + batReg.height);
+        const noTopOverlap = m !== "battery" || info.regions.filter((x) => x.group === "top" && !x.hidden && x.height > 0).every((x) => Math.round(x.y + x.height) <= Math.round(pi.panel.y));
+        const hidden = before && before.hidden;   // a hidden module (storage, config at normal) opens from the top of the bar
         const okOpen = o.ms !== null && pi.mode === "inBar" && Math.round(pi.panel.width) === PW && !pi.notice
-          && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift.dy)
-          && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40
+          && (hidden || fx === barPad) && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift.dy)
+          && noBatClip && noTopOverlap && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40
           && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= 720;   // on the output (the power menu at the bottom included)
         if (m === "power") powerOn.push({ T, y: pi.panel.y, bottom: pi.panel.y + pi.panel.height, height: pi.panel.height });
         const okLevel = !levels.includes(m) || (pi.bodyFocus === true && Math.abs(pi.body.y - (pi.panel.y + pad)) <= 1 && frame && frame.width === T);
@@ -3476,15 +3492,16 @@ async function brutExpand() {
         // module, bottom of a dock row, clamped to the bar), and the collapsed view has faded.
         const reg = regionsOf(s.dump()).find((x) => x.name === m);
         const f = pi.from, tg = pi.target;
-        const hidden = before && before.hidden;   // a hidden module (storage, config at normal) opens from the top of the bar
         const okForm = pi.overlay === true && pi.content === 1 && pi.row === 0 && reg && reg.opacity === 0
           && (hidden || (f && f.width < T && f.x > 0 && f.y >= before.y && f.y + f.height <= before.y + before.height + 0.5
             && (before.group === "bottom" ? Math.abs(tg.y + tg.height - (before.y + before.height)) <= 1 || tg.y <= tokens.space.barPad.expanded + 1 : Math.abs(tg.y - before.y) <= 1 || tg.y + tg.height >= 720 - tokens.space.barPad.expanded - 1)));
         const c = await closeOne(s, m, T);
-        const back = regionsOf(s.dump()).find((x) => x.name === m);
-        if (!(okOpen && okLevel && okForm && c.ms !== null && back && back.opacity === 1)) bad.push(`${m}: ${JSON.stringify({ okOpen, okLevel, okForm, from: f, target: tg, before, row: pi.row, content: pi.content, regOpacity: reg?.opacity, backOpacity: back?.opacity, open: o.ms, mode: pi.mode, w: pi.panel?.width, x: pi.panel?.x, y: pi.panel?.y, ty: pi.target?.y, shadow: pi.shadow, notice: pi.notice, bodyFocus: pi.bodyFocus, body: pi.body, panelY: pi.panel?.y, frame: frame?.width, closed: c.ms })}`);
+        const afterRegs = regionsOf(s.dump());
+        const back = afterRegs.find((x) => x.name === m);
+        const restored = m !== "battery" || JSON.stringify(afterRegs.map((x) => [x.name, Math.round(x.y)])) === JSON.stringify(beforeRegs.map((x) => [x.name, Math.round(x.y)]));
+        if (!(okOpen && okLevel && okForm && c.ms !== null && back && back.opacity === 1 && restored)) bad.push(`${m}: ${JSON.stringify({ okOpen, okLevel, okForm, noBatClip, noTopOverlap, restored, beforeY: m === "battery" ? beforeRegs.map((x) => [x.name, Math.round(x.y)]) : undefined, afterY: m === "battery" ? afterRegs.map((x) => [x.name, Math.round(x.y)]) : undefined, fx, barPad, from: f, target: tg, before, row: pi.row, content: pi.content, regOpacity: reg?.opacity, backOpacity: back?.opacity, open: o.ms, mode: pi.mode, w: pi.panel?.width, x: pi.panel?.x, y: pi.panel?.y, ty: pi.target?.y, shadow: pi.shadow, notice: pi.notice, bodyFocus: pi.bodyFocus, body: pi.body, panelY: pi.panel?.y, frame: frame?.width, closed: c.ms })}`);
       }
-      check(`brut expand ${edge} ${T}: every module transforms in place (from its plate, no header row, the collapsed view faded) to ${PW} px, lifted (2 out, 3 up), with brut's shadow, and back to ${T}; level rows are the control (content over the row, focus on the slider, dock frame stays ${T} wide)`,
+      check(`brut expand ${edge} ${T}: every module transforms in place (from its plate, no header row, the collapsed view faded) to ${PW} px, flush at bar padding (no clipping of battery above volume), with brut's shadow, and back to ${T}; level rows are the control (content over the row, focus on the slider, dock frame stays ${T} wide)`,
         bad.length === 0, bad.slice(0, 3).join(" | "));
     }
     const badLog = s.badLogLines(allow);
@@ -3864,8 +3881,126 @@ async function seeThrough() {
   } finally { win.kill(); }
 }
 
+// External swaync notification bridge: mirrors swaync count/DND on brut's notifications
+// plate, opens a blank 268x400 host panel before calling swaync-client -op -sw, syncs
+// bidirectional open/close state, and reports unavailable when swaync doesn't answer.
+async function swayncBridge() {
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const stubDir = join(OUT, "swaync-stub");
+  mkdirSync(stubDir, { recursive: true });
+  const statePath = join(stubDir, "state.json");
+  const logPath = join(stubDir, "calls.log");
+  const stubBin = join(stubDir, "swaync-client");
+  writeFileSync(statePath, JSON.stringify({ count: 2, dnd: false, visible: false, inhibited: false }));
+  writeFileSync(logPath, "");
+  writeFileSync(stubBin, `#!/usr/bin/env python3
+import json, os, sys, time
+state_path = os.environ["SWAYNC_STUB_STATE"]
+log_path = os.environ["SWAYNC_STUB_LOG"]
+def read_state():
+    with open(state_path, "r") as f: return json.load(f)
+def write_state(s):
+    tmp = state_path + ".tmp"
+    with open(tmp, "w") as f: json.dump(s, f)
+    os.replace(tmp, state_path)
+def log_call(msg):
+    with open(log_path, "a") as f: f.write(msg + "\\n")
+args = sys.argv[1:]
+if "-s" in args:
+    if os.environ.get("SWAYNC_STUB_SILENT") == "1":
+        time.sleep(60)
+        sys.exit(0)
+    last = None
+    while True:
+        try:
+            cur = read_state()
+            if cur != last:
+                print(json.dumps(cur), flush=True)
+                last = cur
+        except Exception:
+            pass
+        time.sleep(0.05)
+s = read_state()
+if "-op" in args:
+    s["visible"] = True; write_state(s); log_call("open")
+elif "-cp" in args:
+    s["visible"] = False; write_state(s); log_call("close")
+elif "-dn" in args:
+    s["dnd"] = True; write_state(s); log_call("dnd-on")
+elif "-df" in args:
+    s["dnd"] = False; write_state(s); log_call("dnd-off")
+elif "-C" in args:
+    s["count"] = 0; write_state(s); log_call("clear")
+`, { mode: 0o755 });
+
+  const env = {
+    HYPRLAND_INSTANCE_SIGNATURE: undefined,
+    SHELLF_NOTIFICATIONS: "on",
+    SWAYNC_STUB_STATE: statePath,
+    SWAYNC_STUB_LOG: logPath,
+    PATH: `${stubDir}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
+  };
+  const cfg = {
+    appearance: { skin: "brut", scheme: "light" },
+    notifications: { enabled: false, external: "swaync" },
+    storage: { enabled: false },
+    deadlines: { serviceReadyMs: 1200, processMs: 2000 },
+  };
+  const s = new Shell("swaync-bridge", cfg, env);
+  let r = await s.until((d) => d.skin.active === "brut" && d.notifications.state === "ok" && regionsOf(d).some((x) => x.name === "notifications"), 8000);
+  const nReg = regionsOf(r.d ?? {}).find((x) => x.name === "notifications");
+  check("swaync bridge: notifications plate is visible on brut bar and mirrors count",
+    r.ms !== null && nReg?.hidden === false && r.d.notifications.detail.external === "swaync" && r.d.notifications.detail.count === 2 && r.d.notifications.label === "2",
+    JSON.stringify({ ms: r.ms, reg: nReg, notif: r.d?.notifications }));
+
+  // Open via bar IPC -> blank panel expands to 268x400, then invokes swaync-client -op -sw.
+  ipc(s, "popover", "notifications", "HEADLESS-1");
+  r = await s.until((d) => popInfo(d).phase === "open" && d.notifications.detail.panelOpen === true, 4000);
+  const pi = popInfo(r.d ?? {});
+  const wantContentH = tokens.space.panel.externalHeight - 2 * tokens.space.panel.pad;
+  const calls1 = readFileSync(logPath, "utf8").trim().split("\n").filter(Boolean);
+  check("swaync bridge: bar opens blank 268x400 panel and invokes swaync-client -op -sw",
+    r.ms !== null && pi.panel?.width === tokens.bar.panelWidth && pi.panel?.height === tokens.space.panel.externalHeight
+    && pi.contentHeight === wantContentH && calls1.includes("open"),
+    JSON.stringify({ ms: r.ms, panel: pi.panel, contentHeight: pi.contentHeight, wantContentH, calls: calls1 }));
+
+  // External close (swaync closes itself) -> bar panel collapses without redundant -cp -sw.
+  const callsBeforeExtClose = calls1.length;
+  writeFileSync(statePath, JSON.stringify({ count: 2, dnd: false, visible: false, inhibited: false }));
+  r = await s.until((d) => popInfo(d).phase === undefined && d.notifications.detail.panelOpen === false, 4000);
+  const calls2 = readFileSync(logPath, "utf8").trim().split("\n").filter(Boolean);
+  check("swaync bridge: external close collapses bar panel without spawning -cp -sw",
+    r.ms !== null && calls2.length === callsBeforeExtClose,
+    JSON.stringify({ ms: r.ms, calls: calls2 }));
+
+  // External open (SUPER+N / swaync-client -t -sw) -> bar expands blank panel automatically.
+  writeFileSync(statePath, JSON.stringify({ count: 2, dnd: false, visible: true, inhibited: false }));
+  r = await s.until((d) => popInfo(d).phase === "open" && popInfo(d).component === "notifications", 4000);
+  check("swaync bridge: external open expands bar blank panel automatically", r.ms !== null, JSON.stringify(popInfo(r.d ?? {})));
+
+  // Close via bar IPC -> invokes swaync-client -cp -sw and collapses panel.
+  ipc(s, "popover", "notifications", "HEADLESS-1");
+  r = await s.until((d) => popInfo(d).phase === undefined && d.notifications.detail.panelOpen === false, 4000);
+  const calls3 = readFileSync(logPath, "utf8").trim().split("\n").filter(Boolean);
+  check("swaync bridge: closing from bar invokes swaync-client -cp -sw", r.ms !== null && calls3.includes("close"),
+    JSON.stringify({ ms: r.ms, calls: calls3 }));
+
+  const bad = s.badLogLines([]);
+  check("swaync bridge: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+  await s.quit();
+
+  // Unavailable timeout when swaync is not running (silent stub).
+  const u = new Shell("swaync-unavail", cfg, Object.assign({}, env, { SWAYNC_STUB_SILENT: "1" }));
+  r = await u.until((d) => d.skin.active === "brut" && d.notifications.state === "unavailable", 6000);
+  const uReg = regionsOf(r.d ?? {}).find((x) => x.name === "notifications");
+  check("swaync bridge: settles at unavailable (plate stays shown) when swaync does not answer",
+    r.ms !== null && uReg?.hidden === false && /not running/.test(r.d.notifications.detail.error ?? ""),
+    JSON.stringify({ ms: r.ms, reg: uReg, err: r.d?.notifications?.detail?.error }));
+  await u.quit();
+}
+
 const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
-  windowsSkinned, windowsFallback, windowsCompare, widenTimeout, compositorNone, activeSlots, shadowFramesEdge,
+  windowsSkinned, windowsFallback, windowsCompare, maskClickThrough, swayncBridge, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
 // HEADLESS_TIMEOUT still shows where the time went), and as a table at the end.
@@ -3906,7 +4041,8 @@ Promise.resolve()
   .then(timed("frameEqualUpdate", frameEqualUpdate))
   .then(timed("levelSet", levelSet))
   .then(timed("inBarExpansion", inBarExpansion))
-  .then(timed("widenTimeout", widenTimeout))
+  .then(timed("maskClickThrough", maskClickThrough))
+  .then(timed("swayncBridge", swayncBridge))
   .then(timed("activeSlots", activeSlots))
   .then(timed("shadowFramesEdge", shadowFramesEdge))
   .then(timed("windowsSkinned", windowsSkinned))

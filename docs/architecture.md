@@ -845,22 +845,27 @@ its own files, and drives everything through `actions` and their roles.
   content didn't change it); exempted as exactly that case, the idle allowance unchanged.
 - **In-bar expansion** (Stage 10c; `bar.expansion: "inBar"`, components in skin mode): an
   opened component expands inside the bar's own window instead of a popover surface.
-  - **Surface:** the window widens to the output's width once, before anything moves (the
-    expansion starts when the compositor has configured the wide size, or after 500 ms with
-    a warning; since 10d not at all, below), and narrows once after the collapse has finished: two resizes per cycle,
-    switching modules included. Anchors stay one edge plus top and bottom, and the width is
-    set explicitly (`implicitWidth`); anchoring both left and right instead would make the
-    compositor size it, but the exclusive zone would then apply to a full-width surface
-    (inference, not tried). `exclusiveZone` stays the thickness: windows never reflow
-    (tested). Wide, the window is transparent and the ground is drawn the bar's width.
-  - **Input:** `keyboardFocus` changes at runtime, None → Exclusive while open (API notes).
-    A click anywhere off the panel, the rest of the wide window and the bar included, closes
-    it and goes no further (a catcher under the regions; no dismiss surface). Keys as in
-    the popover.
+  - **Surface:** for an `inBar` skin the bar window stays at the output's width (`wideWidth`)
+    from creation so expanding, contracting, and compact toggles never resize the Wayland
+    layer surface (zero swapchain reallocation or flash). Anchors stay one edge plus top
+    and bottom, and the width is set explicitly (`implicitWidth`); anchoring both left and
+    right instead would make the compositor size it, but the exclusive zone would then
+    apply to a full-width surface (inference, not tried). `exclusiveZone` stays the
+    thickness: windows never reflow (tested). The window stays transparent (`opaque: false`)
+    and draws its ground as a `thickness`-wide strip along the bar edge.
+  - **Input:** while collapsed (`exp.name === ""`), `PanelWindow.mask` (`Region`) covers
+    only the `thickness`-wide bar strip so pointer clicks, hover, and scroll outside the
+    strip pass straight through to windows underneath; while open, the mask covers the full
+    window so the click-outside catcher closes the panel. `keyboardFocus` changes at runtime,
+    None → Exclusive while open (API notes), and drops back to None while an external overlay
+    (`swaync`) holds its panel open on top of the blank host panel. Keys as in the popover.
   - **Layout** (`regions.mjs` `expand()`): the module's region keeps its size and is the
     panel's header row; `top`/`middle` hang down and push later regions; `bottom` grows
     upward and pushes earlier ones up; then the panel is clamped to [padding, length −
-    padding], so the header never leaves the output, and taller content scrolls.
+    padding], so the header never leaves the output, and taller content scrolls. Any
+    colliding other group is pushed out of the way as a block (offscreen if needed, honoring
+    `GroupFrame.topOverflow` headroom such as `brut`'s dock cargo strip) and glides back on
+    collapse; `ExpandedPanel` sits at `z: 2` above collapsed regions (`z: 0`).
   - **Content:** `PopoverCore` with the delegates of the look that would have drawn the
     popover (the skin's popover file, else debug's), laid out once at its final size and
     revealed by the panel's clip; nothing re-lays out per frame.
@@ -1044,6 +1049,17 @@ its own files, and drives everything through `actions` and their roles.
   that never answers → `error` "busctl did not answer within N ms"); without dbus-monitor,
   `detail.live` is false (the owner is read once, not followed). All three are checked
   headless.
+- **External `swaync` mirror (`notifications.external: "swaync"`):** used by the MangoWM
+  session config (`notifications.enabled: false, external: "swaync"`). `NotificationModel`
+  leaves `NotificationServer` inactive (never claiming `org.freedesktop.Notifications` or
+  writing `notifications.json`), subscribes via `Monitor` to `swaync-client -s` for live
+  `{count, dnd, visible, inhibited}`, bounds startup readiness with `serviceReadyMs`
+  (settling at `unavailable` if `swaync` is not answering), and sends `openPanel`/`closePanel`/
+  `dnd`/`clear` via bounded `Command` (`swaync-client -op/-cp/-dn/-df/-C -sw`). In `brut`, the
+  `05 // NTF` plate stays visible and expands into a blank `268×400` panel (`space.panel.externalHeight`);
+  once expanded (`exp.phase === "open"`), `Bar` triggers `openPanel` and releases `keyboardFocus`
+  so `swaync`'s `overlay` control center draws on top of the blank panel; `shell.qml` syncs
+  external opens/closes (`SUPER+N`, click-outside, Esc) both ways.
 - **Not supported yet:** clickable links (`body-hyperlinks`) and inline images
   (`body-images`), action icons, inline reply, sounds (`sound-file`, `sound-name`,
   `suppress-sound`), the `x`/`y` position and `category` hints, the progress `value` hint,
@@ -1630,6 +1646,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | QML `Timer` accuracy (Stage 10b) | **measured** (headless Sway) | A 500 ms single-shot Timer started from a signal fired after 469 ms of wall time: it runs on the animation clock, which can lag. The unlock-hold deadline and scene-stub's hold check `Date.now()` and wait out the remainder. |
 | Singleton and sibling types in `skins/brut` (Stage 10e) | **observed** (0.3.2, headless Sway) | A skin directory inside the scanned tree with its own `qmldir` (`singleton Tokens 1.0 Tokens.qml`): every view loaded by `Loader.setSource(url)` from it reads `Tokens` and uses sibling files (`Plate`, `BText`, …) as types, without an import. Contrast `presentation/debug/TrayDebug.qml`, whose sibling wasn't a type (that directory has no `qmldir`; *inference:* the qmldir is what makes the difference). qmllint needs `-i skins/brut/qmldir`. |
 | `surfaceFormat.opaque` (Stage 10e) | **verified** (0.3.2, `Quickshell/_Window/quickshell-window.qmltypes`: `QsSurfaceFormat { opaque }` on every window), **observed** headless | The bar's window was created opaque (its colour was the solid ground): when it widened for an in-bar expansion, "transparent" came out black over the whole output. *Inference:* Quickshell picks an opaque surface when the colour at creation is opaque. The bar now sets `opaque: false`, keeps its colour transparent and draws the ground as a strip; `seeThrough` reads a window under it through the whole open and close. |
+| `PanelWindow.mask` (`Region`) | **verified** (0.3.2, `Quickshell/quickshell-core.qmltypes`: `PendingRegion`), **observed** headless Sway | Bound dynamically to the `thickness`-wide strip while collapsed (`exp.name === ""`) and full `bar.width` while expanded, at both edges and both thicknesses (`96`/`56`). `maskClickThrough` and `inBarExpansion` verify pointer clicks beside the collapsed strip pass through to a window beneath before opening and after closing. |
 | `font.features` (Stage 10e) | **verified** (Qt 6.12.1, `/usr/lib/qt6/qml/QtQuick/plugins.qmltypes`) | `QQuickFontValueType` has `features: QVariantMap` (read `features`, write `setFeatures`). brut sets `{ "tnum": 1 }` from tokens for tabular figures. Not checked: that Plex's `tnum` changes the rendered advance widths (a screenshot comparison would). |
 | `FontLoader` (Stage 10e) | **verified** (same file: `QtQuick/FontLoader 6.0`, `source`, `name`, `status`) | brut loads its vendored Germania One by URL; `name` read "Germania One" once `Ready` (headless). |
 | Qt Quick Shapes (Stage 10e) | **verified** (`QtQuick/Shapes/plugins.qmltypes`: `preferredRendererType`, `CurveRenderer`; `QtQuick/PathSvg 6.0`) | brut's icons: SVG path data from tokens in a `ShapePath`, stroked in a token colour, scaled from a 16-unit box. The curve renderer antialiases without multisampling; no shader of the skin's. |

@@ -417,19 +417,27 @@ Stage 10c specifics:
   shellf, a fake contract): focus starts on the first button; Up/Down run the roles; Tab
   visits every button in order and scrolls; Shift+Tab; a list change puts focus on cancel;
   Esc asks the host to close. The 10a popover checks pass unchanged on the split.
-- **In-bar expansion** (`inBarExpansion`, `tests/skins/scene-stub-inbar`): a right click on
-  volume expands it in the bar (no popover surface); the bar's window widened once to 1280
-  while the progress was still 0; the usable area and a tiled window are unchanged; the panel
-  is 340 across from the module's top and network is pushed down by what it adds; the look's
-  surface is drawn and the shadow image is loaded and shown (pixels can't show a black shadow
-  on Sway's black); Up steps the volume (it has the keyboard); a click off it closes it and
-  the window under it gets nothing, the next click goes through; the cycle was exactly two
-  resizes, narrowing at progress 0, and every region is back. Power (bottom group) grows
-  upward to its own bottom, brightness moves up by what it adds, config stays; the panel
-  stays on the output; Esc closes. Volume then the tall network (90 long) while open: one
-  widen, one narrow for the whole visit. `appearance.motion` reduced: the geometry never
-  moves, it fades; none: no fade; both two resizes a cycle. The motion test includes
-  scene-stub-inbar (its volume open and close is in-bar): nothing renders at rest after.
+- **In-bar expansion** (`inBarExpansion`, `tests/skins/scene-stub-inbar`): clicks just outside
+  the collapsed bar strip pass through `PanelWindow.mask` to the window beneath; a right click
+  on volume expands it in the bar (no popover surface) with zero window resizes (`widthLog`
+  empty); the usable area and a tiled window are unchanged; the panel is 340 across from the
+  module's top and network is pushed down by what it adds; the look's surface is drawn and the
+  shadow image is loaded and shown; Up steps the volume (it has the keyboard); a click off it
+  closes it and the window under it gets nothing, then clicks beside the strip pass through
+  again; every region is back. Power (bottom group) grows upward to its own bottom,
+  brightness moves up by what it adds, config stays; the panel stays on the output; Esc
+  closes. Volume then the tall network (90 long) while open: zero resizes for the whole
+  visit. `appearance.motion` reduced: the geometry never moves, it fades; none: no fade; both
+  zero resizes.
+- **Mask click-through** (`maskClickThrough`): on `brut` at both `left` and `right` edges and
+  both `96` and `56` thicknesses, pointer clicks just beside the bar strip pass through to a
+  window beneath before opening and after collapsing, while clicks outside an open panel are
+  caught without leaking.
+- **External `swaync` bridge** (`swayncBridge`): with `notifications: { enabled: false,
+  external: "swaync" }` and a stub `swaync-client`, `brut`'s `05 // NTF` plate stays visible,
+  mirrors live count, opens a blank `268×400` panel before invoking `-op -sw`, collapses
+  without `-cp -sw` when `swaync` closes externally, expands automatically on external open,
+  and settles at `unavailable` when `swaync` does not answer.
 
 Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 10b):
 - **Plain and debug unchanged** (dev-only, `ONLY=windowsCompare BASE=<a tree of a09d11a>`):
@@ -458,10 +466,6 @@ Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 
   for the launcher only (reason in `skin.windows` and `windows.launcher`), polkit keeps the
   skin's; a card that compiles but can't be created (a required property no host gives) →
   plain's at run time, reason in the dump.
-- **Widening timeout** (`widenTimeout`): the harness's Sway is stopped (SIGSTOP) while a
-  module is asked to open, for 1 s: the module didn't open, the bar is back to narrow, the
-  notice is in the dump and the log; after Sway resumes the bar is at its own width with
-  nothing expanded; the next open succeeds and clears the notice.
 - **Group frame, shadow, right edge** (`shadowFramesEdge`, `scene-stub-inbar-light`): the
   bottom group's frame is around its regions (margin 3), under them, its colour in the gap
   between two; it follows an expanding bottom module (up with the pushed regions, around
@@ -504,7 +508,8 @@ Stage 10e specifics (brut's foundation, milestone 3):
 - **Headless `brutExpand`** (milestone 4): at both edges and both widths every module
   transforms in place: the panel starts at the module's plate inside its region, begins
   where the module is (no header row), the collapsed view has faded out (row 0, content 1)
-  and is back after the close; the panel is 268 wide, lifted 2 out and 3 up, with brut's
+  and is back after the close; the panel is 268 wide, flush at the bar padding (no offset,
+  and expanding `volume` does not clip `battery` above it), with brut's
   shadow (border 40), entirely on the output (the power menu at the bottom: 566–713 of
   720); no warnings. The level rows: focus on the slider, the content over the
   row, the dock frame still the bar's width. `appearance.motion: none`: the hand-over is
@@ -930,7 +935,11 @@ where a check needs one; config `"appearance": {"skin": "scene-stub-inbar"}`):
   leave it a few hours; attach the CSV. Columns: time, pid, uptime_s, pss_kb, rss_kb,
   rss_anon_kb, uss_kb, qt_sharers. A changed pid means the unit restarted.
 - **MangoWC** (once installed): the same list, plus several active tags on one output (the
-  workspace item shows every active one, `1+3`, since Stage 10e; nothing errors).
+  workspace item shows every active one, `1+3`, since Stage 10e; nothing errors); expand and
+  contract several modules (no bar flash); expand `volume` (flush with the dock edge, no
+  clipping of `battery` above it); click `05 // NTF` or press `SUPER+N` with `swaync` running
+  (the blank `268×400` panel expands smoothly and `swaync` draws cleanly on top of it, and
+  closing `swaync` collapses the bar panel).
 
 Later stages (listed now so they aren't forgotten):
 - Lock: **what happens if `qs` is killed while locked** on Hyprland.
