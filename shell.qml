@@ -27,6 +27,7 @@ ShellRoot {
     // Session actions and power-profile changes only log while this is on. The test
     // harness sets SHELLF_DRY_RUN=1 for every instance; the config can turn it on too.
     readonly property bool dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1" || cfg.dryRun
+    readonly property string stateDir: Quickshell.env("SHELLF_STATE_DIR") || `${Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"}/shellf`
 
     // The plain skin's data (presentation-side; no service behind it).
     // The active skin (appearance.skin and its fallback chain), once the config has been read.
@@ -181,7 +182,7 @@ ShellRoot {
         popupsMax: shell.cfg.notifications.popupsMax
         savedMax: shell.cfg.notifications.savedMax
         savedDays: shell.cfg.notifications.savedDays
-        stateDir: Quickshell.env("SHELLF_STATE_DIR") || `${Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"}/shellf`
+        stateDir: shell.stateDir
         processMs: shell.cfg.deadlines.processMs
     }
     NotificationsContract { id: notificationsC; input: notificationModel.value; cfg: shell.cfg.notifications; handler: notificationModel }
@@ -191,7 +192,7 @@ ShellRoot {
         id: wallpaperModel
         enabled: config.ready
         cfg: shell.cfg.wallpaper
-        stateDir: Quickshell.env("SHELLF_STATE_DIR") || `${Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"}/shellf`
+        stateDir: shell.stateDir
         processMs: shell.cfg.deadlines.processMs
     }
     WallpaperContract { id: wallpaperC; input: wallpaperModel.value; handler: wallpaperModel }
@@ -215,14 +216,15 @@ ShellRoot {
         holdMaxMs: shell.cfg.lock.transitionMaxMs
         focusName: compositor.value.focusedOutput || ""
     }
-    readonly property bool locked: lockC.detail.wantLocked
-    // Locking closes everything that holds the keyboard (popovers, the launcher).
-    onLockedChanged: {
-        if (!locked) return;
-        for (const i of bars.instances) i.bar.closePopover();
-        if (launcherC.state === "open") launcherC.invoke("close", {});
-        cheatsheetWindow.open = false;
+    function closeOverlays(except) {
+        if (except !== "popover") for (const i of bars.instances) i.bar.closePopover();
+        if (except !== "launcher" && launcherC.state === "open") launcherC.invoke("close", {});
+        if (except !== "cheatsheet") cheatsheetWindow.open = false;
     }
+
+    readonly property bool locked: lockC.detail.wantLocked
+    // Locking closes everything that holds the keyboard (popovers, launcher, cheat sheet).
+    onLockedChanged: if (locked) closeOverlays("")
 
     // The screen for the polkit dialog and notification popups: the focused output's bar
     // (Hyprland reports focus), else the first.
@@ -271,29 +273,17 @@ ShellRoot {
     }
     CheatsheetWindow {
         id: cheatsheetWindow
-        compositor: compositor.kind
+        compositorKind: compositor.kind
         scheme: themeModel.scheme
         screen: shell.focusScreen
     }
-    // The dialogs, the launcher and a popover or expanded module each take the keyboard
-    // (exclusive): only one is open at a time. A polkit request or a storage prompt wins over
-    // both (closes the popover or collapses the module, closes the launcher); the launcher
-    // closes popovers and collapses modules, and isn't opened during either dialog.
+    // The dialogs, the launcher, the cheat sheet and a popover or expanded module each take
+    // the keyboard (exclusive): only one is open at a time.
     readonly property bool dialogUp: polkitDialog.open || storageUnlock.open
-    onDialogUpChanged: {
-        if (!dialogUp) return;
-        for (const i of bars.instances) i.bar.closePopover();
-        if (launcherC.state === "open") launcherC.invoke("close", {});
-        cheatsheetWindow.open = false;
-    }
+    onDialogUpChanged: if (dialogUp) closeOverlays("")
     Connections {
         target: launcherC
-        function onStateChanged() {
-            if (launcherC.state === "open") {
-                for (const i of bars.instances) i.bar.closePopover();
-                cheatsheetWindow.open = false;
-            }
-        }
+        function onStateChanged() { if (launcherC.state === "open") shell.closeOverlays("launcher"); }
     }
 
     Variants {
@@ -457,8 +447,7 @@ ShellRoot {
         function cheatsheet(): string {
             if (cheatsheetWindow.open) { cheatsheetWindow.open = false; return "closed"; }
             if (shell.dialogUp || shell.locked) return "refused";
-            for (const i of bars.instances) i.bar.closePopover();
-            if (launcherC.state === "open") launcherC.invoke("close", {});
+            shell.closeOverlays("cheatsheet");
             cheatsheetWindow.open = true;
             return "open";
         }

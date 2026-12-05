@@ -65,15 +65,20 @@ export function imgArgv(path, cfg) {
     "--resize", cfg.resize, "--", path];
 }
 
+// Plain black fallback when the wallpapers folder has no images yet.
+export function clearArgv() {
+  return ["awww", "clear", "000000"];
+}
+
 // `awww query`, one line per output:
 //   ": eDP-1: 1920x1080, scale: 1, currently displaying: image: /path/to/x.jpg"
 //   ": HEADLESS-1: 1280x720, scale: 1, currently displaying: color: 000000"
-// → [{ output, image }] (image "" when it shows a colour). null when nothing parses.
+// → [{ output, image, color }] (image "" when it shows a colour). null when nothing parses.
 export function parseQuery(text) {
   const out = [];
   for (const line of String(text ?? "").split("\n")) {
     const m = line.match(/^:?\s*([^:\s][^:]*):\s.*currently displaying:\s*(image|color):\s*(.*)$/);
-    if (m) out.push({ output: m[1].trim(), image: m[2] === "image" ? m[3].trim() : "" });
+    if (m) out.push({ output: m[1].trim(), image: m[2] === "image" ? m[3].trim() : "", color: m[2] === "color" ? m[3].trim() : "" });
   }
   return out.length > 0 ? out : null;
 }
@@ -81,6 +86,12 @@ export function parseQuery(text) {
 // Every output already shows `path`: nothing to send (a shellf restart replays no transition).
 export function showing(outputs, path) {
   return Array.isArray(outputs) && outputs.length > 0 && outputs.every((o) => o.image === path);
+}
+
+// Every output already shows solid `color` (e.g. "000000" / "000000ff").
+export function showingColor(outputs, color) {
+  const want = String(color ?? "").toLowerCase();
+  return Array.isArray(outputs) && outputs.length > 0 && outputs.every((o) => o.image === "" && (o.color || "").toLowerCase().startsWith(want));
 }
 
 // The saved selection ($XDG_STATE_HOME/shellf/wallpaper.json).

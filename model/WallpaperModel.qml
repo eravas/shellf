@@ -99,14 +99,20 @@ Scope {
     property bool again: false   // asked while a command was in flight: run once it ends
     function settle() { if (again) { again = false; ensureShown(); } }
     function ensureShown() {
-        if (!enabled || !listed || !savedRead || currentPath === "") return;
+        if (!enabled || !listed || !savedRead) return;
         if (query.busy || img.busy) { again = true; return; }
         const want = currentPath;
         query.run(["awww", "query"], r => {
             if (r.code === 0 && !r.timedOut) {
                 root.daemon = "up";
                 root.tries = 0;
-                if (!W.showing(W.parseQuery(r.out), want) && want === root.currentPath) root.show(want);
+                const parsed = W.parseQuery(r.out);
+                if (want === "") {
+                    if (!W.showingColor(parsed, "000000") && root.currentPath === "") root.showClear();
+                    else root.settle();
+                    return;
+                }
+                if (!W.showing(parsed, want) && want === root.currentPath) root.show(want);
                 else root.settle();
                 return;
             }
@@ -117,14 +123,21 @@ Scope {
                 return;
             }
             root.daemon = why;
-            console.warn(`shellf wallpaper: ${why}`);
+            if (want !== "") console.warn(`shellf wallpaper: ${why}`);
+            else console.info(`shellf wallpaper: ${why}`);
             root.settle();
         });
     }
     Timer { id: retry; interval: 2000; onTriggered: root.ensureShown() }
 
     function show(path) {
-        img.run(W.imgArgv(path, root.cfg), r => {
+        runAwww(W.imgArgv(path, root.cfg));
+    }
+    function showClear() {
+        runAwww(W.clearArgv());
+    }
+    function runAwww(argv) {
+        img.run(argv, r => {
             if (r.code === 0 && !r.timedOut) root.lastError = "";
             else {
                 const why = W.describeFailure(r);

@@ -430,33 +430,12 @@ PanelWindow {
         });
     }
 
-    // A click outside the open popover closes it and goes no further. While a popover is
-    // open, a transparent surface covers this screen under it: layer Top, below the
-    // popover's Overlay (notification popups and the polkit dialog are Overlay too, so they
-    // stay clickable). It takes the press, so the window underneath never sees it. It
-    // exists only while a popover is open. Other screens are not covered.
-    LazyLoader {
+    // A click outside the open popover closes it and goes no further (top-layer catcher).
+    DismissSurface {
         active: bar.popoverName !== "" && !bar.inBarFor(bar.popoverName)
-        PanelWindow {
-            FrameProbe { name: "dismiss" }   // frames rendered, for the idle test (FrameMeter)
-            screen: bar.screen
-            anchors {
-                left: true
-                right: true
-                top: true
-                bottom: true
-            }
-            exclusionMode: ExclusionMode.Ignore
-            color: "transparent"
-            WlrLayershell.namespace: "shellf-dismiss"
-            WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.AllButtons
-                onPressed: bar.closePopover()
-            }
-        }
+        screen: bar.screen
+        probeName: "dismiss"
+        onDismissed: bar.closePopover()
     }
 
     // `skin` needs a usable skin; without one it is debug (debug stays the fallback).

@@ -45,28 +45,11 @@ Scope {
         readonly property var detail: root.contract.detail
     }
 
-    LazyLoader {
+    DismissSurface {
         active: root.open
-        PanelWindow {
-            FrameProbe { name: "launcher-dismiss" }   // frames rendered, for the idle test (FrameMeter)
-            screen: root.screen
-            anchors {
-                left: true
-                right: true
-                top: true
-                bottom: true
-            }
-            exclusionMode: ExclusionMode.Ignore
-            color: "transparent"
-            WlrLayershell.namespace: "shellf-dismiss"
-            WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.AllButtons
-                onPressed: root.contract.invoke("close", {})
-            }
-        }
+        screen: root.screen
+        probeName: "launcher-dismiss"
+        onDismissed: root.contract.invoke("close", {})
     }
     LazyLoader {
         active: root.open

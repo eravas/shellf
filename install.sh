@@ -188,7 +188,7 @@ do_stow() {
     if [ -d "$wp" ]; then inplace "wallpapers folder $wp ($(find "$wp" -maxdepth 1 -type f | wc -l) files)"
     else act "create the wallpapers folder $wp" mkdir -p -- "$wp" && record dir "$wp"; fi
     if [ ! -d "$wp" ] || [ -z "$(ls -A -- "$wp" 2>/dev/null)" ]; then
-        note "no wallpapers yet: put images in $wp (the first by name is shown; the bar's wallpaper item switches)"
+        note "no wallpapers yet: put images in $wp (plain black fallback is shown in the meantime; the first by name is used automatically, and the bar's wallpaper item switches)"
     fi
 }
 
@@ -315,5 +315,14 @@ if [ ${#todo[@]} -gt 0 ]; then
     printf '  - %s\n' "${todo[@]}"
 else say "nothing to do"; fi
 [ ${#notes[@]} -gt 0 ] && { say "notes:"; printf '  - %s\n' "${notes[@]}"; }
+if [ "$MODE" = install ]; then
+    wp_dir=${XDG_CONFIG_HOME:-$HOME/.config}/shellf/wallpapers
+    say "next steps:"
+    if [ ! -d "$wp_dir" ] || [ -z "$(ls -A -- "$wp_dir" 2>/dev/null)" ]; then
+        say "  - wallpapers (asset needed): drop images into $wp_dir (plain black fallback is shown until then)"
+    fi
+    say "  - optional config: edit ~/.config/shellf/config.json (all keys: /usr/share/doc/shellf/config.md)"
+    say "  - activation: log out and back in to start the newly enabled user units (or reboot for ly)"
+fi
 [ $APPLY = 1 ] || say "(dry run: nothing changed)"
 exit 0

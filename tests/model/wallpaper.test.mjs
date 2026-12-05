@@ -38,11 +38,14 @@ test("imgArgv: transition, seconds, resize, and -- before the path", () => {
     ["awww", "img", "--transition-type", "fade", "--transition-duration", "1.5", "--resize", "crop", "--", "/w/-odd.png"]);
 });
 
-test("parseQuery and showing: what each output displays (awww 0.12.1's format)", () => {
+test("parseQuery, showing, clearArgv and showingColor: what each output displays (awww 0.12.1's format)", () => {
   const q = ": eDP-1: 1920x1080, scale: 1, currently displaying: image: /w/a.png\n: HDMI-A-1: 2560x1440, scale: 1, currently displaying: color: 000000\n";
-  assert.deepEqual(W.parseQuery(q), [{ output: "eDP-1", image: "/w/a.png" }, { output: "HDMI-A-1", image: "" }]);
+  assert.deepEqual(W.parseQuery(q), [{ output: "eDP-1", image: "/w/a.png", color: "" }, { output: "HDMI-A-1", image: "", color: "000000" }]);
   assert.equal(W.showing(W.parseQuery(q), "/w/a.png"), false);
   assert.equal(W.showing(W.parseQuery(": eDP-1: 1920x1080, scale: 1, currently displaying: image: /w/a.png"), "/w/a.png"), true);
+  assert.equal(W.showingColor(W.parseQuery(": eDP-1: 1920x1080, scale: 1, currently displaying: color: 000000"), "000000"), true);
+  assert.equal(W.showingColor(W.parseQuery(q), "000000"), false);
+  assert.deepEqual(W.clearArgv(), ["awww", "clear", "000000"]);
   assert.equal(W.parseQuery(""), null);
   assert.equal(W.showing(null, "/w/a.png"), false);
 });

@@ -136,3 +136,14 @@ test("rounded radii follow the element radii and borders they sit in", () => {
   assert.equal(r.smallInner, Math.max(0, raw.radius.small - raw.border.row));
   assert.equal(r.plateOuter, raw.radius.plate);
 });
+
+test("popoverLines formats component detail rows cleanly", async () => {
+  const { linesFor } = await import("../../skins/brut/popoverLines.mjs");
+  assert.deepEqual(linesFor(null), []);
+  assert.deepEqual(linesFor({ name: "wallpaper", state: "empty", label: "no wallpapers", detail: { dir: "/w" } }),
+    [["", "no wallpapers in /w"]]);
+  assert.deepEqual(linesFor({ name: "layout", state: "ok", label: "dwindle", detail: { layout: "dwindle" } }),
+    [["ACTIVE", "dwindle"]]);
+  assert.deepEqual(linesFor({ name: "battery", state: "discharging", label: "80%", detail: { upowerState: "Discharging", percent: 80, onAC: false, timeText: "2h", chargeLimit: 90, profile: "balanced" } }),
+    [["STATE", "Discharging"], ["LEVEL", "80%"], ["TO EMPTY", "2h"], ["LIMIT", "90%"], ["PROFILE", "balanced"]]);
+});

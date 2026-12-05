@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../presentation/common"
 import "calendar.mjs" as Cal
+import "popoverLines.mjs" as PL
 
 // brut's expanded modules (Stage 10e milestone 4): the look PopoverCore draws in the bar
 // (in-bar expansion) or on a popover surface. Behaviour stays in the host: keys, focus,
@@ -142,7 +143,7 @@ PopoverBehavior {
                 colors: body.p
             }
             Repeater {   // detail lines: battery, network, Bluetooth, notifications, the rest
-                model: body.n === "clock" || control.visible ? [] : body.lines()
+                model: body.n === "clock" || control.visible ? [] : PL.linesFor(body.c)
                 Row {
                     id: line
                     required property var modelData
@@ -162,63 +163,6 @@ PopoverBehavior {
                         text: line.modelData[1]
                     }
                 }
-            }
-            function lines() {
-                const d = body.d, c = body.c;
-                const out = [];
-                const add = (k, v) => { if (v !== undefined && v !== null && v !== "") out.push([k, String(v)]); };
-                if (!c) return out;
-                if (d.error) add("ERROR", d.error);
-                if (body.n === "battery") {
-                    add("STATE", d.upowerState);
-                    add("LEVEL", typeof d.percent === "number" ? `${d.percent}%` : "");
-                    add(d.onAC ? "TO FULL" : "TO EMPTY", d.timeText);
-                    add("LIMIT", typeof d.chargeLimit === "number" ? `${d.chargeLimit}%` : "");
-                    add("PROFILE", d.profile);
-                    if (d.profileError) add("PROFILE", d.profileError);
-                } else if (body.n === "network") {
-                    add("LINK", d.kind === "wifi" ? d.ssid : d.kind === "ethernet" ? d.interface : c.state);
-                    add("SIGNAL", d.kind === "wifi" && typeof d.signal === "number" ? `${d.signal}%` : "");
-                    add("DEVICE", d.interface);
-                    add("STATUS", d.connectivity);
-                    if (d.lastError) add("LAST", d.lastError);
-                } else if (body.n === "bluetooth") {
-                    add("ADAPTER", d.adapterState);
-                    add("DEVICES", (d.devices ?? []).length > 0 ? `${(d.devices ?? []).filter(x => x.connected).length} of ${(d.devices ?? []).length} connected` : "none paired");
-                    if (d.lastError) add("LAST", d.lastError);
-                } else if (body.n === "notifications") {
-                    add("COUNT", c.state === "off" ? "" : String(d.count ?? 0));
-                    add("POPUPS", d.dnd ? "do not disturb" : "");
-                    if (c.state === "off") add("", `shellf isn't the notification service${d.owner ? ` (${d.owner} is)` : ""}`);
-                    if (d.storeError) add("SAVED", d.storeError);
-                } else if (body.n === "storage") {
-                    if ((d.count ?? 0) === 0) add("", c.state === "empty" ? "no removable storage" : c.label);
-                    if (d.lastError) add("LAST", d.lastError);
-                } else if (body.n === "config") {
-                    add("FILE", d.path);
-                    for (const k of d.keyErrors ?? []) add("KEY", typeof k === "string" ? k : JSON.stringify(k));
-                    for (const x of d.notices ?? []) add(x.key ? x.key.toUpperCase() : "NOTE", x.message);
-                } else if (body.n === "workspace") {
-                    if (c.state !== "ok") add("STATE", c.label);
-                } else if (body.n === "tray") {
-                    if (c.state !== "ok") add("STATE", c.label);
-                    else if ((d.items ?? []).some(i => i.status === "needsAttention")) add("", "an item asks for attention");
-                } else if (body.n === "power") {
-                    if (d.pending) add("CONFIRM", `${d.pending}: cancel or confirm`);
-                    if (d.dryRun) add("", "dry run: nothing is done");
-                } else if (body.n === "wallpaper") {
-                    if (c.state === "empty") add("", `no wallpapers in ${d.dir}`);
-                    else if (c.state === "ok") add("FOLDER", d.dir);
-                    if (d.lastError) add("LAST", d.lastError);
-                } else if (body.n === "layout") {
-                    if (c.state === "ok") add("ACTIVE", d.layout);
-                    else add("STATE", c.label);
-                    if (d.lastError) add("LAST", d.lastError);
-                } else {
-                    add("STATE", c.state);
-                    if (c.label !== c.state) add("NOW", c.label);
-                }
-                return out;
             }
         }
     }

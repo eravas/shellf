@@ -1,11 +1,11 @@
 # Architecture
 
-Status: **Stage 5** (branch `stage-5-services`): Stages 1–4 (status, controls, network and
-Bluetooth, the plain skin) plus the session services the shell owns: a **notification
-server** (popups, history, do-not-disturb) and a **polkit agent** (off by default since
-Stage 5x: an external agent is the session's during development), each with plain and debug
-presentations. Popovers close on a click outside them. shellf is the daily shell
-(docs/cutover.md); the mako → shellf handover is there too.
+Status: **brut default skin, awww wallpaper switcher, theme toggle, keybind cheat sheet**:
+all core status items, controls, network/Bluetooth, notification server, polkit agent (off by
+default), launcher, removable storage, session lock, wallpaper switcher (`awww`, plain black
+fallback when empty), runtime light/dark theme toggle (syncs `gsettings` `color-scheme`), and
+keybind cheat sheet (`SUPER + /`). Hyprland (Lua) is the primary compositor; MangoWC has
+aligned keybinds and ext-workspace support.
 
 ## Layers
 ```
@@ -15,7 +15,7 @@ model/        state machines, bounded waits, no visual types
    │  plain values
 contract/     per component: level, state, label, detail, actions (pure derive())
    │  Contract objects only
-presentation/ debug/ (plain text, always present) and real/ (later)
+presentation/ debug/ (plain text, always present), plain/, and skins/ (brut is default)
 ```
 Rules:
 - `presentation/` imports nothing from `Quickshell.Services.*`, `Quickshell.Networking`,
@@ -57,6 +57,8 @@ model/
   faillock.mjs                pure: faillock.conf and `faillock --user` output → attempts left, lockout end
   udisks.mjs                  pure: managed objects → removable volumes; error text → reason
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
+  WallpaperModel.qml          awww wallpaper switcher (FolderListModel, awww query/img/clear)
+  ThemeModel.qml              light/dark scheme toggle + gsettings org.gnome.desktop.interface color-scheme
   LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
   apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
   lib/desktop-keys.sh         reads the three keys DesktopEntries doesn't expose (bounded)
@@ -122,8 +124,9 @@ presentation/
                               URL (plain: LockPlain) or debug/LockDebug per screen; the unlock hold
   LauncherWindow.qml          the launcher's host while open (keys, query field, selection) and its outside-click catcher
   NotificationPopups.qml      the popups' host at the bar's edge: stack, placement, every click; the view is one card
+  DismissSurface.qml          shared top-layer outside-click catcher (popovers, launcher, cheat sheet)
+  CheatsheetWindow.qml        SUPER+/ keybind cheat sheet overlay (LazyLoader, keybinds.mjs)
   modes.mjs                   pure: a component's presentation mode (as Bar.modeFor)
-  real/                       empty until visuals are in scope
 skins/plain/
   skin.json layout.json       the manifest (its QML is presentation/plain) and today's bar order
   tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
@@ -1306,10 +1309,8 @@ activate(output, slot) → "" | error       // Compositor.activate routes to the
 
 ## Config file
 One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
-- **Plain JSON only.** JSON can't hold comments, and **JSONC is not supported**: both
-  Qt's `QJsonDocument` and JS `JSON.parse` reject `//` and `/* */`. A file with a comment is
-  a parse error (below). JSONC would need our own comment stripper in `parse.mjs`; that's
-  a later option if wanted.
+- **JSON with `//` comments.** `config/parse.mjs` strips `//` line comments before
+  `JSON.parse`, matching `dist/config.example.json` and `session/config/shellf/config.json`.
 - **Reading:** `FileView { watchChanges: true; onFileChanged: reload() }`, and its `text()`
   goes to `config/parse.mjs`, which uses `JSON.parse`. We don't use `JsonAdapter`: on a
   parse failure it only logs a warning and keeps its old values, with no signal QML can

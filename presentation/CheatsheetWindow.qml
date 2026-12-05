@@ -11,7 +11,7 @@ import "keybinds.mjs" as KB
 Scope {
     id: root
     property bool open: false
-    property string compositor: "auto"
+    property string compositorKind: "auto"
     property string scheme: "light"
     property var screen: null
 
@@ -26,23 +26,11 @@ Scope {
     readonly property color keyBg: dark ? "#25221F" : "#EAEAE7"
     readonly property color divider: dark ? "#332F2B" : "#C6C5C0"
 
-    LazyLoader {
+    DismissSurface {
         active: root.open
-        PanelWindow {
-            FrameProbe { name: "cheatsheet-dismiss" }
-            screen: root.screen
-            anchors { left: true; right: true; top: true; bottom: true }
-            exclusionMode: ExclusionMode.Ignore
-            color: "transparent"
-            WlrLayershell.namespace: "shellf-dismiss"
-            WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.AllButtons
-                onPressed: root.open = false
-            }
-        }
+        screen: root.screen
+        probeName: "cheatsheet-dismiss"
+        onDismissed: root.open = false
     }
 
     LazyLoader {
@@ -51,8 +39,9 @@ Scope {
             id: win
             FrameProbe { name: "cheatsheet" }
             screen: root.screen
+            readonly property int maxH: screen && screen.height > 0 ? screen.height - 64 : 700
             implicitWidth: 740
-            implicitHeight: Math.min(content.implicitHeight + 2, screen ? screen.height - 64 : 700)
+            implicitHeight: Math.min(36 + bindGrid.implicitHeight + 4, maxH)
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
             WlrLayershell.namespace: "shellf-cheatsheet"
@@ -77,42 +66,48 @@ Scope {
                 color: root.bg
                 border.width: 2
                 border.color: root.borderCol
+                clip: true
 
-                Column {
-                    id: content
-                    anchors { left: parent.left; right: parent.right; top: parent.top }
-
-                    Rectangle {
-                        width: parent.width
-                        height: 36
-                        color: root.headerBg
-                        Row {
-                            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                            spacing: 10
-                            Text {
-                                text: "KEYBINDS"
-                                color: root.accent
-                                font.family: "IBM Plex Mono"
-                                font.pixelSize: 13
-                                font.weight: Font.Bold
-                            }
-                            Text {
-                                text: root.compositor === "ext-workspace" ? "MANGOWC" : root.compositor === "hyprland" ? "HYPRLAND" : "SHELLF"
-                                color: root.headerInk
-                                font.family: "IBM Plex Mono"
-                                font.pixelSize: 12
-                            }
+                Rectangle {
+                    id: headerBar
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 2 }
+                    height: 36
+                    color: root.headerBg
+                    Row {
+                        anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                        spacing: 10
+                        Text {
+                            text: "KEYBINDS"
+                            color: root.accent
+                            font.family: "IBM Plex Mono"
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
                         }
                         Text {
-                            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                            text: "ESC / CLICK OUTSIDE TO CLOSE"
-                            color: root.subInk
+                            text: root.compositorKind === "ext-workspace" ? "MANGOWC" : root.compositorKind === "hyprland" ? "HYPRLAND" : "SHELLF"
+                            color: root.headerInk
                             font.family: "IBM Plex Mono"
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                         }
                     }
+                    Text {
+                        anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                        text: "ESC / CLICK OUTSIDE TO CLOSE"
+                        color: root.subInk
+                        font.family: "IBM Plex Mono"
+                        font.pixelSize: 10
+                    }
+                }
+
+                Flickable {
+                    anchors { left: parent.left; right: parent.right; top: headerBar.bottom; bottom: parent.bottom; margins: 2 }
+                    contentWidth: width
+                    contentHeight: bindGrid.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
 
                     Grid {
+                        id: bindGrid
                         width: parent.width
                         padding: 14
                         columns: 2
@@ -121,11 +116,11 @@ Scope {
                         readonly property real colW: Math.floor((width - 28 - columnSpacing) / 2)
 
                         Repeater {
-                            model: KB.sectionsFor(root.compositor)
+                            model: KB.sectionsFor(root.compositorKind)
                             Column {
                                 id: sec
                                 required property var modelData
-                                width: parent.colW
+                                width: bindGrid.colW
                                 spacing: 6
 
                                 Text {

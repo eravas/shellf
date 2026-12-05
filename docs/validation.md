@@ -716,7 +716,7 @@ Stage 2 (after the cutover; docs/cutover.md has the commands):
 - **Notifications:** `notify-send test` shows a mako popup (until the Stage 5 handover).
 - **Launcher:** SUPER+R and SUPER+SPACE open fuzzel. SUPER+SHIFT+Q opens the power menu;
   Esc closes it, `lock` locks (don't try reboot/poweroff unless you mean it).
-- **Wallpaper:** after login, hyprpaper shows `~/wallpapers/wallpaper_forest_1.jpg`.
+- **Wallpaper:** after login, `awww.service` restores the last wallpaper (or plain black until images are placed in `~/.config/shellf/wallpapers`).
 - **Readability:** the debug bar is legible from your normal seat.
 - `UseQApplication` memory cost: measured on the Inspiron, +2.2 MB RSS (architecture,
   API notes). Tier C judges it.
@@ -882,7 +882,7 @@ Stage 10b (skin API; dev instances as above, plus `SHELLF_SKIN_DIRS=~/src/shellf
 - **Compact on Hyprland:** with scene-stub (`"appearance": {"skin": "scene-stub"}` in the dev
   instance's own config), `qs ipc --pid <pid> call shellf bar toggle`: tiled windows reflow to
   the 24 px zone and back to 48; nothing else on screen moves.
-- **Background on Hyprland:** with scene-stub, the dev instance's flat blue covers hyprpaper's
+- **Background on Hyprland:** with scene-stub, the dev instance's flat blue covers `awww`'s
   wallpaper and sits under every window (both are Background-layer surfaces: which one is on
   top between them is the compositor's order, unverified). Quit the dev instance: the
   wallpaper is back. With plain: no `shellf-background` in `hyprctl -j layers`.

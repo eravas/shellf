@@ -21,11 +21,11 @@ notes are in `docs/` (requirements, architecture, validation).
 - A compositor that starts `graphical-session.target` and imports `WAYLAND_DISPLAY` into the
   systemd user manager (Hyprland's `start-hyprland` does).
 - Optional, each for one feature: hyprland (hyprctl), pipewire + wireplumber (volume),
-  brightnessctl, NetworkManager, bluez + bluez-utils, upower, power-profiles-daemon, udisks2 +
-  glib2 (removable storage), polkit, swaylock (the lock fallback: keep it installed),
-  xdg-utils, kitty (terminal), fuzzel (external launcher), pavucontrol, blueman,
-  adwaita-icon-theme (icons). The PKGBUILD lists them with reasons; a missing one turns its
-  feature off and says so.
+  brightnessctl, awww (wallpaper switcher), NetworkManager, bluez + bluez-utils, upower,
+  power-profiles-daemon, udisks2 + glib2 (removable storage, gsettings dark/light sync),
+  polkit, swaylock (the lock fallback: keep it installed), xdg-utils, kitty (terminal),
+  fuzzel (external launcher), pavucontrol, blueman, adwaita-icon-theme (icons). The PKGBUILD
+  lists them with reasons; a missing one turns its feature off and says so.
 - Around it: an idle daemon to call the lock (swayidle or hypridle) and a polkit agent
   (hyprpolkitagent). `docs/install.md` lists what a session must provide.
 
@@ -54,6 +54,8 @@ Then, in your compositor's config (Hyprland Lua shown; MangoWC: see its checklis
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf launcher || fuzzel"))
 -- The notification history.
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("shellf ipc call shellf popover notifications ''"))
+-- The keybind cheat sheet.
+hl.bind(mainMod .. " + SLASH", hl.dsp.exec_cmd("shellf ipc call shellf cheatsheet"))
 -- Lock through logind, so this, idle and lid close all use the idle daemon's lock command.
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("loginctl lock-session"))
 -- If the lock client dies, a new one (shellf restarted, or swaylock) may take the lock over.

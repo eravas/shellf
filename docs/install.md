@@ -138,7 +138,9 @@ What a session must provide for it:
 - The services for whichever items you want (the optdepends above). The rest show as
   unavailable.
 
-The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark). Its
+The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark, or toggle
+at runtime from the bottom dock button, which also syncs `gsettings` system color-scheme). Its
 fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and Germania One, shipped with shellf.
 `"appearance": {"skin": "plain"}` keeps the earlier look. Neither draws the desktop
-background: that stays with the wallpaper program (hyprpaper in this session).
+background: that stays with `awww` (`awww.service`, controlled by shellf's wallpaper switcher
+reading `~/.config/shellf/wallpapers`, falling back to a plain black background when empty).
