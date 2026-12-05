@@ -1,4 +1,7 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import "signal.mjs" as Sig
 
 // One dock row (CARGO 06 SYS): battery, volume, microphone, brightness, network, Bluetooth.
 // Drawn inside the dock monolith (GroupFrame.qml draws the plate, strip and dividers).
@@ -36,13 +39,19 @@ Item {
 
     readonly property string look: st === "error" ? "error" : st === "unavailable" ? "unavailable"
         : d.muted === true ? "muted" : ["off", "radioOff", "blocked", "offline"].includes(st) ? "off" : "on"
-    readonly property real level: typeof d.percent === "number" ? d.percent : (name === "network" && typeof d.signal === "number" && d.kind === "wifi" ? d.signal : -1)
+    // Wi-Fi: the signal in steps only (the owner's rule): four dots and the fill in quarters,
+    // so the row changes only when a step does; the percentage is in the expanded panel.
+    readonly property bool wifi: name === "network" && d.kind === "wifi" && typeof d.signal === "number"
+    readonly property int steps: sp ? sp.signalSteps : 1
+    readonly property int signal: wifi ? Sig.signalStep(d.signal, steps) : 0
+    readonly property bool dots: wifi && look === "on"
+    readonly property real level: typeof d.percent === "number" ? d.percent : wifi ? signal * 100 / steps : -1   // token-lint: allow (steps to percent)
     readonly property string value: {
         if (look === "error") return w.error;
         if (look === "unavailable") return w.unavailable;
         if (look === "muted") return w.muted;
         if (look === "off") return w.off;
-        if (name === "network") return d.kind === "wifi" && typeof d.signal === "number" ? `${d.signal}${w.percent}` : d.kind === "ethernet" ? w.wired : contract.label;
+        if (name === "network") return wifi ? "" : d.kind === "ethernet" ? w.wired : contract.label;
         if (name === "bluetooth") return st === "connected" ? String((d.devices ?? []).filter(x => x.connected).length) : w.on;
         return root.level >= 0 ? `${Math.round(root.level)}${w.percent}` : contract.label;
     }
@@ -99,8 +108,8 @@ Item {
             readonly property bool tagged: root.tagLook !== ""
             readonly property real px: tagged && root.sp ? root.sp.tagPadX : 0
             readonly property real py: tagged && root.sp ? root.sp.tagPadY : 0
-            width: txt.implicitWidth + px + px
-            height: txt.implicitHeight + py + py
+            width: (root.dots ? dotRow.implicitWidth : txt.implicitWidth) + px + px
+            height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
             x: root.compact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? Tokens.pick(root.sp.padRight, root.compact) : 0)   // token-lint: allow (centred)
             y: root.compact ? ic.y + ic.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
             radius: Tokens.ok ? Tokens.t.radius.small : 0
@@ -109,8 +118,25 @@ Item {
                 : root.tagLook === "critical" ? root.c.critical : root.tagLook === "error" ? root.c.errorTag : root.c.mutedTag
             border.width: tagged && (root.tagLook === "critical" || root.tagLook === "muted") && Tokens.ok ? Tokens.t.border.tag : 0
             border.color: !root.c ? "transparent" : root.tagLook === "critical" ? root.c.criticalBorder : root.c.mutedTagBorder
+            Row {   // Wi-Fi: the signal's steps, filled from the left
+                id: dotRow
+                visible: root.dots
+                anchors.centerIn: parent
+                spacing: root.sp ? root.sp.dotGap : 0
+                Repeater {
+                    model: root.dots ? root.steps : 0
+                    Rectangle {
+                        required property int index
+                        width: root.sp ? root.sp.dot : 0
+                        height: width
+                        radius: Tokens.ok ? Tokens.t.radius.small : 0
+                        color: !root.c ? "transparent" : index < root.signal ? root.ink : root.c.dockOffInk
+                    }
+                }
+            }
             BText {
                 id: txt
+                visible: !root.dots
                 anchors.centerIn: parent
                 readonly property bool word: root.look !== "on"
                 role: word ? "mono" : "ui"
