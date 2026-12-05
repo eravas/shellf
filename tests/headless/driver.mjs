@@ -1990,6 +1990,9 @@ async function lockScreen() {
   check("lock: a clean quit while locked → still locked", near(px("lock-8-quit"), [255, 0, 0]) && /destroyed without unlocking/.test(l2.logText));
   // A live reload while locked (a copy of the repo, so the working tree isn't touched).
   const copy = join(OUT, "repo-copy");
+  // lockScreen runs twice in a full run (plain, then brut in brutSurfaces): start clean, or
+  // cp copies into the old copy, over git's read-only objects.
+  rmSync(copy, { recursive: true, force: true });
   sh("cp", ["-r", REPO, copy]);
   const l3 = new Shell("lock-reload", cfg, env(), null, copy);
   r = await l3.until((d) => st(d) === "locked", 8000);
@@ -2585,7 +2588,10 @@ async function frameEqualUpdate() {
   for (const withStick of [false, true]) for (const look of (process.env.FRAME_LOOKS ?? "skin,debug").split(",")) {
     // Second pass (Stage 10d): a stick shown on the bar, so the storage view's cells are there.
     if (withStick) fake("add sdq stick KEEP");
-    const s = new Shell(`frames-equal-${look}`, SKINCFG("plain", { presentation: { default: look } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1" });
+    // No host system bus (Stage 10e, as motionPolicy): the real battery and Wi-Fi change and
+    // repaint on their own (seen: 3 repaints in the 4.5 s control); storage is the fake
+    // UDisks2 on its own bus (SHELLF_STORAGE_BUS), unaffected.
+    const s = new Shell(`frames-equal-${look}`, SKINCFG("plain", { presentation: { default: look } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-frames-bus" });
     await s.until((d) => d.storage.state !== "loading" && d.volume.state === "ok" && (!withStick || (d.storage.detail.volumes ?? []).length === 1), 8000);
     await sleep(4000);
     const bar = () => (s.dump().frames ?? {}).bar ?? 0;
