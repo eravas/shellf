@@ -16,7 +16,7 @@ Item {
     readonly property var items: contract.detail.items ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && items.length === 0
-    readonly property real preferredLength: plate.implicitHeight
+    readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
     visible: !hidden
     readonly property var sp: Tokens.ok ? Tokens.t.space.tray : null

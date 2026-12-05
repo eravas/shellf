@@ -17,7 +17,7 @@ Item {
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
-    readonly property real preferredLength: plate.implicitHeight
+    readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
     visible: !hidden
     readonly property var sp: Tokens.ok ? Tokens.t.space.notifications : null
@@ -37,10 +37,12 @@ Item {
         Item {
             width: parent.width
             height: root.sp ? root.sp.height : 0
-            Tile {
+            RoundTile {   // under the strip only the bottom corner rounds; in compact (no strip) both
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
                 pattern: root.contract.state === "error" ? "error" : "notice"
+                radius: "plate"
+                compact: root.compact
+                bottomOnly: !root.compact
             }
             Row {
                 visible: !root.compact
@@ -50,9 +52,12 @@ Item {
                 BText { role: "ui"; size: "word"; color: root.c ? root.c.ink : "transparent"; text: root.w.notifications ?? "" }
             }
             Rectangle {
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: root.compact ? 0 : (root.sp ? root.sp.padRight : 0) }
-                anchors.horizontalCenter: root.compact ? parent.horizontalCenter : undefined
-                width: count.implicitWidth + (root.sp ? root.sp.countPadX * 2 : 0)   // token-lint: allow (both sides)
+                // 96: on the right. Compact: centred in the space right of the edge, never over it.
+                readonly property real edgeW: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
+                anchors { verticalCenter: parent.verticalCenter
+                    right: root.compact ? undefined : parent.right; rightMargin: root.sp ? root.sp.padRight : 0
+                    horizontalCenter: root.compact ? parent.horizontalCenter : undefined; horizontalCenterOffset: edgeW / 2 }   // token-lint: allow (half the edge)
+                width: Math.min(count.implicitWidth + (root.sp ? root.sp.countPadX * 2 : 0), parent.width - edgeW - edgeW)   // token-lint: allow (both sides)
                 height: count.implicitHeight + (root.sp ? root.sp.countPadY * 2 : 0)   // token-lint: allow (both sides)
                 radius: Tokens.ok ? Tokens.t.radius.small : 0
                 color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.contract.state === "off" ? root.c.plateRecess : root.c.count

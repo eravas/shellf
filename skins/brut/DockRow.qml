@@ -88,14 +88,26 @@ Item {
             color: root.c ? root.c.levelFill : "transparent"
             opacity: Tokens.ok ? Tokens.t.fill.subtle : 0
         }
-        Tile { visible: root.look === "muted"; anchors.fill: parent; pattern: "muted" }
-        Dashed { visible: root.look === "unavailable"; anchors.fill: parent; pattern: "unavailableDash" }
+        RoundTile { visible: root.look === "muted"; anchors.fill: parent; kind: "fill"; pattern: "muted"; radius: "small" }
+        RoundTile { visible: root.look === "unavailable"; anchors.fill: parent; kind: "dash"; pattern: "unavailableDash"; radius: "small" }
         Item {   // the level edge
             visible: root.tagLook !== "" || root.look === "muted"
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
             width: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
-            Tile { visible: root.look !== "muted"; anchors.fill: parent; pattern: root.tagLook === "muted" ? "" : root.tagLook }
-            Rectangle { visible: root.look === "muted"; anchors.fill: parent; color: root.c ? root.c.rowMutedEdge : "transparent" }
+            RoundTile {
+                visible: root.look !== "muted"
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                pattern: root.tagLook === "muted" ? "" : root.tagLook
+                radius: "small"
+                compact: root.compact
+            }
+            Rectangle {   // muted: a plain edge, its left corners the row's
+                visible: root.look === "muted"
+                anchors.fill: parent
+                topLeftRadius: Tokens.ok ? Tokens.t.radius.small : 0
+                bottomLeftRadius: topLeftRadius
+                color: root.c ? root.c.rowMutedEdge : "transparent"
+            }
             Rectangle {
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                 width: Tokens.ok ? Tokens.t.border.row : 0
@@ -148,7 +160,7 @@ Item {
                 anchors.centerIn: parent
                 readonly property bool word: root.look !== "on"
                 role: word ? "mono" : "ui"
-                size: word ? "rowState" : "rowValue"
+                size: word ? "rowState" : root.compact ? "rowValueCompact" : "rowValue"
                 spacing: word ? "" : "rowValue"
                 color: !root.c ? "transparent" : root.tagLook === "notice" ? root.c.noticeInk : root.tagLook === "warning" ? root.c.warningInk
                     : root.tagLook === "critical" ? root.c.criticalInk : root.tagLook === "error" ? root.c.errorTagInk

@@ -220,11 +220,11 @@ PopoverBehavior {
                 border.width: pop.tk ? pop.tk.border.row : 0
                 border.color: !sec.p ? "transparent" : sec.head && sec.head.level === "critical" ? pop.tk.color.critical : sec.p.itemBorder
                 clip: true
-                Tile {
+                RoundTile {
                     visible: sec.striped
                     anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: parent.border.width }
-                    width: pop.tk ? pop.tk.edge.expanded : 0
                     pattern: sec.card ? (sec.head && sec.head.level === "critical" ? "critical" : "notice") : "encrypted"
+                    radius: "smallInner"
                 }
             }
             Column {

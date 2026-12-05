@@ -26,7 +26,7 @@ const SS = 8;
 function shape(p) {
   const mod = (a, n) => ((a % n) + n) % n;
   switch (p.kind) {
-    case "dots": return { w: p.period, h: p.period, on: (x, y) => Math.hypot(x - p.period / 2, y - p.period / 2) <= p.r };
+    case "dots": return { w: p.period, h: p.period, on: (x, y) => Math.hypot(mod(x, p.period) - p.period / 2, mod(y, p.period) - p.period / 2) <= p.r };
     case "stripes": {
       const t = p.angle === 45 ? (x, y) => x + y : p.angle === -45 ? (x, y) => x - y : (x, y) => y;
       return { w: p.period, h: p.period, on: (x, y) => mod(t(x, y), p.period) < p.width };
@@ -99,6 +99,91 @@ export function shadowPng() {
   });
 }
 
+// Rounded variants (Stage 10e; tokens `rounded`): 9-slice images with the element's corners
+// baked in, drawn by the QML with BorderImage (Round tile mode: whole tiles, so the pattern
+// stays continuous into the far corner). Coverage is supersampled; outside the rounded shape
+// the pixel is transparent.
+//   edge-<pattern>-<radius>-<w>-<both|bottom>  a w px marker strip on the left; its left
+//       corners follow the radius (both ends, or only the bottom one: under a cargo strip).
+//       Height 2R + P (R = ceil(radius), P the pattern's vertical period); border R top and
+//       bottom, none left and right (it is drawn exactly w wide).
+//   fill-<pattern>-<radius>    a whole rounded area: (2R + P)², border R all round.
+//   dash-<pattern>-<radius>    a 1 px dashed outline of a rounded rect (border.row wide): the
+//       straight runs dashed with the pattern's widths, the corners solid arcs; (2R + D)².
+function vperiod(p) {
+  switch (p.kind) {
+    case "dots": case "stripes": return p.period;
+    case "checker": return 2 * p.cell;
+    default: throw new Error(`no vertical period for ${p.kind}`);
+  }
+}
+// Inside a rect [0, w) × [0, h) whose corners listed in `round` ("tl", "bl", "tr", "br") have
+// radius r: true or false at (x, y).
+function inside(x, y, w, h, r, round) {
+  if (x < 0 || y < 0 || x >= w || y >= h) return false;
+  const c = (cx, cy) => Math.hypot(x - cx, y - cy) <= r;
+  if (round.includes("tl") && x < r && y < r) return c(r, r);
+  if (round.includes("bl") && x < r && y > h - r) return c(r, h - r);
+  if (round.includes("tr") && x > w - r && y < r) return c(w - r, r);
+  if (round.includes("br") && x > w - r && y > h - r) return c(w - r, h - r);
+  return true;
+}
+function masked(p, colors, W, H, r, round) {
+  const fg = parseColor(colors[p.fg]), bg = parseColor(colors[p.bg]);
+  const fa = (fg.a / 255) * (p.fgAlpha ?? 1) * (p.alpha ?? 1), ba = bg.a / 255;
+  const sh = shape(p);
+  return encodePng(W, H, (x, y) => {
+    let on = 0, inn = 0;
+    for (let i = 0; i < SS; i++) for (let j = 0; j < SS; j++) {
+      const u = x + (i + 0.5) / SS, v = y + (j + 0.5) / SS;
+      if (!inside(u, v, W, H, r, round)) continue;
+      inn++;
+      if (sh.on(u, v)) on++;
+    }
+    if (inn === 0) return [0, 0, 0, 0];
+    const a = fa * (on / inn), cov = inn / (SS * SS);
+    const outA = (a + ba * (1 - a));
+    if (outA === 0) return [0, 0, 0, 0];
+    const ch = (f, b) => Math.round((f * a + b * ba * (1 - a)) / outA);
+    return [ch(fg.r, bg.r), ch(fg.g, bg.g), ch(fg.b, bg.b), Math.round(255 * outA * cov)];
+  });
+}
+function dashed(p, colors, r, lineW) {
+  const fg = parseColor(colors[p.fg]);
+  const fa = (fg.a / 255) * (p.alpha ?? 1);
+  const D = p.widths.reduce((a, b) => a + b, 0);
+  const R = Math.ceil(r), N = 2 * R + D;
+  const dashOn = (t) => { const m = ((t % D) + D) % D; let s2 = 0; for (let i = 0; i < p.widths.length; i++) { s2 += p.widths[i]; if (m < s2) return i % 2 === 0; } return false; };
+  return encodePng(N, N, (x, y) => {
+    let on = 0;
+    for (let i = 0; i < SS; i++) for (let j = 0; j < SS; j++) {
+      const u = x + (i + 0.5) / SS, v = y + (j + 0.5) / SS;
+      // in the outline: inside the outer shape, not inside the inner one (lineW in)
+      if (!inside(u, v, N, N, r, ["tl", "bl", "tr", "br"])) continue;
+      if (inside(u - lineW, v - lineW, N - 2 * lineW, N - 2 * lineW, Math.max(0, r - lineW), ["tl", "bl", "tr", "br"])) continue;
+      const corner = (u < R || u > N - R) && (v < R || v > N - R);
+      const along = v < lineW || v > N - lineW ? u - R : u < lineW || u > N - lineW ? v - R : 0;
+      if (corner || dashOn(along)) on++;
+    }
+    return [fg.r, fg.g, fg.b, Math.round(255 * fa * (on / (SS * SS)))];
+  });
+}
+function rounded(out, scheme, colors) {
+  const rd = raw.rounded;
+  const widths = [...new Set([raw.edge.expanded, raw.edge.compact])];
+  for (const name of rd.edges.patterns) for (const rk of rd.edges.radii) for (const w of widths) {
+    const p = raw.patterns[name], r = rd.radii[rk], R = Math.ceil(r), H = 2 * R + vperiod(p);
+    out.set(`patterns/${scheme}/edge-${name}-${rk}-${w}-both.png`, masked(p, colors, w, H, r, ["tl", "bl"]));
+    out.set(`patterns/${scheme}/edge-${name}-${rk}-${w}-bottom.png`, masked(p, colors, w, H, r, ["bl"]));
+  }
+  for (const name of rd.fills.patterns) for (const rk of rd.fills.radii) {
+    const p = raw.patterns[name], r = rd.radii[rk], N = 2 * Math.ceil(r) + vperiod(p);
+    out.set(`patterns/${scheme}/fill-${name}-${rk}.png`, masked(p, colors, N, N, r, ["tl", "bl", "tr", "br"]));
+  }
+  for (const name of rd.dashes.patterns) for (const rk of rd.dashes.radii)
+    out.set(`patterns/${scheme}/dash-${name}-${rk}.png`, dashed(raw.patterns[name], colors, rd.radii[rk], raw.border.row));
+}
+
 export function all() {
   const out = new Map();   // relative path → bytes
   for (const s of SCHEMES) {
@@ -108,6 +193,7 @@ export function all() {
       out.set(`patterns/${s}/${name}.png`, render(p, colors, false));
       if (p.kind === "bars" && p.vertical) out.set(`patterns/${s}/${name}-v.png`, render(p, colors, true));
     }
+    rounded(out, s, colors);
   }
   out.set("shadow.png", shadowPng());
   return out;

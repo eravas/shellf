@@ -20,7 +20,7 @@ Item {
     readonly property string name: contract.name
     readonly property bool quiet: (name === "polkit" && contract.state === "off") || (name === "config" && contract.level === "normal")
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty" || quiet
-    readonly property real preferredLength: plate.implicitHeight
+    readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
     visible: !hidden
     readonly property var c: Tokens.ok ? Tokens.t.color : null
@@ -37,17 +37,20 @@ Item {
         compact: root.compact
         code: Tokens.ok ? (Tokens.t.codes[root.name] ?? null) : null
         color: root.c ? (root.unavailable ? root.c.plateRecess : root.c.plate) : "transparent"
+        // Unavailable: no solid border; the dashed outline (below) follows the plate's corners.
+        border.color: !root.c ? "transparent" : root.unavailable ? root.c.transparent : root.c.plateBorder
         clip: true
         Item {
             width: parent.width
             height: root.sp ? root.sp.height : 0
-            Tile {
+            RoundTile {   // under the strip only the bottom corner rounds; in compact (no strip) both
                 visible: root.contract.level !== "normal"
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
                 pattern: root.error ? "error" : root.contract.level === "critical" ? "critical" : root.contract.level === "warning" ? "warning" : "notice"
+                radius: "plate"
+                compact: root.compact
+                bottomOnly: !root.compact
             }
-            Dashed { visible: root.unavailable; anchors.fill: parent; pattern: "unavailableDash" }
             Row {
                 anchors.centerIn: parent
                 spacing: root.sp ? root.sp.padX : 0
@@ -62,5 +65,12 @@ Item {
                 }
             }
         }
+    }
+    RoundTile {
+        visible: root.unavailable
+        anchors.fill: plate
+        kind: "dash"
+        pattern: "unavailableDash"
+        radius: "plateOuter"
     }
 }

@@ -22,7 +22,7 @@ Item {
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
-    readonly property real preferredLength: plate.implicitHeight
+    readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
     visible: !hidden
 
@@ -72,7 +72,7 @@ Item {
                     model: root.count
                     Slot {
                         required property int index
-                        width: (grid.width - grid.spacing * (root.columns - 1)) / root.columns
+                        width: Math.floor((grid.width - grid.spacing * (root.columns - 1)) / root.columns)   // whole pixels
                         height: root.sp ? Tokens.pick(root.sp.slotHeight, root.compact) : 0
                         number: index + 1
                         slotState: root.stateOf(index + 1)

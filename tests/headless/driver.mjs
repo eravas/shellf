@@ -1871,13 +1871,13 @@ async function lockScreen() {
   const tally = () => { try { return (sh("faillock", ["--dir", fx.tally, "--user", process.env.USER]).match(/ V\s*$/gm) ?? []).length; } catch { return -1; } };
   // What shows the lock surface is up: plain's ground (its bar colour) at (1200, 700). Under
   // brut (brutSurfaces) its background is the same concrete as its lock ground, so the check
-  // reads the clock monolith instead (warm black, dark scheme), which only the lock draws:
+  // reads the clock monolith instead (warm black; the default light scheme), which only the lock draws:
   // inside its left padding, half way down (the lock column is centred, 420 wide).
   const brutLock = WSKIN === "brut";
-  const BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.dark.color.clock) : rgb(TOKENS.colors.bar);
+  const BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.light.color.clock) : rgb(TOKENS.colors.bar);
   const px = (name, x = brutLock ? 440 : 1200, y = brutLock ? 300 : 700) => shot(name, "HEADLESS-1").px(x, y);
   // Where a popup would be (top left): the lock's own ground there (brut: its concrete).
-  const POPUP_BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.dark.color.lockGround) : BG;
+  const POPUP_BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.light.color.lockGround) : BG;
   const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
   const st = (d) => d?.lock.state;
 
@@ -3409,6 +3409,7 @@ async function brutExpand() {
     ipc(s, "popover", m, "HEADLESS-1");
     return s.until((d) => popInfo(d).phase === undefined && d.bar.thickness === T, 4000);
   };
+  const powerOn = [];
   for (const edge of ["left", "right"]) {
     const s = new Shell(`brutx-${edge}`, cfg(edge, "light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
     let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
@@ -3428,7 +3429,9 @@ async function brutExpand() {
         const wantX = edge === "left" ? lift.dx : pi.barWidth - PW - lift.dx;
         const okOpen = o.ms !== null && pi.mode === "inBar" && Math.round(pi.panel.width) === PW && !pi.notice
           && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift.dy)
-          && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40;
+          && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40
+          && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= 720;   // on the output (the power menu at the bottom included)
+        if (m === "power") powerOn.push({ T, y: pi.panel.y, bottom: pi.panel.y + pi.panel.height, height: pi.panel.height });
         const okLevel = !levels.includes(m) || (pi.bodyFocus === true && Math.abs(pi.body.y - (pi.panel.y + pad)) <= 1 && frame && frame.width === T);
         // It transforms: the panel starts at the module's plate (inside its region, narrower
         // than the bar), begins where the module is (no header row: top of a top-group
@@ -3450,6 +3453,9 @@ async function brutExpand() {
     check(`brut expand ${edge}: no warnings while opening and closing every module`, badLog.length === 0, badLog.slice(0, 3).join(" | "));
     await s.quit();
   }
+
+  check("brut power menu expanded: entirely on the output at both widths and edges (top ≥ 0, bottom ≤ 720)",
+    powerOn.length === 4 && powerOn.every((p) => p.y >= 0 && p.bottom <= 720), JSON.stringify(powerOn));
 
   // appearance.motion none: the hand-over is instant both ways.
   {

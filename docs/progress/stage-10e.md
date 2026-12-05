@@ -394,3 +394,24 @@ live shell reads it.
     with a throwaway section).
 - **brutExpand** now waits for the hand-over to finish (the content fades in until 310 ms,
   after the geometry ends at 260 ms). Under load it had read the content mid-fade.
+
+**The owner's review of the look (after milestone 5)**
+- **Edge markers and patterns now follow their element's corners.** Before, the notice
+  stipple, hazard and critical stripes, the encrypted edge, the muted and urgent fills and the
+  dashed outlines were square tiles clipped by a rectangle.
+  - How: `gen-patterns.mjs` bakes the corners into 9-slice images (tokens `rounded`: radius
+    per element, both ends or only the bottom under a cargo strip), drawn by `RoundTile` with
+    BorderImage Round tiles. No shader, no mask. `Dashed.qml` is gone.
+  - A bug the rounded images exposed: the dot pattern wasn't periodic beyond one tile (only
+    the first dot was drawn). Fixed.
+- **Workspace slots:** their borders are even all round. Views report whole-pixel lengths,
+  and plates lay content out from whole-pixel offsets (the 1.5 px border used to put
+  everything inside at half pixels). Slot widths are whole pixels; the empty slots' dashed
+  outlines are rounded.
+- **Compact dock rows** are 42 px (were 34), with a 12 px value, so icon, gap and tagged
+  value fit. The battery's critical tag no longer runs into the volume icon. The compact
+  notification count sits right of the edge instead of over it (it was also anchored both
+  right and centre).
+- **The power menu stays on the output:** y 566–713 of 720 at both widths and edges. It is
+  now asserted for every module.
+- **Tests:** the lock checks under brut expect the default light scheme.

@@ -41,7 +41,7 @@ Item {
             width: (track.width - track.border.width - track.border.width) * levelSlider.fraction
             color: root.tk ? (root.muted ? root.tk.color.controlMuted : root.tk.color.controlFill) : "transparent"
         }
-        Tile { visible: root.muted; anchors.fill: parent; pattern: "muted" }
+        RoundTile { visible: root.muted; anchors.fill: parent; kind: "fill"; pattern: "muted"; radius: "small" }
         Rectangle {   // the marker
             visible: !root.muted
             x: Math.max(track.border.width, fill.x + fill.width - width)

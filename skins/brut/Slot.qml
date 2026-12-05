@@ -19,8 +19,8 @@ Rectangle {
     border.color: c ? c.slotBorder : "transparent"
     clip: true
 
-    Tile { visible: root.slotState === "urgent"; anchors.fill: parent; pattern: "urgent" }
-    Dashed { visible: root.empty; anchors.fill: parent; pattern: "emptyDash" }
+    RoundTile { visible: root.slotState === "urgent"; anchors.fill: parent; kind: "fill"; pattern: "urgent"; radius: "small" }
+    RoundTile { visible: root.empty; anchors.fill: parent; kind: "dash"; pattern: "emptyDash"; radius: "small" }
     Glyph5x5 {
         anchors.centerIn: parent
         number: root.number

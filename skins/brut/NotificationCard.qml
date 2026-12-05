@@ -32,10 +32,10 @@ Rectangle {
     border.color: !c ? "transparent" : critical ? c.critical : c.plateBorder
     clip: true
 
-    Tile {
+    RoundTile {
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: card.border.width }
-        width: card.edge
         pattern: card.critical ? "critical" : "notice"
+        radius: "plate"
     }
     Image {
         id: picture

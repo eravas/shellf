@@ -19,7 +19,10 @@ Rectangle {
     radius: Tokens.ok ? Tokens.t.radius.plate : 0
     border.width: bw
     border.color: Tokens.ok ? Tokens.t.color.plateBorder : "transparent"
-    implicitHeight: (hasStrip ? strip.implicitHeight : 0) + bodyItem.implicitHeight + bw + bw
+    // The content sits on whole pixels (the border is 1.5: content at 1.5 would blur every
+    // border inside it unevenly); the strip still fills right up to the border.
+    readonly property int inset: Math.ceil(bw)
+    implicitHeight: bodyItem.y + bodyItem.implicitHeight + inset
 
     CargoStrip {
         id: strip
@@ -34,7 +37,9 @@ Rectangle {
     }
     Item {
         id: bodyItem
-        anchors { left: parent.left; right: parent.right; top: root.hasStrip ? strip.bottom : parent.top; margins: root.bw; topMargin: root.hasStrip ? 0 : root.bw }
+        x: root.inset
+        y: Math.ceil(root.hasStrip ? root.bw + strip.implicitHeight : root.bw)
+        width: root.width - root.inset - root.inset
         implicitHeight: childrenRect.height
         height: implicitHeight
     }

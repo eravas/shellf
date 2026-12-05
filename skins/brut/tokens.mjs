@@ -6,7 +6,7 @@ export const SCHEMES = ["light", "dark"];
 export const DEFAULT_SCHEME = "light";
 // Groups every scheme-independent consumer reads; a file missing one is unusable.
 export const GROUPS = ["type", "radius", "border", "space", "bar", "edge", "fill", "shadow", "motion", "glyphs", "codes", "icon", "patterns",
-  "panels", "panelKind", "powerButtons"];
+  "panels", "panelKind", "powerButtons", "rounded"];
 // Colour roles brut's QML uses. Each scheme must define every one (the lint keeps QML to these).
 export const ROLES = [
   "bar", "barBorder", "plate", "plateHover", "plateRecess", "plateBorder", "divider",

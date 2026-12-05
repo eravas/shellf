@@ -19,7 +19,7 @@ Item {
     readonly property var host: bar ?? barWindow
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
-    readonly property real preferredLength: plate.implicitHeight
+    readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
     visible: !hidden
 

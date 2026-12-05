@@ -128,3 +128,11 @@ test("shadow.png: square, 2R + 2 with R the largest blur + offset, the panel's i
   assert.ok(alpha(R, w - 1) < 4 && alpha(0, R) < 4 && alpha(R, 0) < 4);          // fades out at the border
   assert.ok(alpha(R, R + 6) > alpha(R, R - 6));                                       // offset down: more below than above
 });
+
+test("rounded radii follow the element radii and borders they sit in", () => {
+  const r = raw.rounded.radii;
+  assert.equal(r.plate, raw.radius.plate - raw.border.plate);
+  assert.equal(r.small, raw.radius.small);
+  assert.equal(r.smallInner, raw.radius.small - raw.border.row);
+  assert.equal(r.plateOuter, raw.radius.plate);
+});

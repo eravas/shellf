@@ -21,7 +21,7 @@ Item {
     readonly property var vols: contract.detail.volumes ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && vols.length === 0
-    readonly property real preferredLength: plate.implicitHeight
+    readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
     visible: !hidden
     readonly property var sp: Tokens.ok ? Tokens.t.space.storage : null
@@ -64,11 +64,12 @@ Item {
                     border.width: Tokens.ok ? Tokens.t.border.row : 0
                     border.color: root.c ? (modelData.error ? root.c.critical : root.c.plateBorder) : "transparent"
                     clip: true
-                    Tile {   // encrypted: the striped edge
+                    RoundTile {   // encrypted: the striped edge
                         visible: row.enc
                         anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: row.border.width }
-                        width: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
                         pattern: "encrypted"
+                        radius: "smallInner"
+                        compact: root.compact
                     }
                     Row {
                         id: rowLabel

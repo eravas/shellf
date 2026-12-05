@@ -45,11 +45,12 @@ Item {
         Item {
             width: parent.width
             height: col.implicitHeight + (dlg.sp ? dlg.sp.pad + dlg.sp.pad : 0)
-            Tile {   // a wrong try: the hazard edge
+            RoundTile {   // a wrong try: the hazard edge (under the strip: only its bottom corner rounds)
                 visible: dlg.retry
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: dlg.tk ? dlg.tk.edge.expanded : 0
                 pattern: "warning"
+                radius: "plate"
+                bottomOnly: true
             }
             Column {
                 id: col

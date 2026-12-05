@@ -132,11 +132,11 @@ Rectangle {
             Item {
                 width: parent.width
                 height: pass.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0)
-                Tile {   // a wrong password: hazard; locked out or an error: the critical stripe
+                RoundTile {   // a wrong password: hazard; locked out or an error: the critical stripe
                     visible: root.wrong || root.out || root.failed
                     anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                    width: root.tk ? root.tk.edge.expanded : 0
                     pattern: root.wrong ? "warning" : root.failed ? "error" : "critical"
+                    radius: "plate"
                 }
                 Column {
                     id: pass
