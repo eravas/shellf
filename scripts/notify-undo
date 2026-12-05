@@ -98,5 +98,5 @@ case "$p" in
 esac
 
 [ $rc = 0 ] && rm -f "$ACTIVE"
-say "$([ $rc = 0 ] && echo done || echo 'finished with problems (above)'). Backup kept: $BK"
+say "$([ $rc = 0 ] && echo "done" || echo 'finished with problems (above)'). Backup kept: $BK"
 exit $rc

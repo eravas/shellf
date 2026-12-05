@@ -29,6 +29,7 @@ ill_pid() { pgrep -u "$(id -u)" -f -x "quickshell -p $ILL_QML --no-duplicate" | 
 # Find Hyprland's instance even from a TTY, where HYPRLAND_INSTANCE_SIGNATURE isn't set.
 hypr_sig() {
     [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && { echo "$HYPRLAND_INSTANCE_SIGNATURE"; return; }
+    # shellcheck disable=SC2045 # newest first needs ls -t; instance names have no spaces
     for d in $(ls -t "$XDG_RUNTIME_DIR/hypr" 2>/dev/null); do
         [ -S "$XDG_RUNTIME_DIR/hypr/$d/.socket.sock" ] &&
             HYPRLAND_INSTANCE_SIGNATURE=$d timeout 5 hyprctl -j version >/dev/null 2>&1 && { echo "$d"; return; }
@@ -52,7 +53,7 @@ while read -r sum f; do
             say "kept your post-cutover version of ~/$f in $BK/changed-since/"
     fi
     cp -p "$BK/files/$f" "$HOME/$f" || { warn "could not restore ~/$f"; continue; }
-    [ "$(cd "$HOME" && sha256sum "$f" | cut -d' ' -f1)" = "$sum" ] || warn "~/$f does not match its backup checksum"
+    [ "$(cd "$HOME" && sha256sum "$f" | cut -d' ' -f1)" = "$sum" ] || warn "the restored ~/$f does not match its backup checksum"
 done < "$BK/MANIFEST"
 
 # 3. mako back to how it was.
@@ -99,5 +100,5 @@ else
 fi
 
 [ $rc = 0 ] && rm -f "$ACTIVE"
-say "$([ $rc = 0 ] && echo done || echo 'finished with problems (above)'). Backup kept: $BK"
+say "$([ $rc = 0 ] && echo "done" || echo 'finished with problems (above)'). Backup kept: $BK"
 exit $rc
