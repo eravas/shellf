@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Greetd
 import "presentation/common"
+import "model/lib"
 import "model/greeter.mjs" as G
 
 // Standalone greetd + cage greeter entry point (Phase 5). Installed to /usr/share/shellf/
@@ -67,45 +68,16 @@ ShellRoot {
         printErrors: false
     }
 
-    // ---- Wayland session discovery (/usr/share/wayland-sessions/*.desktop)
-    Process {
+    // ---- Wayland session discovery (/usr/share/wayland-sessions/*.desktop, bounded)
+    Command {
         id: sessionScan
-        running: true
-        command: [
-            "sh", "-c",
-            "for dir in /usr/share/wayland-sessions /usr/local/share/wayland-sessions; do " +
-            "  [ -d \"$dir\" ] || continue; " +
-            "  for f in \"$dir\"/*.desktop; do " +
-            "    [ -f \"$f\" ] || continue; " +
-            "    te=$(sed -n 's/^TryExec=//p' \"$f\" | head -n 1); " +
-            "    [ -z \"$te\" ] || command -v \"$te\" >/dev/null 2>&1 || continue; " +
-            "    printf '===FILE:%s===\\n' \"$f\"; cat -- \"$f\"; printf '\\n'; " +
-            "  done; " +
-            "done"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.sessions = G.parseSessionDump(text);
-                if (root.sessionIndex >= root.sessions.length) root.sessionIndex = 0;
-                if (root.sessions.length === 0 && root.message === "") {
-                    root.message = "No Wayland sessions found in /usr/share/wayland-sessions";
-                    root.messageIsError = true;
-                }
-            }
-        }
+        ms: 3000
     }
 
-    // ---- power action runner (real greetd only; two-click confirmed)
-    Process {
+    // ---- power action runner (real greetd only; two-click confirmed, bounded)
+    Command {
         id: powerProc
-        running: false
-        onExited: (exitCode) => {
-            if (exitCode !== 0) {
-                root.phase = "error";
-                root.message = `Power action exited with status ${exitCode}`;
-                root.messageIsError = true;
-            }
-        }
+        ms: 5000
     }
     Timer {
         id: powerConfirmTimer
@@ -267,13 +239,43 @@ ShellRoot {
         }
         root.powerConfirm = "";
         powerConfirmTimer.stop();
-        powerProc.command = ["systemctl", kind];
-        powerProc.running = true;
+        powerProc.run(["systemctl", kind], r => {
+            if (r.timedOut || r.code !== 0) {
+                root.phase = "error";
+                root.message = r.timedOut ? `Power action timed out after ${powerProc.ms} ms`
+                    : (r.err || `Power action exited with status ${r.code}`);
+                root.messageIsError = true;
+            }
+        });
     }
 
     Component.onCompleted: {
         root.users = G.parsePasswd(passwdFile.text());
         if (root.username === "" && root.users.length > 0) root.username = root.users[0].user;
+        sessionScan.run([
+            "sh", "-c",
+            "for dir in /usr/share/wayland-sessions /usr/local/share/wayland-sessions; do " +
+            "  [ -d \"$dir\" ] || continue; " +
+            "  for f in \"$dir\"/*.desktop; do " +
+            "    [ -f \"$f\" ] || continue; " +
+            "    te=$(sed -n 's/^TryExec=//p' \"$f\" | head -n 1); " +
+            "    [ -z \"$te\" ] || command -v \"$te\" >/dev/null 2>&1 || continue; " +
+            "    printf '===FILE:%s===\\n' \"$f\"; cat -- \"$f\"; printf '\\n'; " +
+            "  done; " +
+            "done"
+        ], r => {
+            if (r.timedOut || r.code !== 0) {
+                root.message = r.timedOut ? "Wayland session scan timed out" : (r.err || `Session scan exited ${r.code}`);
+                root.messageIsError = true;
+                return;
+            }
+            root.sessions = G.parseSessionDump(r.out);
+            if (root.sessionIndex >= root.sessions.length) root.sessionIndex = 0;
+            if (root.sessions.length === 0 && root.message === "") {
+                root.message = "No Wayland sessions found in /usr/share/wayland-sessions";
+                root.messageIsError = true;
+            }
+        });
     }
 
     // ---- facade exposed to skin / fallback view (no raw Greetd handle)

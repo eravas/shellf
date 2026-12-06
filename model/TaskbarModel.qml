@@ -29,30 +29,53 @@ Scope {
     }
     readonly property var keyed: live.map(t => ({ key: keyFor(t), toplevel: t }))
 
-    function iconFor(appId) {
-        if (!appId) return "";
-        if (Quickshell.hasThemeIcon(appId)) return Quickshell.iconPath(appId, true);
-        const lower = appId.toLowerCase();
-        if (lower !== appId && Quickshell.hasThemeIcon(lower)) return Quickshell.iconPath(lower, true);
-        const entry = DesktopEntries.heuristicLookup(appId);
-        if (entry && entry.icon) return Quickshell.iconPath(entry.icon, true);
-        return "";
+    readonly property var _iconCache: ({ map: new Map() })
+    property bool _usedDesktopEntries: false
+    property int _iconEpoch: 0
+    Connections {
+        target: root._usedDesktopEntries ? DesktopEntries : null
+        function onApplicationsChanged() {
+            root._iconCache.map.clear();
+            root._iconEpoch++;
+        }
     }
 
-    readonly property var value: ({
-        status: "ready",
-        items: keyed.map(k => ({
-            key: k.key,
-            appId: k.toplevel.appId ?? "",
-            title: k.toplevel.title ?? "",
-            activated: !!k.toplevel.activated,
-            minimized: !!k.toplevel.minimized,
-            maximized: !!k.toplevel.maximized,
-            fullscreen: !!k.toplevel.fullscreen,
-            icon: iconFor(k.toplevel.appId ?? ""),
-            screens: Array.from(k.toplevel.screens ?? []).map(s => s.name),
-        })),
-    })
+    function iconFor(appId) {
+        if (!appId) return "";
+        if (_iconCache.map.has(appId)) return _iconCache.map.get(appId);
+        let resolved = "";
+        if (Quickshell.hasThemeIcon(appId)) resolved = Quickshell.iconPath(appId, true);
+        else {
+            const lower = appId.toLowerCase();
+            if (lower !== appId && Quickshell.hasThemeIcon(lower)) resolved = Quickshell.iconPath(lower, true);
+            else {
+                _usedDesktopEntries = true;
+                const entry = DesktopEntries.heuristicLookup(appId);
+                if (entry && entry.icon) resolved = Quickshell.iconPath(entry.icon, true);
+            }
+        }
+        if (_iconCache.map.size >= 256) _iconCache.map.clear();
+        _iconCache.map.set(appId, resolved);
+        return resolved;
+    }
+
+    readonly property var value: {
+        void _iconEpoch;
+        return {
+            status: "ready",
+            items: keyed.map(k => ({
+                key: k.key,
+                appId: k.toplevel.appId ?? "",
+                title: k.toplevel.title ?? "",
+                activated: !!k.toplevel.activated,
+                minimized: !!k.toplevel.minimized,
+                maximized: !!k.toplevel.maximized,
+                fullscreen: !!k.toplevel.fullscreen,
+                icon: iconFor(k.toplevel.appId ?? ""),
+                screens: Array.from(k.toplevel.screens ?? []).map(s => s.name),
+            })),
+        };
+    }
 
     function captureSourceFor(key) {
         if (compositorKind !== "hyprland") return null;

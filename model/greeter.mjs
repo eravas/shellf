@@ -217,7 +217,7 @@ export function planAuthMessage(state, msg) {
     return {
       action: "respond",
       response: "",
-      clearPending: true,
+      clearPending: isError,
       prompt: "",
       echoResponse: false,
       message,

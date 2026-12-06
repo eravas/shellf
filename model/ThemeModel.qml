@@ -15,6 +15,8 @@ Scope {
     required property int processMs
     property string externalThemePath: ""
     property string stateDir: ""
+    property bool stateDirReady: true
+    property string pendingSaveText: ""
     property bool enabled: false
     property bool dryRun: false
 
@@ -49,7 +51,21 @@ Scope {
         if (!ext) return;
         savedScheme = ext;
         saveError = "";
-        themeStore.setText(ET.themeStateText(ext));
+        const txt = ET.themeStateText(ext);
+        if (!stateDirReady) {
+            pendingSaveText = txt;
+            return;
+        }
+        pendingSaveText = "";
+        themeStore.setText(txt);
+    }
+
+    onStateDirReadyChanged: {
+        if (stateDirReady && pendingSaveText !== "" && !dryRun && stateDir !== "") {
+            const txt = pendingSaveText;
+            pendingSaveText = "";
+            themeStore.setText(txt);
+        }
     }
 
     function submitTheme(ext, regen) {

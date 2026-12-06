@@ -105,9 +105,30 @@ test("planAuthMessage: auto-responds once for hidden password, prompts for secon
     message: "Touch security key", error: false, responseRequired: false, echoResponse: false,
   });
   assert.deepEqual(info, {
-    action: "respond", response: "", clearPending: true,
+    action: "respond", response: "", clearPending: false,
     prompt: "", echoResponse: false, message: "Touch security key", messageIsError: false,
   });
+
+  const infoErr = planAuthMessage({ pendingPassword: "secret" }, {
+    message: "Account locked", error: true, responseRequired: false, echoResponse: false,
+  });
+  assert.equal(infoErr.clearPending, true);
+
+  // Two-step PAM conversation: informational message preserves pendingPassword so the
+  // subsequent hidden Password prompt auto-responds without forcing a second entry.
+  let pending = "secret";
+  const step1 = planAuthMessage({ pendingPassword: pending }, {
+    message: "Checking directory...", error: false, responseRequired: false, echoResponse: false,
+  });
+  assert.equal(step1.action, "respond");
+  assert.equal(step1.clearPending, false);
+  if (step1.clearPending) pending = null;
+  const step2 = planAuthMessage({ pendingPassword: pending }, {
+    message: "Password:", error: false, responseRequired: true, echoResponse: false,
+  });
+  assert.equal(step2.action, "respond");
+  assert.equal(step2.response, "secret");
+  assert.equal(step2.clearPending, true);
 
   const secret = planAuthMessage({ pendingPassword: "secret" }, {
     message: "Password:", error: false, responseRequired: true, echoResponse: false,

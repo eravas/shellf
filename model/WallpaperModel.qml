@@ -196,5 +196,5 @@ Scope {
 
     Command { id: query; ms: root.processMs }
     Command { id: img; ms: root.processMs }
-    Command { id: lockBgCmd; ms: Math.max(root.processMs, 5000) }
+    Command { id: lockBgCmd; ms: Math.max(root.processMs, 15000) }
 }

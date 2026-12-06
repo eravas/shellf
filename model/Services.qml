@@ -36,8 +36,9 @@ Scope {
     readonly property alias wallpaper: wallpaperModel
     readonly property alias lock: lockModel
 
+    property bool stateDirReady: stateDir === ""
     Command { id: stateDirCmd; ms: root.cfg.deadlines.processMs }
-    Component.onCompleted: if (root.stateDir !== "") stateDirCmd.run(["mkdir", "-p", "--", root.stateDir], () => {})
+    Component.onCompleted: if (root.stateDir !== "") stateDirCmd.run(["mkdir", "-p", "--", root.stateDir], () => { root.stateDirReady = true; })
 
     Tool {
         id: sharedMixerTool
@@ -125,6 +126,7 @@ Scope {
         externalThemePath: root.externalThemePath
         processMs: root.cfg.deadlines.processMs
         stateDir: root.stateDir
+        stateDirReady: root.stateDirReady
         dryRun: root.dryRun
     }
     SessionEnvModel { id: sessionEnvModel; processMs: root.cfg.deadlines.processMs }

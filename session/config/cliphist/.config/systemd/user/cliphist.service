@@ -12,6 +12,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
+# wl-paste --watch (wl-clipboard >= 2.3) detects x-kde-passwordManagerHint and sets
+# CLIPBOARD_STATE=sensitive, which cliphist (>= 0.7) skips without persisting to the db.
 ExecStart=/usr/bin/wl-paste --watch /usr/bin/cliphist store
 Slice=session.slice
 TimeoutStopSec=5sec

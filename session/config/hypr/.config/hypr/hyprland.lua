@@ -72,6 +72,7 @@ hl.on("hyprland.start", function ()
 	-- starts hyprland-session.target (and so shellf.service), but that order isn't guaranteed:
 	-- if it lands later, shellf takes the variables from the user manager at each launch.
 	-- tests/static.sh checks this list.
+	hl.exec_cmd("systemctl --user unset-environment MANGO_INSTANCE_SIGNATURE")
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME")
 	-- The bar (shellf.service), idle and lock (swayidle.service), the polkit agent
 	-- (lxqt-policykit.service), clipboard history (cliphist.service), and the wallpaper
