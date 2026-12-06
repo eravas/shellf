@@ -31,7 +31,7 @@ hits=$(grep -rnE '/usr/share/shellf|shellf-live|scripts/lock-cmd|qs ipc' session
 if [ -z "$hits" ]; then ok "the session configs call only \`shellf <subcommand>\`"; else bad "a session config names a path in the tree or qs directly: $hits"; fi
 
 # Externalized MangoWM session wiring: Qt6 platform theme, PATH, startup guards, unit conflicts,
-# and session shellf/swaync JSON validity.
+# and session shellf JSON validity.
 ENVD=session/config/environment/.config/environment.d/10-shellf.conf
 if grep -qx 'QT_QPA_PLATFORMTHEME=qt6ct' "$ENVD" &&
    grep -qx 'PATH=\$HOME/\.local/bin:\$PATH' "$ENVD" &&

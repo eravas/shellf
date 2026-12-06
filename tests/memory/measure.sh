@@ -26,8 +26,6 @@
 #     moves by several MB between sessions with identical code (see docs/architecture.md).
 #   - `-e VAR=value` adds an environment variable to every instance (e.g. SHELLF_FRAME_METER=1).
 #   - `-x scenario` measures something other than idle (tests/memory/inner.mjs):
-#       launcher   the launcher opened and closed 40 times (real desktop entries and icons:
-#                  XDG_DATA_DIRS is the host's), sampled after 0, 10, 20 and 40 opens
 #       expansion  with an in-bar skin (-k scene-stub-inbar): per module, before an open,
 #                  while open and after the close (settled), and the frames of the lift
 # Exit: 0 done, 2 harness error.

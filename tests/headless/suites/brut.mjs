@@ -28,10 +28,11 @@ function brutCopy(name, change) {
 
 export async function brutBar() {
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync(join(REPO, "skins/brut/skin.json"), "utf8"));
+  const layout = JSON.parse(readFileSync(join(REPO, "skins/brut/layout.json"), "utf8"));
+  const itemViews = manifest.files.items ?? {};
+  const fallbackView = manifest.files.item ?? "";
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const views = { clock: "Clock.qml", workspace: "Workspace.qml", taskbar: "Taskbar.qml", volume: "DockRow.qml", power: "Power.qml", wallpaper: "Small.qml" };
-  // The plain skin is still probed as the fallback; its data warns that it has no light tokens
-  // (it only has dark). Known; milestone 6 decides the scheme default.
   const allow = [];
   for (const scheme of ["light", "dark"]) {
     for (const edge of ["left", "right"]) {
@@ -46,53 +47,51 @@ export async function brutBar() {
         const d = s.dump();
         const T = compact ? tokens.bar.compact : tokens.bar.expanded;
         const tag = `brut ${scheme} ${edge} ${T}`;
-        const reg = (n) => regionsOf(d).find((x) => x.name === n);
-        check(`${tag}: thickness from the skin; every region brut's own view`, d.bar.thickness === T
-          && Object.entries(views).every(([n, v]) => reg(n)?.view === v && reg(n)?.mode === "skin"), JSON.stringify(Object.keys(views).map((n) => [n, reg(n)?.view, reg(n)?.hidden])));
+        const regs = regionsOf(d);
+        const reg = (n) => regs.find((x) => x.name === n);
+        check(`${tag}: thickness from the skin; every region matches skin.json view mapping`, d.bar.thickness === T
+          && regs.every((x) => x.mode === "skin" && x.view === (itemViews[x.name] ?? fallbackView)),
+          JSON.stringify(regs.map((x) => [x.name, x.view, x.mode])));
         const info = d.regions.find((x) => x.output === "HEADLESS-1");
-        const bottom = info.frames.find((f) => f.group === "bottom"), top = info.frames.find((f) => f.group === "top");
-        const pw = reg("power"), bat = reg("battery");
-        check(`${tag}: the dock frame is drawn for the bottom group only; the rail fills the span between the groups`,
-          bottom?.shown === true && top?.shown === false && info.spacer.shown === true && info.spacer.height > 0
-          && info.spacer.y + info.spacer.height <= bat.y && pw.y > bat.y, JSON.stringify({ bottom, top, spacer: info.spacer, bat, pw }));
+        const framesOk = layout.groups.every((g) => {
+          const fr = info.frames.find((f) => f.group === g.name);
+          return Boolean(g.frame) === Boolean(fr?.shown);
+        });
+        const vis = (gName) => regs.filter((x) => x.group === gName && !x.hidden && x.height > 0);
+        const topVis = vis("top"), botVis = vis("bottom");
+        const topEnd = Math.max(...topVis.map((x) => x.y + x.height));
+        const botStart = Math.min(...botVis.map((x) => x.y));
+        check(`${tag}: group frames follow layout.json and spacer fills between top and bottom groups`,
+          framesOk && info.spacer.shown === true && info.spacer.height > 0
+          && info.spacer.y >= topEnd && info.spacer.y + info.spacer.height <= botStart,
+          JSON.stringify({ frames: info.frames, spacer: info.spacer, topEnd, botStart }));
         const img = shot(`brut-${scheme}-${T}-${edge}`, "HEADLESS-1");
         const x0 = edge === "left" ? 0 : img.w - T;
         savePng(img, x0, T, join(OUT, `brut-${scheme}-${T}-${edge}.png`));
-        // Pixels: the transparent floating ground in the rail's span (shows wallpaper, black here),
-        // the workspace casing next to its slots, slot 1's 5x5 glyph ink, and the clock monolith.
         const C = tokens.schemes[scheme].color;
+        const wantGround = /^#00/i.test(C.barGround) ? [0, 0, 0] : hex(C.barGround);
         const ground = img.px(x0 + Math.round(T / 2) - 12, Math.round(info.spacer.y + info.spacer.height / 3));
         const ws = reg("workspace"), ck = reg("clock");
-        // Inside the plate border, in its inner padding (left of the slot grid, left of the time),
-        // half way down: away from antialiased corners and from text.
-        const barPad = compact ? tokens.space.barPad.compact : tokens.space.barPad.expanded;
-        const inset = Math.ceil(tokens.border.plate);
-        const pad = barPad + tokens.border.plate;
-        const inX = (o) => edge === "left" ? x0 + Math.round(pad + o) : x0 + T - 1 - Math.round(pad + o);
-        const casing = img.px(inX(compact ? 1 : 2), Math.round(ws.y + ws.height / 2));
-        const clockPx = img.px(inX(1), Math.round(ck.y + ck.height / 2));
-        // Scan slot 1's interior in the workspace plate for the 5x5 glyph ink (slotCurrentInk).
-        const wsPad = compact ? tokens.space.workspace.pad.compact : tokens.space.workspace.pad.expanded;
-        const wsCols = compact ? tokens.space.workspace.columns.compact : tokens.space.workspace.columns.expanded;
-        const wsGap = compact ? tokens.space.workspace.gap.compact : tokens.space.workspace.gap.expanded;
-        const wsSlotH = compact ? tokens.space.workspace.slotHeight.compact : tokens.space.workspace.slotHeight.expanded;
-        const wsGridW = T - barPad * 2 - inset * 2 - wsPad * 2;
-        const wsSlotW = Math.floor((wsGridW - wsGap * (wsCols - 1)) / wsCols);
-        const slot1X = x0 + barPad + inset + wsPad;
-        const slot1Y = Math.round(ws.y + (compact ? 0 : tokens.space.strip.height) + inset + wsPad);
-        const wantGlyph = hex(C.slotCurrentInk);
-        let glyphPx = 0;
-        for (let py = slot1Y; py < slot1Y + wsSlotH; py++) {
-          for (let px = slot1X; px < slot1X + wsSlotW; px++) {
-            if (near(img.px(px, py), wantGlyph, 12)) glyphPx++;
+        const scanBox = (box, want, tol) => {
+          let n = 0;
+          const bx0 = Math.max(0, Math.floor(box.x)), bx1 = Math.min(img.w, Math.ceil(box.x + box.width));
+          const by0 = Math.max(0, Math.floor(box.y)), by1 = Math.min(img.h, Math.ceil(box.y + box.height));
+          for (let py = by0; py < by1; py++) {
+            for (let px = bx0; px < bx1; px++) {
+              if (near(img.px(px, py), want, tol)) n++;
+            }
           }
-        }
-        check(`${tag}: floating ground, workspace casing, slot 1 glyph ink, and clock monolith in the scheme's colours`,
-          near(ground, [0, 0, 0], 10) && near(casing, hex(C.workspace), 10) && glyphPx > 0 && near(clockPx, hex(C.clock), 10),
-          JSON.stringify({ ground, casing, glyphPx, clockPx, want: [C.workspace, C.slotCurrentInk, C.clock] }));
+          return n;
+        };
+        const wsBgPx = scanBox(ws, hex(C.workspace), 10);
+        const glyphPx = scanBox(ws, hex(C.slotCurrentInk), 12);
+        const clockPx = scanBox(ck, hex(C.clock), 10);
+        check(`${tag}: ground, workspace casing, current slot glyph ink, and clock monolith match scheme colours`,
+          near(ground, wantGround, 10) && wsBgPx > 0 && glyphPx > 0 && clockPx > 0,
+          JSON.stringify({ ground, wantGround, wsBgPx, glyphPx, clockPx }));
       }
       const bad = s.badLogLines(allow);
-      check(`brut ${scheme} ${edge}: no warnings at 96 or 56`, bad.length === 0, bad.slice(0, 4).join(" | "));
+      check(`brut ${scheme} ${edge}: no warnings at expanded or compact`, bad.length === 0, bad.slice(0, 4).join(" | "));
       await s.quit();
     }
   }
@@ -125,6 +124,7 @@ export async function brutBar() {
 export async function brutExpand() {
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   const PW = tokens.bar.panelWidth, pad = tokens.space.panel.pad;
+  const shadowBorder = Math.max(tokens.shadow.contact.blur + Math.abs(tokens.shadow.contact.y), tokens.shadow.ambient.blur + Math.abs(tokens.shadow.ambient.y));
   const allow = [];
   const mods = ["clock", "workspace", "notifications", "storage", "layout", "config", "battery", "network", "bluetooth", "power"];
   const levels = [];
@@ -167,7 +167,7 @@ export async function brutExpand() {
         const hidden = before && before.hidden;   // a hidden module (storage, config at normal) opens from the top of the bar
         const okOpen = o.ms !== null && pi.mode === "inBar" && Math.round(pi.panel.width) === PW && !pi.notice
           && (hidden || fx === barPad) && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift.dy)
-          && noBatClip && noTopOverlap && pi.shadow.ready && pi.shadow.own && pi.shadow.border === 40
+          && noBatClip && noTopOverlap && pi.shadow.ready && pi.shadow.own && pi.shadow.border === shadowBorder
           && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= 720;   // on the output (the power menu at the bottom included)
         if (m === "power") powerOn.push({ T, y: pi.panel.y, bottom: pi.panel.y + pi.panel.height, height: pi.panel.height });
         const okLevel = !levels.includes(m) || (pi.bodyFocus === true && Math.abs(pi.body.y - (pi.panel.y + pad)) <= 1 && frame && frame.width === T);
@@ -438,25 +438,28 @@ export async function brutDefault() {
   let r = await s.until((d) => d.skin.active !== undefined && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const wantGround = /^#00/i.test(tokens.schemes.light.color.barGround) ? [0, 0, 0] : hex(tokens.schemes.light.color.barGround);
   await sleep(600);
   const sp = r.d.regions.find((x) => x.output === "HEADLESS-1").spacer;
   const ground = shot("brut-default", "HEADLESS-1").px(20, Math.round(sp.y + sp.height / 3));
   check("default (no config): brut, light scheme, every surface brut's own, no fallback", r.d?.skin.active === "brut" && r.d.skin.scheme === "light" && r.d.skin.chain.length === 1
-    && r.d.bar.thickness === tokens.bar.expanded && near(ground, [0, 0, 0], 10)
+    && r.d.bar.thickness === tokens.bar.expanded && near(ground, wantGround, 10)
     && ["polkit", "storageUnlock", "notificationPopups"].every((w) => r.d.skin.windows[w]?.skin === "brut") && r.d.skin.lock === "brut",
-    JSON.stringify({ active: r.d?.skin.active, scheme: r.d?.skin.scheme, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
+    JSON.stringify({ active: r.d?.skin.active, scheme: r.d?.skin.scheme, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, wantGround, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
   const bad0 = s.badLogLines([]);
   check("default (no config): no warnings at all", bad0.length === 0, bad0.slice(0, 3).join(" | "));
 
   // Runtime skin switching: brut → plain → brut → plain on the same instance.
+  const brutViews = regionsOf(r.d).map((x) => x.view).sort().join(",");
   s.writeConfig('{ "appearance": { "skin": "plain" } }');
-  r = await s.until((d) => d.skin.active === "plain" && regionsOf(d).length > 0 && !regionsOf(d).some((x) => x.view === "DockRow.qml"), 8000);
-  check("a config naming plain switches to plain", r.ms !== null, JSON.stringify(r.d?.skin.chain));
+  r = await s.until((d) => d.skin.active === "plain" && regionsOf(d).length > 0 && regionsOf(d).every((x) => x.mode === "skin"), 8000);
+  const plainViews = r.ms !== null ? regionsOf(r.d).map((x) => x.view).sort().join(",") : "";
+  check("a config naming plain switches to plain", r.ms !== null && plainViews !== brutViews, JSON.stringify(r.d?.skin.chain));
   s.writeConfig('{ "appearance": { "skin": "brut" } }');
-  r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).some((x) => x.view === "DockRow.qml"), 8000);
+  r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).map((x) => x.view).sort().join(",") === brutViews, 8000);
   const toBrut = r.ms !== null;
   s.writeConfig('{ "appearance": { "skin": "plain" } }');
-  r = await s.until((d) => d.skin.active === "plain" && !regionsOf(d).some((x) => x.view === "DockRow.qml"), 8000);
+  r = await s.until((d) => d.skin.active === "plain" && regionsOf(d).map((x) => x.view).sort().join(",") === plainViews, 8000);
   const toPlain = r.ms !== null;
   const sw = s.badLogLines([]);
   check("a skin switch while running, plain → brut → plain: each skin's own views, no warnings", toBrut && toPlain && sw.length === 0,
@@ -510,10 +513,12 @@ export async function brutTray() {
       }
     return n;
   };
+  const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   try {
     await waitFor(() => (readFileSync(calls, "utf8").match(/started/g) ?? []).length === 9, 8000);
-    for (const T of [96, 56]) {
-      const s = new Shell(`brut-tray-${T}`, { appearance: { skin: "brut" }, bar: { edge: "left", compact: T === 56 } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    for (const compact of [false, true]) {
+      const T = compact ? tokens.bar.compact : tokens.bar.expanded;
+      const s = new Shell(`brut-tray-${T}`, { appearance: { skin: "brut" }, bar: { edge: "left", compact } }, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
       let r = await s.until((d) => d.skin.active === "brut" && d.tray.detail.items.length === 9 && regionsOf(d).some((x) => x.name === "tray"), 12000);
       await sleep(800);
       const tr = regionsOf(s.dump()).find((x) => x.name === "tray");

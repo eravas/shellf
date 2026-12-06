@@ -74,16 +74,6 @@ async function one(spec, round) {
 const MBs = (x) => (x / 1024).toFixed(1);
 const line = (k, s) => `${k}: USS ${MBs(s.uss)} RSS ${MBs(s.rss)} PSS ${MBs(s.pss)} anon ${MBs(s.rssAnon)}`;
 const scenarios = {
-  async launcher(pid, ipc, spec, round) {
-    const out = [];
-    const take = (k) => { const s = sample(pid); out.push({ opens: k, ...s }); console.log(`${spec.label} r${round} launcher after ${k} opens ${line("", s)}`); };
-    take(0);
-    for (let i = 1; i <= 40; i++) {
-      ipc("launcher"); await sleep(600); ipc("launcher"); await sleep(400);
-      if ([1, 10, 20, 40].includes(i)) { await sleep(5000); take(i); }
-    }
-    appendFileSync(join(OUT, "launcher.csv"), out.map((o) => [spec.label, round, o.opens, o.uss, o.rss, o.pss, o.rssAnon].join(",")).join("\n") + "\n");
-  },
   async expansion(pid, ipc, spec, round) {
     const dump = () => JSON.parse(ipc("dump"));
     const mods = (dump().regions[0]?.regions ?? []).filter((r) => !r.hidden && r.height > 0).map((r) => r.name);

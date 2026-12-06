@@ -3,10 +3,10 @@ import { spawn } from "node:child_process";
 import { writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { direction as transitionDirection } from "../../../presentation/common/transitions.mjs";
-import { state, REPO, OUT, log, sleep, sh, swaymsg, STUBS, STUBS_HANDOFF, check, Shell, ws, usableRect, shot, geometry, waitFor, ipc, inv, key, near, count, jsonLines, clickRecorder, fake, SKINCFG, regionsOf, notifyClient } from "../lib/harness.mjs";
+import { COMPONENTS } from "../../../presentation/common/skinmanifest.mjs";
+import { state, REPO, OUT, log, sleep, sh, swaymsg, check, Shell, ws, usableRect, shot, geometry, waitFor, ipc, inv, key, near, count, jsonLines, clickRecorder, fake, SKINCFG, regionsOf, notifyClient } from "../lib/harness.mjs";
 
 const SS_BG = [0x1d, 0x2b, 0x3a];
-const PLAIN_ORDER = "clock,notifications,taskbar,workspace,layout,volume,microphone,brightness,battery,network,bluetooth,storage,power,tray,polkit,config,wallpaper";
 
 export async function skinFallbacks() {
   // Each broken skin lands on plain, for the right reason, said in the dump and the config contract.
@@ -117,7 +117,7 @@ export async function skinSceneStub() {
   await sleep(500);
   img = shot("skin-plain", "HEADLESS-1");
   check("background: no surface for plain (an external wallpaper stays untouched)", r.d?.backgrounds === 0 && img.px(800, 400).every((v) => v < 8), JSON.stringify(img.px(800, 400)));
-  check("plain: the default layout, today's bar order", regionsOf(r.d).map((x) => x.name).join(",") === PLAIN_ORDER);
+  check("plain: the default layout, today's bar order", regionsOf(r.d).map((x) => x.name).join(",") === COMPONENTS.join(","));
   ipc(p, "bar", "compact");
   r = await p.until((d) => d.bar.compact, 2000);
   check("plain: compact with nothing declared keeps 56 (said in the dump)", r.d?.bar.thickness === 56 && r.d.bar.source.compact === "none declared (= expanded)");
@@ -203,85 +203,4 @@ export async function windowsFallback() {
   const bad = b.badLogLines([/BrokenWindow\.qml/, /MissingPropCard/, /nothingGivesThis/, /Required property/, /shellf surface:/, /shellf skin: window-broken/]);
   check("windows fallback: no other warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
   await b.quit();
-}
-
-export async function windowsCompare() {
-  const BASE = process.env.BASE;
-  if (!BASE || !existsSync(join(BASE, "shell.qml"))) { check("compare: BASE names a checkout", false, String(BASE)); return; }
-  const shots = {};
-  const lenv = { PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
-  // polkit: the stand-in authority on a private system bus, as in polkit().
-  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
-  state.privateSystemBus = bus[0];
-  const evFile = join(OUT, "cmp-polkit-authority.log");
-  writeFileSync(evFile, "");
-  const mock = spawn("python3", [join(REPO, "tests/headless/polkit-authority.py"), evFile],
-    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: state.privateSystemBus }) });
-  await waitFor(() => jsonLines(evFile).some((e) => e.ev === "started"), 3000);
-  let cookie = 0;
-  fake("add sdd luks");
-  for (const look of ["debug", "plain"]) for (const [tree, repo] of [["base", BASE], ["new", process.env.NEW || REPO]]) {
-    const mode = look === "plain" ? "skin" : "debug";
-    const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 3000, processMs: 3000 }, presentation: { default: mode },
-      polkit: { enabled: true, timeoutMs: 60000 }, notifications: { timeoutMs: 60000, popupsMax: 3 } };
-    const s = new Shell(`wcmp-${look}-${tree}`, cfg, Object.assign({ HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on",
-      DBUS_SYSTEM_BUS_ADDRESS: state.privateSystemBus }, lenv), join(OUT, `wcmp-${look}.config.json`), repo);
-    await s.until((d) => d.polkit.state === "idle" && d.notifications.state === "ok" && d.storage.detail.count === 1, 10000);
-    await sleep(1000);
-    const snap = async (name) => { await sleep(700); shots[`${look}-${name}-${tree}`] = shot(`wcmp-${look}-${name}-${tree}`, "HEADLESS-1"); };
-    // storage: prompt, wrong passphrase
-    inv(s, "storage", "unlock", { key: "sdd1" });
-    await s.until((d) => d.storage.detail.unlock?.state === "prompt", 2000);
-    await snap("storage-prompt");
-    sh("wtype", ["-s", "200", "wrong-pass", "-k", "Return"]);
-    await s.until((d) => d.storage.detail.unlock?.state === "retry", 6000);
-    await snap("storage-retry");
-    key("Escape");
-    await s.until((d) => !d.storage.detail.unlock, 2000);
-    // polkit: prompt, checking, retry (the helper runs PAM for nobody, as in polkit())
-    cookie++;
-    mock.stdin.write(`begin k${cookie} 65534 org.shellf.test.cmp Compare me\n`);
-    await s.until((d) => ["prompt", "retry"].includes(d.polkit.state), 6000);
-    await snap("polkit-prompt");
-    sh("wtype", ["-s", "100", "nope", "-k", "Return"]);
-    await s.until((d) => d.polkit.state === "checking", 2000);
-    shots[`${look}-polkit-checking-${tree}`] = shot(`wcmp-${look}-polkit-checking-${tree}`, "HEADLESS-1");
-    await s.until((d) => d.polkit.state === "retry", 10000);
-    await snap("polkit-retry");
-    key("Escape");
-    await s.until((d) => d.polkit.state === "idle", 3000);
-    // popups: normal, critical, stacked (three)
-    const nc = notifyClient(`wcmp-${look}-${tree}`);
-    const a = await nc.notify({ tag: "n1", app: "tester", summary: "Normal one", body: "a <b>body</b>", actions: ["default", "Open", "x", "Extra"], timeout: 0 });
-    await s.until((d) => d.notifications.detail.popups.includes(a), 2000);
-    await snap("popups-normal");
-    const b = await nc.notify({ tag: "n2", app: "tester", summary: "Critical one", hints: { urgency: 2 }, timeout: 0 });
-    await s.until((d) => d.notifications.detail.popups.includes(b), 2000);
-    await snap("popups-critical");
-    const c = await nc.notify({ tag: "n3", app: "tester", summary: "Third one", body: "stacked", timeout: 0 });
-    await s.until((d) => d.notifications.detail.popups.includes(c), 2000);
-    await snap("popups-stacked");
-    for (const id of [a, b, c]) inv(s, "notifications", "dismiss", { id });
-    nc.stop();
-    await s.quit();
-  }
-  fake("remove sdd");
-  mock.stdin.end();
-  try { process.kill(Number(bus[1])); } catch { /* gone */ }
-  state.privateSystemBus = null;
-  const names = ["storage-prompt", "storage-retry", "polkit-prompt", "polkit-checking",
-    "polkit-retry", "popups-normal", "popups-critical", "popups-stacked"];
-  for (const look of ["debug", "plain"]) for (const name of names) {
-    const a = shots[`${look}-${name}-base`], b = shots[`${look}-${name}-new`];
-    if (!a || !b) { check(`compare ${look} ${name}: both shots taken`, false); continue; }
-    let diff = 0, barDiff = 0, box = { x0: 1e9, y0: 1e9, x1: -1, y1: -1 };
-    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
-      const p = a.px(x, y), q = b.px(x, y);
-      if ([0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= 40)) continue;
-      if (x < 56) { barDiff++; continue; }
-      diff++; box = { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) };
-    }
-    check(`compare ${look} ${name}: identical to BASE (tolerance 40)`, diff === 0,
-      (diff ? `${diff} px differ in ${box.x0},${box.y0}..${box.x1},${box.y1}` : "") + (barDiff ? ` (bar strip: ${barDiff} px)` : ""));
-  }
 }

@@ -2,7 +2,7 @@
 
 A desktop shell for Wayland, built on [Quickshell](https://quickshell.org) (QML), paired with a
 MangoWC-first desktop session (with Hyprland support). One bar on the left or right screen
-edge, a keyboard launcher, quick controls (clock/calendar, battery/profiles, network,
+edge, quick controls (clock/calendar, battery/profiles, network,
 Bluetooth, volume, microphone, brightness, workspaces/tags, tray, wallpaper switcher, light/dark
 theme toggle), and a keybind cheat sheet.
 

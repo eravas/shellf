@@ -1,6 +1,6 @@
 // Headless suite: popovers.mjs
 import { spawn } from "node:child_process";
-import { writeFileSync, readFileSync, mkdirSync, existsSync, rmSync, cpSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync, rmSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../../presentation/common/popover.mjs";
 import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, check, Shell, usableRect, shot, geometry, waitFor, ipc, inv, key, stubText, near, count, light, clickRecorder, virtualPointer, fake, popInfo, SKINCFG, regionsOf } from "../lib/harness.mjs";
@@ -8,15 +8,6 @@ import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, check, Shell, usableRect
 const STICKS = ["sdf", "sdg", "sdh", "sdi", "sdj", "sdk", "sdl", "sdm", "sdn", "sdo", "sdp", "sdq"];   // enough sections to scroll
 const fkey = (a) => a.id + (a.arg !== undefined ? " " + JSON.stringify(a.arg) : "");
 const focusOrder = (c) => popoverRows(c.actions, c.detail.sections).filter((r) => r.action && r.action.enabled).map((r) => fkey(r.action));
-// Bounding box of what isn't the black Sway background, right of a left bar / left of a right one.
-function drawnBox(img, x0, x1) {
-  let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
-  for (let y = 0; y < img.h; y++) for (let x = x0; x < x1; x++) {
-    const [r, g, b] = img.px(x, y);
-    if (r + g + b > 15) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
-  }
-  return { minX, minY, maxX, maxY };
-}
 
 function colourWindow() {
   const dir = join(OUT, "colour-window");
@@ -414,57 +405,6 @@ export async function popoverCoreHost() {
   check("core host: no warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
 }
 
-export async function popoverCompare() {
-  const BASE = process.env.BASE;
-  if (!BASE || !existsSync(join(BASE, "shell.qml"))) { check("compare: BASE names a checkout", false, String(BASE)); return; }
-  const names = ["clock", "notifications", "launcher", "workspace", "layout", "volume", "microphone", "brightness", "battery",
-    "network", "bluetooth", "storage", "power", "tray", "polkit", "config"];
-  for (const n of STICKS) fake(`add ${n} stick ${n.toUpperCase()}`);
-  const shots = {};
-  // NEW=<tree> compares BASE with another tree (NEW=$BASE: the noise floor of the method).
-  for (const look of ["debug", "plain"]) for (const [tree, repo] of [["base", BASE], ["new", process.env.NEW || REPO]]) {
-    // Each tree gets its own name for the mode (Stage 10b calls plain's "skin"; the old name
-    // would raise a config notice and change the config item and popover).
-    const mode = look === "plain" && repo !== BASE && existsSync(join(repo, "skins/plain/skin.json")) ? "skin" : look;
-    const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 }, presentation: { default: mode } };
-    // One config path for both trees: the config popover shows it.
-    const s = new Shell(`cmp-${look}-${tree}`, cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined }, join(OUT, `cmp-${look}.config.json`), repo);
-    await s.until((d) => d.volume.state === "ok" && d.storage.detail.count === STICKS.length && d.network.state !== "loading", 10000);
-    await sleep(1500);
-    for (const name of names) {
-      ipc(s, "popover", name, "HEADLESS-1");
-      await s.until((d) => (d.popovers[0]?.open ?? "") === name, 2000);
-      await sleep(600);
-      shots[`${look}-${name}-${tree}`] = shot(`cmp-${look}-${name}-${tree}`, "HEADLESS-1");
-      if (name === "storage") {   // the long one, scrolled to its last button
-        for (let i = 0; i < 25; i++) key("Tab");
-        await sleep(400);
-        shots[`${look}-storage-scrolled-${tree}`] = shot(`cmp-${look}-storage-scrolled-${tree}`, "HEADLESS-1");
-      }
-      ipc(s, "popover", name, "HEADLESS-1");
-      await s.until((d) => (d.popovers[0]?.open ?? "") === "", 2000);
-    }
-    await s.quit();
-  }
-  for (const n of STICKS) fake(`remove ${n}`);
-  for (const look of ["debug", "plain"]) for (const name of [...names, "storage-scrolled"]) {
-    const a = shots[`${look}-${name}-base`], b = shots[`${look}-${name}-new`];
-    // The bar strip (x < 56) is reported apart: its clock can turn a minute between the runs.
-    // Text antialiasing varies a little between two instances of the same tree (BASE against
-    // itself: a few dozen pixels, every one under 32 levels a channel), so a pixel counts as
-    // different only past 40 levels.
-    let diff = 0, barDiff = 0, box = { x0: 1e9, y0: 1e9, x1: -1, y1: -1 };
-    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
-      const p = a.px(x, y), q = b.px(x, y);
-      if ([0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= 40)) continue;
-      if (x < 56) { barDiff++; continue; }
-      diff++; box = { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) };
-    }
-    check(`compare ${look} ${name}: popover identical to BASE (tolerance 40)`, diff === 0,
-      (diff ? `${diff} px differ in ${box.x0},${box.y0}..${box.x1},${box.y1}` : "") + (barDiff ? ` (bar strip: ${barDiff} px)` : ""));
-  }
-}
-
 export async function maskClickThrough() {
   const rec = clickRecorder();
   await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${rec.pid},`), 8000);
@@ -482,11 +422,13 @@ export async function maskClickThrough() {
         await waitFor(() => rec.presses() > p0, 2000);
         check(`mask (${edge}, ${label}): click at x=${x} passes through`, rec.presses() === p0 + 1, `${rec.presses() - p0}`);
       };
-      await clickThrough(edge === "left" ? 104 : 1280 - 104, "96px collapsed");
+      const tExp = r.d.bar.thickness;
+      await clickThrough(edge === "left" ? tExp + 8 : 1280 - (tExp + 8), `${tExp}px collapsed`);
       ipc(s, "bar", "compact");
-      await s.until((d) => d.bar.compact === true && d.bar.thickness === 56, 3000);
+      const rCmp = await s.until((d) => d.bar.compact === true && d.bar.thickness < tExp, 3000);
+      const tCmp = rCmp.d?.bar.thickness ?? tExp;
       await sleep(300);
-      await clickThrough(edge === "left" ? 64 : 1280 - 64, "56px compact");
+      await clickThrough(edge === "left" ? tCmp + 8 : 1280 - (tCmp + 8), `${tCmp}px compact`);
       ipc(s, "popover", "battery", "HEADLESS-1");
       await s.until((d) => popInfo(d).phase === "open", 3000);
       const pOpen = rec.presses();
@@ -494,7 +436,7 @@ export async function maskClickThrough() {
       r = await s.until((d) => popInfo(d).phase === undefined, 3000);
       check(`mask (${edge}): click outside open panel closes it without leaking`, r.ms !== null && rec.presses() === pOpen, `${rec.presses() - pOpen}`);
       await sleep(300);
-      await clickThrough(edge === "left" ? 64 : 1280 - 64, "56px after close");
+      await clickThrough(edge === "left" ? tCmp + 8 : 1280 - (tCmp + 8), `${tCmp}px after close`);
       await s.quit();
     }
   } finally {

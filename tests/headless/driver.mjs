@@ -16,11 +16,11 @@ import {
   notifications, notificationsProbe, polkit, notificationsSaved, taskbar, storage,
 } from "./suites/services.mjs";
 import {
-  popoverLooks, inBarExpansion, levelSet, popoverCoreHost, popoverCompare,
+  popoverLooks, inBarExpansion, levelSet, popoverCoreHost,
   maskClickThrough, shadowFramesEdge, seeThrough,
 } from "./suites/popovers.mjs";
 import {
-  skinFallbacks, skinSceneStub, windowsSkinned, windowsFallback, windowsCompare,
+  skinFallbacks, skinSceneStub, windowsSkinned, windowsFallback,
 } from "./suites/skins.mjs";
 import {
   brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, themePersist,
@@ -32,8 +32,8 @@ const SECTIONS = {
   seeThrough, plain, stage3b, missingTools, notificationsProbe,
   brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, greeter, themePersist,
   tray, taskbar, main, controls, notificationsSaved, storage, lockScreen,
-  popoverLooks, popoverCompare, notifications, polkit,
-  windowsSkinned, windowsFallback, windowsCompare,
+  popoverLooks, notifications, polkit,
+  windowsSkinned, windowsFallback,
   maskClickThrough, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment,
   frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion,

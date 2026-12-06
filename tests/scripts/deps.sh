@@ -67,13 +67,13 @@ test_files() { { find tests/skins -type f \( -name '*.qml' -o -name '*.mjs' -o -
 
 # Program names from QML/JS argv literals and from command strings inside them. An argv is
 # the first string of an array passed to run/start/launch/concat or returned, assigned to
-# argv/args, or held by a command/argv/terminal/launcher/fallback key; in model/*.qml also a
+# argv/args, or held by a command/argv/terminal/fallback key; in model/*.qml also a
 # lower-case key holding a command array (PowerModel's `suspend: ["systemctl", …]`; only the
 # model layer runs commands, and a view's `model: ["cancel"]` is no program).
 progs_js() {
     local qml=() f
     for f in "$@"; do case $f in model/*.qml) qml+=("$f") ;; esac; done
-    { grep -hoE '(run\(|start\(|launch\(|concat\(|return |\b(argv|args) = |(command|argv|terminal|launcher|fallback):\s*)\[\s*"[a-z][a-z0-9_.-]*"' "$@" 2>/dev/null
+    { grep -hoE '(run\(|start\(|launch\(|concat\(|return |\b(argv|args) = |(command|argv|terminal|fallback):\s*)\[\s*"[a-z][a-z0-9_.-]*"' "$@" 2>/dev/null
       [ ${#qml[@]} -gt 0 ] && grep -hoE '^\s*[a-z]+:\s*\[\s*"[a-z][a-z0-9_.-]*"' "${qml[@]}"; } |
         grep -oE '"[a-z][a-z0-9_.-]*"$' | tr -d '"'
     sed -E 's#(^|[[:space:]])//.*$##' "$@" 2>/dev/null | grep -oE '(\b(command -v|exec) +|\$\()[a-z][a-z0-9_.-]*' | grep -oE '[a-z][a-z0-9_.-]*$'

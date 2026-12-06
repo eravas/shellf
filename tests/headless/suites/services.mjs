@@ -506,11 +506,21 @@ export async function taskbar() {
     return spawn(QS, ["-p", dir], { stdio: "ignore", env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
   };
   try {
+    const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+    const pad = tokens.space.barPad.expanded;
+    const inset = tokens.border.plate;
+    const stripH = tokens.space.strip.height;
+    const tPad = tokens.space.taskbar.pad;
+    const tGap = tokens.space.taskbar.gap;
+    const cols = tokens.space.taskbar.columns.expanded;
+    const cell = tokens.space.taskbar.cell.expanded;
+    const cellX = (reg, i) => Math.round(reg.x + pad + inset + tPad + (i % cols) * (cell + tGap) + cell / 2);
+    const cellY = (reg, i) => Math.round(reg.y + inset + stripH + tPad + Math.floor(i / cols) * (cell + tGap) + cell / 2);
     vp = virtualPointer();
     await waitFor(() => /ready/.test(vp.out), 5000);
     let r = await s.until((d) => d.skin.active === "brut" && d.taskbar.state === "empty" && regionsOf(d).some((x) => x.name === "taskbar"), 8000);
     const r0 = regionsOf(r.d ?? {}).find((x) => x.name === "taskbar");
-    check("taskbar: starts empty and hidden on brut bar", r.ms !== null && r0?.hidden === true && r0?.view === "Taskbar.qml",
+    check("taskbar: starts empty and hidden on brut bar", r.ms !== null && r0?.hidden === true && r0?.mode === "skin",
       JSON.stringify({ ms: r.ms, state: r.d?.taskbar.state, reg: r0 }));
 
     winA = spawnWin("alpha", "WinAlpha", "#336699");
@@ -526,22 +536,18 @@ export async function taskbar() {
     const inactive = items1.find((i) => !i.activated);
     const idx = inactive ? items1.indexOf(inactive) : -1;
     if (inactive && r1) {
-      const cx = Math.round(r1.x + (idx % 2 === 0 ? 28 : 68));
-      const cy = Math.round(r1.y + 39);
-      await vp.click(cx, cy);
+      await vp.click(cellX(r1, idx), cellY(r1, idx));
     }
     r = inactive ? await s.until((d) => d.taskbar.detail.items.find((i) => i.key === inactive.key)?.activated === true, 4000) : { ms: null };
     check("taskbar: click on bar item activates inactive window", r.ms !== null, JSON.stringify(r.d?.taskbar.detail.items));
     check("taskbar: unknown key is refused", inv(s, "taskbar", "activate", { key: "nope#1" }) === "refused");
 
-    const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
     const cardW = tokens.space.taskbar.cardWidth;
     const cardGap = tokens.space.taskbar.panelGap;
-    const pad = tokens.space.barPad.expanded;
 
-    // Click the 07 // WIN strip to open expanded panel, then click an inactive window card horizontally to activate & close.
+    // Click the strip to open expanded panel, then click an inactive window card horizontally to activate & close.
     const rExp = regionsOf(s.dump()).find((x) => x.name === "taskbar");
-    if (rExp) await vp.click(Math.round(rExp.x + rExp.width / 2), Math.round(rExp.y + 9));
+    if (rExp) await vp.click(Math.round(rExp.x + rExp.width / 2), Math.round(rExp.y + inset + stripH / 2));
     r = await s.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
     const piExp = r.d ? popInfo(r.d) : {};
     check("taskbar: clicking strip expands wide horizontal in-bar panel",
@@ -614,7 +620,7 @@ export async function taskbar() {
     const beta = curItems.find((i) => i.title === "WinBeta");
     const bIdx = beta ? curItems.indexOf(beta) : -1;
     if (beta && rAfterExtra && bIdx >= 0) {
-      await vp.click(Math.round(rAfterExtra.x + (bIdx % 2 === 0 ? 28 : 68)), Math.round(rAfterExtra.y + 39), "middle");
+      await vp.click(cellX(rAfterExtra, bIdx), cellY(rAfterExtra, bIdx), "middle");
     }
     r = beta && alpha ? await s.until((d) => !d.taskbar.detail.items.some((i) => i.title === "WinBeta"), 4000) : { ms: null };
     const afterClose = r.d?.taskbar.detail.items ?? [];

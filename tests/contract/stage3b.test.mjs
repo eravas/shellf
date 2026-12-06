@@ -130,5 +130,3 @@ test("layout: click switches to the next in the cycle; Hyprland per-workspace an
   assert.equal(parseMangoLayout('{"monitors":[{"name":"eDP-1","active":true,"layout_symbol":"CT"}]}', null), "center_tile");
   assert.equal(parseMangoLayout("bad json", symMap), null);
 });
-
-// The launcher's contract changed in Stage 6 (the shell's own launcher): tests/contract/launcher.test.mjs.
