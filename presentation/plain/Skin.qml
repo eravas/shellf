@@ -13,7 +13,7 @@ Scope {
     id: root
     required property string scheme
 
-    readonly property string dir: Qt.resolvedUrl("../../skins/plain/").toString().replace(/^file:\/\//, "")
+    readonly property string dir: decodeURIComponent(Qt.resolvedUrl("../../skins/plain/").toString().replace(/^file:\/\//, ""))
     property var tokens: null
     property var icons: ({})
     property string error: ""

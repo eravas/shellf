@@ -146,5 +146,6 @@ Scope {
         processMs: root.cfg.deadlines.processMs
         compositorKind: compositorModel.kind
         fallbackArgv: root.cfg.lock.fallback
+        allowEmpty: root.cfg.lock.allowEmpty
     }
 }

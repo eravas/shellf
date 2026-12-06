@@ -15,7 +15,11 @@ unit=$1; wd=$2; shift 2
 command -v systemd-run >/dev/null 2>&1 || { echo "systemd-run: not installed (apps are launched only in their own scope)" >&2; exit 127; }
 [ "$wd" = - ] || cd "$wd" 2>/dev/null || { echo "cannot enter the working directory $wd" >&2; exit 1; }
 err=$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" shellf-launch.XXXXXX) || exit 1
-trap 'rm -f -- "${err:-}"' EXIT
+cleanup() { rm -f -- "${err:-}"; }
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
 # Session variables shellf's own environment lacks (it started before the compositor imported
 # them: possible on Hyprland) come from the user manager's environment, read now, once per
 # launch and only when one is missing (Stage 10e). The same list as FORWARD in

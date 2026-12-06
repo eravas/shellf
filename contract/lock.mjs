@@ -26,6 +26,7 @@ export function derive(input, now = Date.now()) {
       : `Locked out until ${hhmm(lockedUntil)} (too many wrong passwords)`,
     message: i.message ?? "", messageIsError: !!i.messageIsError, prompt: i.prompt ?? "",
     error: i.error ?? "", lastError: i.lastError ?? "", releasePending: !!i.releasePending,
+    allowEmpty: !!i.allowEmpty,
     hint: hintFor(st, f),
   };
   const level = st === "lockedOut" || st === "error" ? "critical" : st === "wrong" ? "warning" : "normal";
@@ -61,8 +62,9 @@ function hhmm(ms) {
 // submit carries the password (free text, never echoed); the rest is exact.
 export function validate(c, id, arg) {
   if (id !== "submit") return exact("lock", c, id, arg);
-  const a = c.actions.find((x) => x.id === "submit");
-  if (!a.enabled) return `lock submit is disabled: ${a.reason}`;
-  if (!(arg && typeof arg.password === "string" && arg.password.length > 0 && arg.password.length <= 4096)) return "submit needs a password";
+  const a = (c.actions ?? []).find((x) => x.id === "submit");
+  if (!a || !a.enabled) return `lock submit is disabled: ${a ? a.reason : "unavailable"}`;
+  const minLen = c.detail && c.detail.allowEmpty ? 0 : 1;
+  if (!(arg && typeof arg === "object" && !Array.isArray(arg) && typeof arg.password === "string" && arg.password.length >= minLen && arg.password.length <= 4096)) return "submit needs a password";
   return "";
 }

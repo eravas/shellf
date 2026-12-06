@@ -259,6 +259,8 @@ Scope {
     function restore(text) {
         const r = H.fromFile(text, Date.now(), storeCfg);
         if (!r.error) {
+            const initial = H.toFile(r.items, Date.now(), storeCfg);
+            if (initial !== null) lastSaved = JSON.stringify(JSON.parse(initial).items);
             restored = r.items;
             storeReady = true;
             Qt.callLater(trimHistory);
@@ -290,12 +292,15 @@ Scope {
             console.warn(`shellf notifications: ${root.storeError}`);
         }
         onSaveFailed: (error) => {
-            root.pendingSaved = "";
+            if (root.pendingQueue.length > 0) root.pendingQueue = root.pendingQueue.slice(1);
             root.storeError = `cannot write ${root.storePath} (FileViewError ${error})`;
             console.warn(`shellf notifications: ${root.storeError}`);
         }
         onSaved: {
-            if (root.pendingSaved !== "") { root.lastSaved = root.pendingSaved; root.pendingSaved = ""; }
+            if (root.pendingQueue.length > 0) {
+                root.lastSaved = root.pendingQueue[0];
+                root.pendingQueue = root.pendingQueue.slice(1);
+            }
             if (root.storeError.startsWith("cannot write")) root.storeError = "";
         }
     }
@@ -304,7 +309,7 @@ Scope {
         ms: root.processMs
     }
     property string lastSaved: ""      // the items part last written, so popup changes don't rewrite
-    property string pendingSaved: ""
+    property var pendingQueue: []
     onItemsChanged: if (storeReady && owner === "self") saveTimer.restart()
     onStoreReadyChanged: if (storeReady && owner === "self") saveTimer.restart()
     onOwnerChanged: if (storeReady && owner === "self") saveTimer.restart()
@@ -315,8 +320,9 @@ Scope {
             const text = H.toFile(root.items, Date.now(), root.storeCfg);
             if (text === null) return;
             const part = JSON.stringify(JSON.parse(text).items);
-            if (part === root.lastSaved) return;
-            root.pendingSaved = part;
+            const newest = root.pendingQueue.length > 0 ? root.pendingQueue[root.pendingQueue.length - 1] : root.lastSaved;
+            if (part === newest) return;
+            root.pendingQueue = root.pendingQueue.concat([part]);
             store.setText(text);
         }
     }

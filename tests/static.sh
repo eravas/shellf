@@ -3,6 +3,13 @@
 # Usage: tests/static.sh   (from anywhere)
 cd "$(dirname "$0")/.." || exit 2
 fail=0
+tmp_out=""
+rt=""
+cleanup() { rm -rf -- "${tmp_out:-}" "${rt:-}"; }
+trap cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
 say() { printf '%s\n' "$*"; }
 
 # Layer check: presentation, and every skin (shipped or test), reads Contract objects only.
@@ -61,11 +68,11 @@ if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outsi
 # Unit tests.
 tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-node-test.XXXXXX")
 if node --test tests/model/*.test.mjs tests/config/*.test.mjs tests/contract/*.test.mjs tests/presentation/*.test.mjs tests/skins/*.test.mjs >"$tmp_out" 2>&1; then
-    say "ok   node tests ($(grep -E '^(ℹ|# )pass' "$tmp_out" | tail -1))"
+    say "ok   node tests ($(grep -E '^(ℹ |# )?(tests|pass) ' "$tmp_out" | tr '\n' ' ' | sed 's/ *$//'))"
 else
     say "FAIL node tests:"; tail -30 "$tmp_out"; fail=1
 fi
-rm -f "$tmp_out"
+rm -f "$tmp_out"; tmp_out=""
 
 # scripts/promote and scripts/rollback, against a throwaway repo (about a second).
 tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-scripts-test.XXXXXX")
@@ -74,7 +81,7 @@ if tests/scripts/promote-rollback.sh >"$tmp_out" 2>&1; then
 else
     say "FAIL promote/rollback:"; grep -A1 '^FAIL' "$tmp_out"; fail=1
 fi
-rm -f "$tmp_out" 
+rm -f "$tmp_out"; tmp_out=""
 
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
@@ -90,7 +97,7 @@ if sh tests/scripts/package.sh >"$tmp_out" 2>&1; then
 else
     say "FAIL package:"; grep -A3 '^FAIL' "$tmp_out"; fail=1
 fi
-rm -f "$tmp_out" 
+rm -f "$tmp_out"; tmp_out=""
 
 # Dependencies: every program, D-Bus service, QML module and runtime file the shipped code
 # uses is in a package list, and shellf's lists name nothing unused (read-only pacman -Qo).
@@ -116,7 +123,7 @@ if command -v Hyprland >/dev/null 2>&1; then
     if echo "$out" | grep -qx 'config ok'; then say "ok   Hyprland config (Hyprland --verify-config)"
     else say "FAIL Hyprland config:"; echo "$out" | sed -n '/Config parsing result/,$p' | tail -8; fail=1; fi
 else say "info Hyprland not installed (its config not checked)"; fi
-rm -rf "$rt"
+rm -rf "$rt"; rt=""
 
 # Both session configs pass the whole session environment on, nothing hard-coded (Stage 10e).
 if out=$(sh tests/scripts/session-env.sh 2>&1); then say "ok   session environment ($(echo "$out" | tail -1))"

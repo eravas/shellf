@@ -20,7 +20,7 @@ for f in "$SRC"/*.qml; do
 done
 for dir in config contract model presentation skins; do
     (cd "$SRC" && find "$dir" -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' -o -name '*.png' -o -name 'qmldir' -o -name '*.ttf' -o -name 'OFL.txt' \)) |
-    while read -r f; do
+    while IFS= read -r f; do
         case "$f" in *.sh) mode=755 ;; *) mode=644 ;; esac
         install -Dm$mode "$SRC/$f" "$share/$f"
     done

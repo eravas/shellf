@@ -236,7 +236,8 @@ PanelWindow {
         if (skinPopoverUrl === "") return;
         const c = Qt.createComponent(skinPopoverUrl);
         const o = c.status === Component.Ready ? c.createObject(bar, { host: bar, skin: skinHost.skinData }) : null;
-        if (!o) { console.warn(`shellf bar: the skin's popover failed: ${c.errorString()}`); return; }
+        if (!o) { console.warn(`shellf bar: the skin's popover failed: ${c.errorString()}`); c.destroy(); return; }
+        c.destroy();
         o.contract = Qt.binding(() => bar.popoverContract && bar.modeFor(bar.popoverName) === "skin" && !bar.inBarFor(bar.popoverName) ? bar.popoverContract : null);
         o.anchorRect = Qt.binding(() => bar.popoverAnchor);
         skinPopover = o;

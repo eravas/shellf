@@ -42,6 +42,15 @@ CONFLICTING_UNITS=(hyprpolkitagent.service)
 STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/shellf-install
 LOG=$STATE_DIR/install.log
 STAMP=$(date +%Y%m%d-%H%M%S)
+TMP_CLEANUP=()
+cleanup_tmp() {
+    local p
+    for p in "${TMP_CLEANUP[@]:-}"; do [ -n "$p" ] && rm -rf -- "$p"; done
+}
+trap cleanup_tmp EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
 
 ok=(); todo=(); notes=()
 say()     { printf '%s\n' "$*"; }
@@ -68,8 +77,12 @@ record() { [ $APPLY = 1 ] || return 0; mkdir -p "$STATE_DIR" && printf '%s\t%s\n
 logged() { [ -f "$LOG" ] && cut -f2- "$LOG" | grep -E "^$1"$'\t' ; }   # lines of one kind, without the date
 die() { say "error $*" >&2; exit 1; }
 
-pkgrel_head() { awk -F= '/^pkgrel=/{print $2; exit}' "$REPO/dist/arch/PKGBUILD"; }
-pkgver_head() { printf 'r%s.%s-%s' "$(git -C "$REPO" rev-list --count HEAD)" "$(git -C "$REPO" rev-parse --short=7 HEAD)" "$(pkgrel_head)"; }
+pkgrel_of() {
+    local pb="$REPO/dist/arch/PKGBUILD"
+    [ "${1:-shellf}" = shellf-session ] && pb="$REPO/dist/arch/session/PKGBUILD"
+    awk -F= '/^pkgrel=/{ v=$2; sub(/#.*/, "", v); gsub(/["'"'"'[:space:]]/, "", v); print v; exit }' "$pb"
+}
+pkgver_of() { printf 'r%s.%s-%s' "$(git -C "$REPO" rev-list --count HEAD)" "$(git -C "$REPO" rev-parse --short=7 HEAD)" "$(pkgrel_of "${1:-shellf}")"; }
 installed_ver() { pacman -Q "$1" 2>/dev/null | awk '{print $2}'; }
 # shellcheck disable=SC1091,SC2154  # depends= comes from the PKGBUILD
 session_depends() { ( source "$REPO/dist/arch/session/PKGBUILD" >/dev/null 2>&1; printf '%s\n' "${depends[@]}" ); }
@@ -151,19 +164,24 @@ do_install() {
     else
         if command -v yay >/dev/null; then inplace "yay installed"
         else
-            local t=${TMPDIR:-/tmp}/shellf-yay-$STAMP
+            local t=${TMPDIR:-/tmp}/shellf-yay-dry
+            if [ $APPLY = 1 ]; then
+                t=$(mktemp -d "${TMPDIR:-/tmp}/shellf-yay.XXXXXX") || die "mktemp failed"
+                TMP_CLEANUP+=("$t")
+            fi
             act "install yay from the AUR (git clone + makepkg -si, as its README says)" \
-                sh -c 'git clone https://aur.archlinux.org/yay.git "$1" && (cd "$1" && makepkg -si)' sh "$t" || { rm -rf -- "$t"; die "yay failed to install"; }
-            [ $APPLY = 1 ] && rm -rf -- "$t"
+                sh -c 'git clone https://aur.archlinux.org/yay.git "$1" && (cd "$1" && makepkg -si)' sh "$t" || die "yay failed to install"
         fi
         if [ ${#absent[@]} -gt 0 ]; then act "install from the AUR: ${absent[*]}" yay -S --needed "${absent[@]}" || die "yay failed"
         else inplace "every AUR package in aur.txt is installed"; fi
     fi
 
     section "3. shellf and shellf-session (built from HEAD, installed with pacman)"
-    local want; want=$(pkgver_head) build=()
+    local build=()
     for p in shellf shellf-session; do
-        local have; have=$(installed_ver $p)
+        local want have
+        want=$(pkgver_of "$p")
+        have=$(installed_ver "$p")
         if [ "$have" = "$want" ]; then inplace "$p $have installed (HEAD)"
         else build+=("$p"); say "      $p: ${have:-not installed}; HEAD is $want"; fi
     done
@@ -171,16 +189,24 @@ do_install() {
     if [ ${#deps[@]} -gt 0 ]; then say "      pacman will also install from the repositories: ${deps[*]}"
     else inplace "every repository package shellf-session depends on is installed"; fi
     if [ ${#build[@]} -gt 0 ]; then
-        local out=${TMPDIR:-/tmp}/shellf-packages-$STAMP files=()
+        local out=${TMPDIR:-/tmp}/shellf-packages-dry files=()
+        if [ $APPLY = 1 ]; then
+            out=$(mktemp -d "${TMPDIR:-/tmp}/shellf-packages.XXXXXX") || die "mktemp failed"
+            TMP_CLEANUP+=("$out")
+        fi
         for p in "${build[@]}"; do
-            local flag=; [ "$p" = shellf-session ] && flag=--session
+            local want flag=; want=$(pkgver_of "$p"); [ "$p" = shellf-session ] && flag=--session
             act "build $p $want into $out" sh "$REPO/scripts/build-package" $flag "$out" || die "building $p failed"
             files+=("$out/$p-$want-any.pkg.tar.zst")
         done
-        # makepkg.conf's PKGEXT may not be .zst: install what was built.
-        if [ $APPLY = 1 ]; then shopt -s nullglob; files=("$out"/*.pkg.tar.*); shopt -u nullglob; fi
+        # makepkg.conf's PKGEXT may not be .zst (or signing adds .sig): install the built packages.
+        if [ $APPLY = 1 ]; then
+            files=()
+            local pkgf
+            while IFS= read -r -d '' pkgf; do files+=("$pkgf"); done < <(find "$out" -maxdepth 1 -type f \( -name '*.pkg.tar' -o -name '*.pkg.tar.*' \) ! -name '*.sig' -print0)
+            [ ${#files[@]} -gt 0 ] || die "no package archives found in $out"
+        fi
         act "install ${build[*]} (pacman also installs their repository dependencies)" sudo pacman -U "${files[@]}" || die "pacman -U failed"
-        [ $APPLY = 1 ] && rm -rf -- "$out"
         for p in "${build[@]}"; do record pkg "$p"; done
     fi
 
@@ -196,7 +222,7 @@ do_stow() {
     local dir pkg f
     while IFS= read -r dir; do while IFS= read -r pkg; do
         local need=0
-        while read -r f; do
+        while IFS= read -r f; do
             local target=$HOME/$f src=$dir/$pkg/$f
             if links_here "$target" "$src" || managed_theme_file "$f" "$target"; then continue; fi
             need=1
@@ -280,31 +306,35 @@ do_remove() {
     else say "state: no $LOG (nothing recorded; only links into this repository are removed)"; fi
 
     section "1. user units"
-    local u
+    local u remove_err=0
     for u in $( { logged unit | cut -f2; units; } | awk '!seen[$0]++'); do
         local ours=0; logged unit | cut -f2 | grep -qxF "$u" && ours=1
         local file=$HOME/.config/systemd/user/$u
         ours_link "$file" && ours=1
         if [ $ours = 0 ]; then say "      $u: not enabled by install.sh, left alone"; continue; fi
-        if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then act "disable user unit $u" systemctl --user disable "$u"
+        if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then act "disable user unit $u" systemctl --user disable "$u" || remove_err=1
         else inplace "$u not enabled"; fi
     done
     for u in $(logged disabled_unit | cut -f2 | tac | awk '!seen[$0]++'); do
         if ! systemctl --user is-enabled --quiet "$u" 2>/dev/null; then
-            act "re-enable previously disabled user unit $u" systemctl --user enable "$u"
+            act "re-enable previously disabled user unit $u" systemctl --user enable "$u" || remove_err=1
         fi
     done
 
     section "2. configs (unlink; put back what install moved aside)"
-    local dir pkg f any remove_err=0
+    local dir pkg f any
     while IFS= read -r dir; do while IFS= read -r pkg; do
         any=0
-        while read -r f; do links_here "$HOME/$f" "$dir/$pkg/$f" && any=1; done < <(pkg_files "$dir" "$pkg")
+        while IFS= read -r f; do links_here "$HOME/$f" "$dir/$pkg/$f" && any=1; done < <(pkg_files "$dir" "$pkg")
         if [ $any = 1 ]; then
-            command -v stow >/dev/null || die "stow isn't installed: can't unlink $pkg"
-            act "unlink $pkg" stow --no-folding -d "$dir" -t "$HOME" -D "$pkg" || die "stow -D $pkg failed"
+            if command -v stow >/dev/null; then
+                act "unlink $pkg" stow --no-folding -d "$dir" -t "$HOME" -D "$pkg" || remove_err=1
+            else
+                note "stow isn't installed: can't unlink $pkg"
+                remove_err=1
+            fi
         else inplace "$pkg: nothing linked"; fi
-        while read -r f; do
+        while IFS= read -r f; do
             if managed_theme_file "$f" "$HOME/$f"; then
                 act "remove runtime-synced theme file ~/$f" rm -f -- "$HOME/$f" || remove_err=1
             fi
@@ -323,7 +353,7 @@ do_remove() {
     local d
     while IFS=$'\t' read -r _ d; do
         [ -d "$d" ] || continue
-        if [ -z "$(ls -A -- "$d" 2>/dev/null)" ]; then act "remove the empty folder $d" rmdir -- "$d"
+        if [ -z "$(ls -A -- "$d" 2>/dev/null)" ]; then act "remove the empty folder $d" rmdir -- "$d" || remove_err=1
         else note "kept $d: it has files (yours)"; fi
     done < <(logged dir | tac)
 

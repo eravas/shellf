@@ -80,3 +80,11 @@ test("lock contract: wrong → attempts hint; lockout → until when; levels", (
   assert.match(never.detail.lockoutText, /faillock --reset/);
   assert.equal(lock.derive(input({ state: "wrong", faillock: null })).detail.hint, "");   // unknown: no count shown
 });
+
+test("lock contract: allowEmpty permits empty submit only when configured", () => {
+  const cClosed = lock.derive(input({ allowEmpty: false }));
+  assert.match(lock.validate(cClosed, "submit", { password: "" }), /needs a password/);
+  const cOpen = lock.derive(input({ allowEmpty: true }));
+  assert.equal(lock.validate(cOpen, "submit", { password: "" }), "");
+  assert.match(lock.validate(cOpen, "submit", []), /needs a password/);
+});

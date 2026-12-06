@@ -24,7 +24,10 @@ die() { echo "promote: $2" >&2; exit "$1"; }
 # session stays locked (the compositor's lockdead screen) until the new shellf takes the lock
 # back. Safe, but not something to do on purpose. The marker is the live shell's own
 # (written while locked, removed after an unlock); SHELLF_RUNTIME_DIR is for the tests.
-MARKER=${SHELLF_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/shellf}/locked
+if [ -n "${SHELLF_RUNTIME_DIR:-}" ]; then RT=$SHELLF_RUNTIME_DIR
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then RT=$XDG_RUNTIME_DIR/shellf
+else RT=/tmp/shellf-${USER:-${LOGNAME:-user}}; fi
+MARKER=$RT/locked
 [ ! -e "$MARKER" ] ||
     die 2 "the session is locked ($MARKER exists); unlock first. If it is stale (no lock up), remove it."
 

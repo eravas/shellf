@@ -97,7 +97,11 @@ function str(p) {
     if (e in ESC) out += ESC[e];
     else if (e === "u" || e === "U") {
       const n = e === "u" ? 4 : 8;
-      out += String.fromCodePoint(parseInt(p.s.slice(p.i, p.i + n), 16));
+      const hex = p.s.slice(p.i, p.i + n);
+      if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length !== n) fail(p, "bad unicode escape");
+      const cp = parseInt(hex, 16);
+      if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) fail(p, "bad unicode code point");
+      out += String.fromCodePoint(cp);
       p.i += n;
     } else if (e === "x") {
       const m = /^[0-9a-fA-F]{1,2}/.exec(p.s.slice(p.i));
@@ -114,10 +118,12 @@ function str(p) {
 }
 
 function pushUtf8(bytes, cp) {
+  if (cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return false;
   if (cp < 0x80) bytes.push(cp);
   else if (cp < 0x800) bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
   else if (cp < 0x10000) bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
   else bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+  return true;
 }
 
 function strBytes(p) {
@@ -138,7 +144,7 @@ function strBytes(p) {
       const n = e === "u" ? 4 : 8;
       const hex = p.s.slice(p.i, p.i + n);
       if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length !== n) fail(p, "bad unicode escape");
-      pushUtf8(bytes, parseInt(hex, 16));
+      if (!pushUtf8(bytes, parseInt(hex, 16))) fail(p, "bad unicode code point");
       p.i += n;
     } else if (e === "x") {
       const m = /^[0-9a-fA-F]{1,2}/.exec(p.s.slice(p.i));

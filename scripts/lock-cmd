@@ -15,7 +15,10 @@
 ROOT=${SHELLF_LIVE:-$(cd "$(dirname "$0")/.." && pwd)}
 WAIT_MS=${SHELLF_LOCK_TIMEOUT_MS:-2000}
 case $WAIT_MS in ''|*[!0-9]*) echo "lock-cmd: SHELLF_LOCK_TIMEOUT_MS is not a number of ms ($WAIT_MS); using 2000" >&2; WAIT_MS=2000 ;; esac
-MARKER=${SHELLF_RUNTIME_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/shellf}/locked
+if [ -n "${SHELLF_RUNTIME_DIR:-}" ]; then RT=$SHELLF_RUNTIME_DIR
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then RT=$XDG_RUNTIME_DIR/shellf
+else RT=/tmp/shellf-${USER:-${LOGNAME:-user}}; fi
+MARKER=$RT/locked
 if [ -n "${SHELLF_PID:-}" ]; then set -- --pid "$SHELLF_PID"; else set -- -p "$ROOT"; fi
 
 out=$(timeout 1 qs ipc "$@" call shellf lock 2>/dev/null)

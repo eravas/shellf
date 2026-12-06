@@ -24,11 +24,13 @@ Scope {
 
     property string savedScheme: ""
     property bool savedRead: false
-    property bool tokensReady: false
+    property string loadedThemePath: ""
+    readonly property bool tokensReady: externalThemePath === "" || loadedThemePath === externalThemePath
     property var tokensRaw: null
     property string tokensProblem: ""
     property bool startupSynced: false
     property bool pendingResync: false
+    property bool pendingRegen: false
 
     readonly property string syncScript: decodeURIComponent(Qt.resolvedUrl("lib/sync-theme.sh").toString().replace(/^file:\/\//, ""))
 
@@ -44,12 +46,18 @@ Scope {
         themeStore.setText(ET.themeStateText(ext));
     }
 
+    function submitTheme(ext, regen) {
+        if (!ext) return;
+        pendingRegen = pendingRegen || regen;
+        themeWriter.submit({ scheme: ext, regen: pendingRegen });
+    }
+
     function maybeStartupSync() {
-        if (!enabled || (!tokensReady && externalThemePath !== "") || (!savedRead && stateDir !== "") || startupSynced) return;
+        if (!enabled || !tokensReady || (!savedRead && stateDir !== "") || startupSynced) return;
         startupSynced = true;
         scheme = savedScheme !== "" ? savedScheme : (defaultScheme || "dark");
         const ext = syncSchemeFor(scheme);
-        if (!dryRun && ext) themeWriter.submit({ scheme: ext, regen: externalThemePath !== "" });
+        if (!dryRun && ext) submitTheme(ext, externalThemePath !== "");
     }
 
     onEnabledChanged: maybeStartupSync()
@@ -58,11 +66,9 @@ Scope {
         tokensRaw = null;
         tokensProblem = "";
         if (externalThemePath === "") {
-            tokensReady = true;
             maybeStartupSync();
             return;
         }
-        tokensReady = false;
         if (startupSynced) pendingResync = true;
     }
 
@@ -75,7 +81,7 @@ Scope {
         scheme = next;
         persistScheme(next);
         const ext = syncSchemeFor(next);
-        if (enabled && !dryRun && ext) themeWriter.submit({ scheme: ext, regen: true });
+        if (enabled && !dryRun && ext) submitTheme(ext, true);
     }
 
     readonly property var value: ({ scheme, lastError, last, dryRun })
@@ -89,7 +95,7 @@ Scope {
             return "";
         }
         persistScheme(next);
-        themeWriter.submit({ scheme: next, regen: false });
+        submitTheme(next, false);
         return "";
     }
 
@@ -102,11 +108,11 @@ Scope {
         }
         if (externalThemePath === "") {
             const ext = syncSchemeFor(scheme);
-            if (ext) themeWriter.submit({ scheme: ext, regen: false });
+            if (ext) submitTheme(ext, false);
             return true;
         }
         pendingResync = true;
-        tokensReady = false;
+        loadedThemePath = "";
         tokensFile.reload();
         return true;
     }
@@ -155,11 +161,11 @@ Scope {
                 root.tokensRaw = null;
                 root.tokensProblem = "external theme file unreadable";
             }
-            root.tokensReady = true;
+            root.loadedThemePath = path;
             if (root.pendingResync) {
                 root.pendingResync = false;
                 const ext = root.syncSchemeFor(root.scheme);
-                if (!root.dryRun && ext) themeWriter.submit({ scheme: ext, regen: true });
+                if (!root.dryRun && ext) root.submitTheme(ext, true);
             } else {
                 root.maybeStartupSync();
             }
@@ -168,11 +174,11 @@ Scope {
             if (root.externalThemePath === "") return;
             root.tokensRaw = null;
             root.tokensProblem = "external theme file unreadable";
-            root.tokensReady = true;
+            root.loadedThemePath = path;
             if (root.pendingResync) {
                 root.pendingResync = false;
                 const ext = root.syncSchemeFor(root.scheme);
-                if (!root.dryRun && ext) themeWriter.submit({ scheme: ext, regen: true });
+                if (!root.dryRun && ext) root.submitTheme(ext, true);
             } else {
                 root.maybeStartupSync();
             }
@@ -182,11 +188,13 @@ Scope {
     LatestWins {
         id: themeWriter
         writer: (req, done) => {
+            const regen = !!req.regen || root.pendingRegen;
+            root.pendingRegen = false;
             const pref = req.scheme === "dark" ? "prefer-dark" : "prefer-light";
             let argv = ["sh", root.syncScript, req.scheme];
             let stdinBundle;
             let tErr = "";
-            if (req.regen) {
+            if (regen) {
                 if (root.tokensRaw !== null) {
                     const res = ET.serializeBundle(root.tokensRaw);
                     if (res.ok) {

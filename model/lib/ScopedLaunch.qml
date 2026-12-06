@@ -11,7 +11,7 @@ Scope {
     id: root
     property int ms: 3000
     readonly property bool busy: cmd.busy
-    readonly property string script: Qt.resolvedUrl("scoped-launch.sh").toString().replace(/^file:\/\//, "")
+    readonly property string script: decodeURIComponent(Qt.resolvedUrl("scoped-launch.sh").toString().replace(/^file:\/\//, ""))
 
     // systemd unit names: letters, digits and ":_.\-" only.
     function unitFor(name) {

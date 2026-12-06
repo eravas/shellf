@@ -32,14 +32,22 @@ fi
 
 bg_tmp=""
 bg_metatmp=""
+bg_pid=""
 bg_cleanup() {
+    [ -n "${bg_pid:-}" ] && kill "$bg_pid" 2>/dev/null || true
     rm -f -- "${bg_tmp:-}" "${bg_metatmp:-}"
 }
 trap bg_cleanup EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
 
 mkdir -p -- "$bg_dir"
 bg_tmp=$(mktemp "$bg_dir/lock-wallpaper.XXXXXX.png") || exit 1
-if ffmpeg -nostdin -v error -y -i "$bg_arg" -vf 'scale=min(1920\,iw):-2,gblur=sigma=8' -frames:v 1 "$bg_tmp"; then
+ffmpeg -nostdin -v error -y -i "$bg_arg" -vf 'scale=min(1920\,iw):-2,gblur=sigma=8' -frames:v 1 "$bg_tmp" &
+bg_pid=$!
+if wait "$bg_pid"; then
+    bg_pid=""
     mv -f -- "$bg_tmp" "$bg_out"
     bg_tmp=""
     bg_metatmp=$(mktemp "$bg_dir/lock-wallpaper.meta.XXXXXX") || { rm -f -- "$bg_out"; exit 1; }
@@ -50,5 +58,6 @@ if ffmpeg -nostdin -v error -y -i "$bg_arg" -vf 'scale=min(1920\,iw):-2,gblur=si
         exit 1
     fi
 else
+    bg_pid=""
     exit 1
 fi

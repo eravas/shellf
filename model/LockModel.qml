@@ -37,8 +37,9 @@ Scope {
     required property int processMs
     required property string compositorKind   // "hyprland" | …
     required property var fallbackArgv          // lock.fallback, e.g. ["swaylock"]
+    property bool allowEmpty: false
 
-    readonly property string runtimeDir: Quickshell.env("SHELLF_RUNTIME_DIR") || `${Quickshell.env("XDG_RUNTIME_DIR") || (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")}/shellf`
+    readonly property string runtimeDir: Quickshell.env("SHELLF_RUNTIME_DIR") || (Quickshell.env("XDG_RUNTIME_DIR") ? `${Quickshell.env("XDG_RUNTIME_DIR")}/shellf` : `/tmp/shellf-${Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"}`)
     readonly property string markerPath: `${runtimeDir}/locked`
     readonly property string pamDir: Quickshell.env("SHELLF_LOCK_PAM_DIR") || "/etc/pam.d"
     readonly property string pamService: Quickshell.env("SHELLF_LOCK_PAM_SERVICE") || "login"
@@ -64,7 +65,7 @@ Scope {
     property bool releasePending: false
 
     readonly property var value: ({
-        state: lockState, faillock, caps, message, messageIsError, prompt, error, lastError, releasePending,
+        state: lockState, faillock, caps, message, messageIsError, prompt, error, lastError, releasePending, allowEmpty,
     })
 
     // ---- Requests
@@ -136,7 +137,9 @@ Scope {
             pam.respond(password);
             return "";
         }
-        pending = password;
+        // An empty password on a fresh stack (pam_fprintd/pam_u2f) starts PAM without pre-seeding
+        // `pending`, so any fallback password prompt asks the user instead of auto-submitting "".
+        pending = password === "" && allowEmpty ? null : password;
         if (!pam.start()) {
             pending = null;
             lockState = "error";
@@ -299,7 +302,7 @@ Scope {
         id: markerWriter
         writer: (text, done) => {
             const argv = text === "" ? ["rm", "-f", "--", root.markerPath]
-                : ["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$3" > "$2.tmp" && mv -f "$2.tmp" "$2"', "sh", root.runtimeDir, root.markerPath, text];
+                : ["sh", "-c", 'mkdir -m 700 -p "$1" && printf "%s\\n" "$3" > "$2.tmp" && mv -f "$2.tmp" "$2"', "sh", root.runtimeDir, root.markerPath, text];
             markerCmd.run(argv, r => {
                 if (r.code !== 0 || r.timedOut) console.warn(`shellf lock: cannot ${text === "" ? "remove" : "write"} ${root.markerPath}: ${r.err || "timed out"}`);
                 done();

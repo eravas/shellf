@@ -49,8 +49,8 @@ Scope {
             allowEmpty: false
             // Only when the prompt's state changes (a retry), not on every new `u` object: the
             // contract re-derives on any storage change, e.g. while you type.
-            resetKey: root.u ? root.u.state : ""
-            onSubmitText: (text) => root.contract.invoke("unlockSubmit", { key: root.u.key, passphrase: text })
+            resetKey: root.u ? `${root.u.key}:${root.u.state}` : ""
+            onSubmitText: (text) => { if (root.u) root.contract.invoke("unlockSubmit", { key: root.u.key, passphrase: text }); }
             onCancelled: root.contract.invoke("unlockCancel", { key: root.u ? root.u.key : "" })
             onLoadedChanged: root.lastView = { view: loaded, reason: dlg.reason }
             onReasonChanged: root.lastView = { view: loaded, reason: dlg.reason }

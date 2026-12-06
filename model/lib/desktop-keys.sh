@@ -7,8 +7,12 @@
 # model/apps.mjs keeps the first file per id.
 # Read-only; bounded by the caller (Command).
 dirs="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+set -f
 IFS=:
-for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs:$d/applications"; done
+for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+    while [ "$d" != "/" ] && [ "${d%/}" != "$d" ]; do d=${d%/}; done
+    [ -n "$d" ] && dirs="$dirs:$d/applications"
+done
 for d in $dirs; do
     while [ "$d" != "/" ] && [ "${d%/}" != "$d" ]; do d=${d%/}; done
     [ -d "$d" ] || continue
