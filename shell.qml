@@ -147,18 +147,6 @@ ShellRoot {
 
     readonly property bool dialogUp: polkitDialogHost.open || storageUnlockHost.open
     onDialogUpChanged: if (dialogUp) closeOverlays("")
-    readonly property bool externalNotifOpen: contractsScope.notifications.detail.external === "swaync" && !!contractsScope.notifications.detail.panelOpen
-    function syncExternalNotif() {
-        if (externalNotifOpen) {
-            closeOverlays("popover");
-            const b = barFor("");
-            if (b && b.bar.popoverName !== "notifications") b.bar.openPopover("notifications");
-        } else {
-            for (const i of barVariants.instances)
-                if (i.bar.popoverName === "notifications") i.bar.closePopover();
-        }
-    }
-    onExternalNotifOpenChanged: Qt.callLater(syncExternalNotif)
 
     Variants {
         id: barVariants

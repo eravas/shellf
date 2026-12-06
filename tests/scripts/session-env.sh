@@ -91,7 +91,7 @@ if node --input-type=module -e '
 import { readFileSync, existsSync } from "node:fs";
 import { parseConfig } from "./config/parse.mjs";
 const r = parseConfig(readFileSync("session/config/shellf/.config/shellf/config.json", "utf8"));
-if (!r.ok || r.errors.length || r.config.notifications.enabled !== true || r.config.notifications.external !== "none" || r.config.storage.enabled !== false || r.config.polkit.enabled !== false) process.exit(1);
+if (!r.ok || r.errors.length || r.config.notifications.enabled !== true || r.config.storage.enabled !== false || r.config.polkit.enabled !== false) process.exit(1);
 if (existsSync("session/config/swaync")) process.exit(1);
 const units = readFileSync("session/user-units.txt", "utf8");
 if (/(swaync|mako)\.service/.test(units)) process.exit(1);

@@ -4,7 +4,6 @@ import QtQuick
 import "common"
 import Quickshell
 import Quickshell.Wayland
-import "debug"
 import "common/popover.mjs" as P
 import "common/regions.mjs" as R
 import "common/skinmanifest.mjs" as SM
@@ -78,7 +77,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "shellf"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") && !expExternalHost ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Layout and spacing
     readonly property var layout: skinBar ? skinHost.layout : SM.DEFAULT_LAYOUT
@@ -152,9 +151,10 @@ PanelWindow {
     readonly property int wideWidth: screen ? screen.width : thickness
     readonly property alias wide: exp.wide
     readonly property alias expNotice: exp.notice
+    readonly property alias expName: exp.name
+    readonly property alias expRow: exp.row
     readonly property var expContract: byName[exp.name] ?? null
-    readonly property bool expExternalHost: expContract !== null && !!expContract.detail && expContract.detail.external === "swaync" && (expContract.state === "ok" || expContract.state === "dnd")
-    readonly property var expLook: exp.name === "" ? null : skinPopover ?? debugPopover
+    readonly property var expLook: exp.name === "" ? null : popoverHost.skinPopover ?? popoverHost.debugPopover
     readonly property real expNearX: expFrom ? expFrom.x : 0
     readonly property real maxExpWidth: Math.max(thickness, wideWidth - expNearX - Math.max(padding, expNearX))
     readonly property real expWidth: {
@@ -181,14 +181,6 @@ PanelWindow {
         onWidenTimedOut: (failedName) => {
             bar.popoverName = "";
             bar.transitions.popoverClose(failedName);
-        }
-    }
-    Connections {
-        target: exp
-        function onPhaseChanged() {
-            if (exp.phase === "open" && bar.expExternalHost && !bar.expContract.detail.panelOpen) {
-                bar.expContract.invoke("openPanel", {});
-            }
         }
     }
 
@@ -252,43 +244,21 @@ PanelWindow {
         for (const d of c ? (c.actions ?? []).filter(a => a.role === "dismiss" && a.enabled) : []) c.invoke(d.id, d.arg);
     }
 
-    // Popover windows (for non-inBar skins / debug mode)
-    readonly property var debugPopover: debugPopoverLoader.item
-    readonly property bool wantDebugPopover: (popoverContract !== null && !inBarFor(popoverName) && (modeFor(popoverName) !== "skin" || !skinPopover))
-        || (exp.name !== "" && !skinPopover)
-    property bool debugPopoverLoaded: false
-    onWantDebugPopoverChanged: if (wantDebugPopover) debugPopoverLoaded = true
-    Component.onCompleted: if (wantDebugPopover) debugPopoverLoaded = true
-    Loader {
-        id: debugPopoverLoader
-        active: bar.debugPopoverLoaded
-        sourceComponent: DebugPopover {
-            host: bar
-            contract: bar.popoverContract && !bar.inBarFor(bar.popoverName) && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover) ? bar.popoverContract : null
-            anchorRect: bar.popoverAnchor
-        }
-    }
-    property var skinPopover: null
-    readonly property string skinPopoverUrl: skinHost.ok ? skinHost.fileUrl("popover") : ""
-    onSkinPopoverUrlChanged: rebuildSkinPopover()
-    function rebuildSkinPopover() {
-        if (skinPopover) skinPopover.destroy();
-        skinPopover = null;
-        if (skinPopoverUrl === "") return;
-        const c = Qt.createComponent(skinPopoverUrl);
-        const o = c.status === Component.Ready ? c.createObject(bar, { host: bar, skin: skinHost.skinData }) : null;
-        if (!o) { console.warn(`shellf bar: the skin's popover failed: ${c.errorString()}`); c.destroy(); return; }
-        c.destroy();
-        o.contract = Qt.binding(() => bar.popoverContract && bar.modeFor(bar.popoverName) === "skin" && !bar.inBarFor(bar.popoverName) ? bar.popoverContract : null);
-        o.anchorRect = Qt.binding(() => bar.popoverAnchor);
-        skinPopover = o;
+    BarPopoverHost {
+        id: popoverHost
+        bar: bar
+        screen: bar.screen
+        skinHost: bar.skinHost
+        popoverName: bar.popoverName
+        popoverContract: bar.popoverContract
+        popoverAnchor: bar.popoverAnchor
+        expName: exp.name
     }
 
     // Introspection helpers for IPC dump
     function popoverInfo() {
         if (exp.name !== "") return expandedPanel.info();
-        const w = debugPopover && debugPopover.visible ? debugPopover : skinPopover && skinPopover.visible ? skinPopover : null;
-        return Object.assign({ widthLog: exp.widthLog }, w ? w.info() : {});
+        return Object.assign({ widthLog: exp.widthLog }, popoverHost.windowInfo() ?? {});
     }
     readonly property string spacerUrl: skinBar ? skinHost.fileUrl("spacer") : ""
     readonly property var spacerSpan: R.freeSpan(shownRectsMap, { length: height, padding })
@@ -311,15 +281,6 @@ PanelWindow {
                 rectFrom: hasOwnRect(n) ? "skin" : "layout",
                 peekWidth: s && s.item && typeof s.item.peekWidth === "number" ? s.item.peekWidth : 0 };
         });
-    }
-
-    DismissSurface {
-        readonly property bool inBarMode: bar.inBarFor(bar.popoverName)
-        active: bar.popoverName !== "" && (!inBarMode || Quickshell.screens.length > 1)
-        screen: bar.screen
-        excludeScreen: inBarMode ? bar.screen : null
-        probeName: "dismiss"
-        onDismissed: bar.closePopover()
     }
 
     function modeFor(name) { return M.modeFor(modes, name, skinHost.ok); }
@@ -359,63 +320,7 @@ PanelWindow {
         Repeater {
             id: regionRepeater
             model: bar.names
-
-            Loader {
-                id: slot
-                required property string modelData
-                readonly property string name: modelData
-                readonly property var contract: bar.byName[name]
-                readonly property var rect: bar.rectFor(name)
-                z: name === exp.name ? 3 : (item && item.peeking === true ? 2 : 0)
-                enabled: exp.name === ""
-                x: bar.edgeX(rect)
-                y: rect.y
-                width: rect.width
-                height: bar.hasOwnRect(name) ? rect.height : undefined
-                visible: !hiddenNow
-                opacity: bar.expOverlay && exp.name === name ? exp.row : 1
-                readonly property bool hiddenNow: !!(item && item.hidden === true)
-                property bool takesExpanded: false
-                onLoaded: takesExpanded = item.expanded !== undefined
-                Binding { target: slot.item; property: "expanded"; value: exp.name === slot.name; when: slot.status === Loader.Ready && slot.takesExpanded }
-                readonly property real lengthNow: !item ? 0 : typeof item.preferredLength === "number" && item.preferredLength >= 0 ? item.preferredLength : item.height
-                onHiddenNowChanged: bar.report(name, hiddenNow, lengthNow)
-                onLengthNowChanged: bar.report(name, hiddenNow, lengthNow)
-                property string mode: bar.modeFor(name)
-                readonly property string skinUrl: bar.skinHost.ok ? bar.skinHost.itemUrl(name) : ""
-                property bool triedDebug: false
-
-                function load(useDebug) {
-                    triedDebug = useDebug;
-                    takesExpanded = false;
-                    const debugOwn = bar.debugFiles[name];
-                    const skin = !useDebug && mode === "skin" && skinUrl !== "";
-                    const file = skin ? skinUrl : (debugOwn ?? "debug/DebugItem.qml");
-                    const own = skin ? bar.skinHost.ownItem(name) : !!debugOwn;
-                    const props = { contract, width: rect.width, compact: bar.barState.compact, edge: bar.edge };
-                    if (own) props.barWindow = bar;
-                    else props.bar = bar;
-                    if (skin) props.skin = bar.skinHost.skinData;
-                    setSource(file, props);
-                }
-                Binding { target: slot.item; property: "compact"; value: bar.barState.compact; when: slot.status === Loader.Ready }
-                Binding { target: slot.item; property: "edge"; value: bar.edge; when: slot.status === Loader.Ready }
-
-                Component.onCompleted: load(false)
-                onModeChanged: load(false)
-                onSkinUrlChanged: load(false)
-                onStatusChanged: {
-                    if (status === Loader.Ready) bar.report(name, hiddenNow, lengthNow);
-                    if (status !== Loader.Error) return;
-                    if (!triedDebug) {
-                        console.warn(`shellf: ${mode} view of ${name} failed to load; using debug`);
-                        load(true);
-                    } else if (source.toString().indexOf("debug/DebugItem.qml") < 0) {
-                        console.warn(`shellf: ${name} debug view failed to load; using DebugItem`);
-                        setSource("debug/DebugItem.qml", { contract, width: rect.width, bar: bar, compact: bar.barState.compact, edge: bar.edge });
-                    }
-                }
-            }
+            BarRegionSlot { bar: bar }
         }
 
         Loader {

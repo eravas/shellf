@@ -1,4 +1,7 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+
 import QtQuick.Shapes
 
 // A line icon from tokens (icon.<name>: SVG path data on a viewBox × viewBox grid), stroked

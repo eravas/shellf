@@ -6,7 +6,6 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
@@ -21,7 +20,7 @@ Item {
     visible: !hidden
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
-    readonly property var host: root.bar ?? root.barWindow
+    readonly property var host: root.bar
     readonly property var themeContract: host && host.byName ? host.byName.theme ?? null : null
     readonly property bool isDark: themeContract ? themeContract.state === "dark" : false
     readonly property real gap: sp ? sp.gap : 0

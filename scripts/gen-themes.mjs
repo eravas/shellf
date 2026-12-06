@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderAll } from "../model/externalThemes.mjs";
+import { renderAll, THEME_TARGETS } from "../model/externalThemes.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOKENS_PATH = join(ROOT, "skins/brut/tokens.json");
@@ -34,13 +34,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         if (matchRe.test(f) && !want.has(rel)) bad.push(`${rel} (not generated)`);
       }
     };
-    checkExtra("qt6ct/.config/qt6ct/colors", /^shellf-.*\.conf$/);
-    checkExtra("qt6ct/.config/qt6ct/qss", /^shellf\.qss$/);
-    checkExtra("swaylock/.config/swaylock", /^config(-.*)?$/);
-    checkExtra("rofi/.config/rofi", /^colors(-.*)?\.rasi$/);
-    checkExtra("waybar/.config/waybar", /^colors(-.*)?\.css$/);
-    checkExtra("mango/.config/mango", /^colors(-.*)?\.conf$/);
-    checkExtra("hypr/.config/hypr", /^colors(-.*)?\.lua$/);
+    for (const t of THEME_TARGETS) {
+      for (const ex of t.extraDirs) {
+        const dirRel = ex.subDir ? `${t.tool}/.config/${t.tool}/${ex.subDir}` : `${t.tool}/.config/${t.tool}`;
+        checkExtra(dirRel, ex.match);
+      }
+    }
     if (bad.length > 0) {
       console.log(`external themes out of date: ${bad.slice(0, 4).join(", ")}: run node scripts/gen-themes.mjs`);
       process.exit(1);

@@ -35,12 +35,13 @@ Scope {
         networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC
     ]
 
-    readonly property var invokeMap: ({
-        tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC,
-        theme: themeC, microphone: micC, network: networkC, bluetooth: bluetoothC, storage: storageC,
-        taskbar: taskbarC, layout: layoutC, notifications: notificationsC, polkit: polkitC,
-        lock: lockC, wallpaper: wallpaperC
-    })
+    readonly property var invokeMap: {
+        const m = {};
+        for (const c of sharedForBar.concat([lockC])) {
+            if (c !== clockC && c !== configC) m[c.name] = c;
+        }
+        return m;
+    }
 
     ClockContract { id: clockC; input: root.services.clock.value; cfg: root.cfg.clock }
     BatteryContract {

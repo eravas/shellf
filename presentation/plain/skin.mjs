@@ -79,7 +79,7 @@ export const TOKEN_KEYS = {
   radii: ["popover", "button", "meter", "attention"],
   type: ["label", "time", "date", "workspace", "popoverTitle", "popoverBody", "popoverDim", "button"],
   icon: ["bar", "popover", "tray"],
-  popover: ["width", "buttonHeight", "meterHeight", "dialogWidth", "cardWidth", "cardIcon", "launcherWidth", "launcherRows", "rowHeight", "rowIcon"],
+  popover: ["width", "buttonHeight", "meterHeight", "dialogWidth", "cardWidth", "cardIcon"],
 };
 
 export const EMPTY_TOKENS = {
@@ -90,8 +90,7 @@ export const EMPTY_TOKENS = {
   radii: { popover: 4, button: 3, meter: 2, attention: 3 },
   type: { label: 11, time: 14, date: 10, workspace: 14, popoverTitle: 14, popoverBody: 12, popoverDim: 10, button: 12 },
   icon: { bar: 18, popover: 20, tray: 18 },
-  popover: { width: 260, buttonHeight: 28, meterHeight: 6, dialogWidth: 340, cardWidth: 320, cardIcon: 36,
-    launcherWidth: 360, launcherRows: 8, rowHeight: 32, rowIcon: 20 },
+  popover: { width: 260, buttonHeight: 28, meterHeight: 6, dialogWidth: 340, cardWidth: 320, cardIcon: 36 },
 };
 
 export function checkTokens(t) {

@@ -3,12 +3,13 @@ import Quickshell
 import Quickshell.Io
 import "lib"
 import "externalThemes.mjs" as ET
+import "themeState.mjs" as TS
 
 // Runtime light/dark colour scheme toggle and external theme generator. Restores the
 // persisted choice from stateDir/theme.json (else appearance.scheme in config.json),
-// regenerates managed external theme configs (qt6ct, swaylock, rofi, waybar) from the
-// active skin's externalThemePath on startup/skin-switch/reload/resync, updates
-// freedesktop/GTK color-scheme via gsettings, and syncs via lib/sync-theme.sh.
+// regenerates managed external theme configs (qt6ct, swaylock, rofi, waybar, mango, hypr)
+// from the active skin's externalThemePath via themeState.mjs, updates freedesktop/GTK
+// color-scheme via gsettings, and syncs via lib/sync-theme.sh.
 Scope {
     id: root
     required property string defaultScheme
@@ -20,36 +21,27 @@ Scope {
     property bool enabled: false
     property bool dryRun: false
 
-    property string scheme: defaultScheme || "dark"
+    property var st: null
+    property string _scheme: defaultScheme
+    readonly property string scheme: _scheme
     property string saveError: ""
     property string syncError: ""
     readonly property string lastError: [saveError, syncError].filter(Boolean).join("; ")
     property var last: null
 
-    property string savedScheme: ""
-    property bool savedRead: false
-    property bool userToggled: false
     property string loadedThemePath: ""
-    readonly property bool tokensReady: externalThemePath === "" || loadedThemePath === externalThemePath
     property var tokensRaw: null
     property string tokensProblem: ""
-    property bool startupSynced: false
-    property bool pendingResync: false
     property bool pendingRegen: false
     property bool storeBooted: false
     property bool gsettingsWarned: false
 
     readonly property string syncScript: decodeURIComponent(Qt.resolvedUrl("lib/sync-theme.sh").toString().replace(/^file:\/\//, ""))
 
-    function syncSchemeFor(s) {
-        return s === "dark" || s === "light" ? s : "";
-    }
-
     function persistScheme(next) {
         if (dryRun || stateDir === "") return;
-        const ext = syncSchemeFor(next);
+        const ext = TS.validScheme(next);
         if (!ext) return;
-        savedScheme = ext;
         saveError = "";
         const txt = ET.themeStateText(ext);
         if (!stateDirReady) {
@@ -74,54 +66,40 @@ Scope {
         themeWriter.submit({ scheme: ext, regen: pendingRegen });
     }
 
-    function maybeStartupSync() {
-        if (!enabled || !tokensReady || (!savedRead && stateDir !== "") || startupSynced) return;
-        startupSynced = true;
-        scheme = userToggled ? scheme : (savedScheme !== "" ? savedScheme : (defaultScheme || "dark"));
-        const regen = pendingResync || externalThemePath !== "";
-        pendingResync = false;
-        const ext = syncSchemeFor(scheme);
-        if (!dryRun && ext) submitTheme(ext, regen);
+    function ensureState() {
+        if (!st) st = TS.initialState(defaultScheme, stateDir !== "", externalThemePath !== "");
     }
 
-    onEnabledChanged: maybeStartupSync()
+    function dispatch(ev) {
+        ensureState();
+        const res = TS.reduce(st, ev, dryRun);
+        st = res.state;
+        if (res.state.scheme !== _scheme) _scheme = res.state.scheme;
+        if (res.persist !== "") persistScheme(res.persist);
+        if (res.submit !== null) submitTheme(res.submit.scheme, res.submit.regen);
+        if (res.reloadTokens) {
+            loadedThemePath = "";
+            tokensFile.reload();
+        }
+    }
+
+    onEnabledChanged: dispatch({ type: "enabled", value: enabled })
 
     onExternalThemePathChanged: {
         tokensRaw = null;
         tokensProblem = "";
-        if (externalThemePath === "") {
-            maybeStartupSync();
-            return;
-        }
-        if (startupSynced) pendingResync = true;
+        dispatch({ type: "externalPathChanged", hasPath: externalThemePath !== "" });
     }
 
-    onDefaultSchemeChanged: {
-        if (!startupSynced) {
-            if (savedScheme === "") scheme = defaultScheme || "dark";
-            return;
-        }
-        const next = defaultScheme || "dark";
-        scheme = next;
-        persistScheme(next);
-        const ext = syncSchemeFor(next);
-        if (enabled && !dryRun && ext) submitTheme(ext, true);
-    }
+    onDefaultSchemeChanged: dispatch({ type: "defaultSchemeChanged", scheme: defaultScheme })
 
     readonly property var value: ({ scheme, lastError, last, dryRun })
 
     function applyScheme(next, actionId) {
-        userToggled = true;
-        scheme = next;
         syncError = "";
         last = { action: actionId, scheme: next };
-        if (dryRun) {
-            console.info(`shellf theme (dry run): ${actionId} → ${next}`);
-            return "";
-        }
-        if (!enabled) return "";
-        persistScheme(next);
-        submitTheme(next, false);
+        dispatch({ type: "userApply", scheme: next });
+        if (dryRun) console.info(`shellf theme (dry run): ${actionId} → ${next}`);
         return "";
     }
 
@@ -132,22 +110,7 @@ Scope {
             console.info(`shellf theme (dry run): sync → ${scheme}`);
             return true;
         }
-        if (!enabled || !startupSynced) {
-            pendingResync = true;
-            if (externalThemePath !== "") {
-                loadedThemePath = "";
-                tokensFile.reload();
-            }
-            return true;
-        }
-        if (externalThemePath === "") {
-            const ext = syncSchemeFor(scheme);
-            if (ext) submitTheme(ext, false);
-            return true;
-        }
-        pendingResync = true;
-        loadedThemePath = "";
-        tokensFile.reload();
+        dispatch({ type: "resync" });
         return true;
     }
 
@@ -166,18 +129,11 @@ Scope {
         printErrors: false
         atomicWrites: true
         watchChanges: false
-        onLoaded: {
-            if (!root.storeBooted) return;
-            root.savedScheme = ET.parseThemeState(text());
-            root.savedRead = true;
-            root.maybeStartupSync();
-        }
+        onLoaded: if (root.storeBooted) root.dispatch({ type: "savedLoaded", savedScheme: ET.parseThemeState(text()) })
         onLoadFailed: (error) => {
             if (error !== FileViewError.FileNotFound)
                 console.warn(`shellf theme: cannot read ${path} (FileViewError ${error}); using appearance.scheme`);
-            if (!root.storeBooted) return;
-            root.savedRead = true;
-            root.maybeStartupSync();
+            if (root.storeBooted) root.dispatch({ type: "savedLoaded", savedScheme: "" });
         }
         onSaveFailed: (error) => {
             root.saveError = `cannot save theme to ${path} (FileViewError ${error})`;
@@ -186,19 +142,22 @@ Scope {
     }
 
     Component.onCompleted: {
+        ensureState();
+        let saved = "";
         if (root.stateDir !== "") {
             const t = themeStore.text();
-            if (t !== "") {
-                const s = ET.parseThemeState(t);
-                if (s !== "") {
-                    savedScheme = s;
-                    scheme = s;
-                }
-            }
-            savedRead = true;
+            if (t !== "") saved = ET.parseThemeState(t);
         }
         storeBooted = true;
-        maybeStartupSync();
+        dispatch({ type: "enabled", value: root.enabled });
+        dispatch({ type: "boot", savedScheme: saved, hasStateDir: root.stateDir !== "" });
+    }
+
+    function finishTokensRead(raw, problem, loadedPath) {
+        tokensRaw = raw;
+        tokensProblem = problem;
+        loadedThemePath = loadedPath;
+        dispatch({ type: "tokensFinished" });
     }
 
     FileView {
@@ -207,34 +166,18 @@ Scope {
         watchChanges: false
         printErrors: false
         onLoaded: {
+            let parsed = null;
+            let problem = "";
             try {
-                root.tokensRaw = JSON.parse(text());
-                root.tokensProblem = "";
+                parsed = JSON.parse(text());
             } catch (e) {
-                root.tokensRaw = null;
-                root.tokensProblem = "external theme file unreadable";
+                problem = "external theme file unreadable";
             }
-            root.loadedThemePath = path;
-            if (!root.startupSynced) {
-                root.maybeStartupSync();
-            } else if (root.pendingResync) {
-                root.pendingResync = false;
-                const ext = root.syncSchemeFor(root.scheme);
-                if (!root.dryRun && ext) root.submitTheme(ext, true);
-            }
+            root.finishTokensRead(parsed, problem, path);
         }
         onLoadFailed: {
             if (root.externalThemePath === "") return;
-            root.tokensRaw = null;
-            root.tokensProblem = "external theme file unreadable";
-            root.loadedThemePath = path;
-            if (!root.startupSynced) {
-                root.maybeStartupSync();
-            } else if (root.pendingResync) {
-                root.pendingResync = false;
-                const ext = root.syncSchemeFor(root.scheme);
-                if (!root.dryRun && ext) root.submitTheme(ext, true);
-            }
+            root.finishTokensRead(null, "external theme file unreadable", path);
         }
     }
 

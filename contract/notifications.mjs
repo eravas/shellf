@@ -16,35 +16,8 @@ import { make, action, loading, errorState, unavailable } from "./shape.mjs";
 // by `section` (one per notification) for the generic popovers.
 export function derive(input, cfg = {}) {
   const max = cfg.popupsMax ?? 4;
-  if (!input || input.status === "loading") {
-    const ext = input && input.external === "swaync" ? { external: "swaync", owner: "swaync" } : {};
-    return loading(empty(ext));
-  }
+  if (!input || input.status === "loading") return loading(empty());
   const live = { live: input.live !== false };
-  if (input.external === "swaync") {
-    if (input.status === "unavailable") {
-      return unavailable(input.error || "swaync is not running",
-        empty(Object.assign({ external: "swaync", owner: "swaync" }, live)));
-    }
-    if (input.status === "error") {
-      return errorState(input.error, empty(Object.assign({ external: "swaync", owner: "swaync" }, live)));
-    }
-    const count = Math.max(0, Number(input.count ?? 0) || 0);
-    const dnd = !!input.dnd;
-    const panelOpen = !!input.panelOpen;
-    const label = dnd ? (count ? `dnd ${count}` : "dnd") : String(count);
-    const c = make(dnd ? "dnd" : "ok", "normal", label, {
-      dnd, count, critical: 0, owner: "swaync", external: "swaync", panelOpen,
-      items: [], popups: [], sections: [], live: live.live, storeError: "",
-    });
-    c.actions = [
-      action("openPanel", "open notifications", true, { hidden: true }),
-      action("closePanel", "close notifications", panelOpen, { role: "dismiss", hidden: true }),
-      action("dnd", dnd ? "allow popups" : "do not disturb", true, { arg: { on: !dnd } }),
-      action("clear", "clear all", count > 0, count > 0 ? {} : { reason: "no notifications" }),
-    ];
-    return c;
-  }
   if (input.status === "off") return make("off", "normal", "off", empty({ error: "" }));
   if (input.status === "standby") {
     return unavailable(`org.freedesktop.Notifications is owned by ${input.owner || "another program"}; shellf takes it over when that exits`,
@@ -60,7 +33,7 @@ export function derive(input, cfg = {}) {
   const label = dnd ? (count ? `dnd ${count}` : "dnd") : String(count);
   const storeError = input.storeError ?? "";
   const c = make(dnd ? "dnd" : "ok", critical > 0 ? "critical" : storeError ? "notice" : "normal", label, {
-    dnd, count, critical, owner: "shellf", external: "none", panelOpen: false, items, popups, live: live.live, storeError,
+    dnd, count, critical, owner: "shellf", items, popups, live: live.live, storeError,
     sections: items.map((n) => {
       const b = n.bodyText ?? "";
       return {
@@ -89,5 +62,5 @@ export function derive(input, cfg = {}) {
 }
 
 function empty(extra = {}) {
-  return Object.assign({ dnd: false, count: 0, critical: 0, owner: "", external: "none", panelOpen: false, items: [], popups: [], sections: [], storeError: "" }, extra);
+  return Object.assign({ dnd: false, count: 0, critical: 0, owner: "", items: [], popups: [], sections: [], storeError: "" }, extra);
 }

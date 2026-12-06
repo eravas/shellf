@@ -1,10 +1,12 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "common"
 import Quickshell
 import Quickshell.Wayland
 
 // Transparent full-screen layer-Top catcher mapped under an Overlay surface (popover,
-// launcher, cheat sheet). A press anywhere outside the overlay closes it and is consumed
+// cheat sheet). A press anywhere outside the overlay closes it and is consumed
 // so windows underneath never receive the stray click. Created only while `active`.
 Scope {
     id: root

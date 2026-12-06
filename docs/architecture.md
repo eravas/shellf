@@ -64,8 +64,10 @@ model/
   WallpaperModel.qml          awww wallpaper switcher (FolderListModel, awww query/img/clear) + lib/sync-lock-bg.sh
   lib/sync-lock-bg.sh         caches slightly blurred lock-wallpaper.png in $XDG_CACHE_HOME/shellf via ffmpeg (bounded, idempotent)
   ThemeModel.qml              light/dark scheme toggle + startup/reload external theme regen (externalThemes.mjs + sync-theme.sh)
+  themeState.mjs              pure state reducer for ThemeModel lifecycle transitions
   externalThemes.mjs          pure: renders qt6ct, swaylock, rofi, waybar, mango, and hypr configs from tokens.json for gen-themes & runtime sync
   lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, rofi, waybar, mango/colors.conf, and hypr/colors.lua (+ --regen atomic update); no-ops if absent
+  GreeterModel.qml            greetd IPC, PAM auth planning, session/user discovery, and power actions for greeter.qml
   LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
   apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
   lib/desktop-keys.sh         reads the three keys DesktopEntries doesn't expose (bounded)
@@ -103,6 +105,9 @@ contract/
 presentation/
   Bar.qml                     PanelWindow per screen: the bar host. Regions from the skin's layout, the
                               region protocol, the skin's popover (by URL); thickness/ground from the skin
+  BarRegionSlot.qml           in-bar / popup loader slot delegating one region view to the skin or plain fallback
+  BarPopoverHost.qml          detached external popover window host for skins/views not embedded in-bar
+  GreeterFallback.qml         minimal fallback greeter view used when no skin provides Greeter.qml
   ExpansionState.qml          in-bar expansion state machine, animations, and 500 ms widen deadline
   ExpandedPanel.qml           in-bar expanded shadow, growing panel, look frame, and PopoverCore
   SkinHost.qml                appearance.skin → the active skin: manifest, modules, files, data; fallback chain
@@ -120,7 +125,7 @@ presentation/
   common/shadow.png           the 9-slice drop shadow (scripts/gen-shadow.mjs)
   common/popover.mjs          pure: rows, focus after a list change, reasons, height, placement, anchor rect
   common/SurfaceView.qml      loads a window's view (skin → plain → debug), says which and why (Stage 10d)
-  common/SecretField.qml      the host's text field over a view's slot; QueryField.qml: the same, not secret
+  common/SecretField.qml      the host's text field over a view's slot
   common/SecretDialog.qml     the polkit and storage-unlock host: window, keys, field, handle
   common/qmldir               the types in common/ (FrameMeter a singleton), for qmllint
   debug/DebugPopover.qml      the debug look of the popover: geometry numbers and delegates
@@ -132,7 +137,6 @@ presentation/
   StorageUnlock.qml           the storage unlock's host while a prompt is open (Stage 10d split, as polkit)
   LockScreen.qml              WlSessionLock (always there) bound to the lock contract; the lock skin's view by
                               URL (plain: LockPlain) or debug/LockDebug per screen; the unlock hold
-  LauncherWindow.qml          the launcher's host while open (keys, query field, selection) and its outside-click catcher
   NotificationPopups.qml      the popups' host at the bar's edge: stack, placement, every click; the view is one card
   DismissSurface.qml          shared top-layer outside-click catcher (popovers, launcher, cheat sheet)
   CheatsheetWindow.qml        SUPER+/ keybind cheat sheet overlay (LazyLoader, keybinds.mjs)
@@ -142,6 +146,7 @@ skins/brut/
   tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
   patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
   WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
+  ClockMonolith.qml SecretFieldBox.qml shared clock typography and secret-input chrome for Lock and Greeter
 skins/plain/
   skin.json layout.json       the manifest (its QML is presentation/plain) and today's bar order
   tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
@@ -161,7 +166,7 @@ tests/
   headless/udisks-fake.py     a fake UDisks2 on a private bus (every instance's storage back end)
   headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
-  headless/run.sh driver.mjs  Tier A under headless Sway (see validation)
+  headless/run.sh driver.mjs  Tier A under headless Sway (harness in lib/harness.mjs, suites in suites/*.mjs)
   skins/                      test skins (SHELLF_SKIN_DIRS): scene-stub and its variants; never installed
 ```
 Every model and contract exposes one plain `value`/`out` object, so a binding re-derives
@@ -600,6 +605,7 @@ read-only here.
   tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
   patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
   WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
+  ClockMonolith.qml SecretFieldBox.qml shared clock typography and secret-input chrome for Lock and Greeter
 skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
   type size, icon size and popover dimension the plain QML reads (no literal colors or sizes
   in `presentation/plain/`). `skins/brut/
@@ -607,6 +613,7 @@ skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
   tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
   patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
   WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
+  ClockMonolith.qml SecretFieldBox.qml shared clock typography and secret-input chrome for Lock and Greeter
 skins/plain/icons.json` holds, per component, ordered rules:
   `when` (state, level, detail comparisons) → `icon` (a freedesktop symbolic name; `{percent:10}`
   for battery's tens), `tint` (a color token) and `text` (label, none, or a detail field),
@@ -718,7 +725,7 @@ its own files, and drives everything through `actions` and their roles.
     none. A view sets `secretSlot`/`secretStyle` (dialogs, lock) or `querySlot`/
     `queryStyle` and `pageRows` (launcher), and card metrics (`stackWidth`,
     `stackSpacing`, `marginTop`, `marginSide`, read from the first card).
-  - **`SecretField` / `QueryField`** (`common/`): the host's TextInput, drawn over the slot
+  - **`SecretField`** (`common/`): the host's TextInput, drawn over the slot
     the view places and sizes (it follows the slot through every ancestor's move, resize,
     visibility and opacity). The host owns the echo mode, clearing (a state change of the
     prompt), Enter and Esc; style comes from the view (`color`, `font`, `padX`,
@@ -1060,17 +1067,6 @@ its own files, and drives everything through `actions` and their roles.
   that never answers → `error` "busctl did not answer within N ms"); without dbus-monitor,
   `detail.live` is false (the owner is read once, not followed). All three are checked
   headless.
-- **External `swaync` mirror (`notifications.external: "swaync"`):** used by the MangoWM
-  session config (`notifications.enabled: false, external: "swaync"`). `NotificationModel`
-  leaves `NotificationServer` inactive (never claiming `org.freedesktop.Notifications` or
-  writing `notifications.json`), subscribes via `Monitor` to `swaync-client -s` for live
-  `{count, dnd, visible, inhibited}`, bounds startup readiness with `serviceReadyMs`
-  (settling at `unavailable` if `swaync` is not answering), and sends `openPanel`/`closePanel`/
-  `dnd`/`clear` via bounded `Command` (`swaync-client -op/-cp/-dn/-df/-C -sw`). In `brut`, the
-  `05 // NTF` plate stays visible and expands into a blank `268×400` panel (`space.panel.externalHeight`);
-  once expanded (`exp.phase === "open"`), `Bar` triggers `openPanel` and releases `keyboardFocus`
-  so `swaync`'s `overlay` control center draws on top of the blank panel; `shell.qml` syncs
-  external opens/closes (`SUPER+N`, click-outside, Esc) both ways.
 - **Not supported yet:** clickable links (`body-hyperlinks`) and inline images
   (`body-images`), action icons, inline reply, sounds (`sound-file`, `sound-name`,
   `suppress-sound`), the `x`/`y` position and `category` hints, the progress `value` hint,

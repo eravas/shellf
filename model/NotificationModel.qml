@@ -30,7 +30,6 @@ import "history.mjs" as H
 Scope {
     id: root
     required property bool enabled
-    required property string external
     required property bool dndDefault
     required property int timeoutMs
     required property int historyMax
@@ -41,9 +40,6 @@ Scope {
     required property int savedDays
     required property string stateDir
 
-    readonly property bool swayncEnabled: external === "swaync"
-    readonly property bool builtinEnabled: enabled && !swayncEnabled
-
     property bool dnd: dndDefault
     onDndDefaultChanged: dnd = dndDefault   // the config wins whenever it changes
     onDndChanged: if (dnd) for (const e of entryList()) if (e.urgency !== "critical") e.hide()
@@ -51,18 +47,10 @@ Scope {
     property string owner: "loading"   // loading | self | other | none | error
     property string ownerName: ""
     property string ownerError: ""
-    readonly property bool live: swayncEnabled ? swayncMonitor.status !== "absent" : watcher.status !== "absent"   // false: monitor missing
+    readonly property bool live: watcher.status !== "absent"   // false: dbus-monitor missing
 
-    property bool swayncConnected: false
-    property bool swayncTimedOut: false
-    property int swayncCount: 0
-    property bool swayncDnd: false
-    property bool swayncVisible: false
-    property bool swayncInhibited: false
-    property var swayncQueue: []
-
-    onBuiltinEnabledChanged: {
-        if (!builtinEnabled) {
+    onEnabledChanged: {
+        if (!enabled) {
             saveTimer.stop();
             probeAgain = false;
             pendingQueue = [];
@@ -73,16 +61,6 @@ Scope {
             ownerName = "";
             ownerError = "";
         }
-    }
-
-    onSwayncEnabledChanged: {
-        swayncConnected = false;
-        swayncTimedOut = false;
-        swayncCount = 0;
-        swayncDnd = false;
-        swayncVisible = false;
-        swayncInhibited = false;
-        swayncQueue = [];
     }
 
     property int revision: 0           // bumped on add/remove so `items` re-reads the list
@@ -101,26 +79,8 @@ Scope {
     readonly property var items: liveItems.concat(H.dropDuplicates(restored, liveItems))
 
     readonly property var value: {
-        const base = { status: "ready", error: "", owner: "", external: "none", dnd: root.dnd, panelOpen: false, items: [], live: root.live, storeError: root.storeError };
-        if (root.swayncEnabled) {
-            let st = "loading";
-            let err = "";
-            if (swayncMonitor.status === "absent") {
-                st = "unavailable";
-                err = swayncMonitor.error || "swaync-client is not installed";
-            } else if (root.swayncConnected) {
-                st = "ready";
-            } else if (root.swayncTimedOut || swayncMonitor.status === "restarting") {
-                st = "unavailable";
-                err = "swaync is not running";
-            }
-            return Object.assign(base, {
-                status: st, error: err, owner: "swaync", external: "swaync",
-                count: root.swayncCount, dnd: root.swayncDnd, panelOpen: root.swayncVisible,
-                inhibited: root.swayncInhibited, storeError: "",
-            });
-        }
-        if (!root.builtinEnabled) return Object.assign(base, { status: "off" });
+        const base = { status: "ready", error: "", owner: "", dnd: root.dnd, items: [], live: root.live, storeError: root.storeError };
+        if (!root.enabled) return Object.assign(base, { status: "off" });
         if (root.owner === "loading") return Object.assign(base, { status: "loading" });
         if (root.owner === "error") return Object.assign(base, { status: "error", error: root.ownerError });
         if (root.owner === "other") return Object.assign(base, { status: "standby", owner: root.ownerName });
@@ -137,13 +97,6 @@ Scope {
 
     // The contract has already checked id, argument and enablement.
     function act(id, arg) {
-        if (swayncEnabled) {
-            if (id === "openPanel") { runSwaync(["swaync-client", "-op", "-sw"]); return ""; }
-            if (id === "closePanel") { runSwaync(["swaync-client", "-cp", "-sw"]); return ""; }
-            if (id === "dnd") { runSwaync(["swaync-client", arg.on ? "-dn" : "-df", "-sw"]); return ""; }
-            if (id === "clear") { runSwaync(["swaync-client", "-C", "-sw"]); return ""; }
-            return `unknown notifications action ${id}`;
-        }
         if (id === "dnd") { dnd = !!arg.on; return ""; }
         if (id === "clear") {
             // Collect first: each dismiss removes (and destroys) its delegate.
@@ -189,7 +142,7 @@ Scope {
 
     LazyLoader {
         id: server
-        active: root.builtinEnabled
+        active: root.enabled
         NotificationServer {
             keepOnReload: true          // a live reload keeps history (they come back as lastGeneration)
             bodySupported: true
@@ -268,7 +221,7 @@ Scope {
     }
 
     // ---- Saved history.
-    readonly property string storePath: builtinEnabled ? `${stateDir}/notifications.json` : ""
+    readonly property string storePath: root.enabled ? `${stateDir}/notifications.json` : ""
     readonly property var storeCfg: ({ savedMax: root.savedMax, savedDays: root.savedDays })
     function restore(text) {
         const r = H.fromFile(text, Date.now(), storeCfg);
@@ -368,66 +321,17 @@ Scope {
     Timer {
         // After start: Quickshell registers the name when the config finishes loading.
         interval: 1000
-        running: root.builtinEnabled
+        running: root.enabled
         onTriggered: root.probe()
     }
     Monitor {
         id: watcher
-        enabled: root.builtinEnabled
+        enabled: root.enabled
         // No sender='org.freedesktop.DBus' in the match: dbus-broker (the live session bus)
         // delivers nothing to a monitor whose rule has both sender= and arg0= (either alone
         // works; dbus-daemon accepts both). A forged signal only causes an extra probe.
         argv: ["dbus-monitor", "--session", "type='signal',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.Notifications'"]
         label: "dbus-monitor"
         onLine: (line) => { if (/member=NameOwnerChanged/.test(line)) root.probe(); }
-    }
-
-    // ---- External swaync bridge (mirror count/dnd/panelOpen without owning D-Bus).
-    Command {
-        id: swayncCmd
-        ms: root.processMs
-    }
-    function runSwaync(argv) {
-        if (!swayncCmd.run(argv, r => {
-            if (r.timedOut || r.code !== 0) {
-                console.warn(`shellf notifications: swaync-client exited ${r.code}${r.timedOut ? " (timeout)" : r.err ? ": " + r.err : ""}`);
-            }
-            if (root.swayncQueue.length > 0) {
-                const next = root.swayncQueue[0];
-                root.swayncQueue = root.swayncQueue.slice(1);
-                root.runSwaync(next);
-            }
-        })) {
-            swayncQueue = swayncQueue.concat([argv]);
-        }
-    }
-    Monitor {
-        id: swayncMonitor
-        enabled: root.swayncEnabled
-        argv: ["swaync-client", "-s"]
-        label: "swaync-client"
-        onStatusChanged: {
-            if (status === "absent" || status === "restarting") {
-                root.swayncConnected = false;
-                root.swayncVisible = false;
-            }
-        }
-        onLine: (line) => {
-            let obj = null;
-            try { obj = JSON.parse(line); } catch (e) { obj = null; }
-            if (!obj || typeof obj !== "object" || typeof obj.count !== "number") return;
-            root.swayncCount = Math.max(0, Math.floor(obj.count));
-            root.swayncDnd = !!obj.dnd;
-            root.swayncVisible = !!obj.visible;
-            root.swayncInhibited = !!obj.inhibited;
-            root.swayncConnected = true;
-            root.swayncTimedOut = false;
-        }
-    }
-    Timer {
-        id: swayncDeadline
-        interval: root.readyMs
-        running: root.swayncEnabled && !root.swayncConnected && swayncMonitor.status !== "absent"
-        onTriggered: if (!root.swayncConnected) root.swayncTimedOut = true
     }
 }

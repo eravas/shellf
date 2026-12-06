@@ -7,7 +7,6 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
@@ -16,7 +15,7 @@ Item {
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
-    readonly property var host: bar ?? barWindow
+    readonly property var host: bar
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
     readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
@@ -29,7 +28,7 @@ Item {
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property var sp: Tokens.ok ? Tokens.t.space.clock : null
 
-    Press { host: root.bar ?? root.barWindow; contract: root.contract }
+    Press { host: root.bar; contract: root.contract }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }

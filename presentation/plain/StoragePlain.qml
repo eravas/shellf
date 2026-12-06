@@ -17,7 +17,7 @@ Column {
     // Host → view (Bar.qml, the region protocol): set and kept current by the host.
     property bool compact: false
     property string edge: "left"
-    required property var barWindow
+    required property var bar
     required property var skin
     readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
     // The model re-derives on any UDisks2 change, even one that changes nothing here (an
@@ -36,7 +36,7 @@ Column {
         active: (root.vols.length === 0 && root.contract.state !== "off") || root.contract.state === "error"
         visible: active && item !== null && item.visible
         width: root.width
-        Component.onCompleted: setSource("PlainItem.qml", { contract: root.contract, width: root.width, skin: root.skin, bar: root.barWindow })
+        Component.onCompleted: setSource("PlainItem.qml", { contract: root.contract, width: root.width, skin: root.skin, bar: root.bar })
     }
     readonly property bool hidden: root.vols.length === 0 && (root.contract.state === "empty" || root.contract.state === "off")
     visible: !hidden
@@ -100,7 +100,7 @@ Column {
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: root.barWindow.togglePopover(root.contract.name)
+                onClicked: root.bar.togglePopover(root.contract.name)
             }
         }
     }

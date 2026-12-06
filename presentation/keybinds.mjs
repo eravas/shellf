@@ -30,7 +30,7 @@ function describeCmd(action, vars) {
   if (/rofi\b.*-show\s+drun/.test(a)) return "App launcher (rofi)";
   if (/shellf\s+.*cheatsheet/.test(a)) return "Keybind cheat sheet";
   if (/shellf\s+.*powerMenu/.test(a)) return "Power menu";
-  if (/shellf\s+.*popover\s+notifications|swaync-client/.test(a)) return "Notifications";
+  if (/shellf\s+.*popover\s+notifications/.test(a)) return "Notifications";
   if (/loginctl\s+lock-session/.test(a)) return "Lock screen";
   if (/flameshot\b/.test(a)) return "Region screenshot (flameshot)";
   if (/grim.*slurp.*satty/.test(a)) return "Region screenshot (satty)";

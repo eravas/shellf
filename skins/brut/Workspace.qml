@@ -11,7 +11,6 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
@@ -41,7 +40,7 @@ Item {
     }
     function act(n) { return (contract.actions ?? []).find(a => a.id === "activate" && a.arg && a.arg.slot === n) ?? null; }
 
-    Press { host: root.bar ?? root.barWindow; contract: root.contract }
+    Press { host: root.bar; contract: root.contract }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }

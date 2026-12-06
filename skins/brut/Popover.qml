@@ -35,10 +35,6 @@ PopoverBehavior {
         return out;
     }
     function act(c, id) { return c ? (c.actions ?? []).find(a => a.id === id) ?? null : null; }
-    function isBlankHost(c) {
-        return !!c && c.name === "notifications" && !!c.detail && c.detail.external === "swaync"
-            && (c.state === "ok" || c.state === "dnd");
-    }
     function isWorkspaceGrid(c) {
         return !!c && c.name === "workspace" && !!c.detail && (c.detail.slotCount ?? 0) > 0;
     }
@@ -50,8 +46,7 @@ PopoverBehavior {
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
     // Tray/Taskbar/Workspaces grid: their body items draw and handle the tile/card controls.
-    // External swaync host: blank panel surface only; swaync draws its own controls on top.
-    omit: (a, c) => pop.isBlankHost(c) || pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
+    omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
     bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && c.name === "taskbar" && c.state === "ok")
     panelWidth: (c, maxWidth) => {
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
@@ -79,7 +74,7 @@ PopoverBehavior {
             property var ctx: null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool none: !c || pop.isBlankHost(c)
+            readonly property bool none: !c
             width: ctx ? ctx.width : 0
             height: none ? 0 : Math.max(title.implicitHeight, codes.implicitHeight)
             visible: !none
@@ -121,17 +116,11 @@ PopoverBehavior {
             readonly property string n: c ? c.name : ""
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
-            readonly property bool blankHost: pop.isBlankHost(c)
             readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : null
             readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
-            Item {
-                visible: body.blankHost
-                width: body.w
-                height: pop.sp ? Math.max(0, pop.sp.externalHeight - pop.padding * 2) : 0   // token-lint: allow (two sides of padding)
-            }
             Loader {
                 active: body.n === "tray" && body.c !== null && body.c.state === "ok"
                 visible: active
@@ -183,7 +172,7 @@ PopoverBehavior {
                 }
             }
             Repeater {   // detail lines: battery, network, Bluetooth, notifications, the rest
-                model: body.blankHost || body.n === "clock" ? [] : PL.linesFor(body.c)
+                model: body.n === "clock" ? [] : PL.linesFor(body.c)
                 Row {
                     id: line
                     required property var modelData

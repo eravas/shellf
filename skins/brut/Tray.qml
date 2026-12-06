@@ -11,7 +11,6 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
@@ -31,7 +30,7 @@ Item {
     readonly property int shown: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : 0
     readonly property int more: items.length - shown
 
-    Press { host: root.bar ?? root.barWindow; contract: root.contract }
+    Press { host: root.bar; contract: root.contract }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }

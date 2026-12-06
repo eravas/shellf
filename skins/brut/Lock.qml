@@ -27,7 +27,7 @@ Rectangle {
     readonly property bool wrong: st === "wrong"
     readonly property bool out: st === "lockedOut"
     readonly property bool failed: st === "error"
-    readonly property Item secretSlot: fieldSlot
+    readonly property Item secretSlot: passField.secretSlot
     readonly property var secretStyle: ({
         color: c ? c.panelInk : "transparent",
         font: Qt.font({ family: Tokens.family("ui"), pixelSize: tk ? tk.type.size.panelBody : 0 }),
@@ -77,49 +77,11 @@ Rectangle {
         spacing: root.sp ? root.sp.gap : 0
 
         // ---- the clock monolith
-        Plate {
-            id: clockPlate
+        ClockMonolith {
             width: parent.width
             code: root.tk ? root.tk.codes.lock : null
-            color: root.c ? root.c.clock : "transparent"
-            stripColor: root.c ? root.c.clockStrip : "transparent"
-            stripInk: root.c ? root.c.clockStripInk : "transparent"
-            stripIdx: root.c ? root.c.clockStripIdx : "transparent"
-            barcode: "barcodeClock"
-            Column {
-                width: parent.width
-                topPadding: root.sp ? root.sp.pad : 0
-                bottomPadding: topPadding
-                leftPadding: topPadding
-                rightPadding: topPadding
-                spacing: root.sp ? root.sp.gap : 0
-                BText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    role: "display"; size: "lockTime"; weight: "regular"
-                    lineHeightToken: "clockTime"
-                    color: root.c ? root.c.clockInk : "transparent"
-                    text: root.clock.detail.hours !== undefined ? `${root.two(root.clock.detail.hours)}:${root.two(root.clock.detail.minutes)}` : root.clock.label
-                }
-                Rectangle {
-                    width: parent.width - parent.leftPadding - parent.rightPadding
-                    height: root.tk ? root.tk.border.divider : 0
-                    color: root.c ? root.c.clockDivider : "transparent"
-                }
-                BText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    role: "mono"; size: "lockDate"; weight: "semibold"; spacing: "clockDate"
-                    color: root.c ? root.c.clockAccent : "transparent"
-                    text: isNaN(root.day.getTime()) ? (root.clock.detail.dateText ?? "") : root.day.toLocaleDateString(Qt.locale(), Locale.LongFormat).toUpperCase()
-                }
-            }
-            // the orange corner mark, as on the bar's clock
-            Item {
-                anchors { top: parent.top; right: parent.right; topMargin: root.sp ? root.sp.pad : 0; rightMargin: root.sp ? root.sp.pad : 0 }
-                width: root.tk ? root.tk.space.clock.mark.expanded : 0
-                height: width
-                Rectangle { anchors { top: parent.top; left: parent.left; right: parent.right } height: root.tk ? root.tk.space.clock.markWidth : 0; color: root.c ? root.c.clockAccent : "transparent" }
-                Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: root.tk ? root.tk.space.clock.markWidth : 0; color: root.c ? root.c.clockAccent : "transparent" }
-            }
+            timeText: root.clock.detail.hours !== undefined ? `${root.two(root.clock.detail.hours)}:${root.two(root.clock.detail.minutes)}` : root.clock.label
+            dateText: isNaN(root.day.getTime()) ? (root.clock.detail.dateText ?? "") : root.day.toLocaleDateString(Qt.locale(), Locale.LongFormat).toUpperCase()
         }
 
         // ---- the pass plate (primary screen only)
@@ -144,31 +106,16 @@ Rectangle {
                     y: x
                     width: parent.width - x - x
                     spacing: root.tk ? root.tk.space.dialog.gap : 0
-                    Rectangle {
+                    SecretFieldBox {
+                        id: passField
                         width: pass.width
-                        height: root.tk ? root.tk.space.dialog.fieldHeight : 0
-                        radius: root.tk ? root.tk.radius.small : 0
-                        color: root.c ? root.c.plateRecess : "transparent"
-                        opacity: root.d.canSubmit ? 1 : (root.tk ? root.tk.space.panel.disabledOpacity : 1)
-                        border.width: !root.tk ? 0 : root.ui.fieldFocused ? root.tk.space.panel.focusRing : root.tk.border.row
-                        border.color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.out || root.failed ? root.c.critical : root.ui.fieldFocused ? root.c.focusAccent : root.c.panelItemBorder
-                        Item { id: fieldSlot; anchors.fill: parent }
-                        BText {
-                            visible: root.ui.empty
-                            anchors { left: parent.left; leftMargin: root.tk ? root.tk.space.dialog.fieldPadX : 0; verticalCenter: parent.verticalCenter }
-                            role: "mono"; size: "code"
-                            color: root.c ? root.c.panelSub : "transparent"
-                            text: root.st === "checking" ? "CHECKING…" : (root.d.prompt || "PASSWORD").toUpperCase()
-                        }
-                        Rectangle {   // Caps Lock, inside the field's right end
-                            visible: root.d.caps === "on"
-                            anchors { right: parent.right; rightMargin: root.sp ? root.sp.capsPadX : 0; verticalCenter: parent.verticalCenter }
-                            width: caps.implicitWidth + (root.sp ? root.sp.capsPadX + root.sp.capsPadX : 0)
-                            height: caps.implicitHeight + (root.tk ? root.tk.space.row.tagPadY + root.tk.space.row.tagPadY : 0)
-                            radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? root.c.warning : "transparent"
-                            BText { id: caps; anchors.centerIn: parent; role: "mono"; size: "rowTag"; color: root.c ? root.c.warningInk : "transparent"; text: "CAPS" }
-                        }
+                        canSubmit: root.d.canSubmit
+                        fieldFocused: root.ui.fieldFocused
+                        empty: root.ui.empty
+                        warningState: root.wrong
+                        errorState: root.out || root.failed
+                        capsOn: root.d.caps === "on"
+                        placeholder: root.st === "checking" ? "CHECKING…" : (root.d.prompt || "PASSWORD").toUpperCase()
                     }
                     Rectangle {   // the state, stated (warning uses a high-contrast pill)
                         visible: stateText.text !== ""

@@ -9,7 +9,7 @@ Column {
     required property var contract
     property bool compact: false
     property string edge: "left"
-    required property var barWindow
+    required property var bar
 
     readonly property var items: contract.detail.items ?? []
     spacing: 4

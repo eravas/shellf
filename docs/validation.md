@@ -433,11 +433,6 @@ Stage 10c specifics:
   both `96` and `56` thicknesses, pointer clicks just beside the bar strip pass through to a
   window beneath before opening and after collapsing, while clicks outside an open panel are
   caught without leaking.
-- **External `swaync` bridge** (`swayncBridge`): with `notifications: { enabled: false,
-  external: "swaync" }` and a stub `swaync-client`, `brut`'s `05 // NTF` plate stays visible,
-  mirrors live count, opens a blank `268×400` panel before invoking `-op -sw`, collapses
-  without `-cp -sw` when `swaync` closes externally, expands automatically on external open,
-  and settles at `unavailable` when `swaync` does not answer.
 
 Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 10b):
 - **Plain and debug unchanged** (dev-only, `ONLY=windowsCompare BASE=<a tree of a09d11a>`):

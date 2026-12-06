@@ -95,12 +95,7 @@ Item {
     // confirm), it goes to the first enabled one, which is the safe choice (cancel).
     property int focusIndex: 0
     property string actionsKey: ""
-    readonly property bool suppressIdle: !!(contract && contract.detail.external === "swaync" && contract.detail.panelOpen)
-    onSuppressIdleChanged: {
-        if (suppressIdle) idle.stop();
-        else if (active) idle.restart();
-    }
-    onContractChanged: if (active && !suppressIdle) idle.restart()
+    onContractChanged: if (active) idle.restart()
 
     function moveButtonFocus(step) {
         const list = [];
@@ -127,7 +122,7 @@ Item {
     }
     onActiveChanged: {
         if (active) {
-            if (!suppressIdle) idle.restart();
+            idle.restart();
             Qt.callLater(() => { if (core.active && !focusBody()) focusRow(P.focusAfter(ordered, false, 0)); });
         } else {
             idle.stop();
@@ -135,7 +130,7 @@ Item {
     }
     Component.onCompleted: {
         if (active) {
-            if (!suppressIdle) idle.restart();
+            idle.restart();
             Qt.callLater(() => { if (core.active && !focusBody()) focusRow(P.focusAfter(ordered, false, 0)); });
         }
     }
@@ -165,7 +160,7 @@ Item {
     Timer {
         id: idle
         interval: 30000
-        onTriggered: if (!core.suppressIdle) core.host.closePopover()
+        onTriggered: core.host.closePopover()
     }
 
     Loader {
@@ -183,7 +178,7 @@ Item {
         focus: true
         opacity: core.contentOpacity
         Keys.onPressed: (e) => {
-            if (!core.suppressIdle) idle.restart();
+            idle.restart();
             if (e.key === Qt.Key_Escape) { core.host.closePopover(); e.accepted = true; }
             else if (e.key === Qt.Key_Up) {
                 if (!core.roleAction("up")) {
@@ -210,7 +205,7 @@ Item {
             contentHeight: col.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            onContentYChanged: if (core.active && !core.suppressIdle) idle.restart()
+            onContentYChanged: if (core.active) idle.restart()
 
             // A delegate with zero height (a body with nothing to show) takes no room or
             // spacing: Column skips zero-sized items, as it skips invisible ones.

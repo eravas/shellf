@@ -393,30 +393,108 @@ export function hyprColorsLua(colors, scheme) {
   ].join("\n");
 }
 
+// Declarative registry of all external theme files managed by gen-themes.mjs, sync-theme.sh,
+// and install.sh. Adding or renaming a synced target happens here once and is checked for
+// shell parity by tests/model/theme-sync.test.mjs.
+export const THEME_TARGETS = [
+  {
+    tool: "qt6ct",
+    staticFiles: [
+      { rel: "qt6ct.conf", render: (fam) => qt6ctConf(fam) },
+      { rel: "qss/shellf.qss", render: () => qt6ctQss() },
+    ],
+    variant: (s) => `colors/shellf-${s}.conf`,
+    symlink: null,
+    render: (c, fam, s) => qt6ctScheme(c, s),
+    extraDirs: [
+      { subDir: "colors", match: /^shellf-.*\.conf$/ },
+      { subDir: "qss", match: /^shellf\.qss$/ },
+    ],
+  },
+  {
+    tool: "swaylock",
+    staticFiles: [],
+    variant: (s) => `config-${s}`,
+    symlink: "config",
+    render: (c, fam, s) => swaylockConfig(c, fam, s),
+    extraDirs: [{ subDir: "", match: /^config(-.*)?$/ }],
+  },
+  {
+    tool: "rofi",
+    staticFiles: [],
+    variant: (s) => `colors-${s}.rasi`,
+    symlink: "colors.rasi",
+    render: (c, fam, s) => rofiColorsRasi(c, fam, s),
+    extraDirs: [{ subDir: "", match: /^colors(-.*)?\.rasi$/ }],
+  },
+  {
+    tool: "waybar",
+    staticFiles: [],
+    variant: (s) => `colors-${s}.css`,
+    symlink: "colors.css",
+    render: (c, fam, s) => waybarColorsCss(c, fam, s),
+    extraDirs: [{ subDir: "", match: /^colors(-.*)?\.css$/ }],
+  },
+  {
+    tool: "mango",
+    staticFiles: [],
+    variant: (s) => `colors-${s}.conf`,
+    symlink: "colors.conf",
+    render: (c, fam, s) => mangoColorsConf(c, s),
+    extraDirs: [{ subDir: "", match: /^colors(-.*)?\.conf$/ }],
+  },
+  {
+    tool: "hypr",
+    staticFiles: [],
+    variant: (s) => `colors-${s}.lua`,
+    symlink: "colors.lua",
+    render: (c, fam, s) => hyprColorsLua(c, s),
+    extraDirs: [{ subDir: "", match: /^colors(-.*)?\.lua$/ }],
+  },
+];
+
+export function managedThemeFiles() {
+  const regenWhitelist = [];
+  const symlinkTargets = [];
+  for (let i = 0; i < THEME_TARGETS.length; i++) {
+    const t = THEME_TARGETS[i];
+    for (let j = 0; j < t.staticFiles.length; j++) {
+      regenWhitelist.push(`${t.tool}/${t.staticFiles[j].rel}`);
+    }
+    for (let k = 0; k < SCHEMES.length; k++) {
+      regenWhitelist.push(`${t.tool}/${t.variant(SCHEMES[k])}`);
+    }
+    if (t.symlink) {
+      const choices = [];
+      for (let k = 0; k < SCHEMES.length; k++) choices.push(t.variant(SCHEMES[k]));
+      symlinkTargets.push({ rel: `.config/${t.tool}/${t.symlink}`, choices });
+    }
+  }
+  const variantHomePaths = regenWhitelist.map((rel) => `.config/${rel}`);
+  return { regenWhitelist, variantHomePaths, symlinkTargets };
+}
+
 // All 19 session/config/-relative files (for scripts/gen-themes.mjs and static checks).
 export function renderAll(raw) {
   const norm = normalizeTheme(raw);
   const out = new Map();
   const fam = norm.family;
   const def = norm.schemes[DEFAULT_SCHEME];
-  out.set("qt6ct/.config/qt6ct/qt6ct.conf", qt6ctConf(fam));
-  out.set("qt6ct/.config/qt6ct/qss/shellf.qss", qt6ctQss());
-
-  for (const s of SCHEMES) {
-    const c = norm.schemes[s];
-    out.set(`qt6ct/.config/qt6ct/colors/shellf-${s}.conf`, qt6ctScheme(c, s));
-    out.set(`swaylock/.config/swaylock/config-${s}`, swaylockConfig(c, fam, s));
-    out.set(`rofi/.config/rofi/colors-${s}.rasi`, rofiColorsRasi(c, fam, s));
-    out.set(`waybar/.config/waybar/colors-${s}.css`, waybarColorsCss(c, fam, s));
-    out.set(`mango/.config/mango/colors-${s}.conf`, mangoColorsConf(c, s));
-    out.set(`hypr/.config/hypr/colors-${s}.lua`, hyprColorsLua(c, s));
+  for (let i = 0; i < THEME_TARGETS.length; i++) {
+    const t = THEME_TARGETS[i];
+    const prefix = `${t.tool}/.config/${t.tool}`;
+    for (let j = 0; j < t.staticFiles.length; j++) {
+      const sf = t.staticFiles[j];
+      out.set(`${prefix}/${sf.rel}`, sf.render(fam));
+    }
+    for (let k = 0; k < SCHEMES.length; k++) {
+      const s = SCHEMES[k];
+      out.set(`${prefix}/${t.variant(s)}`, t.render(norm.schemes[s], fam, s));
+    }
+    if (t.symlink) {
+      out.set(`${prefix}/${t.symlink}`, t.render(def, fam, DEFAULT_SCHEME));
+    }
   }
-
-  out.set("swaylock/.config/swaylock/config", swaylockConfig(def, fam, DEFAULT_SCHEME));
-  out.set("rofi/.config/rofi/colors.rasi", rofiColorsRasi(def, fam, DEFAULT_SCHEME));
-  out.set("waybar/.config/waybar/colors.css", waybarColorsCss(def, fam, DEFAULT_SCHEME));
-  out.set("mango/.config/mango/colors.conf", mangoColorsConf(def, DEFAULT_SCHEME));
-  out.set("hypr/.config/hypr/colors.lua", hyprColorsLua(def, DEFAULT_SCHEME));
   return out;
 }
 
@@ -424,19 +502,21 @@ export function renderAll(raw) {
 export function renderUserConfig(raw) {
   const norm = normalizeTheme(raw);
   const fam = norm.family;
-  const def = norm.schemes[DEFAULT_SCHEME];
-  const entries = [
-    { rel: "qt6ct/qt6ct.conf", content: qt6ctConf(fam) },
-    { rel: "qt6ct/qss/shellf.qss", content: qt6ctQss() },
-  ];
-  for (const s of SCHEMES) {
+  const entries = [];
+  for (let i = 0; i < THEME_TARGETS.length; i++) {
+    const t = THEME_TARGETS[i];
+    for (let j = 0; j < t.staticFiles.length; j++) {
+      const sf = t.staticFiles[j];
+      entries.push({ rel: `${t.tool}/${sf.rel}`, content: sf.render(fam) });
+    }
+  }
+  for (let k = 0; k < SCHEMES.length; k++) {
+    const s = SCHEMES[k];
     const c = norm.schemes[s];
-    entries.push({ rel: `qt6ct/colors/shellf-${s}.conf`, content: qt6ctScheme(c, s) });
-    entries.push({ rel: `swaylock/config-${s}`, content: swaylockConfig(c, fam, s) });
-    entries.push({ rel: `rofi/colors-${s}.rasi`, content: rofiColorsRasi(c, fam, s) });
-    entries.push({ rel: `waybar/colors-${s}.css`, content: waybarColorsCss(c, fam, s) });
-    entries.push({ rel: `mango/colors-${s}.conf`, content: mangoColorsConf(c, s) });
-    entries.push({ rel: `hypr/colors-${s}.lua`, content: hyprColorsLua(c, s) });
+    for (let i = 0; i < THEME_TARGETS.length; i++) {
+      const t = THEME_TARGETS[i];
+      entries.push({ rel: `${t.tool}/${t.variant(s)}`, content: t.render(c, fam, s) });
+    }
   }
   return entries;
 }

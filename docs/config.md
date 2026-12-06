@@ -131,7 +131,6 @@ The notification server (org.freedesktop.Notifications).
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `notifications.enabled` | `true` | true or false | Run the server. SHELLF_NOTIFICATIONS=off in the environment turns it off whatever this says. |
-| `notifications.external` | `"none"` | "none" or "swaync" | External notification daemon to mirror on the bar ("swaync" subscribes to swaync-client -s and opens swaync on top of a blank expanded panel without registering org.freedesktop.Notifications). SHELLF_NOTIFICATIONS=off disables this too. |
 | `notifications.dnd` | `false` | true or false | Start in do-not-disturb (the bar toggles it at runtime; critical notifications still pop up). |
 | `notifications.timeoutMs` | `5000` | 1000–600000 (ms) | How long a popup shows when the sender leaves it to the server. |
 | `notifications.historyMax` | `50` | 1–500 | The history keeps at most this many; older ones expire. |

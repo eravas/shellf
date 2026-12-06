@@ -1,6 +1,6 @@
 import QtQuick
 
-// A small plate for the modules CARGO doesn't draw (launcher, window layout, wallpaper,
+// A small plate for the status/utility modules CARGO doesn't draw (window layout, wallpaper,
 // polkit, config): its strip, an icon and the contract's label, with the level edge when not normal.
 // Status-only modules hide when there's nothing to say: polkit when off, config at level
 // normal. Anything unavailable or in error is stated (N/A, ERR), never blank.
@@ -8,7 +8,6 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
@@ -32,7 +31,7 @@ Item {
     readonly property bool error: contract.state === "error"
     readonly property string text: !Tokens.ok ? "" : error ? Tokens.t.codes.words.error : unavailable ? Tokens.t.codes.words.unavailable : contract.label
 
-    readonly property var host: root.bar ?? root.barWindow
+    readonly property var host: root.bar
     readonly property bool primaryLeft: root.name === "layout"
     Press { visible: !root.primaryLeft; enabled: !root.primaryLeft && root.host !== null; host: root.host; contract: root.contract }
     MouseArea {

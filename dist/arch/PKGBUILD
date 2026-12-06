@@ -39,7 +39,6 @@ optdepends=(
   'glib2: removable storage (gdbus) and system dark/light mode (gsettings) [StorageModel, ThemeModel]'
   'polkit: shellf'"'"'s own polkit agent, off by default [PolkitModel]'
   'greetd: login screen greeter (greeter.qml) [greeter]'
-  'swaync: external notification center bridge [NotificationModel]'
   'swaylock: the lock fallback, lock.fallback (keep it installed) [LockModel]'
   'xdg-utils: open removable volumes (xdg-open) [StorageModel]'
   'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl)'

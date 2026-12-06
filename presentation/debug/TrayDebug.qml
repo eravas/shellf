@@ -13,7 +13,7 @@ Column {
     // Host → view (Bar.qml, the region protocol): set and kept current by the host.
     property bool compact: false
     property string edge: "left"
-    required property var barWindow   // the PanelWindow; the menu is placed relative to it
+    required property var bar   // the PanelWindow; the menu is placed relative to it
 
     readonly property var items: contract.detail.items ?? []
     spacing: 4
@@ -25,7 +25,7 @@ Column {
         active: root.items.length === 0 || root.contract.state === "error"
         visible: active
         width: root.width
-        Component.onCompleted: setSource("DebugItem.qml", { contract: root.contract, width: root.width, bar: root.barWindow })
+        Component.onCompleted: setSource("DebugItem.qml", { contract: root.contract, width: root.width, bar: root.bar })
     }
 
     Repeater {
@@ -63,7 +63,7 @@ Column {
                     if (wantMenu && cell.modelData.hasMenu) {
                         // Window coordinates: open the menu just past the bar's inner edge.
                         const p = cell.mapToItem(null, 0, 0);
-                        root.contract.invoke("menu", { key, window: root.barWindow, x: root.edge === "right" ? p.x : p.x + cell.width, y: p.y });
+                        root.contract.invoke("menu", { key, window: root.bar, x: root.edge === "right" ? p.x : p.x + cell.width, y: p.y });
                     } else if (m.button === Qt.MiddleButton) {
                         root.contract.invoke("secondaryActivate", { key });
                     } else if (m.button === Qt.LeftButton) {

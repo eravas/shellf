@@ -8,14 +8,13 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
-    readonly property var host: root.bar ?? root.barWindow
+    readonly property var host: root.bar
     readonly property var items: contract.detail.items ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && items.length === 0

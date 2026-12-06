@@ -1,6 +1,6 @@
 import QtQuick
 
-// One window's view, loaded for its host (Stage 10d: polkit, storage unlock, launcher,
+// One window's view, loaded for its host (Stage 10d: polkit, storage unlock,
 // notification cards). The host keeps the window, the keys, every invoke and any secret; the
 // view only draws, from what `props` gives it (each host documents its own view API).
 // Which view: in mode "skin", SkinHost's choice for the window (`entry`: the active skin's,

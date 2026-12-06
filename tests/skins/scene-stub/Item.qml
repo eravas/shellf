@@ -8,13 +8,12 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
 
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty"
-    readonly property var host: bar ?? barWindow
+    readonly property var host: bar
     readonly property var options: host && host.skinHost.manifest ? host.skinHost.manifest.options : ({})
     readonly property bool tall: (options.tall ?? []).includes(contract.name)
     readonly property real preferredLength: (compact ? 22 : 30) * (tall ? 3 : 1)

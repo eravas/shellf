@@ -14,7 +14,6 @@ Item {
     id: root
     required property var contract
     property var bar: null
-    property var barWindow: null
     property var skin: null
     property bool compact: false
     property string edge: "left"
@@ -26,7 +25,7 @@ Item {
     readonly property bool isLevel: name === "volume" || name === "microphone" || name === "brightness"
     readonly property bool expandable: !isLevel
     readonly property bool expandedOverlay: !isLevel
-    readonly property var host: root.bar ?? root.barWindow
+    readonly property var host: root.bar
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state
     readonly property bool hidden: st === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0)

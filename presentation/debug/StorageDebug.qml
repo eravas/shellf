@@ -11,7 +11,7 @@ Column {
     // Host → view (Bar.qml, the region protocol): set and kept current by the host.
     property bool compact: false
     property string edge: "left"
-    required property var barWindow
+    required property var bar
     // The model re-derives on any UDisks2 change, even one that changes nothing here (an
     // ignored device): a new array with the same volumes made the Repeater rebuild every cell,
     // a repaint with nothing visible changed (Stage 10c's exemption; traced in 10d). The old
@@ -30,7 +30,7 @@ Column {
         active: (root.vols.length === 0 && root.contract.state !== "off") || root.contract.state === "error"
         visible: active && item !== null
         width: root.width
-        Component.onCompleted: setSource("DebugItem.qml", { contract: root.contract, width: root.width, bar: root.barWindow })
+        Component.onCompleted: setSource("DebugItem.qml", { contract: root.contract, width: root.width, bar: root.bar })
     }
 
     Repeater {
@@ -64,7 +64,7 @@ Column {
             }
             MouseArea {
                 anchors.fill: parent
-                onClicked: root.barWindow.togglePopover(root.contract.name)
+                onClicked: root.bar.togglePopover(root.contract.name)
             }
         }
     }

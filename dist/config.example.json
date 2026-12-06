@@ -124,11 +124,6 @@
     // Run the server. SHELLF_NOTIFICATIONS=off in the environment turns it off whatever
     // this says. Allowed: true or false.
     "enabled": true,
-    // External notification daemon to mirror on the bar ("swaync" subscribes to
-    // swaync-client -s and opens swaync on top of a blank expanded panel without
-    // registering org.freedesktop.Notifications). SHELLF_NOTIFICATIONS=off disables this
-    // too. Allowed: "none" or "swaync".
-    "external": "none",
     // Start in do-not-disturb (the bar toggles it at runtime; critical notifications still
     // pop up). Allowed: true or false.
     "dnd": false,

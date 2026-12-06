@@ -585,3 +585,94 @@ test("serializeBundle accepts minimal skin-agnostic external-theme.json with zer
   assert.match(res.bundle, /@define-color accent #0055FF;/);
   assert.match(res.bundle, /@define-color accent #4488FF;/);
 });
+
+test("THEME_TARGETS matches sync-theme.sh --regen whitelist and install.sh managed_theme_file()", async () => {
+  const { managedThemeFiles } = await import("../../model/externalThemes.mjs");
+  const { regenWhitelist, variantHomePaths, symlinkTargets } = managedThemeFiles();
+
+  const syncText = readFileSync(SYNC_SH, "utf8");
+  const regenCase = syncText.match(/case "\$th_rel" in\n([\s\S]*?)\n\s*;;/);
+  assert.ok(regenCase, "sync-theme.sh --regen whitelist case block missing");
+  const syncAllowed = regenCase[1]
+    .replace(/\\\n/g, "")
+    .replace(/\)\s*$/, "")
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .sort();
+  assert.deepEqual(syncAllowed, regenWhitelist.slice().sort());
+
+  const installText = readFileSync(join(ROOT, "install.sh"), "utf8");
+  const fnMatch = installText.match(/managed_theme_file\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(fnMatch, "install.sh managed_theme_file() missing");
+  const fnBody = fnMatch[1];
+
+  for (const sym of symlinkTargets) {
+    assert.ok(fnBody.includes(`${sym.rel})`), `install.sh missing symlink case ${sym.rel}`);
+    for (const ch of sym.choices) {
+      assert.ok(fnBody.includes(`"$dest" = ${ch}`), `install.sh missing choice ${ch} for ${sym.rel}`);
+    }
+  }
+  const variantMatch = fnBody.match(/(\.config\/qt6ct\/qt6ct\.conf[\s\S]*?)\)\n\s*\[\s*-f\s*"\$target"/);
+  assert.ok(variantMatch, "install.sh regular managed file case missing");
+  const installVariants = variantMatch[1]
+    .replace(/\\\n/g, "")
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .sort();
+  assert.deepEqual(installVariants, variantHomePaths.slice().sort());
+});
+
+test("themeState reducer: startup ordering, saved state override, pre-startup user toggle, and resync", async () => {
+  const { initialState, reduce } = await import("../../model/themeState.mjs");
+
+  // Startup waits until enabled, tokensReady, and savedRead are all satisfied.
+  let st = initialState("light", true, true);
+  let r = reduce(st, { type: "boot", savedScheme: "dark", hasStateDir: true }, false);
+  assert.equal(r.state.scheme, "dark");
+  assert.equal(r.state.startupSynced, false);
+  assert.equal(r.submit, null);
+
+  r = reduce(r.state, { type: "enabled", value: true }, false);
+  assert.equal(r.state.startupSynced, false);
+  assert.equal(r.submit, null);
+
+  r = reduce(r.state, { type: "tokensFinished" }, false);
+  assert.equal(r.state.startupSynced, true);
+  assert.deepEqual(r.submit, { scheme: "dark", regen: true });
+
+  // User toggle updates scheme, persists, and syncs without regenerating templates.
+  r = reduce(r.state, { type: "userApply", scheme: "light" }, false);
+  assert.equal(r.state.scheme, "light");
+  assert.equal(r.persist, "light");
+  assert.deepEqual(r.submit, { scheme: "light", regen: false });
+
+  // Config defaultSchemeChanged after startup overrides scheme and triggers regen.
+  r = reduce(r.state, { type: "defaultSchemeChanged", scheme: "dark" }, false);
+  assert.equal(r.state.scheme, "dark");
+  assert.equal(r.persist, "dark");
+  assert.deepEqual(r.submit, { scheme: "dark", regen: true });
+
+  // Explicit resync with externalThemePath reloads tokens first, then submits regen on finish.
+  r = reduce(r.state, { type: "resync" }, false);
+  assert.equal(r.reloadTokens, true);
+  assert.equal(r.submit, null);
+  r = reduce(r.state, { type: "tokensFinished" }, false);
+  assert.deepEqual(r.submit, { scheme: "dark", regen: true });
+
+  // Pre-startup user toggle wins over savedScheme once startup completes.
+  st = initialState("light", true, false);
+  r = reduce(st, { type: "userApply", scheme: "dark" }, false);
+  assert.equal(r.state.userToggled, true);
+  r = reduce(r.state, { type: "boot", savedScheme: "light", hasStateDir: true }, false);
+  r = reduce(r.state, { type: "enabled", value: true }, false);
+  assert.equal(r.state.scheme, "dark");
+  assert.deepEqual(r.submit, { scheme: "dark", regen: false });
+
+  // dryRun suppresses persist and submit side effects.
+  r = reduce(r.state, { type: "userApply", scheme: "light" }, true);
+  assert.equal(r.state.scheme, "light");
+  assert.equal(r.persist, "");
+  assert.equal(r.submit, null);
+});

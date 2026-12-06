@@ -19,7 +19,7 @@ Item {
     readonly property bool wrong: phase === "wrong"
     readonly property bool failed: phase === "error"
     readonly property bool busy: phase === "authenticating" || phase === "launching"
-    readonly property Item secretSlot: fieldSlot
+    readonly property Item secretSlot: passField.secretSlot
     readonly property var secretStyle: ({
         color: c ? c.panelInk : "transparent",
         font: Qt.font({ family: Tokens.family("ui"), pixelSize: tk ? tk.type.size.panelBody : 0 }),
@@ -73,47 +73,11 @@ Item {
         }
 
         // ---- clock monolith
-        Plate {
+        ClockMonolith {
             width: parent.width
             code: root.tk ? root.tk.codes.greeter : null
-            color: root.c ? root.c.clock : "transparent"
-            stripColor: root.c ? root.c.clockStrip : "transparent"
-            stripInk: root.c ? root.c.clockStripInk : "transparent"
-            stripIdx: root.c ? root.c.clockStripIdx : "transparent"
-            barcode: "barcodeClock"
-            Column {
-                width: parent.width
-                topPadding: root.sp ? root.sp.pad : 0
-                bottomPadding: topPadding
-                leftPadding: topPadding
-                rightPadding: topPadding
-                spacing: root.sp ? root.sp.gap : 0
-                BText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    role: "display"; size: "lockTime"; weight: "regular"
-                    lineHeightToken: "clockTime"
-                    color: root.c ? root.c.clockInk : "transparent"
-                    text: `${root.two(root.greeter.hours)}:${root.two(root.greeter.minutes)}`
-                }
-                Rectangle {
-                    width: parent.width - parent.leftPadding - parent.rightPadding
-                    height: root.tk ? root.tk.border.divider : 0
-                    color: root.c ? root.c.clockDivider : "transparent"
-                }
-                BText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    role: "mono"; size: "lockDate"; weight: "semibold"; spacing: "clockDate"
-                    color: root.c ? root.c.clockAccent : "transparent"
-                    text: root.greeter.dateText
-                }
-            }
-            Item {
-                anchors { top: parent.top; right: parent.right; topMargin: root.sp ? root.sp.pad : 0; rightMargin: root.sp ? root.sp.pad : 0 }
-                width: root.tk ? root.tk.space.clock.mark.expanded : 0
-                height: width
-                Rectangle { anchors { top: parent.top; left: parent.left; right: parent.right } height: root.tk ? root.tk.space.clock.markWidth : 0; color: root.c ? root.c.clockAccent : "transparent" }
-                Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: root.tk ? root.tk.space.clock.markWidth : 0; color: root.c ? root.c.clockAccent : "transparent" }
-            }
+            timeText: `${root.two(root.greeter.hours)}:${root.two(root.greeter.minutes)}`
+            dateText: root.greeter.dateText
         }
 
         // ---- login plate
@@ -272,34 +236,19 @@ Item {
                         }
                     }
 
-                    // ---- password slot (host SecretField renders inside fieldSlot)
-                    Rectangle {
+                    // ---- password slot (host SecretField renders inside passField.secretSlot)
+                    SecretFieldBox {
+                        id: passField
                         width: passCol.width
-                        height: root.dlg ? root.dlg.fieldHeight : 0
-                        radius: root.tk ? root.tk.radius.small : 0
-                        color: root.c ? root.c.plateRecess : "transparent"
-                        opacity: root.greeter.canSubmit ? 1 : (root.tk ? root.tk.space.panel.disabledOpacity : 1)
-                        border.width: !root.tk ? 0 : root.ui.fieldFocused ? root.tk.space.panel.focusRing : root.tk.border.row
-                        border.color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.failed ? root.c.critical : root.ui.fieldFocused ? root.c.focusAccent : root.c.panelItemBorder
-                        Item { id: fieldSlot; anchors.fill: parent }
-                        BText {
-                            visible: root.ui.empty
-                            anchors { left: parent.left; leftMargin: root.dlg ? root.dlg.fieldPadX : 0; verticalCenter: parent.verticalCenter }
-                            role: "mono"; size: "code"
-                            color: root.c ? root.c.panelSub : "transparent"
-                            text: root.phase === "authenticating" ? "CHECKING…"
-                                : root.phase === "launching" ? "LAUNCHING…"
-                                : (root.greeter.prompt || "PASSWORD").toUpperCase()
-                        }
-                        Rectangle {
-                            visible: root.greeter.capsOn
-                            anchors { right: parent.right; rightMargin: root.sp ? root.sp.capsPadX : 0; verticalCenter: parent.verticalCenter }
-                            width: caps.implicitWidth + (root.sp ? root.sp.capsPadX + root.sp.capsPadX : 0)
-                            height: caps.implicitHeight + (root.tk ? root.tk.space.row.tagPadY + root.tk.space.row.tagPadY : 0)
-                            radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? root.c.warning : "transparent"
-                            BText { id: caps; anchors.centerIn: parent; role: "mono"; size: "rowTag"; color: root.c ? root.c.warningInk : "transparent"; text: "CAPS" }
-                        }
+                        canSubmit: root.greeter.canSubmit
+                        fieldFocused: root.ui.fieldFocused
+                        empty: root.ui.empty
+                        warningState: root.wrong
+                        errorState: root.failed
+                        capsOn: root.greeter.capsOn
+                        placeholder: root.phase === "authenticating" ? "CHECKING…"
+                            : root.phase === "launching" ? "LAUNCHING…"
+                            : (root.greeter.prompt || "PASSWORD").toUpperCase()
                     }
 
                     // ---- state banner

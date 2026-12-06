@@ -1,7 +1,7 @@
 import QtQuick
 
 // The host's text field, drawn over a slot that the view places and sizes (Stage 10d: the
-// polkit dialog, storage unlock and the lock; QueryField, without secrecy, for the launcher).
+// polkit dialog, storage unlock, lock screen, and greeter).
 // The view never holds the text: it draws the slot's background and border, gives style
 // values (`secretStyle`) and reads only the host's `ui` (empty, focused). The host owns the
 // echo mode, clearing, Enter (submitted) and Esc (escaped, or clear with clearOnEsc).
@@ -24,7 +24,7 @@ TextInput {
     signal tabbed(bool forward)
     signal capsSeen(bool on)          // a letter typed: Caps Lock state from its case and Shift
     signal capsKey()                  // Caps Lock itself was pressed
-    signal pressedKey(var event)      // every key first; the host may accept it (launcher moves)
+    signal pressedKey(var event)      // every key first; the host may accept it
     readonly property bool empty: length === 0
 
     function take() { const t = text; text = ""; return t; }
