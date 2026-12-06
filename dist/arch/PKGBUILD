@@ -6,7 +6,7 @@
 pkgname=shellf
 pkgver=r0
 pkgrel=1
-pkgdesc="A desktop shell (bar, launcher, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
+pkgdesc="A desktop shell (bar, taskbar, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
 arch=('any')
 url="https://github.com/eravas/shellf"
 license=('LGPL-3.0-only' 'OFL-1.1')    # as Quickshell; OFL-1.1: Germania One, vendored in skins/brut/fonts
@@ -18,7 +18,7 @@ depends=(
   dbus                                 # the session bus; dbus-monitor (notification name owner)
   systemd                              # systemd-run (every launch), loginctl, systemctl, busctl, udevadm
   pam                                  # the lock screen (PamContext, faillock)
-  sh coreutils findutils gawk grep sed # lock-cmd, model/lib/*.sh
+  sh coreutils gawk grep sed          # lock-cmd, model/lib/*.sh
   ttf-ibm-plex                         # brut, the default skin: IBM Plex Sans Condensed and Mono
 )
 optdepends=(
@@ -40,8 +40,7 @@ optdepends=(
   'swaync: external notification center bridge [NotificationModel]'
   'swaylock: the lock fallback, lock.fallback (keep it installed) [LockModel]'
   'xdg-utils: open removable volumes (xdg-open) [StorageModel]'
-  'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl, Terminal=true apps)'
-  'fuzzel: the default external launcher, apps.launcher [LauncherModel]'
+  'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl)'
   'pavucontrol-qt: the mixer hand-off [AudioModel]'
   'adwaita-icon-theme: icons for the plain skin'
 )

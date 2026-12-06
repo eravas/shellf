@@ -1,3 +1,0 @@
-#!/bin/sh
-# Test stub (hand-off): records the launch and exits.
-echo "fuzzel $*" >> "${SHELLF_STUB_DIR:?}/calls.log"

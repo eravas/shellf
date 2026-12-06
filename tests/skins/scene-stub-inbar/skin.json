@@ -1,11 +1,11 @@
 {
   "name": "scene-stub-inbar",
   "version": 1,
-  "provides": ["bar", "polkit", "storageUnlock", "launcher", "notificationPopups"],
+  "provides": ["bar", "polkit", "storageUnlock", "notificationPopups"],
   "requires": { "qmlModules": ["QtQuick"] },
   "fallback": "plain",
   "qml": "../scene-stub",
-  "files": { "item": "Item.qml", "polkit": "Dialog.qml", "storageUnlock": "Dialog.qml", "launcher": "Launcher.qml",
+  "files": { "item": "Item.qml", "polkit": "Dialog.qml", "storageUnlock": "Dialog.qml",
     "notificationPopups": "NotificationCard.qml", "groupFrame": "GroupFrame.qml" },
   "bar": {
     "thickness": { "expanded": 48, "compact": 24 },

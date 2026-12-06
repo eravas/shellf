@@ -1,11 +1,11 @@
 {
   "name": "scene-stub",
   "version": 1,
-  "provides": ["bar", "lock", "background", "polkit", "storageUnlock", "launcher", "notificationPopups"],
+  "provides": ["bar", "lock", "background", "polkit", "storageUnlock", "notificationPopups"],
   "requires": { "qmlModules": ["QtQuick"] },
   "fallback": "plain",
   "files": { "item": "Item.qml", "lock": "Lock.qml", "background": "Background.qml", "regions": "Regions.qml",
-    "polkit": "Dialog.qml", "storageUnlock": "Dialog.qml", "launcher": "Launcher.qml", "notificationPopups": "NotificationCard.qml" },
+    "polkit": "Dialog.qml", "storageUnlock": "Dialog.qml", "notificationPopups": "NotificationCard.qml" },
   "bar": { "thickness": { "expanded": 48, "compact": 24 }, "ground": "background" },
   "options": { "holdMs": 500, "animate": false }
 }

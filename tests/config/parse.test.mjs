@@ -68,7 +68,6 @@ test("Stage 3a keys: steps, dry run, confirm time", () => {
   assert.equal(r.config.volume.step, 2);
   assert.equal(r.config.dryRun, true);
   assert.deepEqual(r.config.apps.terminal, ["alacritty", "-e"]);
-  assert.deepEqual(r.config.apps.launcher, ["fuzzel"]);
   const bad = parseConfig(JSON.stringify({ dryRun: "yes", power: { confirmMs: 10 }, volume: { step: 0 }, apps: { terminal: [] } }));
   assert.deepEqual(bad.errors.map((e) => e.key).sort(), ["apps.terminal", "dryRun", "power.confirmMs", "volume.step"]);
   assert.equal(bad.config.dryRun, false);

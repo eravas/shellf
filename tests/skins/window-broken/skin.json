@@ -1,9 +1,9 @@
 {
   "name": "window-broken",
   "version": 1,
-  "provides": ["bar", "polkit", "launcher", "notificationPopups"],
+  "provides": ["bar", "polkit", "storageUnlock", "notificationPopups"],
   "requires": { "qmlModules": ["QtQuick"] },
   "fallback": "plain",
   "qml": "../scene-stub",
-  "files": { "item": "Item.qml", "polkit": "Dialog.qml", "launcher": "BrokenWindow.qml", "notificationPopups": "MissingPropCard.qml" }
+  "files": { "item": "Item.qml", "polkit": "Dialog.qml", "storageUnlock": "BrokenWindow.qml", "notificationPopups": "MissingPropCard.qml" }
 }

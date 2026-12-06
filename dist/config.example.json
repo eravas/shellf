@@ -113,10 +113,7 @@
   "apps": {
     // An argv prefix that runs the rest as a command: ["kitty"], ["foot"], ["alacritty",
     // "-e"]. nmtui and bluetoothctl run in it. Allowed: a command (list of strings).
-    "terminal": ["kitty"],
-    // An external launcher, offered next to shellf's own (its `external` action). Allowed:
-    // a command (list of strings).
-    "launcher": ["fuzzel"]
+    "terminal": ["kitty"]
   },
 
   // The notification server (org.freedesktop.Notifications).

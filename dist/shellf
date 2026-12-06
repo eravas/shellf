@@ -3,7 +3,7 @@
 #   shellf                  start (what the user unit runs); exits at once if already running
 #   shellf lock             lock and wait until the lock is shown (the idle daemon's lock command)
 #   shellf ipc <args…>      `qs ipc` for this install, e.g.
-#                             shellf ipc call shellf launcher        (a SUPER+SPACE bind)
+#                             shellf ipc call shellf cheatsheet      (a SUPER+/ bind)
 #                             shellf ipc call shellf key volume up   (a hardware key)
 #                             shellf ipc call shellf dump
 #                           `call` prints the reply and exits 0 on success, 1 when shellf

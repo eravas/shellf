@@ -122,7 +122,6 @@ Programs shellf hands off to. Each is a command and its arguments, as a list.
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `apps.terminal` | `["kitty"]` | a command (list of strings) | An argv prefix that runs the rest as a command: ["kitty"], ["foot"], ["alacritty", "-e"]. nmtui and bluetoothctl run in it. |
-| `apps.launcher` | `["fuzzel"]` | a command (list of strings) | An external launcher, offered next to shellf's own (its `external` action). |
 
 ## `notifications`
 

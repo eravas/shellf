@@ -26,7 +26,7 @@ export const DEFAULTS = {
   dryRun: false,
   // Hand-offs. terminal: an argv prefix that runs the rest as a command (["kitty"],
   // ["foot"], ["alacritty", "-e"]); nmtui and bluetoothctl run in it.
-  apps: { terminal: ["kitty"], launcher: ["fuzzel"] },
+  apps: { terminal: ["kitty"] },
   // The notification server (org.freedesktop.Notifications). dnd: start in do-not-disturb
   // (the bar toggles it at runtime; critical notifications still pop up). timeoutMs: popup
   // time when the sender leaves it to the server. historyMax: older ones are expired.

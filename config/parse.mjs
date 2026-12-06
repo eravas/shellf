@@ -43,7 +43,6 @@ export const SCHEMA = {
   "apps.terminal": argv,
   "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => /^[a-z]+$/.test(s))
     ? null : "must be a list of layout names (lowercase letters)",
-  "apps.launcher": argv,
   "notifications.enabled": bool,
   "notifications.external": oneOf("none", "swaync"),
   "notifications.dnd": bool,

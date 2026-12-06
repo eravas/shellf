@@ -36,7 +36,6 @@ ShellRoot {
     readonly property alias lockScreen: lockScreenHost
     readonly property alias polkitDialog: polkitDialogHost
     readonly property alias storageUnlock: storageUnlockHost
-    readonly property alias launcherWindow: launcherWindowHost
     readonly property alias notificationPopups: notificationPopupsHost
     readonly property alias cheatsheetWindow: cheatsheetWindowHost
 
@@ -87,7 +86,6 @@ ShellRoot {
 
     function closeOverlays(except, exceptBar) {
         if (except !== "popover") for (const i of barVariants.instances) if (!exceptBar || i.bar !== exceptBar) i.bar.closePopover();
-        if (except !== "launcher" && contractsScope.launcher.state === "open") contractsScope.launcher.invoke("close", {});
         if (except !== "cheatsheet") cheatsheetWindowHost.open = false;
     }
 
@@ -140,13 +138,6 @@ ShellRoot {
         skinHost: activeSkinObj
         screen: shellRoot.focusScreen
     }
-    LauncherWindow {
-        id: launcherWindowHost
-        contract: contractsScope.launcher
-        modes: shellRoot.cfg.presentation
-        skinHost: activeSkinObj
-        screen: shellRoot.focusScreen
-    }
     CheatsheetWindow {
         id: cheatsheetWindowHost
         compositorKind: servicesScope.compositor.kind
@@ -168,10 +159,6 @@ ShellRoot {
         }
     }
     onExternalNotifOpenChanged: Qt.callLater(syncExternalNotif)
-    Connections {
-        target: contractsScope.launcher
-        function onStateChanged() { if (contractsScope.launcher.state === "open") shellRoot.closeOverlays("launcher"); }
-    }
 
     Variants {
         id: barVariants

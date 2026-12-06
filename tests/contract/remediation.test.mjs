@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rank } from "../../contract/fuzzy.mjs";
 import { parse as parseGVariant } from "../../model/gvariant.mjs";
 import { parseHyprland, parseMango } from "../../presentation/keybinds.mjs";
 import { derive as deriveWorkspace } from "../../contract/workspace.mjs";
@@ -10,19 +9,6 @@ import { derive as deriveTray, validate as validateTray } from "../../contract/t
 import { safeJson } from "../../contract/shape.mjs";
 import { derive as derivePower } from "../../contract/power.mjs";
 import { derive as deriveBattery } from "../../contract/battery.mjs";
-
-test("fuzzy.rank groups actions under their app with O(n) lookup", () => {
-  const apps = [
-    { id: "firefox", name: "Firefox", genericName: "Web Browser", keywords: [], exec: "firefox", actions: [{ id: "private", name: "Private Window" }] },
-    { id: "priv", name: "Private Notes", genericName: "", keywords: [], exec: "notes", actions: [] },
-  ];
-  const r = rank("firefox", apps, 50);
-  assert.equal(r[0].kind, "app");
-  assert.equal(r[0].id, "firefox");
-  assert.equal(r[1].kind, "action");
-  assert.equal(r[1].id, "firefox");
-  assert.equal(r[1].action, "private");
-});
 
 test("gvariant validates unicode escapes in strings and parses complex nested dicts", () => {
   assert.equal(parseGVariant("'\\u0041'"), "A");

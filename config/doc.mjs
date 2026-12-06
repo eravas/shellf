@@ -49,7 +49,6 @@ export const KEYS = {
   "power.confirmMs": { allowed: "1000–120000 (ms)", text: "How long a logout, reboot or power-off confirm waits." },
   "dryRun": { allowed: "true or false", text: "Actions on system services (session, power profile, Wi-Fi, Bluetooth, layout) are logged, not done. The test harness forces it on (SHELLF_DRY_RUN=1)." },
   "apps.terminal": { allowed: "a command (list of strings)", text: 'An argv prefix that runs the rest as a command: ["kitty"], ["foot"], ["alacritty", "-e"]. nmtui and bluetoothctl run in it.' },
-  "apps.launcher": { allowed: "a command (list of strings)", text: "An external launcher, offered next to shellf's own (its `external` action)." },
   "notifications.enabled": { allowed: "true or false", text: "Run the server. SHELLF_NOTIFICATIONS=off in the environment turns it off whatever this says." },
   "notifications.external": { allowed: '"none" or "swaync"', text: 'External notification daemon to mirror on the bar ("swaync" subscribes to swaync-client -s and opens swaync on top of a blank expanded panel without registering org.freedesktop.Notifications). SHELLF_NOTIFICATIONS=off disables this too.' },
   "notifications.dnd": { allowed: "true or false", text: "Start in do-not-disturb (the bar toggles it at runtime; critical notifications still pop up)." },
