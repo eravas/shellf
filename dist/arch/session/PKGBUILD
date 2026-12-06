@@ -29,6 +29,7 @@ depends=(
   networkmanager bluez bluez-utils upower power-profiles-daemon udisks2 gvfs glib2 polkit xdg-utils
   # programs the compositor configs bind (terminal, launcher, clipboard, file manager, screenshots) & Qt6 theming
   kitty rofi cliphist wl-clipboard pcmanfm-qt qt6ct grim slurp flameshot
+  waybar                        # crash-fallback bar only (started via shellf.service OnFailure=, never enabled at login)
   # fonts (kitty, the fontconfig fallback) and icons
   ttf-jetbrains-mono noto-fonts adwaita-icon-theme
   # install.sh links the configs with it

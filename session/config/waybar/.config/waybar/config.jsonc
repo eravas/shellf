@@ -1,0 +1,90 @@
+// Crash-fallback vertical bar for shellf (started only via shellf.service OnFailure=waybar.service).
+{
+  "layer": "top",
+  "position": "left",
+  "width": 56,
+  "exclusive": true,
+  "spacing": 4,
+  "modules-left": [
+    "clock",
+    "ext/workspaces",
+    "hyprland/workspaces",
+    "wlr/taskbar"
+  ],
+  "modules-center": [],
+  "modules-right": [
+    "tray",
+    "wireplumber",
+    "backlight",
+    "battery",
+    "network",
+    "bluetooth",
+    "custom/power"
+  ],
+  "clock": {
+    "format": "{:%H\n%M}",
+    "format-alt": "{:%d\n%b}",
+    "tooltip-format": "{:%A, %d %B %Y}"
+  },
+  "ext/workspaces": {
+    "format": "{name}",
+    "sort-by-name": true,
+    "on-click": "activate"
+  },
+  "hyprland/workspaces": {
+    "format": "{name}",
+    "on-click": "activate"
+  },
+  "wlr/taskbar": {
+    "format": "{icon}",
+    "icon-size": 18,
+    "tooltip-format": "{title}",
+    "on-click": "activate",
+    "on-click-middle": "close"
+  },
+  "tray": {
+    "icon-size": 16,
+    "spacing": 4
+  },
+  "wireplumber": {
+    "format": "VOL\n{volume}%",
+    "format-muted": "MUT",
+    "on-click": "pavucontrol-qt",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "on-scroll-up": "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",
+    "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+  },
+  "backlight": {
+    "format": "BRI\n{percent}%",
+    "on-scroll-up": "brightnessctl -e4 -n2 set 5%+",
+    "on-scroll-down": "brightnessctl -e4 -n2 set 5%-"
+  },
+  "battery": {
+    "states": {
+      "warning": 20,
+      "critical": 10
+    },
+    "format": "BAT\n{capacity}%",
+    "format-charging": "CHG\n{capacity}%",
+    "format-full": "FULL"
+  },
+  "network": {
+    "format-wifi": "NET\n{signalStrength}%",
+    "format-ethernet": "ETH",
+    "format-disconnected": "OFF",
+    "tooltip-format": "{ifname}: {essid} ({ipaddr})",
+    "on-click": "kitty -e nmtui"
+  },
+  "bluetooth": {
+    "format": "BT",
+    "format-connected": "BT\n{num_connections}",
+    "format-off": "BT\nOFF",
+    "tooltip-format": "{controller_alias}\n{device_enumerate}",
+    "on-click": "kitty -e bluetoothctl"
+  },
+  "custom/power": {
+    "format": "PWR",
+    "tooltip": false,
+    "on-click": "$HOME/.config/mango/power-menu.sh"
+  }
+}

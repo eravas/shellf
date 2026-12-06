@@ -6,7 +6,7 @@ import "externalThemes.mjs" as ET
 
 // Runtime light/dark colour scheme toggle and external theme generator. Restores the
 // persisted choice from stateDir/theme.json (else appearance.scheme in config.json),
-// regenerates managed external theme configs (qt6ct, swaylock, rofi) from the
+// regenerates managed external theme configs (qt6ct, swaylock, rofi, waybar) from the
 // active skin's externalThemePath on startup/skin-switch/reload/resync, updates
 // freedesktop/GTK color-scheme via gsettings, and syncs via lib/sync-theme.sh.
 Scope {

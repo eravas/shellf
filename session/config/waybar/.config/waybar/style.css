@@ -1,0 +1,104 @@
+@import "colors.css";
+
+* {
+  border: none;
+  border-radius: 0px;
+  font-size: 10px;
+  font-weight: 600;
+  min-height: 0;
+  min-width: 0;
+}
+
+window#waybar {
+  background-color: @bar;
+  color: @ink;
+  border-right: 2px solid @bar_border;
+}
+
+#clock,
+#workspaces,
+#taskbar,
+#tray,
+#wireplumber,
+#backlight,
+#battery,
+#network,
+#bluetooth,
+#custom-power {
+  background-color: @plate;
+  color: @ink;
+  border: 1px solid @plate_border;
+  margin: 2px 3px;
+  padding: 4px 2px;
+}
+
+#clock {
+  background-color: @dock;
+  color: @dock_ink;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 2px;
+}
+
+#workspaces {
+  background-color: @accent;
+  padding: 2px;
+}
+
+#workspaces button {
+  background-color: @plate;
+  color: @ink;
+  border: 1px solid @plate_border;
+  margin: 1px 0px;
+  padding: 3px 0px;
+}
+
+#workspaces button.active {
+  background-color: @dock;
+  color: @warning;
+}
+
+#workspaces button.urgent {
+  background-color: @critical;
+  color: @critical_ink;
+}
+
+#taskbar button {
+  background-color: @plate;
+  border: 1px solid @plate_border;
+  margin: 1px 0px;
+  padding: 3px 0px;
+}
+
+#taskbar button.active {
+  background-color: @dock;
+  border-left: 3px solid @focus;
+}
+
+#wireplumber,
+#backlight,
+#battery,
+#network,
+#bluetooth {
+  background-color: @dock;
+  color: @dock_ink;
+}
+
+#battery.warning,
+#wireplumber.muted {
+  background-color: @warning;
+  color: @warning_ink;
+}
+
+#battery.critical,
+#network.disconnected {
+  background-color: @critical;
+  color: @critical_ink;
+}
+
+#custom-power {
+  background-color: @warning;
+  color: @warning_ink;
+  font-weight: 700;
+  padding: 6px 2px;
+}
