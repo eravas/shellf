@@ -1,4 +1,4 @@
-import { make, loading, action, validate as exact, safeJson } from "./shape.mjs";
+import { make, loading, action, validate as exact } from "./shape.mjs";
 import { rank } from "./fuzzy.mjs";
 
 // input (LauncherModel.value):
@@ -27,6 +27,27 @@ function empty(input) {
   };
 }
 
+let cachedApps = null;
+let cachedReady = null;
+let cachedLaunch = [];
+
+function launchActions(apps, ready) {
+  const list = apps ?? [];
+  if (list === cachedApps && ready === cachedReady) return cachedLaunch;
+  const out = [];
+  const extra = ready ? {} : { reason: "launcher is still loading" };
+  for (const a of list) {
+    out.push(action("launch", a.name, ready, Object.assign({ arg: { id: a.id }, hidden: true, closes: true }, extra)));
+    for (const x of a.actions ?? []) {
+      out.push(action("launch", `${a.name}: ${x.name}`, ready, Object.assign({ arg: { id: a.id, action: x.id }, hidden: true, closes: true }, extra)));
+    }
+  }
+  cachedApps = list;
+  cachedReady = ready;
+  cachedLaunch = out;
+  return out;
+}
+
 function withActions(c, input) {
   const i = input ?? {};
   const ext = i.external ?? {};
@@ -35,13 +56,7 @@ function withActions(c, input) {
   c.actions = [
     open ? action("close", "close", true, { role: "primary" }) : action("open", "open", ready, { role: "primary" }),
     action("query", "search", open, { hidden: true }),
-    action("launch", "launch", ready, Object.assign({ hidden: true, closes: true }, ready ? {} : { reason: "launcher is still loading" })),
-  ];
-  const appMap = new Map();
-  for (const a of i.apps ?? []) {
-    appMap.set(a.id, new Set((a.actions ?? []).map((x) => x.id)));
-  }
-  Object.defineProperty(c, "_launchApps", { value: appMap, enumerable: false });
+  ].concat(launchActions(i.apps, ready));
   if (ext.name) {
     c.actions.push(action("external", ext.name, ext.status === "ok", Object.assign({ closes: true },
       ext.status === "ok" ? {} : { reason: ext.status === "loading" ? `checking ${ext.name}…` : `${ext.name} is not installed (apps.launcher)` })));
@@ -49,22 +64,9 @@ function withActions(c, input) {
   return c;
 }
 
-// invoke() check: query carries free text (any string up to 200 characters); launch checks
-// app id and optional desktop action dynamically; everything else uses shape.validate.
+// invoke() check: query carries free text (any string up to 200 characters); everything else
+// must match a listed action exactly (shape.validate).
 export function validate(c, id, arg) {
-  if (id === "launch") {
-    const a = (c.actions ?? []).find((x) => x.id === "launch");
-    if (!a) return "launcher has no action \"launch\"";
-    if (!a.enabled) return `launcher action "launch" is disabled${a.reason ? `: ${a.reason}` : ""}`;
-    const okObj = typeof arg === "object" && arg !== null && !Array.isArray(arg);
-    const keys = okObj ? Object.keys(arg) : [];
-    const allowedKeys = keys.every((k) => k === "id" || k === "action");
-    const appSet = c._launchApps;
-    const acts = okObj && typeof arg.id === "string" ? (appSet ? appSet.get(arg.id) : null) : null;
-    const match = !!acts && allowedKeys && (keys.length === 1 || (keys.length === 2 && typeof arg.action === "string" && acts.has(arg.action)));
-    if (!match) return `launcher action "launch" does not take ${safeJson(arg ?? {})}`;
-    return "";
-  }
   if (id !== "query") return exact("launcher", c, id, arg);
   const a = (c.actions ?? []).find((x) => x.id === "query");
   if (!a || !a.enabled) return "launcher action \"query\" is disabled: the launcher is closed";

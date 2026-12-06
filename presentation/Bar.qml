@@ -226,10 +226,14 @@ PanelWindow {
 
     // Popover windows (for non-inBar skins / debug mode)
     readonly property var debugPopover: debugPopoverLoader.item
+    readonly property bool wantDebugPopover: (popoverContract !== null && !inBarFor(popoverName) && (modeFor(popoverName) !== "skin" || !skinPopover))
+        || (exp.name !== "" && !skinPopover)
+    property bool debugPopoverLoaded: false
+    onWantDebugPopoverChanged: if (wantDebugPopover) debugPopoverLoaded = true
+    Component.onCompleted: if (wantDebugPopover) debugPopoverLoaded = true
     Loader {
         id: debugPopoverLoader
-        active: (bar.popoverContract !== null && !bar.inBarFor(bar.popoverName) && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover))
-            || (exp.name !== "" && !bar.skinPopover)
+        active: bar.debugPopoverLoaded
         sourceComponent: DebugPopover {
             host: bar
             contract: bar.popoverContract && !bar.inBarFor(bar.popoverName) && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover) ? bar.popoverContract : null

@@ -133,6 +133,12 @@ Item {
             idle.stop();
         }
     }
+    Component.onCompleted: {
+        if (active) {
+            if (!suppressIdle) idle.restart();
+            Qt.callLater(() => { if (core.active && !focusBody()) focusRow(P.focusAfter(ordered, false, 0)); });
+        }
+    }
 
     // For the dump (tests, debugging): what has focus, whether that is in view, the scroll.
     // `focus`, not `activeFocus`: the window loses the keyboard for a moment whenever a new
