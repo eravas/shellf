@@ -2,12 +2,13 @@
 // Every key with its default and meaning: /usr/share/doc/shellf/config.md
 // A commented example: /usr/share/doc/shellf/config.example.json
 //
-// MangoWM-first session defaults: notifications are handled by swaync (SUPER+N or the
-// bar module), and removable drive mounting / LUKS unlock is handled by pcmanfm-qt + udisksctl.
+// MangoWM-first session defaults: notifications render natively in shellf (mako is
+// installed as a D-Bus-activated fallback only), and removable drive mounting / LUKS
+// unlock is handled by pcmanfm-qt + udisksctl.
 {
   "notifications": {
-    "enabled": false,
-    "external": "swaync"
+    "enabled": true,
+    "external": "none"
   },
   "storage": {
     "enabled": false

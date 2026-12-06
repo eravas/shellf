@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates external theme files from skins/brut/tokens.json (via model/externalThemes.mjs)
-// under session/config/ for qt6ct, swaylock, swaync, and fuzzel (light and dark variants).
+// under session/config/ for qt6ct, swaylock, and fuzzel (light and dark variants).
 //   node scripts/gen-themes.mjs           write them
 //   node scripts/gen-themes.mjs --check   exit 1 if a committed file differs or is extra (static.sh)
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from "node:fs";
@@ -37,7 +37,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     checkExtra("qt6ct/.config/qt6ct/colors", /^shellf-.*\.conf$/);
     checkExtra("qt6ct/.config/qt6ct/qss", /^shellf\.qss$/);
     checkExtra("swaylock/.config/swaylock", /^config(-.*)?$/);
-    checkExtra("swaync/.config/swaync", /^colors(-.*)?\.css$/);
     checkExtra("fuzzel/.config/fuzzel", /^fuzzel(-.*)?\.ini$/);
     if (bad.length > 0) {
       console.log(`external themes out of date: ${bad.slice(0, 4).join(", ")}: run node scripts/gen-themes.mjs`);
