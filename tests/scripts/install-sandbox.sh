@@ -46,6 +46,8 @@ STUB
 # sudo runs what it's given: only pacman and systemctl, both stubs here (PATH).
 printf '#!/bin/sh\necho "sudo $*" >> %s/calls\nexec "$@"\n' "$T" > "$B/sudo"
 printf '#!/bin/sh\necho "yay $*" >> %s/calls\n' "$T" > "$B/yay"
+printf '#!/bin/sh\necho "mmsg $*" >> %s/calls\n' "$T" > "$B/mmsg"
+printf '#!/bin/sh\necho "hyprctl $*" >> %s/calls\n' "$T" > "$B/hyprctl"
 chmod +x "$B"/*
 # Every system item is "not applied" for the stub (its check runs the stub systemctl).
 run() { env HOME="$H" XDG_STATE_HOME="$H/.local/state" PATH="$B:$PATH" SHELLF_INSTALL_ANSWER=y bash "$SRC/install.sh" "$@" > "$T/out" 2>&1; }
@@ -70,12 +72,12 @@ grep -q "yay -S --needed mangowm-git" "$T/out"; check "install: prints the AUR i
 run --apply; rc=$?
 check "install twice: exit 0, nothing to do, nothing logged, no sudo" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && ! grep -q "^sudo" "$T/calls"'
 
-# Runtime dark/light theme sync: replaces qt6ct.conf and repoints swaylock/swaync symlinks.
+# Runtime dark/light theme sync: replaces qt6ct.conf and repoints swaylock/rofi/waybar/mango/hypr symlinks.
 # Re-running install.sh --apply must remain idempotent and keep the active dark selection.
-env PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
+env -u MANGO_INSTANCE_SIGNATURE -u HYPRLAND_INSTANCE_SIGNATURE PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
 : > "$T/calls"
 run --apply; rc=$?
-check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/rofi/colors.rasi")" = "colors-dark.rasi" ] && [ "$(readlink "$H/.config/waybar/colors.css")" = "colors-dark.css" ] && [ -L "$H/.config/xdg-desktop-portal/portals.conf" ] && [ -L "$H/.config/xdg-desktop-portal/hyprland-portals.conf" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
+check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/rofi/colors.rasi")" = "colors-dark.rasi" ] && [ "$(readlink "$H/.config/waybar/colors.css")" = "colors-dark.css" ] && [ "$(readlink "$H/.config/mango/colors.conf")" = "colors-dark.conf" ] && [ "$(readlink "$H/.config/hypr/colors.lua")" = "colors-dark.lua" ] && [ -L "$H/.config/xdg-desktop-portal/portals.conf" ] && [ -L "$H/.config/xdg-desktop-portal/hyprland-portals.conf" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
 
 # Runtime token regeneration (--regen): replaces variant files as regular files without mutating stow repo.
 node --input-type=module -e '
@@ -83,11 +85,12 @@ import { readFileSync } from "node:fs";
 import { serializeBundle } from "'"$SRC"'/model/externalThemes.mjs";
 const t = JSON.parse(readFileSync("'"$SRC"'/skins/brut/tokens.json", "utf8"));
 t.schemes.dark.color.notice = "#00AA88";
+t.schemes.dark.color.focusAccent = "#22CC99";
 process.stdout.write(serializeBundle(t).bundle);
-' | env PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark --regen
+' | env -u MANGO_INSTANCE_SIGNATURE -u HYPRLAND_INSTANCE_SIGNATURE PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark --regen
 : > "$T/calls"
 run --apply; rc=$?
-check "install after runtime token --regen: idempotent, no backups, keeps regenerated color" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && grep -q "^key-hl-color=00aa88$" "$H/.config/swaylock/config-dark" && grep -q "accent: #00AA88;" "$H/.config/rofi/colors-dark.rasi" && grep -q "@define-color accent #00AA88;" "$H/.config/waybar/colors-dark.css" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
+check "install after runtime token --regen: idempotent, no backups, keeps regenerated color" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && grep -q "^key-hl-color=00aa88$" "$H/.config/swaylock/config-dark" && grep -q "accent: #00AA88;" "$H/.config/rofi/colors-dark.rasi" && grep -q "@define-color accent #00AA88;" "$H/.config/waybar/colors-dark.css" && grep -q "^focus_color=0x22cc99ff$" "$H/.config/mango/colors-dark.conf" && grep -q "active_border = \"rgba(22cc99ff)\"" "$H/.config/hypr/colors-dark.lua" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
 
 # Preserve a real runtime state file under $H/.local/state/shellf across --remove.
 mkdir -p "$H/.local/state/shellf" && echo '{"scheme":"dark"}' > "$H/.local/state/shellf/theme.json"
@@ -95,7 +98,7 @@ mkdir -p "$H/.local/state/shellf" && echo '{"scheme":"dark"}' > "$H/.local/state
 run --remove --apply; rc=$?
 check "remove: exit 0" '[ $rc = 0 ]'
 check "remove: no link into session/config is left" '[ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
-check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaylock/config-dark" ] && [ ! -e "$H/.config/rofi/colors.rasi" ] && [ ! -L "$H/.config/rofi/colors.rasi" ] && [ ! -e "$H/.config/rofi/colors-dark.rasi" ] && [ ! -e "$H/.config/waybar/colors.css" ] && [ ! -L "$H/.config/waybar/colors.css" ] && [ ! -e "$H/.config/waybar/colors-dark.css" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
+check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaylock/config-dark" ] && [ ! -e "$H/.config/rofi/colors.rasi" ] && [ ! -L "$H/.config/rofi/colors.rasi" ] && [ ! -e "$H/.config/rofi/colors-dark.rasi" ] && [ ! -e "$H/.config/waybar/colors.css" ] && [ ! -L "$H/.config/waybar/colors.css" ] && [ ! -e "$H/.config/waybar/colors-dark.css" ] && [ ! -e "$H/.config/mango/colors.conf" ] && [ ! -L "$H/.config/mango/colors.conf" ] && [ ! -e "$H/.config/mango/colors-dark.conf" ] && [ ! -e "$H/.config/hypr/colors.lua" ] && [ ! -L "$H/.config/hypr/colors.lua" ] && [ ! -e "$H/.config/hypr/colors-dark.lua" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
 check "remove: the moved-aside files are back" 'grep -qx "my own hyprland.lua" "$H/.config/hypr/hyprland.lua" && [ "$(readlink "$H/.config/kitty/kitty.conf")" = /nowhere ] && [ -z "$(find "$H" -name "*.pre-shellf-*")" ]'
 check "remove: session units disabled and legacy hyprpolkitagent.service restored" 'for u in swayidle.service shellf.service lxqt-policykit.service awww.service cliphist.service; do [ ! -e "$T/enabled/$u" ] || exit 1; done && [ -e "$T/enabled/hyprpolkitagent.service" ]'
 check "remove: the four system items undone through sudo (greetd disabled)" '[ "$(grep -c "^sudo systemctl disable" "$T/calls")" = 4 ] && [ ! -e "$T/enabled/greetd.service" ]'

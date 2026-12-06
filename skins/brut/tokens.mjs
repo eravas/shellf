@@ -9,7 +9,7 @@ export const GROUPS = ["type", "radius", "border", "space", "bar", "edge", "fill
   "panels", "panelKind", "powerButtons", "rounded"];
 // Colour roles brut's QML uses. Each scheme must define every one (the lint keeps QML to these).
 export const ROLES = [
-  "bar", "barBorder", "plate", "plateHover", "plateRecess", "plateBorder", "divider",
+  "bar", "barGround", "barBorder", "plate", "plateHover", "plateRecess", "plateBorder", "divider",
   "ink", "inkBody", "inkMuted", "inkGhost", "strip", "stripInk", "stripIdx",
   "clock", "clockInk", "clockStrip", "clockStripInk", "clockStripIdx", "clockDivider", "clockAccent",
   "dock", "dockStrip", "dockRow", "dockRowHover", "dockInk", "dockDivider", "dockOff", "dockOffInk",
@@ -20,10 +20,10 @@ export const ROLES = [
   "slotCurrent", "slotCurrentInk", "slotCurrentMark", "slotOccupied", "slotOccupiedInk", "slotPip", "slotBorder",
   "slotEmpty", "slotEmptyInk", "slotEmptyDash", "slotUrgent", "slotUrgentInk", "slotUrgentHatch", "slotUrgentMark",
   "storageRow", "storageEncrypted", "storageEdge", "storageEdgeLine", "count", "countInk",
-  "power", "powerInk", "powerBorder", "panel", "panelInk", "panelSub", "panelItem", "panelItemBorder",
+  "powerButton", "powerInk", "powerBorder", "panel", "panelInk", "panelSub", "panelItem", "panelItemBorder",
   "railMark", "railTick", "railText",
   "controlFill", "controlMuted", "controlMarker", "controlTrack", "deviceRow", "deviceBorder", "deviceActive", "deviceInk",
-  "focus", "today", "todayInk", "lockGround", "lockMark", "shadow", "transparent",
+  "focusAccent", "today", "todayInk", "lockGround", "lockMark", "shadow", "transparent",
 ];
 
 const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;

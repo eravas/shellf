@@ -34,7 +34,7 @@ Item {
         radius: Tokens.ok ? Tokens.t.radius.plate : 0
         color: Tokens.ok ? Tokens.t.color.dock : "transparent"
         border.width: root.bw
-        border.color: Tokens.ok ? Tokens.t.color.plateBorder : "transparent"
+        border.color: color
         CargoStrip {
             visible: !root.compact
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: root.bw }

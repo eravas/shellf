@@ -49,7 +49,6 @@ Item {
         keepStrip: true
         code: Tokens.ok ? Tokens.t.codes.workspace : null
         color: Tokens.ok ? Tokens.t.color.workspace : "transparent"
-        border.color: Tokens.ok ? Tokens.t.color.workspaceBorder : "transparent"
 
         Item {
             width: parent.width

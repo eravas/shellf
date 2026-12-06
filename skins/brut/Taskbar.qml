@@ -61,7 +61,7 @@ Item {
                             height: root.cellSize
                             radius: Tokens.ok ? Tokens.t.radius.small : 0
                             border.width: Tokens.ok ? Tokens.t.border.row : 0
-                            border.color: !root.c ? "transparent" : modelData.activated ? root.c.slotCurrentMark : root.c.divider
+                            border.color: !root.c ? "transparent" : modelData.activated ? root.c.focusAccent : color
                             color: !root.c ? "transparent" : modelData.activated ? root.c.slotCurrent : area.containsMouse ? root.c.plateHover : root.c.plateRecess
                             opacity: modelData.minimized ? (root.sp ? root.sp.dimOpacity : 1) : 1
 
@@ -69,7 +69,7 @@ Item {
                                 visible: cell.modelData.activated
                                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                                 width: root.sp ? root.sp.indicator : 0
-                                color: root.c ? root.c.focus : "transparent"
+                                color: root.c ? root.c.focusAccent : "transparent"
                             }
                             Image {
                                 id: iconImg

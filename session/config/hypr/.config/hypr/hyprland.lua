@@ -115,6 +115,11 @@ hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 -----------------------
 
 -- Refer to https://wiki.hypr.land/configuring/core/config-options/
+local _xdg_cfg = os.getenv("XDG_CONFIG_HOME")
+if not _xdg_cfg or _xdg_cfg == "" then _xdg_cfg = (os.getenv("HOME") or "") .. "/.config" end
+local _ok_col, _shellf_colors = pcall(dofile, _xdg_cfg .. "/hypr/colors.lua")
+local _active_border = (_ok_col and type(_shellf_colors) == "table" and _shellf_colors.active_border) or "rgba(ff5a1fff)"
+
 hl.config({
     general = {
         gaps_in  = 5,
@@ -123,7 +128,7 @@ hl.config({
         border_size = 2,
 
         col = {
-            active_border   = { colors = {"rgba(123524ee)", "rgba(5d8b75ee)"}, angle = 45 },
+            active_border   = _active_border,
             inactive_border = "rgba(595959aa)",
         },
 

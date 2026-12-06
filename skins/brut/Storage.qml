@@ -62,7 +62,7 @@ Item {
                     radius: Tokens.ok ? Tokens.t.radius.small : 0
                     color: root.c ? (enc ? root.c.storageEncrypted : root.c.storageRow) : "transparent"
                     border.width: Tokens.ok ? Tokens.t.border.row : 0
-                    border.color: root.c ? (modelData.error ? root.c.critical : root.c.plateBorder) : "transparent"
+                    border.color: root.c ? (modelData.error ? root.c.critical : color) : "transparent"
                     clip: true
                     RoundTile {   // encrypted: the striped edge
                         visible: row.enc

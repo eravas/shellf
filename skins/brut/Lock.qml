@@ -127,7 +127,7 @@ Rectangle {
             visible: root.primary
             width: parent.width
             color: root.c ? root.c.panel : "transparent"
-            border.color: !root.c ? "transparent" : root.out || root.failed ? root.c.critical : root.wrong ? root.c.warning : root.c.plateBorder
+            border.color: !root.c ? "transparent" : root.out || root.failed ? root.c.critical : root.wrong ? root.c.warning : color
             clip: true
             Item {
                 width: parent.width
@@ -151,7 +151,7 @@ Rectangle {
                         color: root.c ? root.c.plateRecess : "transparent"
                         opacity: root.d.canSubmit ? 1 : (root.tk ? root.tk.space.panel.disabledOpacity : 1)
                         border.width: !root.tk ? 0 : root.ui.fieldFocused ? root.tk.space.panel.focusRing : root.tk.border.row
-                        border.color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.out || root.failed ? root.c.critical : root.ui.fieldFocused ? root.c.focus : root.c.panelItemBorder
+                        border.color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.out || root.failed ? root.c.critical : root.ui.fieldFocused ? root.c.focusAccent : root.c.panelItemBorder
                         Item { id: fieldSlot; anchors.fill: parent }
                         BText {
                             visible: root.ui.empty

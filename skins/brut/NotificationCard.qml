@@ -29,7 +29,7 @@ Rectangle {
     radius: tk ? tk.radius.plate : 0
     color: !c ? "transparent" : card.ui.hovered ? c.plateHover : c.panel
     border.width: tk ? tk.border.plate : 0
-    border.color: !c ? "transparent" : critical ? c.critical : c.plateBorder
+    border.color: !c ? "transparent" : critical ? c.critical : color
     clip: true
 
     RoundTile {

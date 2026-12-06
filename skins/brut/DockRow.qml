@@ -144,7 +144,7 @@ Item {
         width: curW
         height: Math.max(0, root.height - topGap)
         border.width: root.peeking && Tokens.ok ? Tokens.t.border.plate : 0
-        border.color: root.peeking && root.c ? root.c.plateBorder : "transparent"
+        border.color: root.peeking ? color : "transparent"
         radius: Tokens.ok ? Tokens.t.radius.small : 0
         clip: true
         color: !root.c ? "transparent" : root.look === "error" ? root.c.rowError : root.look === "unavailable" ? root.c.rowUnavailable

@@ -3379,20 +3379,38 @@ async function brutBar() {
         const img = shot(`brut-${scheme}-${T}-${edge}`, "HEADLESS-1");
         const x0 = edge === "left" ? 0 : img.w - T;
         savePng(img, x0, T, join(OUT, `brut-${scheme}-${T}-${edge}.png`));
-        // Pixels: the ground in the rail's span (away from its marks), the workspace casing
-        // next to its slots, the clock monolith below its strip.
+        // Pixels: the transparent floating ground in the rail's span (shows wallpaper, black here),
+        // the workspace casing next to its slots, slot 1's 5x5 glyph ink, and the clock monolith.
         const C = tokens.schemes[scheme].color;
         const ground = img.px(x0 + Math.round(T / 2) - 12, Math.round(info.spacer.y + info.spacer.height / 3));
         const ws = reg("workspace"), ck = reg("clock");
         // Inside the plate border, in its inner padding (left of the slot grid, left of the time),
         // half way down: away from antialiased corners and from text.
-        const pad = (compact ? tokens.space.barPad.compact : tokens.space.barPad.expanded) + tokens.border.plate;
+        const barPad = compact ? tokens.space.barPad.compact : tokens.space.barPad.expanded;
+        const inset = Math.ceil(tokens.border.plate);
+        const pad = barPad + tokens.border.plate;
         const inX = (o) => edge === "left" ? x0 + Math.round(pad + o) : x0 + T - 1 - Math.round(pad + o);
         const casing = img.px(inX(compact ? 1 : 2), Math.round(ws.y + ws.height / 2));
         const clockPx = img.px(inX(1), Math.round(ck.y + ck.height / 2));
-        check(`${tag}: ground, workspace casing and clock monolith in the scheme's colours`,
-          near(ground, hex(C.bar), 10) && near(casing, hex(C.workspace), 10) && near(clockPx, hex(C.clock), 10),
-          JSON.stringify({ ground, casing, clockPx, want: [C.bar, C.workspace, C.clock] }));
+        // Scan slot 1's interior in the workspace plate for the 5x5 glyph ink (slotCurrentInk).
+        const wsPad = compact ? tokens.space.workspace.pad.compact : tokens.space.workspace.pad.expanded;
+        const wsCols = compact ? tokens.space.workspace.columns.compact : tokens.space.workspace.columns.expanded;
+        const wsGap = compact ? tokens.space.workspace.gap.compact : tokens.space.workspace.gap.expanded;
+        const wsSlotH = compact ? tokens.space.workspace.slotHeight.compact : tokens.space.workspace.slotHeight.expanded;
+        const wsGridW = T - barPad * 2 - inset * 2 - wsPad * 2;
+        const wsSlotW = Math.floor((wsGridW - wsGap * (wsCols - 1)) / wsCols);
+        const slot1X = x0 + barPad + inset + wsPad;
+        const slot1Y = Math.round(ws.y + (compact ? 0 : tokens.space.strip.height) + inset + wsPad);
+        const wantGlyph = hex(C.slotCurrentInk);
+        let glyphPx = 0;
+        for (let py = slot1Y; py < slot1Y + wsSlotH; py++) {
+          for (let px = slot1X; px < slot1X + wsSlotW; px++) {
+            if (near(img.px(px, py), wantGlyph, 12)) glyphPx++;
+          }
+        }
+        check(`${tag}: floating ground, workspace casing, slot 1 glyph ink, and clock monolith in the scheme's colours`,
+          near(ground, [0, 0, 0], 10) && near(casing, hex(C.workspace), 10) && glyphPx > 0 && near(clockPx, hex(C.clock), 10),
+          JSON.stringify({ ground, casing, glyphPx, clockPx, want: [C.workspace, C.slotCurrentInk, C.clock] }));
       }
       const bad = s.badLogLines(allow);
       check(`brut ${scheme} ${edge}: no warnings at 96 or 56`, bad.length === 0, bad.slice(0, 4).join(" | "));
@@ -3584,6 +3602,31 @@ async function brutExpand() {
     const rTimeout = await s.until((d) => regionsOf(d).find((x) => x.name === "volume")?.peekWidth === 0, tokens.motion.peek.holdMs + 2000);
     check("brut compact volume: peek collapses automatically after scroll ends", r.ms !== null && rTimeout.ms !== null, JSON.stringify(regOf("volume")));
 
+    // Expanded workspace tile grid: dummy window on workspace 2 so activate(2) is enabled in Sway.
+    const dummyDir = join(OUT, "dummy-ws-brut");
+    mkdirSync(dummyDir, { recursive: true });
+    writeFileSync(join(dummyDir, "shell.qml"), "import Quickshell\nFloatingWindow { implicitWidth: 200; implicitHeight: 150 }\n");
+    const dummyWs = spawn(QS, ["-p", dummyDir], { stdio: "ignore", env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
+    try {
+      const mapped = await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${dummyWs.pid},`), 8000);
+      if (mapped !== null) sh("swaymsg", [`[pid=${dummyWs.pid}]`, "move", "container", "to", "workspace", "2"]);
+      sh("swaymsg", ["workspace", "1"]);
+      await s.until((d) => (ws(d, "HEADLESS-1")?.detail?.existingSlots ?? []).includes(2) && ws(d, "HEADLESS-1")?.detail?.slot === 1, 3000);
+      await openOne(s, "workspace");
+      await sleep(200);
+      const rWsOpen = await s.until((d) => popInfo(d).component === "workspace" && popInfo(d).phase === "open" && popInfo(d).bodyFocus === true, 3000);
+      key("Right");
+      await sleep(80);
+      key("Return");
+      const rWsSwitched = await s.until((d) => ws(d, "HEADLESS-1")?.detail?.slot === 2 && popInfo(d).phase === undefined, 3000);
+      check("brut expanded workspace: large tile grid receives focus, Right + Enter switches workspace and closes",
+        mapped !== null && rWsOpen.ms !== null && rWsSwitched.ms !== null,
+        JSON.stringify({ mapped, open: rWsOpen.ms, switched: rWsSwitched.ms, slot: ws(rWsSwitched.d ?? {}, "HEADLESS-1")?.detail?.slot }));
+      sh("swaymsg", ["workspace", "1"]);
+    } finally {
+      dummyWs.kill();
+    }
+
     await openOne(s, "power");
     await sleep(300);
     inv(s, "power", "reboot");
@@ -3617,18 +3660,16 @@ async function brutExpand() {
       check(`brut ${scheme}: workspace slotNames, notifications and storage populated`,
         nv.ms !== null && JSON.stringify(ws(nv.d, "HEADLESS-1")?.detail.slotNames) === JSON.stringify(["web", "code", "", "mail", "", ""]),
         JSON.stringify({ slots: ws(nv.d, "HEADLESS-1")?.detail.slotNames, items: nv.d?.notifications.detail.items?.length, vols: nv.d?.storage.detail.volumes?.length }));
-      if (process.env.SHOTS === "1") {
-        for (const m of mods) {
-          const o = await openOne(v, m);
-          await sleep(350);
-          const pi = popInfo(o.d);
-          if (pi.panel) {
-            img = shot(`brut-open-${scheme}-${m}`, "HEADLESS-1");
-            const y0 = Math.max(0, Math.round(pi.panel.y) - 24), h = Math.round(pi.panel.height) + 48;
-            savePngRect(img, 0, y0, PW + 24, h, join(OUT, `brut-open-${scheme}-${m}.png`));
-          }
-          await closeOne(v, m, tokens.bar.expanded);
+      for (const m of (process.env.SHOTS === "1" ? mods : ["workspace"])) {
+        const o = await openOne(v, m);
+        await sleep(350);
+        const pi = popInfo(o.d);
+        if (pi.panel) {
+          const shotImg = shot(`brut-open-${scheme}-${m}`, "HEADLESS-1");
+          const y0 = Math.max(0, Math.round(pi.panel.y) - 24), h = Math.round(pi.panel.height) + 48;
+          savePngRect(shotImg, 0, y0, PW + 24, h, join(OUT, `brut-open-${scheme}-${m}.png`));
         }
+        await closeOne(v, m, tokens.bar.expanded);
       }
     }
     const badLog = v.badLogLines(allow);
@@ -3749,10 +3790,10 @@ async function brutDefault() {
   await sleep(600);
   const sp = r.d.regions.find((x) => x.output === "HEADLESS-1").spacer;
   const ground = shot("brut-default", "HEADLESS-1").px(20, Math.round(sp.y + sp.height / 3));
-  check("default (no config): brut, light scheme, every surface brut's own, no fallback", r.d?.skin.active === "brut" && r.d.skin.chain.length === 1
-    && r.d.bar.thickness === tokens.bar.expanded && near(ground, hex(tokens.schemes.light.color.bar), 10)
+  check("default (no config): brut, light scheme, every surface brut's own, no fallback", r.d?.skin.active === "brut" && r.d.skin.scheme === "light" && r.d.skin.chain.length === 1
+    && r.d.bar.thickness === tokens.bar.expanded && near(ground, [0, 0, 0], 10)
     && ["polkit", "storageUnlock", "notificationPopups"].every((w) => r.d.skin.windows[w]?.skin === "brut") && r.d.skin.lock === "brut",
-    JSON.stringify({ active: r.d?.skin.active, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
+    JSON.stringify({ active: r.d?.skin.active, scheme: r.d?.skin.scheme, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
   const bad0 = s.badLogLines([]);
   check("default (no config): no warnings at all", bad0.length === 0, bad0.slice(0, 3).join(" | "));
 
@@ -3886,7 +3927,12 @@ async function seeThrough() {
       await s.until((d) => d.skin.active === skin && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
       await sleep(800);
       const far = edge === "left" ? [1100, 600] : [180, 600];
-      const rest = shot(`see-through-${skin}-${edge}-rest`, "HEADLESS-1").px(far[0], far[1]);
+      const restImg = shot(`see-through-${skin}-${edge}-rest`, "HEADLESS-1");
+      const rest = restImg.px(far[0], far[1]);
+      const spacerInfo = s.dump().regions.find((x) => x.output === "HEADLESS-1")?.spacer;
+      const barSpacerPx = skin === "brut" && spacerInfo && spacerInfo.shown
+        ? restImg.px(edge === "left" ? 18 : restImg.w - 18, Math.round(spacerInfo.y + spacerInfo.height / 3))
+        : null;
       const seen = [];
       ipc(s, "popover", "workspace", "HEADLESS-1");
       for (let i = 0; i < 6; i++) { seen.push(["opening", shot(`see-through-${skin}-${edge}-o${i}`, "HEADLESS-1").px(far[0], far[1])]); await sleep(40); }
@@ -3902,7 +3948,7 @@ async function seeThrough() {
       await s.until((d) => popInfo(d).phase === undefined, 3000);
       const bad = seen.filter(([, px]) => !magenta(px));
       check(`expansion see-through (${skin}, ${edge}): the screen outside the bar and panel shows what is under it while opening, open and closing`,
-        magenta(rest) && bad.length === 0, JSON.stringify({ rest, seen: seen.map(([k, px]) => `${k}:${px.join(",")}`) }));
+        magenta(rest) && (barSpacerPx === null || near(barSpacerPx, [0, 0, 0], 10)) && bad.length === 0, JSON.stringify({ rest, barSpacerPx, seen: seen.map(([k, px]) => `${k}:${px.join(",")}`) }));
       await s.quit();
       const seeLogs = s.badLogLines();
       check(`expansion see-through (${skin}, ${edge}): no unexpected warnings`, seeLogs.length === 0, seeLogs.slice(0, 4).join(" | "));

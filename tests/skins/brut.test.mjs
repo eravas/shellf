@@ -12,8 +12,13 @@ test("the shipped tokens.json is usable: both schemes, every role, every group, 
   for (const s of SCHEMES) assert.equal(Object.keys(raw.schemes[s].color).length, ROLES.length);
   assert.equal(raw.glyphs.length, 6);
   assert.deepEqual([raw.bar.expanded, raw.bar.compact, raw.bar.panelWidth], [96, 56, 268]);
-  assert.deepEqual([raw.radius.plate, raw.radius.small], [0, 0]);
+  assert.deepEqual([raw.radius.plate, raw.radius.small], [6, 4]);
   assert.deepEqual([raw.edge.expanded, raw.edge.compact, raw.fill.subtle], [6, 5, 0.09]);
+  for (const s of SCHEMES) {
+    assert.equal(raw.schemes[s].color.barGround, "#00000000");
+    assert.ok(parseColor(raw.schemes[s].color.powerButton));
+    assert.ok(parseColor(raw.schemes[s].color.focusAccent));
+  }
 });
 
 test("changes.md: information text is at least 10 px; only decoration (strip, rail) is smaller", () => {

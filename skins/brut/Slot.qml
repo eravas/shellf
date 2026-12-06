@@ -16,7 +16,7 @@ Rectangle {
     radius: Tokens.ok ? Tokens.t.radius.small : 0
     color: !c ? "transparent" : slotState === "current" ? c.slotCurrent : slotState === "urgent" ? c.slotUrgent : slotState === "occupied" ? c.slotOccupied : c.slotEmpty
     border.width: empty || !Tokens.ok ? 0 : Tokens.t.border.slot
-    border.color: c ? c.slotBorder : "transparent"
+    border.color: color
     clip: true
 
     RoundTile { visible: root.slotState === "urgent"; anchors.fill: parent; kind: "fill"; pattern: "urgent"; radius: "small" }

@@ -141,9 +141,8 @@ FocusScope {
                     radius: root.tk ? root.tk.radius.small : 0
                     border.width: !root.tk ? 0 : card.focusedCard ? root.tk.space.panel.focusRing : root.tk.border.row
                     border.color: !root.c ? "transparent"
-                        : card.focusedCard ? root.c.focus
-                        : card.act ? root.c.slotCurrentMark
-                        : root.colors ? root.colors.itemBorder : root.c.divider
+                        : (card.focusedCard || card.act) ? root.c.focusAccent
+                        : color
                     color: !root.c ? "transparent" : root.colors ? root.colors.item : root.c.panelItem
                     opacity: card.min && root.sp ? root.sp.dimOpacity : 1
                     clip: true
@@ -205,7 +204,7 @@ FocusScope {
                                 visible: !bigIcon.visible
                                 anchors.centerIn: parent
                                 role: "mono"; size: "panelTitle"; weight: "bold"
-                                color: !root.c ? "transparent" : card.act ? root.c.focus : root.c.inkMuted
+                                color: !root.c ? "transparent" : card.act ? root.c.focusAccent : root.c.inkMuted
                                 text: (card.modelData.appId || card.modelData.title || "?").slice(0, 2).toUpperCase()   // token-lint: allow (2-letter app monogram)
                             }
                         }
@@ -213,7 +212,7 @@ FocusScope {
                             visible: card.act
                             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                             width: root.sp ? root.sp.indicator : 0
-                            color: root.c ? root.c.focus : "transparent"
+                            color: root.c ? root.c.focusAccent : "transparent"
                         }
                         Rectangle {
                             visible: card.tagText !== ""
@@ -223,7 +222,7 @@ FocusScope {
                             radius: root.tk ? root.tk.radius.small : 0
                             color: !root.c ? "transparent" : card.act ? root.c.slotCurrent : root.c.plate
                             border.width: root.tk ? root.tk.border.row : 0
-                            border.color: !root.c ? "transparent" : card.act ? root.c.slotCurrentMark : root.c.plateBorder
+                            border.color: !root.c ? "transparent" : card.act ? root.c.focusAccent : color
                             BText {
                                 id: tagLbl
                                 anchors.centerIn: parent

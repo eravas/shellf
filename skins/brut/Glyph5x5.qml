@@ -18,7 +18,7 @@ Item {
     implicitWidth: size
     implicitHeight: size
 
-    readonly property var onCells: {
+    readonly property var activeCells: {
         if (!cells) return [];
         const out = [];
         for (let i = 0; i < cells.length; i++) if (cells[i] === true) out.push(i);
@@ -26,7 +26,7 @@ Item {
     }
 
     Repeater {
-        model: root.onCells
+        model: root.activeCells
         Rectangle {
             required property int modelData
             x: (modelData % root.grid) * root.cell

@@ -55,7 +55,7 @@ Item {
         code: Tokens.ok ? (Tokens.t.codes[root.name] ?? null) : null
         color: root.c ? (root.unavailable ? root.c.plateRecess : root.c.plate) : "transparent"
         // Unavailable: no solid border; the dashed outline (below) follows the plate's corners.
-        border.color: !root.c ? "transparent" : root.unavailable ? root.c.transparent : root.c.plateBorder
+        border.color: !root.c || root.unavailable ? "transparent" : color
         clip: true
         Item {
             width: parent.width

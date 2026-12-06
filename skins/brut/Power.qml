@@ -36,9 +36,9 @@ Item {
         width: root.halfW
         height: root.sp ? root.sp.height : 0
         radius: Tokens.ok ? Tokens.t.radius.plate : 0
-        color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.power
+        color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.powerButton
         border.width: Tokens.ok ? Tokens.t.border.plate : 0
-        border.color: root.c ? root.c.powerBorder : "transparent"
+        border.color: color
         Icon { anchors.centerIn: parent; name: "power"; heavy: true; size: root.sp ? root.sp.icon : 0; ink: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.powerInk }
         Press { host: root.host; contract: root.contract }
     }
@@ -52,7 +52,7 @@ Item {
         radius: Tokens.ok ? Tokens.t.radius.plate : 0
         color: !root.c ? "transparent" : root.isDark ? root.c.plate : root.c.clock
         border.width: Tokens.ok ? Tokens.t.border.plate : 0
-        border.color: root.c ? root.c.plateBorder : "transparent"
+        border.color: color
         Icon {
             anchors.centerIn: parent
             name: root.isDark ? "themeLight" : "themeDark"

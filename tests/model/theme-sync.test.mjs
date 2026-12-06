@@ -21,9 +21,9 @@ function hasBin(name) {
   return spawnSync("sh", ["-c", `command -v "${name}" >/dev/null 2>&1`]).status === 0;
 }
 
-test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, and waybar light/dark configs without GermaniaOne", () => {
+test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, waybar, mango, and hypr light/dark configs without GermaniaOne", () => {
   const files = genAll();
-  assert.equal(files.size, 13);
+  assert.equal(files.size, 19);
   assert.equal(files.has("fuzzel/.config/fuzzel/fuzzel-light.ini"), false);
 
   for (const scheme of ["light", "dark"]) {
@@ -62,6 +62,14 @@ test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, and waybar light/d
     }
     assert.match(wb, /IBM Plex Sans Condensed/);
     assert.doesNotMatch(wb, /GermaniaOne|Germania One/i);
+
+    const mc = files.get(`mango/.config/mango/colors-${scheme}.conf`);
+    assert.ok(mc, `missing mango ${scheme}`);
+    assert.match(mc, /^focus_color=0xff5a1fff$/m);
+
+    const hl = files.get(`hypr/.config/hypr/colors-${scheme}.lua`);
+    assert.ok(hl, `missing hypr ${scheme}`);
+    assert.match(hl, /active_border = "rgba\(ff5a1fff\)"/);
   }
 
   if (hasBin("rofi")) {
@@ -142,7 +150,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     mkdirSync(homeCfg, { recursive: true });
 
     // Copy generated configs into a simulated stow source so we verify targets stay untouched.
-    for (const tool of ["qt6ct", "swaylock", "rofi", "waybar"]) {
+    for (const tool of ["qt6ct", "swaylock", "rofi", "waybar", "mango", "hypr"]) {
       cpSync(join(ROOT, "session/config", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
     }
     const qtBaseline = readFileSync(join(repoCopy, "qt6ct/qt6ct.conf"), "utf8");
@@ -153,6 +161,8 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     mkdirSync(join(homeCfg, "swaylock"), { recursive: true });
     mkdirSync(join(homeCfg, "rofi"), { recursive: true });
     mkdirSync(join(homeCfg, "waybar"), { recursive: true });
+    mkdirSync(join(homeCfg, "mango"), { recursive: true });
+    mkdirSync(join(homeCfg, "hypr"), { recursive: true });
     const symlinkAll = (srcDir, dstDir) => {
       spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
     };
@@ -162,23 +172,30 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     symlinkAll(join(repoCopy, "swaylock"), join(homeCfg, "swaylock"));
     symlinkAll(join(repoCopy, "rofi"), join(homeCfg, "rofi"));
     symlinkAll(join(repoCopy, "waybar"), join(homeCfg, "waybar"));
+    symlinkAll(join(repoCopy, "mango"), join(homeCfg, "mango"));
+    symlinkAll(join(repoCopy, "hypr"), join(homeCfg, "hypr"));
 
     const fakeBin = join(dir, "fakebin");
     const sysCalls = join(dir, "systemctl.calls");
+    const compCalls = join(dir, "comp.calls");
     mkdirSync(fakeBin, { recursive: true });
     writeFileSync(join(fakeBin, "systemctl"), `#!/bin/sh\necho "$*" >> "${sysCalls}"\nexit 0\n`, { mode: 0o755 });
+    writeFileSync(join(fakeBin, "mmsg"), `#!/bin/sh\necho "mmsg $*" >> "${compCalls}"\nexit 0\n`, { mode: 0o755 });
+    writeFileSync(join(fakeBin, "hyprctl"), `#!/bin/sh\necho "hyprctl $*" >> "${compCalls}"\nexit 0\n`, { mode: 0o755 });
     const run = (arg, extraEnv = {}) => {
       const env = Object.assign({}, process.env, {
         XDG_CONFIG_HOME: homeCfg,
         PATH: `${fakeBin}:${process.env.PATH}`,
       });
       delete env.SHELLF_DRY_RUN;
+      delete env.MANGO_INSTANCE_SIGNATURE;
+      delete env.HYPRLAND_INSTANCE_SIGNATURE;
       Object.assign(env, extraEnv);
       return spawnSync("sh", [SYNC_SH, arg], { env, encoding: "utf8" });
     };
 
-    // Dark switch (verifies active waybar.service reload and lxqt-policykit.service try-restart via stub systemctl, never live host).
-    let r = run("dark");
+    // Dark switch (verifies active waybar.service reload, lxqt-policykit.service try-restart, and compositor border/reload via stubs, never live host).
+    let r = run("dark", { MANGO_INSTANCE_SIGNATURE: "stub-mango", HYPRLAND_INSTANCE_SIGNATURE: "stub-hypr" });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(lstatSync(join(homeCfg, "qt6ct/qt6ct.conf")).isSymbolicLink(), false);
     assert.match(readFileSync(join(homeCfg, "qt6ct/qt6ct.conf"), "utf8"), new RegExp(`^color_scheme_path=${homeCfg}/qt6ct/colors/shellf-dark\\.conf$`, "m"));
@@ -186,17 +203,24 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     assert.equal(readlinkSync(join(homeCfg, "swaylock/config")), "config-dark");
     assert.equal(readlinkSync(join(homeCfg, "rofi/colors.rasi")), "colors-dark.rasi");
     assert.equal(readlinkSync(join(homeCfg, "waybar/colors.css")), "colors-dark.css");
+    assert.equal(readlinkSync(join(homeCfg, "mango/colors.conf")), "colors-dark.conf");
+    assert.equal(readlinkSync(join(homeCfg, "hypr/colors.lua")), "colors-dark.lua");
     assert.match(readFileSync(sysCalls, "utf8"), /--user reload waybar\.service/);
     assert.match(readFileSync(sysCalls, "utf8"), /--user try-restart lxqt-policykit\.service/);
+    assert.match(readFileSync(compCalls, "utf8"), /^mmsg dispatch reload_config$/m);
+    assert.match(readFileSync(compCalls, "utf8"), /^hyprctl eval hl\.config\(\{ general = \{ col = \{ active_border = 'rgba\(ff5a1fff\)' \} \} \}\)$/m);
 
-    // No-op re-sync on same scheme must NOT restart lxqt-policykit.service, nor in dryRun.
+    // No-op re-sync on same scheme must NOT restart lxqt-policykit.service or reload compositors, nor in dryRun.
     writeFileSync(sysCalls, "");
-    r = run("dark");
+    writeFileSync(compCalls, "");
+    r = run("dark", { MANGO_INSTANCE_SIGNATURE: "stub-mango", HYPRLAND_INSTANCE_SIGNATURE: "stub-hypr" });
     assert.equal(r.status, 0, r.stderr);
     assert.doesNotMatch(readFileSync(sysCalls, "utf8"), /try-restart lxqt-policykit\.service/);
-    r = run("light", { SHELLF_DRY_RUN: "1" });
+    assert.equal(readFileSync(compCalls, "utf8"), "");
+    r = run("light", { SHELLF_DRY_RUN: "1", MANGO_INSTANCE_SIGNATURE: "stub-mango", HYPRLAND_INSTANCE_SIGNATURE: "stub-hypr" });
     assert.equal(r.status, 0, r.stderr);
     assert.doesNotMatch(readFileSync(sysCalls, "utf8"), /try-restart lxqt-policykit\.service/);
+    assert.equal(readFileSync(compCalls, "utf8"), "");
 
     // External user symlinks must NOT be clobbered by sync-theme.sh.
     const extTarget = join(dir, "user-custom-swaylock");
@@ -265,7 +289,7 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
   const tokens = JSON.parse(readFileSync(join(ROOT, "skins/brut/tokens.json"), "utf8"));
   const sameRes = serializeBundle(tokens);
   assert.equal(sameRes.ok, true);
-  assert.equal((sameRes.bundle.match(/<<<SHELLF_FILE /g) || []).length, 10);
+  assert.equal((sameRes.bundle.match(/<<<SHELLF_FILE /g) || []).length, 14);
   assert.equal(serializeBundle({ version: 99 }).ok, false);
 
   const dir = mkdtempSync(join(tmpdir(), "shellf-themeregen-"));
@@ -275,7 +299,7 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     mkdirSync(repoCopy, { recursive: true });
     mkdirSync(homeCfg, { recursive: true });
 
-    for (const tool of ["qt6ct", "swaylock", "rofi", "waybar"]) {
+    for (const tool of ["qt6ct", "swaylock", "rofi", "waybar", "mango", "hypr"]) {
       cpSync(join(ROOT, "session/config", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
     }
     mkdirSync(join(homeCfg, "qt6ct/colors"), { recursive: true });
@@ -283,6 +307,8 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     mkdirSync(join(homeCfg, "swaylock"), { recursive: true });
     mkdirSync(join(homeCfg, "rofi"), { recursive: true });
     mkdirSync(join(homeCfg, "waybar"), { recursive: true });
+    mkdirSync(join(homeCfg, "mango"), { recursive: true });
+    mkdirSync(join(homeCfg, "hypr"), { recursive: true });
     const symlinkAll = (srcDir, dstDir) => {
       spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
     };
@@ -292,18 +318,23 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     symlinkAll(join(repoCopy, "swaylock"), join(homeCfg, "swaylock"));
     symlinkAll(join(repoCopy, "rofi"), join(homeCfg, "rofi"));
     symlinkAll(join(repoCopy, "waybar"), join(homeCfg, "waybar"));
+    symlinkAll(join(repoCopy, "mango"), join(homeCfg, "mango"));
+    symlinkAll(join(repoCopy, "hypr"), join(homeCfg, "hypr"));
 
     const fakeBin = join(dir, "fakebin");
     mkdirSync(fakeBin, { recursive: true });
     writeFileSync(join(fakeBin, "systemctl"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    const runRegen = (scheme, bundle, cfgDir = homeCfg) => spawnSync("sh", [SYNC_SH, scheme, "--regen"], {
-      env: Object.assign({}, process.env, {
+    writeFileSync(join(fakeBin, "mmsg"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(fakeBin, "hyprctl"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const runRegen = (scheme, bundle, cfgDir = homeCfg) => {
+      const env = Object.assign({}, process.env, {
         XDG_CONFIG_HOME: cfgDir,
         PATH: `${fakeBin}:${process.env.PATH}`,
-      }),
-      input: bundle,
-      encoding: "utf8",
-    });
+      });
+      delete env.MANGO_INSTANCE_SIGNATURE;
+      delete env.HYPRLAND_INSTANCE_SIGNATURE;
+      return spawnSync("sh", [SYNC_SH, scheme, "--regen"], { env, input: bundle, encoding: "utf8" });
+    };
 
     // Unchanged tokens: symlinks to stow remain intact.
     let r = runRegen("light", sameRes.bundle);
@@ -311,11 +342,14 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     assert.equal(lstatSync(join(homeCfg, "swaylock/config-light")).isSymbolicLink(), true);
     assert.equal(lstatSync(join(homeCfg, "rofi/colors-light.rasi")).isSymbolicLink(), true);
     assert.equal(lstatSync(join(homeCfg, "waybar/colors-light.css")).isSymbolicLink(), true);
+    assert.equal(lstatSync(join(homeCfg, "mango/colors-light.conf")).isSymbolicLink(), true);
+    assert.equal(lstatSync(join(homeCfg, "hypr/colors-light.lua")).isSymbolicLink(), true);
 
-    // Modified notice color: replaces target files atomically without mutating repoCopy, and keeps custom files untouched.
+    // Modified notice & focusAccent colors: replaces target files atomically without mutating repoCopy, and keeps custom files untouched.
     const edited = JSON.parse(JSON.stringify(tokens));
     edited.schemes.light.color.notice = "#00AA88";
     edited.schemes.dark.color.notice = "#00AA88";
+    edited.schemes.dark.color.focusAccent = "#22CC99";
     const modRes = serializeBundle(edited);
     assert.equal(modRes.ok, true);
 
@@ -324,22 +358,30 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
 
     const repoSwaylockBefore = readFileSync(join(repoCopy, "swaylock/config-dark"), "utf8");
     const repoWaybarBefore = readFileSync(join(repoCopy, "waybar/colors-dark.css"), "utf8");
+    const repoMangoBefore = readFileSync(join(repoCopy, "mango/colors-dark.conf"), "utf8");
     r = runRegen("dark", modRes.bundle);
     assert.equal(r.status, 0, r.stderr);
 
     assert.equal(lstatSync(join(homeCfg, "swaylock/config-dark")).isSymbolicLink(), false);
     assert.equal(lstatSync(join(homeCfg, "rofi/colors-dark.rasi")).isSymbolicLink(), false);
     assert.equal(lstatSync(join(homeCfg, "waybar/colors-dark.css")).isSymbolicLink(), false);
+    assert.equal(lstatSync(join(homeCfg, "mango/colors-dark.conf")).isSymbolicLink(), false);
+    assert.equal(lstatSync(join(homeCfg, "hypr/colors-dark.lua")).isSymbolicLink(), false);
     assert.match(readFileSync(join(homeCfg, "swaylock/config-dark"), "utf8"), /^key-hl-color=00aa88$/m);
     assert.match(readFileSync(join(homeCfg, "rofi/colors-dark.rasi"), "utf8"), /^\s*accent:\s*#00AA88;$/m);
     assert.match(readFileSync(join(homeCfg, "waybar/colors-dark.css"), "utf8"), /@define-color accent #00AA88;/);
+    assert.match(readFileSync(join(homeCfg, "mango/colors-dark.conf"), "utf8"), /^focus_color=0x22cc99ff$/m);
+    assert.match(readFileSync(join(homeCfg, "hypr/colors-dark.lua"), "utf8"), /active_border = "rgba\(22cc99ff\)"/);
     assert.match(readFileSync(join(homeCfg, "qt6ct/qt6ct.conf"), "utf8"), new RegExp(`^color_scheme_path=${homeCfg}/qt6ct/colors/shellf-dark\\.conf$`, "m"));
     assert.match(readFileSync(join(homeCfg, "rofi/colors-light.rasi"), "utf8"), /user custom rofi/);
     assert.equal(readFileSync(join(repoCopy, "swaylock/config-dark"), "utf8"), repoSwaylockBefore);
     assert.equal(readFileSync(join(repoCopy, "waybar/colors-dark.css"), "utf8"), repoWaybarBefore);
+    assert.equal(readFileSync(join(repoCopy, "mango/colors-dark.conf"), "utf8"), repoMangoBefore);
     assert.equal(readlinkSync(join(homeCfg, "swaylock/config")), "config-dark");
     assert.equal(readlinkSync(join(homeCfg, "rofi/colors.rasi")), "colors-dark.rasi");
     assert.equal(readlinkSync(join(homeCfg, "waybar/colors.css")), "colors-dark.css");
+    assert.equal(readlinkSync(join(homeCfg, "mango/colors.conf")), "colors-dark.conf");
+    assert.equal(readlinkSync(join(homeCfg, "hypr/colors.lua")), "colors-dark.lua");
 
     // Empty XDG_CONFIG_HOME (standalone install): creates nothing, exits 0.
     const emptyCfg = join(dir, "empty-regen");

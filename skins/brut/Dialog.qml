@@ -39,7 +39,7 @@ Item {
         anchors { left: parent.left; right: parent.right }
         code: dlg.tk ? (dlg.storage ? dlg.tk.codes.storage : dlg.tk.codes.polkit) : null
         color: dlg.c ? dlg.c.panel : "transparent"
-        border.color: dlg.c ? (dlg.retry ? dlg.c.critical : dlg.c.plateBorder) : "transparent"
+        border.color: dlg.c ? (dlg.retry ? dlg.c.critical : color) : "transparent"
         clip: true
 
         Item {
@@ -104,7 +104,7 @@ Item {
                     radius: dlg.tk ? dlg.tk.radius.small : 0
                     color: dlg.c ? dlg.c.plateRecess : "transparent"
                     border.width: !dlg.tk ? 0 : dlg.ui.fieldFocused ? dlg.tk.space.panel.focusRing : dlg.tk.border.row
-                    border.color: !dlg.c ? "transparent" : dlg.retry ? dlg.c.critical : dlg.ui.fieldFocused ? dlg.c.focus : dlg.c.panelItemBorder
+                    border.color: !dlg.c ? "transparent" : dlg.retry ? dlg.c.critical : dlg.ui.fieldFocused ? dlg.c.focusAccent : dlg.c.panelItemBorder
                     opacity: dlg.ui.canSubmit || dlg.checking ? 1 : (dlg.tk ? dlg.tk.space.panel.disabledOpacity : 1)
                     Item { id: fieldSlot; anchors.fill: parent }
                     BText {
@@ -130,7 +130,7 @@ Item {
                             radius: dlg.tk ? dlg.tk.radius.small : 0
                             color: !dlg.c ? "transparent" : submit ? dlg.c.notice : dlg.c.panelItem
                             border.width: !dlg.tk ? 0 : focused ? dlg.tk.space.panel.focusRing : dlg.tk.border.row
-                            border.color: !dlg.c ? "transparent" : focused ? dlg.c.focus : dlg.c.panelItemBorder
+                            border.color: !dlg.c ? "transparent" : focused ? dlg.c.focusAccent : dlg.c.panelItemBorder
                             opacity: usable ? 1 : (dlg.tk ? dlg.tk.space.panel.disabledOpacity : 1)
                             BText {
                                 id: label

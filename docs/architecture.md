@@ -64,8 +64,8 @@ model/
   WallpaperModel.qml          awww wallpaper switcher (FolderListModel, awww query/img/clear) + lib/sync-lock-bg.sh
   lib/sync-lock-bg.sh         caches slightly blurred lock-wallpaper.png in $XDG_CACHE_HOME/shellf via ffmpeg (bounded, idempotent)
   ThemeModel.qml              light/dark scheme toggle + startup/reload external theme regen (externalThemes.mjs + sync-theme.sh)
-  externalThemes.mjs          pure: renders qt6ct, swaylock, swaync, fuzzel configs from tokens.json for gen-themes & runtime sync
-  lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, swaync colors.css (+ swaync-client -rs), fuzzel.ini (+ --regen atomic update); no-ops if absent
+  externalThemes.mjs          pure: renders qt6ct, swaylock, rofi, waybar, mango, and hypr configs from tokens.json for gen-themes & runtime sync
+  lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, rofi, waybar, mango/colors.conf, and hypr/colors.lua (+ --regen atomic update); no-ops if absent
   LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
   apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
   lib/desktop-keys.sh         reads the three keys DesktopEntries doesn't expose (bounded)
@@ -141,6 +141,7 @@ skins/brut/
   skin.json layout.json      manifest (default skin) and bar region order
   tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
   patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
+  WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
 skins/plain/
   skin.json layout.json       the manifest (its QML is presentation/plain) and today's bar order
   tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
@@ -211,12 +212,14 @@ gets its own debug file only if the generic view hides something it needs to sho
 - Generated asset: `scripts/gen-shadow.mjs` writes `presentation/common/shadow.png` (Node's
   zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
   `scripts/gen-themes.mjs` writes `qt6ct` (palette with QPalette `Accent` slot 21 + `palette(accent)` QSS),
-  `swaylock`, `rofi`, and `waybar` light/dark configs under `session/config/` from
+  `swaylock`, `rofi`, `waybar`, `mango` (`focus_color` from `focusAccent`), and `hypr`
+  (`active_border` from `focusAccent`) light/dark configs under `session/config/` from
   `skins/brut/tokens.json` (`--check` in `static.sh`), `install.sh` resolves absolute `qt6ct.conf`
   paths at stow time, and `ThemeModel.qml` re-renders and syncs them automatically via
   `externalThemes.mjs` + `lib/sync-theme.sh --regen` on `shellf` startup, restart,
   `config.json` scheme change, or `shellf ipc call shellf theme sync` (replacing changed
-  managed files atomically without mutating stow targets, and running `systemctl --user try-restart lxqt-policykit.service`
+  managed files atomically without mutating stow targets, reloading/updating running
+  MangoWC/Hyprland/waybar only outside dry-run, and running `systemctl --user try-restart lxqt-policykit.service`
   only when `qt6ct` files actually changed outside dry-run). Already-open Qt6 apps
   (`pcmanfm-qt`) may need reopening to pick up `qt6ct` palette changes.
   `org.freedesktop.impl.portal.Settings=gtk` is wired in `portals.conf` and `hyprland-portals.conf`
@@ -596,12 +599,14 @@ read-only here.
   skin.json layout.json      manifest (default skin) and bar region order
   tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
   patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
+  WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
 skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
   type size, icon size and popover dimension the plain QML reads (no literal colors or sizes
   in `presentation/plain/`). `skins/brut/
   skin.json layout.json      manifest (default skin) and bar region order
   tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
   patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
+  WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
 skins/plain/icons.json` holds, per component, ordered rules:
   `when` (state, level, detail comparisons) → `icon` (a freedesktop symbolic name; `{percent:10}`
   for battery's tens), `tint` (a color token) and `text` (label, none, or a detail field),

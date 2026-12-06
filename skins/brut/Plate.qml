@@ -19,7 +19,7 @@ Rectangle {
     color: Tokens.ok ? Tokens.t.color.plate : "transparent"
     radius: Tokens.ok ? Tokens.t.radius.plate : 0
     border.width: bw
-    border.color: Tokens.ok ? Tokens.t.color.plateBorder : "transparent"
+    border.color: root.color
     // The content sits on whole pixels (the border is 1.5: content at 1.5 would blur every
     // border inside it unevenly); the strip still fills right up to the border.
     readonly property int inset: Math.ceil(bw)

@@ -39,6 +39,9 @@ PopoverBehavior {
         return !!c && c.name === "notifications" && !!c.detail && c.detail.external === "swaync"
             && (c.state === "ok" || c.state === "dnd");
     }
+    function isWorkspaceGrid(c) {
+        return !!c && c.name === "workspace" && !!c.detail && (c.detail.slotCount ?? 0) > 0;
+    }
 
     popWidth: tk ? tk.bar.panelWidth : 0
     padding: sp ? sp.pad : 0
@@ -46,10 +49,10 @@ PopoverBehavior {
     rowSpacing: sp ? sp.rowSpacing : 0
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
-    // Tray/Taskbar: their actions need an item, and the grid/cards in the body are the controls.
+    // Tray/Taskbar/Workspaces grid: their body items draw and handle the tile/card controls.
     // External swaync host: blank panel surface only; swaync draws its own controls on top.
-    omit: (a, c) => pop.isBlankHost(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
-    bodyFirst: (c) => !!c && c.name === "taskbar" && c.state === "ok"
+    omit: (a, c) => pop.isBlankHost(c) || pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
+    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && c.name === "taskbar" && c.state === "ok")
     panelWidth: (c, maxWidth) => {
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
         const n = c.detail && Array.isArray(c.detail.items) ? c.detail.items.length : 0;
@@ -66,7 +69,7 @@ PopoverBehavior {
             color: p ? p.bg : "transparent"
             radius: pop.tk ? pop.tk.radius.plate : 0
             border.width: pop.tk ? pop.tk.border.plate : 0
-            border.color: p ? p.border : "transparent"
+            border.color: color
         }
     }
 
@@ -119,7 +122,7 @@ PopoverBehavior {
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
             readonly property bool blankHost: pop.isBlankHost(c)
-            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : null
+            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : null
             readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
@@ -155,6 +158,18 @@ PopoverBehavior {
                     host: pop.host
                     colors: body.p
                     items: body.d.items ?? []
+                }
+            }
+            Loader {
+                id: workspaceLd
+                active: pop.isWorkspaceGrid(body.c)
+                visible: active
+                width: body.w
+                sourceComponent: WorkspacePanel {
+                    width: body.w
+                    contract: body.c
+                    host: pop.host
+                    colors: body.p
                 }
             }
             Loader {
@@ -252,13 +267,9 @@ PopoverBehavior {
             readonly property var a: ctx ? ctx.action : null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool list: a !== null && ["activate", "setDevice", "connect", "disconnect", "setup", "setProfile", "setWallpaper", "setLayout"].includes(a.id)
+            readonly property bool list: a !== null && ["setDevice", "connect", "disconnect", "setup", "setProfile", "setWallpaper", "setLayout"].includes(a.id)
             readonly property bool power: c !== null && c.name === "power" && pop.tk !== null && pop.tk.powerButtons[a.id] !== undefined
-            readonly property var ws: c && a && a.id === "activate" ? c.detail : null
-            readonly property int slot: ws && a.arg ? a.arg.slot : 0
-            readonly property string slotState: !ws ? "" : (ws.urgentSlots ?? []).includes(slot) ? "urgent" : (ws.activeSlots ?? []).includes(slot) ? "current"
-                : (ws.existingSlots ?? []).includes(slot) ? "occupied" : "empty"
-            readonly property bool selected: ctx !== null && (ctx.current || slotState === "current")
+            readonly property bool selected: ctx !== null && ctx.current
             readonly property real half: ctx ? (ctx.width - pop.buttonSpacing) / 2 : 0   // token-lint: allow (power's buttons, two per row)
             width: !ctx ? 0 : list ? ctx.width : power ? half : Math.min(ctx.width, label.implicitWidth + (pop.sp ? pop.sp.buttonPadX * 2 : 0))   // token-lint: allow (both sides)
             height: pop.sp ? (list ? pop.sp.listRow : pop.sp.buttonHeight) : 0
@@ -269,25 +280,17 @@ PopoverBehavior {
             opacity: ctx && !ctx.enabled && !ctx.current ? (pop.sp ? pop.sp.disabledOpacity : 1) : 1
             readonly property color ink: !p ? "transparent" : power ? pop.tk.color[pop.tk.powerButtons[a.id][1]] : selected ? p.currentInk : p.itemInk
 
-            Row {   // a list row: [glyph] label … tag
+            Row {   // a list row: label … tag
                 visible: btn.list
                 anchors { left: parent.left; right: tag.visible ? tag.left : parent.right
                     leftMargin: pop.sp ? pop.sp.listPadX : 0; rightMargin: pop.sp ? pop.sp.listPadX : 0; verticalCenter: parent.verticalCenter }
                 spacing: pop.sp ? pop.sp.listPadX : 0
-                Glyph5x5 {
-                    id: slotGlyph
-                    visible: btn.ws !== null
-                    anchors.verticalCenter: parent.verticalCenter
-                    number: btn.slot
-                    ink: btn.slotState === "current" && pop.tk ? pop.tk.color.slotCurrentInk : btn.ink
-                }
                 BText {
                     anchors.verticalCenter: parent.verticalCenter
                     role: "ui"; size: "panelBody"; weight: btn.selected ? "bold" : "medium"
                     color: btn.ink
-                    // A workspace row: its number, and its configured name when it has one.
-                    text: !btn.ctx ? "" : btn.ws && (btn.ws.slotNames ?? [])[btn.slot - 1] ? `${btn.ctx.label}  ${btn.ws.slotNames[btn.slot - 1]}` : btn.ctx.label
-                    width: Math.max(0, parent.width - (slotGlyph.visible ? slotGlyph.width + (pop.sp ? pop.sp.listPadX : 0) : 0))
+                    text: !btn.ctx ? "" : btn.ctx.label
+                    width: parent.width
                     elide: Text.ElideRight
                 }
             }
@@ -297,7 +300,7 @@ PopoverBehavior {
                 anchors { right: parent.right; rightMargin: pop.sp ? pop.sp.listPadX : 0; verticalCenter: parent.verticalCenter }
                 role: "mono"; size: "code"
                 color: btn.ink
-                text: !pop.tk ? "" : btn.ws ? pop.tk.codes.slotTags[btn.slotState] : btn.a && btn.a.id === "setDevice" ? (btn.selected ? pop.tk.codes.deviceTags.active : pop.tk.codes.deviceTags.ready) : ""
+                text: !pop.tk ? "" : btn.a && btn.a.id === "setDevice" ? (btn.selected ? pop.tk.codes.deviceTags.active : pop.tk.codes.deviceTags.ready) : ""
             }
             BText {
                 id: label

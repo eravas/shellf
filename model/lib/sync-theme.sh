@@ -1,7 +1,7 @@
 #!/bin/sh
-# Sync external tool theme selections (qt6ct, swaylock, rofi, waybar) with shellf's
-# light/dark scheme, and optionally regenerate managed user config files from a bundle on
-# stdin (--regen).
+# Sync external tool theme selections (qt6ct, swaylock, rofi, waybar, mango, hypr) with
+# shellf's light/dark scheme, and optionally regenerate managed user config files from a bundle
+# on stdin (--regen).
 # Usage: sync-theme.sh <light|dark> [--regen]
 # Never edits files through stow symlinks into the repository; atomically replaces or repoints
 # files under $XDG_CONFIG_HOME (default ~/.config). Gracefully no-ops when a tool or its config
@@ -23,6 +23,8 @@ th_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 th_tmp=""
 th_qt2=""
 th_qt_changed=0
+th_mango_changed=0
+th_hypr_changed=0
 th_cleanup() {
     exec 3>&- 2>/dev/null || true
     rm -f -- "${th_tmp:-}" "${th_qt2:-}"
@@ -49,7 +51,9 @@ if [ "$th_mode" = "--regen" ]; then
                 qt6ct/qt6ct.conf|qt6ct/qss/shellf.qss|qt6ct/colors/shellf-light.conf|qt6ct/colors/shellf-dark.conf|\
                 swaylock/config-light|swaylock/config-dark|\
                 rofi/colors-light.rasi|rofi/colors-dark.rasi|\
-                waybar/colors-light.css|waybar/colors-dark.css)
+                waybar/colors-light.css|waybar/colors-dark.css|\
+                mango/colors-light.conf|mango/colors-dark.conf|\
+                hypr/colors-light.lua|hypr/colors-dark.lua)
                     ;;
                 *)
                     th_rel=""
@@ -86,6 +90,12 @@ if [ "$th_mode" = "--regen" ]; then
                     case "$th_rel" in
                         qt6ct/qt6ct.conf|qt6ct/qss/shellf.qss|"qt6ct/colors/shellf-$th_scheme.conf")
                             th_qt_changed=1
+                            ;;
+                        "mango/colors-$th_scheme.conf")
+                            th_mango_changed=1
+                            ;;
+                        "hypr/colors-$th_scheme.lua")
+                            th_hypr_changed=1
                             ;;
                     esac
                 fi
@@ -153,5 +163,32 @@ if [ -f "$th_cfg/waybar/colors-$th_scheme.css" ] && th_can_repoint "$th_cfg/wayb
     ln -sfn "colors-$th_scheme.css" "$th_cfg/waybar/colors.css"
     if [ "${SHELLF_DRY_RUN:-0}" != "1" ] && command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet waybar.service 2>/dev/null; then
         systemctl --user reload waybar.service >/dev/null 2>&1 || true
+    fi
+fi
+
+# mango: repoint ~/.config/mango/colors.conf symlink and reload MangoWC if running.
+if [ -f "$th_cfg/mango/colors-$th_scheme.conf" ] && th_can_repoint "$th_cfg/mango/colors.conf" colors-light.conf colors-dark.conf; then
+    if [ ! -L "$th_cfg/mango/colors.conf" ] || [ "$(readlink "$th_cfg/mango/colors.conf" 2>/dev/null || true)" != "colors-$th_scheme.conf" ]; then
+        th_mango_changed=1
+    fi
+    ln -sfn "colors-$th_scheme.conf" "$th_cfg/mango/colors.conf"
+    if [ "$th_mango_changed" = 1 ] && [ "${SHELLF_DRY_RUN:-0}" != "1" ] && [ -n "${MANGO_INSTANCE_SIGNATURE:-}" ] && command -v mmsg >/dev/null 2>&1; then
+        mmsg dispatch reload_config >/dev/null 2>&1 || true
+    fi
+fi
+
+# hypr: repoint ~/.config/hypr/colors.lua symlink and apply active_border live if Hyprland is running.
+if [ -f "$th_cfg/hypr/colors-$th_scheme.lua" ] && th_can_repoint "$th_cfg/hypr/colors.lua" colors-light.lua colors-dark.lua; then
+    if [ ! -L "$th_cfg/hypr/colors.lua" ] || [ "$(readlink "$th_cfg/hypr/colors.lua" 2>/dev/null || true)" != "colors-$th_scheme.lua" ]; then
+        th_hypr_changed=1
+    fi
+    ln -sfn "colors-$th_scheme.lua" "$th_cfg/hypr/colors.lua"
+    if [ "$th_hypr_changed" = 1 ] && [ "${SHELLF_DRY_RUN:-0}" != "1" ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
+        th_hypr_border=$(sed -n 's/.*active_border *= *"\(rgba([0-9a-fA-F]\{8\})\)".*/\1/p' "$th_cfg/hypr/colors-$th_scheme.lua" | head -n 1)
+        if [ -n "$th_hypr_border" ]; then
+            th_hypr_lua="hl.config({ general = { col = { active_border = '$th_hypr_border' } } })"
+            hyprctl eval "$th_hypr_lua" >/dev/null 2>&1 \
+                || hyprctl keyword "general:col.active_border" "$th_hypr_border" >/dev/null 2>&1 || true
+        fi
     fi
 fi
