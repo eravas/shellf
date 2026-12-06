@@ -77,7 +77,7 @@ Scope {
             const s = root.rootShell;
             const [name, output] = component.split("@");
             const ws = name === "workspace" ? s.barFor(output ?? "") : null;
-            const c = ws ? ws.workspace : (Object.hasOwn(s.contracts.invokeMap, name) ? s.contracts.invokeMap[name] : null);
+            const c = ws ? ws.workspace : (Object.prototype.hasOwnProperty.call(s.contracts.invokeMap, name) ? s.contracts.invokeMap[name] : null);
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
@@ -102,7 +102,7 @@ Scope {
 
         function key(component: string, which: string): string {
             const m = { volume: root.rootShell.contracts.volume, microphone: root.rootShell.contracts.microphone, brightness: root.rootShell.contracts.brightness };
-            const c = Object.hasOwn(m, component) ? m[component] : null;
+            const c = Object.prototype.hasOwnProperty.call(m, component) ? m[component] : null;
             if (!c) return "refused";
             const a = c.actions.find((x) => x.enabled && (x.role === which || x.id === which));
             if (!a) return "refused";

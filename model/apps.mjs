@@ -14,7 +14,7 @@ export function parseKeys(text) {
     const [id, key, value = ""] = line.split("\t");
     if (!id || !key) continue;
     if (key === "seen") {
-      if (!Object.hasOwn(owner, id)) { owner[id] = value; out[id] = { onlyShowIn: [], notShowIn: [], tryExec: "", tryExecFound: true, file: "" }; }
+      if (!Object.prototype.hasOwnProperty.call(owner, id)) { owner[id] = value; out[id] = { onlyShowIn: [], notShowIn: [], tryExec: "", tryExecFound: true, file: "" }; }
       continue;
     }
     const e = out[id];
@@ -88,11 +88,12 @@ export function commandFor(execString, quickshellCommand, ctx) {
 // actions: [{ id, name, icon, command, execError }] }]
 export function apps(raw, keys, desktops, pending = false) {
   const km = keys ?? Object.create(null);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   return (raw ?? [])
-    .filter((a) => !(pending && !Object.hasOwn(km, a.id)))
-    .filter((a) => shown(Object.hasOwn(km, a.id) ? km[a.id] : null, desktops))
+    .filter((a) => !(pending && !has(km, a.id)))
+    .filter((a) => shown(has(km, a.id) ? km[a.id] : null, desktops))
     .map((a) => {
-      const file = (Object.hasOwn(km, a.id) ? km[a.id] : {}).file ?? "";
+      const file = (has(km, a.id) ? km[a.id] : {}).file ?? "";
       const main = commandFor(a.execString, a.command, { name: a.name, icon: a.icon, file });
       const actions = (a.actions ?? []).map((x) => Object.assign({}, x,
         commandFor(x.execString, x.command, { name: a.name, icon: x.icon || a.icon, file })));

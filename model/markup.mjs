@@ -15,7 +15,7 @@ function decode(s) {
       return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
     }
     const k = e.toLowerCase();
-    return Object.hasOwn(ENTITIES, k) ? ENTITIES[k] : m;
+    return Object.prototype.hasOwnProperty.call(ENTITIES, k) ? ENTITIES[k] : m;
   });
 }
 

@@ -32,7 +32,7 @@ export function safeJson(v) {
       }
       return val;
     });
-  } catch {
+  } catch (e) {
     return "[unserializable]";
   }
 }

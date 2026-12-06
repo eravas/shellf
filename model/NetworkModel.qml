@@ -16,6 +16,7 @@ Scope {
     required property bool dryRun
     required property var terminal   // config apps.terminal
     property var sharedTerminal: null
+    property string skipEnv: ""
     readonly property var activeTerm: sharedTerminal ?? ownTerm
 
     property string lastError: ""
@@ -38,6 +39,7 @@ Scope {
         id: ownTerm
         enabled: root.sharedTerminal === null
         argv: root.terminal
+        skipEnv: root.skipEnv
     }
     Connections {
         target: root.activeTerm

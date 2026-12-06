@@ -167,11 +167,10 @@ Scope {
                             onClicked: (m) => root.click(card.modelData, m.button, sv.view ? root.roleAt(sv.view, m.x, m.y) : "")
                         }
                     }
-                    }
                 }
             }
-            }
         }
+    }
     }
 
     function snapshot() {

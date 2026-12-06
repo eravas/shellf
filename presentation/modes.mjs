@@ -3,6 +3,6 @@
 // the old name of "skin" (the config turns it into "skin" with a notice; accepted here too).
 export function modeFor(modes, name, skinOk) {
   const ov = modes && modes.overrides;
-  const m = (ov && Object.hasOwn(ov, name) && ov[name]) || (modes && modes.default) || "debug";
+  const m = (ov && Object.prototype.hasOwnProperty.call(ov, name) && ov[name]) || (modes && modes.default) || "debug";
   return (m === "skin" || m === "plain") && skinOk ? "skin" : "debug";
 }
