@@ -45,10 +45,23 @@ fi
 if grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/arch/shellf.service &&
    grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/shellf.service &&
    grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/swayidle/.config/systemd/user/swayidle.service &&
-   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/cliphist/.config/systemd/user/cliphist.service; then
-    ok "ConditionEnvironment=WAYLAND_DISPLAY present in shellf, swayidle, and cliphist units"
+   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/cliphist/.config/systemd/user/cliphist.service &&
+   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/waybar/.config/systemd/user/waybar.service; then
+    ok "ConditionEnvironment=WAYLAND_DISPLAY present in shellf, swayidle, cliphist, and waybar units"
 else
-    bad "ConditionEnvironment=WAYLAND_DISPLAY missing in a shellf, swayidle, or cliphist unit"
+    bad "ConditionEnvironment=WAYLAND_DISPLAY missing in a shellf, swayidle, cliphist, or waybar unit"
+fi
+
+if grep -qx 'OnFailure=waybar\.service' dist/arch/shellf.service &&
+   grep -qx 'Conflicts=waybar\.service' dist/arch/shellf.service &&
+   grep -qx 'OnFailure=waybar\.service' dist/shellf.service &&
+   grep -qx 'Conflicts=waybar\.service' dist/shellf.service &&
+   grep -qx 'Conflicts=shellf\.service' session/config/waybar/.config/systemd/user/waybar.service &&
+   ! grep -qx '\[Install\]' session/config/waybar/.config/systemd/user/waybar.service &&
+   ! grep -q 'waybar\.service' session/user-units.txt; then
+    ok "waybar failover wired via OnFailure=/Conflicts= and waybar.service is never enabled at login"
+else
+    bad "waybar failover wiring or login-disabled check failed"
 fi
 
 if grep -qx 'Conflicts=hyprpolkitagent.service' session/config/lxqt-policykit/.config/systemd/user/lxqt-policykit.service &&

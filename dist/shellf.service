@@ -14,6 +14,8 @@ Documentation=file://%h/src/shellf/docs/validation.md
 PartOf=graphical-session.target
 After=graphical-session.target awww.service
 Requisite=graphical-session.target
+Conflicts=waybar.service
+OnFailure=waybar.service
 ConditionEnvironment=WAYLAND_DISPLAY
 # Crash-loop limit: at most 5 starts in 60 s. Then the unit stays failed and no longer
 # restarts by itself; `systemctl --user reset-failed shellf && systemctl --user start shellf`

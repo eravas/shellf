@@ -24,6 +24,8 @@ with unified `brut` theming:
   `wl-clipboard` (`SUPER+SHIFT+V`).
 - **Taskbar:** compact vertical window strip inside `shellf` via `wlr-foreign-toplevel-management`
   (left-click activate, middle-click close).
+- **Crash-fallback bar:** `waybar` wired via `OnFailure=waybar.service` and `Conflicts=` on
+  `shellf.service` (not enabled at login; stops automatically when `shellf` recovers).
 
 Errors and missing services show as explicit states on the bar, never as blanks. Nothing animates
 at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validation`, `install`).
@@ -41,8 +43,8 @@ at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validati
   `pcmanfm-qt`, `qt6ct`, `gvfs`, `udisks2`, `glib2`, `wlopm`, `brightnessctl`, `pipewire` +
   `wireplumber` + `pavucontrol-qt` + `playerctl`, `networkmanager`, `bluez` + `bluez-utils`,
   `upower`, `power-profiles-daemon`, `polkit`, `xdg-utils`, `kitty`, `rofi`, `cliphist`,
-  `wl-clipboard`, `grim`, `slurp`, `flameshot`, `ly`, `stow`, `adwaita-icon-theme`,
-  `ttf-jetbrains-mono`, `noto-fonts`.
+  `wl-clipboard`, `waybar` (crash failover only), `grim`, `slurp`, `flameshot`, `ly`, `stow`,
+  `adwaita-icon-theme`, `ttf-jetbrains-mono`, `noto-fonts`.
 - See [`dist/arch/PKGBUILD`](dist/arch/PKGBUILD), [`dist/arch/session/PKGBUILD`](dist/arch/session/PKGBUILD),
   and [`docs/install.md`](docs/install.md) for the exact dependency breakdown.
 
@@ -118,7 +120,7 @@ and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
 - **Light / dark toggle:** Click the theme button in the bar (or run
   `shellf ipc call shellf theme toggle`). This switches `shellf` live, updates `gsettings`
   freedesktop `color-scheme`, and updates the active scheme configs for `swaylock`, `rofi`,
-  and `qt6ct` (already-open Qt6 apps like `pcmanfm-qt` pick up palette changes when reopened).
+  `waybar`, and `qt6ct` (already-open Qt6 apps like `pcmanfm-qt` pick up palette changes when reopened).
 - **Customizing tokens:** Edit [`skins/brut/tokens.json`](skins/brut/tokens.json). On startup,
   restart, `config.json` reload, or `shellf ipc call shellf theme sync`, `shellf` automatically
   regenerates changed external theme files under `$XDG_CONFIG_HOME` without touching git-tracked

@@ -59,7 +59,7 @@ check "install: no folded directory links (stow --no-folding)" '[ ! -L "$H/.conf
 check "install: the file in the way was moved aside, and logged" 'ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null && grep -q "^my own" "$H"/.config/hypr/hyprland.lua.pre-shellf-* && grep -qP "\tbackup\t$H/.config/hypr/hyprland.lua\t" "$LOG"'
 check "install: the dangling link in the way was moved aside" '[ -L "$(ls -d "$H"/.config/kitty/kitty.conf.pre-shellf-*)" ]'
 check "install: the four system items asked and applied through sudo, and logged" '[ "$(grep -c "^sudo systemctl enable" "$T/calls")" = 4 ] && [ "$(grep -cP "\tsystem\t" "$LOG")" = 4 ]'
-check "install: user units enabled and logged (swayidle, shellf, lxqt-policykit, awww, cliphist; mako D-Bus only)" 'for u in swayidle.service shellf.service lxqt-policykit.service awww.service cliphist.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done && [ ! -e "$T/enabled/swaync.service" ] && [ ! -e "$T/enabled/mako.service" ]'
+check "install: user units enabled and logged (swayidle, shellf, lxqt-policykit, awww, cliphist; mako D-Bus only; waybar failover only)" 'for u in swayidle.service shellf.service lxqt-policykit.service awww.service cliphist.service; do [ -e "$T/enabled/$u" ] && grep -qP "\tunit\t$u$" "$LOG" || exit 1; done && [ ! -e "$T/enabled/swaync.service" ] && [ ! -e "$T/enabled/mako.service" ] && [ ! -e "$T/enabled/waybar.service" ] && [ -L "$H/.config/systemd/user/waybar.service" ]'
 check "install: conflicting legacy hyprpolkitagent.service disabled and logged" '[ ! -e "$T/enabled/hyprpolkitagent.service" ] && grep -qP "\tdisabled_unit\thyprpolkitagent\.service$" "$LOG"'
 check "install: the wallpapers folder created empty, and logged" '[ -d "$H/.config/shellf/wallpapers" ] && [ -z "$(ls -A "$H/.config/shellf/wallpapers")" ] && grep -qP "\tdir\t$H/.config/shellf/wallpapers$" "$LOG"'
 check "install: says where to put wallpapers" 'grep -q "no wallpapers yet: put images in $H/.config/shellf/wallpapers" "$T/out"'
@@ -75,7 +75,7 @@ check "install twice: exit 0, nothing to do, nothing logged, no sudo" '[ $rc = 0
 XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
 : > "$T/calls"
 run --apply; rc=$?
-check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/rofi/colors.rasi")" = "colors-dark.rasi" ] && [ -L "$H/.config/xdg-desktop-portal/portals.conf" ] && [ -L "$H/.config/xdg-desktop-portal/hyprland-portals.conf" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
+check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/rofi/colors.rasi")" = "colors-dark.rasi" ] && [ "$(readlink "$H/.config/waybar/colors.css")" = "colors-dark.css" ] && [ -L "$H/.config/xdg-desktop-portal/portals.conf" ] && [ -L "$H/.config/xdg-desktop-portal/hyprland-portals.conf" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
 
 # Runtime token regeneration (--regen): replaces variant files as regular files without mutating stow repo.
 node --input-type=module -e '
@@ -87,13 +87,13 @@ process.stdout.write(serializeBundle(t).bundle);
 ' | env XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark --regen
 : > "$T/calls"
 run --apply; rc=$?
-check "install after runtime token --regen: idempotent, no backups, keeps regenerated color" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && grep -q "^key-hl-color=00aa88$" "$H/.config/swaylock/config-dark" && grep -q "accent: #00AA88;" "$H/.config/rofi/colors-dark.rasi" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
+check "install after runtime token --regen: idempotent, no backups, keeps regenerated color" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && grep -q "^key-hl-color=00aa88$" "$H/.config/swaylock/config-dark" && grep -q "accent: #00AA88;" "$H/.config/rofi/colors-dark.rasi" && grep -q "@define-color accent #00AA88;" "$H/.config/waybar/colors-dark.css" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
 
 : > "$T/calls"
 run --remove --apply; rc=$?
 check "remove: exit 0" '[ $rc = 0 ]'
 check "remove: no link into session/config is left" '[ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
-check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaylock/config-dark" ] && [ ! -e "$H/.config/rofi/colors.rasi" ] && [ ! -L "$H/.config/rofi/colors.rasi" ] && [ ! -e "$H/.config/rofi/colors-dark.rasi" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
+check "remove: runtime-synced theme files removed cleanly" '[ ! -e "$H/.config/swaylock/config" ] && [ ! -L "$H/.config/swaylock/config" ] && [ ! -e "$H/.config/swaylock/config-dark" ] && [ ! -e "$H/.config/rofi/colors.rasi" ] && [ ! -L "$H/.config/rofi/colors.rasi" ] && [ ! -e "$H/.config/rofi/colors-dark.rasi" ] && [ ! -e "$H/.config/waybar/colors.css" ] && [ ! -L "$H/.config/waybar/colors.css" ] && [ ! -e "$H/.config/waybar/colors-dark.css" ] && [ ! -e "$H/.config/qt6ct/qt6ct.conf" ]'
 check "remove: the moved-aside files are back" 'grep -qx "my own hyprland.lua" "$H/.config/hypr/hyprland.lua" && [ "$(readlink "$H/.config/kitty/kitty.conf")" = /nowhere ] && [ -z "$(find "$H" -name "*.pre-shellf-*")" ]'
 check "remove: session units disabled and legacy hyprpolkitagent.service restored" 'for u in swayidle.service shellf.service lxqt-policykit.service awww.service cliphist.service; do [ ! -e "$T/enabled/$u" ] || exit 1; done && [ -e "$T/enabled/hyprpolkitagent.service" ]'
 check "remove: the four system items undone through sudo" '[ "$(grep -c "^sudo systemctl disable" "$T/calls")" = 4 ]'

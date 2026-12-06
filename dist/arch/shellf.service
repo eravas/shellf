@@ -10,6 +10,8 @@ Documentation=file:///usr/share/doc/shellf/README.md
 PartOf=graphical-session.target
 After=graphical-session.target awww.service
 Requisite=graphical-session.target
+Conflicts=waybar.service
+OnFailure=waybar.service
 ConditionEnvironment=WAYLAND_DISPLAY
 # At most 5 starts in 60 s; then it stays failed (systemctl --user reset-failed shellf).
 StartLimitIntervalSec=60

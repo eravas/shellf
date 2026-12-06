@@ -1,0 +1,21 @@
+# Crash-fallback bar for shellf.service (started ONLY via OnFailure=waybar.service).
+# Never enabled at login; stops automatically via Conflicts= when shellf.service starts again.
+
+[Unit]
+Description=waybar: crash-fallback status bar for shellf
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+Conflicts=shellf.service
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/waybar
+ExecReload=/usr/bin/kill -SIGUSR2 $MAINPID
+Slice=session.slice
+TimeoutStopSec=5sec
+Restart=on-failure
+RestartSec=2

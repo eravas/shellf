@@ -86,7 +86,7 @@ if command -v makepkg >/dev/null 2>&1; then
         aur=$(grep -vE "^\s*(#|$)" "$SRC/dist/arch/session/aur.txt" | awk '{print $1}')
         check "session: no AUR package (aur.txt) in depends" 'for a in $aur; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $a" && exit 1; done; true'
         check "session: nothing shellf already depends on" 'for d in $(tar -xOf "$pkg" .PKGINFO | sed -n "s/^depend = //p"); do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $d" && exit 1; done; true'
-        check "session: depends on Qt6/Wayland + rofi/cliphist packages and drops GTK/swaync/satty/fuzzel" 'for p in lxqt-policykit mako pcmanfm-qt qt6ct gvfs xdg-desktop-portal-lxqt xdg-desktop-portal-wlr pavucontrol-qt flameshot rofi cliphist wl-clipboard; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" || exit 1; done; for p in hyprpolkitagent thunar swaync xdg-desktop-portal-gtk pavucontrol satty fuzzel; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" && exit 1; done; true'
+        check "session: depends on Qt6/Wayland + rofi/cliphist/waybar packages and drops GTK/swaync/satty/fuzzel" 'for p in lxqt-policykit mako pcmanfm-qt qt6ct gvfs xdg-desktop-portal-lxqt xdg-desktop-portal-wlr pavucontrol-qt flameshot rofi cliphist wl-clipboard waybar; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" || exit 1; done; for p in hyprpolkitagent thunar swaync xdg-desktop-portal-gtk pavucontrol satty fuzzel; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" && exit 1; done; true'
     fi
     check "build: the repository is still untouched" '[ "$(git -C "$SRC" status --porcelain)" = "$before" ]'
 else
