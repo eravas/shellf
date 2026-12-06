@@ -5,9 +5,9 @@
     "rules": [{ "text": "label" }],
     "popover": { "lines": [{ "field": "dateText", "title": "Date" }, { "field": "isoDate", "title": "ISO" }] }
   },
-  "launcher": {
-    "rules": [{ "icon": "system-search-symbolic", "text": "none" }],
-    "hide": [{ "state": "unavailable" }]
+  "taskbar": {
+    "rules": [{ "text": "label" }],
+    "hide": [{ "state": "empty" }]
   },
   "workspace": {
     "style": "workspace",

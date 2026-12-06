@@ -53,14 +53,14 @@ test("manifest: switcher is a warning, not an error; versions and dotted modules
   assert.deepEqual(r.manifest.modules, ["QtQuick 2.15", "QtQuick3D.Helpers"]);
 });
 
-test("manifest: the four windows (Stage 10d): provided with their files, hosted; a missing file is an error", () => {
-  assert.deepEqual(WINDOWS, ["polkit", "storageUnlock", "launcher", "notificationPopups"]);
+test("manifest: the three windows (Stage 10d): provided with their files, hosted; a missing file is an error", () => {
+  assert.deepEqual(WINDOWS, ["polkit", "storageUnlock", "notificationPopups"]);
   for (const w of WINDOWS) assert.ok(HOSTED.includes(w), w);
-  const files = { item: "Item.qml", polkit: "P.qml", storageUnlock: "S.qml", launcher: "L.qml", notificationPopups: "N.qml", groupFrame: "G.qml" };
+  const files = { item: "Item.qml", polkit: "P.qml", storageUnlock: "S.qml", notificationPopups: "N.qml", groupFrame: "G.qml" };
   const r = validateManifest(m({ provides: ["bar", ...WINDOWS], files }), "x");
   assert.equal(r.ok, true, r.errors.join("; "));
   assert.deepEqual(r.manifest.provides, ["bar", ...WINDOWS]);
-  assert.equal(r.manifest.files.launcher, "L.qml");
+  assert.equal(r.manifest.files.storageUnlock, "S.qml");
   for (const w of WINDOWS) {
     const f = Object.assign({}, files);
     delete f[w];
@@ -70,7 +70,7 @@ test("manifest: the four windows (Stage 10d): provided with their files, hosted;
   }
   // A file without `provides` is allowed (not used), as for lock; a bad name is still an error.
   assert.equal(validateManifest(m({ files: { item: "Item.qml", polkit: "P.qml" } }), "x").ok, true);
-  assert.equal(validateManifest(m({ files: { item: "Item.qml", launcher: "../L.qml" } }), "x").ok, false);
+  assert.equal(validateManifest(m({ files: { item: "Item.qml", storageUnlock: "../S.qml" } }), "x").ok, false);
   assert.equal(validateManifest(m({ provides: ["bar", "dialog"] }), "x").ok, false);
 });
 
@@ -144,14 +144,14 @@ test("bar geometry: skin over config; compact defaults to expanded", () => {
 });
 
 test("stack: the Column's rules (hidden and empty take no room or gap); top, middle, bottom", () => {
-  const lay = { groups: [{ name: "top", components: ["clock", "notifications", "launcher"] }, { name: "middle", components: ["workspace"] },
+  const lay = { groups: [{ name: "top", components: ["clock", "notifications", "taskbar"] }, { name: "middle", components: ["workspace"] },
     { name: "bottom", components: ["power", "config"] }] };
-  const items = { clock: { length: 40 }, notifications: { length: 30, hidden: true }, launcher: { length: 20 }, workspace: { length: 50 },
+  const items = { clock: { length: 40 }, notifications: { length: 30, hidden: true }, taskbar: { length: 20 }, workspace: { length: 50 },
     power: { length: 30 }, config: { length: 0 } };
   const r = stack(lay, items, { length: 700, thickness: 56, padding: 8, gap: 10 });
   assert.deepEqual(r.clock, { x: 0, y: 8, width: 56, height: 40, group: "top" });
   assert.equal(r.notifications.height, 0);
-  assert.equal(r.launcher.y, 58);                 // 8 + 40 + 10: the hidden one added nothing
+  assert.equal(r.taskbar.y, 58);                  // 8 + 40 + 10: the hidden one added nothing
   assert.equal(r.workspace.y, 325);               // (700 − 50) / 2
   assert.equal(r.power.y, 700 - 8 - 30);          // config (length 0) takes no room
   assert.equal(r.config.height, 0);

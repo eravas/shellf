@@ -19,7 +19,11 @@ with unified `brut` theming:
   / `udisksctl` (`storage.enabled: false` and `notifications.enabled: true` in
   `session/config/shellf/.config/shellf/config.json`; in-shell storage remains available
   for standalone configs).
-- **External launcher fallback:** `fuzzel`, synced to the active light/dark `brut` palette.
+- **External unified launcher & clipboard:** `rofi` (`SUPER+SPACE` combi apps + files,
+  `SUPER+R` apps), synced to the active light/dark `brut` palette, plus `cliphist` +
+  `wl-clipboard` (`SUPER+SHIFT+V`).
+- **Taskbar:** compact vertical window strip inside `shellf` via `wlr-foreign-toplevel-management`
+  (left-click activate, middle-click close).
 
 Errors and missing services show as explicit states on the bar, never as blanks. Nothing animates
 at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validation`, `install`).
@@ -36,8 +40,9 @@ at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validati
   `awww`, `ffmpeg`, `swayidle`, `swaylock`, `mako` (D-Bus fallback), `lxqt-policykit`,
   `pcmanfm-qt`, `qt6ct`, `gvfs`, `udisks2`, `glib2`, `wlopm`, `brightnessctl`, `pipewire` +
   `wireplumber` + `pavucontrol-qt` + `playerctl`, `networkmanager`, `bluez` + `bluez-utils`,
-  `upower`, `power-profiles-daemon`, `polkit`, `xdg-utils`, `kitty`, `fuzzel`, `grim`, `slurp`,
-  `flameshot`, `ly`, `stow`, `adwaita-icon-theme`, `ttf-jetbrains-mono`, `noto-fonts`.
+  `upower`, `power-profiles-daemon`, `polkit`, `xdg-utils`, `kitty`, `rofi`, `cliphist`,
+  `wl-clipboard`, `grim`, `slurp`, `flameshot`, `ly`, `stow`, `adwaita-icon-theme`,
+  `ttf-jetbrains-mono`, `noto-fonts`.
 - See [`dist/arch/PKGBUILD`](dist/arch/PKGBUILD), [`dist/arch/session/PKGBUILD`](dist/arch/session/PKGBUILD),
   and [`docs/install.md`](docs/install.md) for the exact dependency breakdown.
 
@@ -48,7 +53,7 @@ at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validati
 `./install.sh` installs or links the full desktop—Arch packages, `shellf` and `shellf-session`
 meta-package built from committed `HEAD`, stowed configs under `session/config/` into `$HOME`,
 optional root system setup in [`session/system.md`](session/system.md), and systemd user
-units (`swayidle`, `shellf`, `lxqt-policykit`, `awww`; automatically disabling
+units (`swayidle`, `shellf`, `lxqt-policykit`, `awww`, `cliphist`; automatically disabling
 conflicting `hyprpolkitagent.service`):
 
 ```sh
@@ -92,12 +97,13 @@ and [`session/config/swayidle/.config/swayidle/config`](session/config/swayidle/
 |---|---|
 | `SUPER + Q` | Terminal (`kitty`) |
 | `SUPER + E` | File manager & removable drives (`pcmanfm-qt`) |
-| `SUPER + SPACE` | `shellf` launcher (1 s timeout fallback to `fuzzel`) |
-| `SUPER + R` | `fuzzel` directly |
+| `SUPER + SPACE` | `rofi` unified launcher (`rofi -show combi`: apps + files) |
+| `SUPER + R` | `rofi` app launcher (`rofi -show drun`) |
+| `SUPER + SHIFT + V` | Clipboard history (`cliphist list \| rofi -dmenu \| cliphist decode \| wl-copy`) |
 | `SUPER + N` | Toggle `shellf` notification popover (`shellf ipc call shellf popover notifications ''`) |
 | `SUPER + L` | Lock session (`loginctl lock-session` → `~/.config/swaylock/lock.sh`) |
 | `SUPER + /` | Toggle `shellf` keybind cheat sheet |
-| `SUPER + SHIFT + Q` | `shellf` power menu (fallback to `fuzzel` power-menu script) |
+| `SUPER + SHIFT + Q` | `shellf` power menu (fallback to `rofi` power-menu script) |
 | `SUPER + SHIFT + R / F` | Region screenshot (`flameshot gui`) / Full-screen screenshot |
 | `SUPER + C / V / M` | Close window / Toggle floating / Exit MangoWC |
 | `SUPER + Arrows` / `1–9` | Focus direction / Switch tags (`SUPER+SHIFT+1–9` move window) |
@@ -111,7 +117,7 @@ and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
 
 - **Light / dark toggle:** Click the theme button in the bar (or run
   `shellf ipc call shellf theme toggle`). This switches `shellf` live, updates `gsettings`
-  freedesktop `color-scheme`, and updates the active scheme configs for `swaylock`, `fuzzel`,
+  freedesktop `color-scheme`, and updates the active scheme configs for `swaylock`, `rofi`,
   and `qt6ct` (already-open Qt6 apps like `pcmanfm-qt` pick up palette changes when reopened).
 - **Customizing tokens:** Edit [`skins/brut/tokens.json`](skins/brut/tokens.json). On startup,
   restart, `config.json` reload, or `shellf ipc call shellf theme sync`, `shellf` automatically
@@ -121,7 +127,7 @@ and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
   wallpaper module (`awww`). When an image is active and `ffmpeg` is installed, `shellf`
   pre-caches a slightly blurred copy at `~/.cache/shellf/lock-wallpaper.png` so `swaylock`
   displays it immediately on lock or suspend without encoding delay.
-- **Useful IPC:** `shellf ipc call shellf dump`, `launcher`, `cheatsheet`, `powerMenu`,
+- **Useful IPC:** `shellf ipc call shellf dump`, `cheatsheet`, `powerMenu`,
   `bar toggle`, `theme toggle|light|dark|sync`, `lock`, `quit`.
 
 ## Configuration

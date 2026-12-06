@@ -122,7 +122,7 @@ PanelWindow {
         return R.frameRect(shownRectsMap, group, g && g.frame ? g.frame : "wrap", panel);
     }
 
-    readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml", storage: "debug/StorageDebug.qml" })
+    readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml", storage: "debug/StorageDebug.qml", taskbar: "debug/TaskbarDebug.qml" })
 
     // Open popover / in-bar expansion routing
     property string popoverName: ""

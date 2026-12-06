@@ -21,7 +21,7 @@ Scope {
     readonly property alias network: networkC
     readonly property alias bluetooth: bluetoothC
     readonly property alias storage: storageC
-    readonly property alias launcher: launcherC
+    readonly property alias taskbar: taskbarC
     readonly property alias layout: layoutC
     readonly property alias config: configC
     readonly property alias tray: trayC
@@ -31,14 +31,14 @@ Scope {
     readonly property alias lock: lockC
 
     readonly property var sharedForBar: [
-        clockC, notificationsC, launcherC, layoutC, volumeC, micC, brightnessC, batteryC,
+        clockC, notificationsC, taskbarC, layoutC, volumeC, micC, brightnessC, batteryC,
         networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC
     ]
 
     readonly property var invokeMap: ({
         tray: trayC, volume: volumeC, brightness: brightnessC, battery: batteryC, power: powerC,
         theme: themeC, microphone: micC, network: networkC, bluetooth: bluetoothC, storage: storageC,
-        launcher: launcherC, layout: layoutC, notifications: notificationsC, polkit: polkitC,
+        taskbar: taskbarC, layout: layoutC, notifications: notificationsC, polkit: polkitC,
         lock: lockC, wallpaper: wallpaperC
     })
 
@@ -58,7 +58,7 @@ Scope {
     NetworkContract { id: networkC; input: root.services.network.value; handler: root.services.network }
     BluetoothContract { id: bluetoothC; input: root.services.bluetooth.value; handler: root.services.bluetooth }
     StorageContract { id: storageC; input: root.services.storage.value; handler: root.services.storage }
-    LauncherContract { id: launcherC; input: root.services.launcher.value; handler: root.services.launcher }
+    TaskbarContract { id: taskbarC; input: root.services.taskbar.value; handler: root.services.taskbar }
     LayoutContract { id: layoutC; input: root.services.layout.value; cfg: root.cfg.layout; handler: root.services.layout }
     ConfigContract {
         id: configC

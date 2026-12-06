@@ -710,8 +710,8 @@ async function stage3b() {
   // instance runs the plain one, the default).
   const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 }, presentation: { default: "debug" } };
   const c = new Shell("stage3b", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  let r = await c.until((d) => ["network", "bluetooth", "storage", "microphone", "launcher", "layout"].every((k) => d[k].state !== "loading"), 12000);
-  check("3b: all settle", r.ms !== null, r.d ? ["network", "bluetooth", "storage", "microphone", "launcher", "layout"].map((k) => `${k} ${r.d[k].state}`).join(", ") : "no dump");
+  let r = await c.until((d) => ["network", "bluetooth", "storage", "microphone", "layout"].every((k) => d[k].state !== "loading"), 12000);
+  check("3b: all settle", r.ms !== null, r.d ? ["network", "bluetooth", "storage", "microphone", "layout"].map((k) => `${k} ${r.d[k].state}`).join(", ") : "no dump");
   if (!r.d) { await c.quit(); return; }
   const calls = () => stubText(c, "calls.log");
 
@@ -779,9 +779,6 @@ async function stage3b() {
   inv(c, "microphone", "toggleMute");
   r = await c.until((d) => d.microphone.state === "muted", 3000);
   check("microphone: mute (volume untouched)", r.ms !== null && r.d.volume.label === vol0 && r.d.volume.state === "ok");
-  // Stage 6: fuzzel (apps.launcher) is the launcher's `external` action, through its own scope.
-  check("launcher: external action runs fuzzel", inv(c, "launcher", "external") === "ok"
-    && await waitFor(() => /^fuzzel/m.test(calls()), 3000) !== null);
   const l = c.dump().layout;
   check("layout: Hyprland-only → unavailable under Sway, says so", l.state === "unavailable" && /Hyprland-only/.test(l.detail.error), l.detail.error);
 
@@ -1247,7 +1244,7 @@ async function polkit() {
   r = await p.until((d) => pam ? asking(d) : d.polkit.state !== "idle", 8000);
   check("polkit: a request closes the open popover / collapses the expanded module", r.ms !== null && r.d.popovers[0]?.open === "",
     JSON.stringify(r.d?.popovers[0] ?? {}).slice(0, 200));
-  check("polkit: `shellf launcher` is refused during a request", ipc(p, "launcher") === "refused");
+  check("polkit: `shellf cheatsheet` is refused during a request", ipc(p, "cheatsheet") === "refused");
   check("polkit: a request shows the prompt with action id and message", r.ms !== null && r.d.polkit.detail.actionId === "org.shellf.test.c1"
     && r.d.polkit.detail.message === "Test c1 wants to change something", `${r.d?.polkit.state} ${r.d?.polkit.detail.actionId}`);
   await sleep(600);
@@ -1365,8 +1362,6 @@ async function missingTools() {
   check("missing: volume error names wpctl", d?.volume.state === "error" && /wpctl.*not installed/.test(d.volume.detail.error), d?.volume.detail.error);
   const mix = d?.volume.actions.find((a) => a.id === "openMixer");
   check("missing: openMixer disabled, reason given", mix && !mix.enabled && /pavucontrol-qt is not installed/.test(mix.reason), JSON.stringify(mix));
-  const ext = d?.launcher.actions.find((a) => a.id === "external");
-  check("missing: no fuzzel → the launcher's external action disabled, reason given", ext && !ext.enabled && /fuzzel is not installed/.test(ext.reason), JSON.stringify(ext));
   check("missing: no gdbus → storage unavailable, says so", d?.storage.state === "unavailable" && /gdbus is not installed/.test(d.storage.detail.error), d?.storage.detail.error);
   const nmtui = d?.network.actions.find((a) => a.id === "nmtui");
   check("missing: no terminal → nmtui hand-off disabled, reason given", nmtui && !nmtui.enabled && /no terminal/.test(nmtui.reason), JSON.stringify(nmtui));
@@ -1458,183 +1453,71 @@ async function notificationsSaved() {
   await c.quit();
 }
 
-// ---- Stage 6: the launcher. Its own XDG data dirs with fixture entries, so the list is
-// exactly known; stub programs record their launch. Keyboard through wtype, outside click
-// through the virtual pointer.
-function launcherFixture() {
-  const root = join(OUT, "launcher-fixture");
-  rmSync(root, { recursive: true, force: true });   // fresh for each run of the section (Stage 10d runs it again)
-  const home = join(root, "home/applications"), sys = join(root, "sys/applications"), bin = join(root, "bin");
-  for (const d of [home, join(sys, "sub"), bin]) mkdirSync(d, { recursive: true });
-  const entry = (dir, file, lines) => writeFileSync(join(dir, file), ["[Desktop Entry]", "Type=Application", ...lines, ""].join("\n"));
-  entry(sys, "alpha.desktop", ["Name=Alpha Editor", "GenericName=Text Editor", "Exec=alpha-app %F", "Keywords=write;notes;",
-    "Actions=new;", "", "[Desktop Action new]", "Name=New Window", "Exec=alpha-app --new"]);
-  entry(sys, "termy.desktop", ["Name=Termy", "Exec=termy-app --flag", "Terminal=true"]);
-  entry(sys, "nodisplay.desktop", ["Name=Nodisplay App", "Exec=alpha-app", "NoDisplay=true"]);
-  entry(sys, "hidden.desktop", ["Name=Hidden App", "Exec=alpha-app", "Hidden=true"]);
-  entry(sys, "onlyxfce.desktop", ["Name=Xfce Only", "Exec=alpha-app", "OnlyShowIn=XFCE;"]);
-  entry(sys, "notshow.desktop", ["Name=Not Here", "Exec=alpha-app", "NotShowIn=ShellfTest;"]);
-  entry(sys, "tryexec.desktop", ["Name=Try Missing", "Exec=alpha-app", "TryExec=no-such-binary-xyz"]);
-  entry(sys, "override.desktop", ["Name=Override System", "Exec=alpha-app", "OnlyShowIn=XFCE;"]);
-  entry(home, "override.desktop", ["Name=Override User", "Exec=alpha-app --user"]);   // the user's copy wins
-  entry(join(sys, "sub"), "nested.desktop", ["Name=Nested App", "Exec=alpha-app --nested"]);
-  // Stage 10e: Exec parsed by shellf per the spec (%c, %k, %i filled; \s; quoting; %U gone).
-  entry(sys, "parity.desktop", ["Name=Parity App", "Icon=parity-icon",
-    'Exec=parity-app --name %c --file %k %i a\\sb "q \\\\"x\\\\"" "\\\\$HOME" %U']);
-  for (const b of ["alpha-app", "termy-app"]) {
-    writeFileSync(join(bin, b), `#!/bin/sh\necho "${b} $*" >> "\${SHELLF_STUB_DIR:?}/calls.log"\n`, { mode: 0o755 });
+// ---- Phase 3: Taskbar (wlr-foreign-toplevel-management): tracks open windows, shows
+// brut's Taskbar.qml plate when non-empty (hides when empty), activates on request, and
+// closes a window cleanly.
+async function taskbar() {
+  const s = new Shell("taskbar", { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
+    { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  let winA = null, winB = null, vp = null;
+  const spawnWin = (name, title, color) => {
+    const dir = join(OUT, `taskbar-${name}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "shell.qml"), `import QtQuick\nimport Quickshell\nFloatingWindow { title: ${JSON.stringify(title)}; implicitWidth: 220; implicitHeight: 140; color: ${JSON.stringify(color)} }\n`);
+    return spawn(QS, ["-p", dir], { stdio: "ignore", env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
+  };
+  try {
+    vp = virtualPointer();
+    await waitFor(() => /ready/.test(vp.out), 5000);
+    let r = await s.until((d) => d.skin.active === "brut" && d.taskbar.state === "empty" && regionsOf(d).some((x) => x.name === "taskbar"), 8000);
+    const r0 = regionsOf(r.d ?? {}).find((x) => x.name === "taskbar");
+    check("taskbar: starts empty and hidden on brut bar", r.ms !== null && r0?.hidden === true && r0?.view === "Taskbar.qml",
+      JSON.stringify({ ms: r.ms, state: r.d?.taskbar.state, reg: r0 }));
+
+    winA = spawnWin("alpha", "WinAlpha", "#336699");
+    winB = spawnWin("beta", "WinBeta", "#993366");
+    r = await s.until((d) => d.taskbar.state === "ok" && d.taskbar.detail.items.length >= 2
+      && d.taskbar.detail.items.some((i) => i.title === "WinAlpha") && d.taskbar.detail.items.some((i) => i.title === "WinBeta"), 10000);
+    const r1 = regionsOf(r.d ?? {}).find((x) => x.name === "taskbar");
+    const items1 = r.d?.taskbar.detail.items ?? [];
+    check("taskbar: two toplevel windows appear on brut bar with one activated",
+      r.ms !== null && r1?.hidden === false && items1.filter((i) => i.activated).length === 1,
+      JSON.stringify({ ms: r.ms, reg: r1, items: items1 }));
+
+    const inactive = items1.find((i) => !i.activated);
+    const idx = inactive ? items1.indexOf(inactive) : -1;
+    if (inactive && r1) {
+      const cx = Math.round(r1.x + (idx % 2 === 0 ? 28 : 68));
+      const cy = Math.round(r1.y + 39);
+      await vp.click(cx, cy);
+    }
+    r = inactive ? await s.until((d) => d.taskbar.detail.items.find((i) => i.key === inactive.key)?.activated === true, 4000) : { ms: null };
+    check("taskbar: click on bar item activates inactive window", r.ms !== null, JSON.stringify(r.d?.taskbar.detail.items));
+    check("taskbar: unknown key is refused", inv(s, "taskbar", "activate", { key: "nope#1" }) === "refused");
+
+    const curItems = s.dump().taskbar.detail.items ?? [];
+    const alpha = curItems.find((i) => i.title === "WinAlpha");
+    const beta = curItems.find((i) => i.title === "WinBeta");
+    const ansClose = beta ? inv(s, "taskbar", "close", { key: beta.key }) : "missing";
+    r = beta && alpha ? await s.until((d) => !d.taskbar.detail.items.some((i) => i.title === "WinBeta"), 4000) : { ms: null };
+    const afterClose = r.d?.taskbar.detail.items ?? [];
+    check("taskbar: close dismisses WinBeta while preserving WinAlpha key",
+      ansClose === "ok" && r.ms !== null && !afterClose.some((i) => i.key === beta.key) && afterClose.some((i) => i.key === alpha.key && i.title === "WinAlpha"),
+      JSON.stringify(afterClose));
+
+    try { winA?.kill(); } catch { /* gone */ }
+    try { winB?.kill(); } catch { /* gone */ }
+    r = await s.until((d) => d.taskbar.state === "empty", 4000);
+    check("taskbar: returns to empty when all windows exit", r.ms !== null, r.d?.taskbar.state);
+
+    const bad = s.badLogLines([/shellf: taskbar \w+: .*no taskbar item/]);
+    check("taskbar: no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+  } finally {
+    vp?.kill();
+    try { winA?.kill(); } catch { /* gone */ }
+    try { winB?.kill(); } catch { /* gone */ }
+    await s.quit();
   }
-  // parity-app: one argument per line, bracketed, so spaces inside arguments show.
-  writeFileSync(join(bin, "parity-app"), `#!/bin/sh\n{ echo "parity-app"; for a in "$@"; do printf '[%s]\\n' "$a"; done; } >> "\${SHELLF_STUB_DIR:?}/parity.log"\n`, { mode: 0o755 });
-  return { root, home, sys, bin };
-}
-
-async function launcher() {
-  const fx = launcherFixture();
-  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
-  const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_DATA_HOME: join(fx.root, "home"), XDG_DATA_DIRS: join(fx.root, "sys"),
-    XDG_CURRENT_DESKTOP: "ShellfTest", PATH: `${fx.bin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
-  const l = new Shell("launcher", cfg, env);
-  const want = ["alpha", "override", "parity", "sub-nested", "termy"];
-  const ids = (d) => d.launcher.actions.filter((a) => a.id === "launch" && !a.arg.action).map((a) => a.arg.id).sort();
-  let r = await l.until((d) => d.launcher.state === "closed" && JSON.stringify(ids(d)) === JSON.stringify(want), 10000);
-  check("launcher: settles closed with exactly the visible fixture apps (NoDisplay, Hidden, OnlyShowIn, NotShowIn, TryExec out; user copy wins; subdir id)",
-    r.ms !== null, r.d ? `${r.d.launcher.state} ${JSON.stringify(ids(r.d))} ${r.d.launcher.detail.filterError}` : "no dump");
-  if (!r.d) { await l.quit(); return; }
-  check("launcher: desktop action listed as its own launch target", r.d.launcher.actions.some((a) => a.id === "launch" && a.arg.id === "alpha" && a.arg.action === "new"));
-  check("launcher: closed → bar button opens it; nothing ranked", r.d.launcher.actions.find((a) => a.role === "primary")?.id === "open"
-    && r.d.launcher.detail.results.length === 0);
-
-  // Keyboard: open by IPC (the bind), type, Enter.
-  check("launcher: IPC `launcher` opens it", ipc(l, "launcher") === "open");
-  r = await l.until((d) => d.launcher.state === "open", 2000);
-  await sleep(500);   // mapped, keyboard focus taken
-  sh("wtype", ["-s", "300", "alp"]);
-  r = await l.until((d) => d.launcher.detail.query === "alp", 3000);
-  check("launcher: typing goes to the search field (query alp; Alpha Editor first)", r.ms !== null && r.d.launcher.detail.results[0]?.id === "alpha",
-    r.d ? `query "${r.d.launcher.detail.query}", first ${JSON.stringify(r.d.launcher.detail.results[0])}` : "");
-  key("Return");
-  r = await l.until((d) => d.launcher.state === "closed" && d.launcher.detail.last?.id === "alpha", 4000);
-  await waitFor(() => /^alpha-app $/m.test(stubText(l, "calls.log")), 2000);
-  check("launcher: Enter launches the first result (field codes stripped) and closes", r.ms !== null && /^alpha-app $/m.test(stubText(l, "calls.log")),
-    stubText(l, "calls.log").trim().split("\n").join(" | "));
-  check("launcher: the launch went through systemd-run in its own scope", /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-alpha-[0-9a-f]+ --collect --quiet$/m.test(stubText(l, "calls.log")));
-
-  // Stage 10e: launch parity with fuzzel: the argv is shellf's parse of the raw Exec.
-  ipc(l, "launcher");
-  await l.until((d) => d.launcher.state === "open", 2000);
-  const pAns = inv(l, "launcher", "launch", { id: "parity" });
-  const readParity = () => { try { return readFileSync(join(l.stubDir, "parity.log"), "utf8"); } catch { return null; } };
-  await waitFor(() => readParity() !== null, 4000);
-  const pLog = readParity();
-  const wantArgs = ["--name", "Parity App", "--file", join(fx.sys, "parity.desktop"), "--icon", "parity-icon", "a", "b", 'q "x"', "$HOME"];
-  check("launcher: Exec parsed per the spec (%c %k %i filled, \\s splits, quotes and \\$ kept, %U gone), through its own scope",
-    pAns === "ok" && pLog === ["parity-app", ...wantArgs.map((x) => `[${x}]`), ""].join("\n")
-    && /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-parity-[0-9a-f]+ --collect --quiet$/m.test(stubText(l, "calls.log")),
-    JSON.stringify([pAns, pLog]));
-
-  // A desktop action: a secondary entry, picked with Down.
-  ipc(l, "launcher");
-  await l.until((d) => d.launcher.state === "open", 2000);
-  await sleep(500);
-  sh("wtype", ["-s", "300", "alpha"]);
-  r = await l.until((d) => d.launcher.detail.query === "alpha", 3000);
-  const res = r.d?.launcher.detail.results ?? [];
-  check("launcher: an app's desktop action ranks right after it, as a secondary entry", res[0]?.kind === "app" && res[1]?.kind === "action"
-    && res[1]?.action === "new" && res[1]?.sub === "Alpha Editor", JSON.stringify(res.slice(0, 2)));
-  sh("wtype", ["-s", "300", "-k", "Down", "-k", "Return"]);   // one virtual keyboard, so no key is lost
-  r = await l.until((d) => d.launcher.state === "closed", 3000);
-  await waitFor(() => /^alpha-app --new$/m.test(stubText(l, "calls.log")), 2000);
-  check("launcher: Down, Enter runs the desktop action", /^alpha-app --new$/m.test(stubText(l, "calls.log")));
-
-  // Esc closes without launching.
-  const before = stubText(l, "calls.log");
-  ipc(l, "launcher");
-  await l.until((d) => d.launcher.state === "open", 2000);
-  await sleep(500);
-  key("Escape");
-  r = await l.until((d) => d.launcher.state === "closed", 3000);
-  check("launcher: Esc closes, nothing launched", r.ms !== null && stubText(l, "calls.log") === before);
-  check("launcher: IPC toggles (open, then closed)", ipc(l, "launcher") === "open" && (await l.until((d) => d.launcher.state === "open", 2000)).ms !== null
-    && ipc(l, "launcher") === "closed");
-
-  // Terminal=true runs inside apps.terminal (kitty stub).
-  inv(l, "launcher", "open");
-  check("launcher: Terminal=true app runs in apps.terminal", inv(l, "launcher", "launch", { id: "termy" }) === "ok"
-    && await waitFor(() => /^kitty termy-app --flag$/m.test(stubText(l, "calls.log")), 3000) !== null, stubText(l, "calls.log").trim().split("\n").slice(-2).join(" | "));
-  check("launcher: an unknown id is refused", inv(l, "launcher", "launch", { id: "nope" }) === "refused");
-
-  // Outside click closes and is consumed, as with popovers.
-  const rec = clickRecorder();
-  const vp = virtualPointer();
-  const mapped = await waitFor(() => JSON.stringify(swaymsg("-t", "get_tree")).includes(`"pid":${rec.pid},`), 8000);
-  await sleep(500);
-  await vp.click(1200, 680);
-  await waitFor(() => rec.presses() > 0, 2000);
-  const p0 = rec.presses();
-  ipc(l, "launcher");
-  await l.until((d) => d.launcher.state === "open", 2000);
-  await sleep(500);
-  await vp.click(1200, 680);   // the launcher is centred, 560 wide: this is outside it
-  r = await l.until((d) => d.launcher.state === "closed", 2000);
-  await sleep(300);
-  check("launcher: outside click closes it", mapped !== null && r.ms !== null);
-  check("launcher: outside click consumed (the window under it got nothing)", rec.presses() === p0, `${rec.presses()} presses, ${p0} before`);
-  rec.kill();
-  vp.kill();
-
-  // A popover opening closes the launcher (one keyboard owner at a time), and the reverse.
-  ipc(l, "launcher");
-  await l.until((d) => d.launcher.state === "open", 2000);
-  ipc(l, "popover", "volume", "");
-  r = await l.until((d) => d.launcher.state === "closed" && d.popovers[0]?.open === "volume", 2000);
-  check("launcher: opening a popover closes the launcher", r.ms !== null);
-  ipc(l, "launcher");
-  r = await l.until((d) => d.launcher.state === "open" && d.popovers[0]?.open === "", 2000);
-  check("launcher: opening the launcher closes the popover", r.ms !== null);
-  ipc(l, "launcher");
-
-  // The list follows the application dirs; a new OnlyShowIn=XFCE file never shows.
-  writeFileSync(join(fx.sys, "fresh.desktop"), "[Desktop Entry]\nType=Application\nName=Fresh App\nExec=alpha-app --fresh\n");
-  writeFileSync(join(fx.sys, "freshxfce.desktop"), "[Desktop Entry]\nType=Application\nName=Fresh Xfce\nExec=alpha-app\nOnlyShowIn=XFCE;\n");
-  let sawXfce = false;
-  r = await l.until((d) => { if (ids(d).includes("freshxfce")) sawXfce = true; return ids(d).includes("fresh"); }, 8000);
-  await sleep(1000);
-  const after = l.dump();
-  check("launcher: a new desktop file appears (DesktopEntries watches the dirs)", r.ms !== null, r.d ? JSON.stringify(ids(r.d)) : "");
-  check("launcher: a new OnlyShowIn=XFCE file is never listed, not even briefly", !sawXfce && !ids(after).includes("freshxfce"), JSON.stringify(ids(after)));
-
-  // A look for the reviewer: the plain launcher with a query (headless output only).
-  ipc(l, "launcher");
-  await l.until((d) => d.launcher.state === "open", 2000);
-  await sleep(500);
-  sh("wtype", ["-s", "300", "a"]);
-  await l.until((d) => d.launcher.detail.query === "a", 3000);
-  await sleep(400);
-  shot("launcher-plain", "HEADLESS-1");
-  ipc(l, "launcher");
-
-  const bad = l.badLogLines([/Ignoring unexpected wl_keyboard\.leave/, /shellf: launcher \w+: .*(does not take|no app)/]);
-  check("launcher: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
-  await l.quit();
-
-  // The debug presentation: same keyboard path.
-  const g = new Shell("launcher-debug", Object.assign({}, cfg, { presentation: { default: "debug", overrides: {} } }), env);
-  r = await g.until((d) => d.launcher.state === "closed" && ids(d).length === want.length, 10000);
-  ipc(g, "launcher");
-  await g.until((d) => d.launcher.state === "open", 2000);
-  await sleep(500);
-  sh("wtype", ["-s", "300", "nest"]);
-  r = await g.until((d) => d.launcher.detail.query === "nest", 3000);
-  await sleep(400);
-  shot("launcher-debug", "HEADLESS-1");
-  key("Return");
-  await waitFor(() => /^alpha-app --nested$/m.test(stubText(g, "calls.log")), 3000);
-  check("launcher (debug presentation): type, Enter launches", r.ms !== null && /^alpha-app --nested$/m.test(stubText(g, "calls.log")),
-    stubText(g, "calls.log").trim().split("\n").slice(-2).join(" | "));
-  const badG = g.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
-  check("launcher (debug): no unexpected warnings or errors in the log", badG.length === 0, badG.slice(0, 5).join(" | "));
-  await g.quit();
 }
 
 // ---- Stage 7: removable storage against a fake UDisks2 (udisks-fake.py) on a private bus,
@@ -1713,7 +1596,7 @@ async function storage() {
   check("storage: unmount once free; the error clears", r.ms !== null);
 
   // One keyboard owner (Stage 10d): a storage prompt closes an open popover (in-bar: collapses
-  // the expanded module) and the launcher, and the launcher isn't opened while it is up.
+  // the expanded module) and the cheatsheet, and the cheatsheet isn't opened while it is up.
   ipc(st, "popover", "volume", "");
   r = await st.until((d) => d.popovers[0]?.open === "volume", 3000);
   await sleep(400);
@@ -1721,15 +1604,15 @@ async function storage() {
   r = await st.until((d) => d.storage.detail.unlock?.state === "prompt" && d.popovers[0]?.open === "", 3000);
   const collapsed = r.ms !== null && (r.d.popovers[0]?.mode !== "inBar" || r.d.popovers[0]?.phase !== "open");
   check("storage: a prompt closes the open popover / collapses the expanded module", r.ms !== null && collapsed, JSON.stringify(r.d?.popovers[0] ?? {}).slice(0, 200));
-  check("storage: `shellf launcher` is refused while the prompt is up", ipc(st, "launcher") === "refused" && st.dump().launcher.state !== "open");
+  check("storage: `shellf cheatsheet` is refused while the prompt is up", ipc(st, "cheatsheet") === "refused" && st.dump().cheatsheet?.open !== true);
   inv(st, "storage", "unlockCancel", { key: "sdd1" });
   await st.until((d) => !d.storage.detail.unlock, 2000);
-  ipc(st, "launcher");
-  await st.until((d) => d.launcher.state === "open", 2000);
+  ipc(st, "cheatsheet");
+  await st.until((d) => d.cheatsheet?.open === true, 2000);
   await sleep(400);
   inv(st, "storage", "unlock", { key: "sdd1" });
-  r = await st.until((d) => d.storage.detail.unlock?.state === "prompt" && d.launcher.state !== "open", 3000);
-  check("storage: a prompt closes the launcher", r.ms !== null, r.d?.launcher.state);
+  r = await st.until((d) => d.storage.detail.unlock?.state === "prompt" && d.cheatsheet?.open !== true, 3000);
+  check("storage: a prompt closes the cheatsheet", r.ms !== null, JSON.stringify(r.d?.cheatsheet));
   inv(st, "storage", "unlockCancel", { key: "sdd1" });
   await st.until((d) => !d.storage.detail.unlock, 2000);
   await sleep(300);
@@ -2417,7 +2300,7 @@ async function skinSceneStub() {
   check("plain: compact with nothing declared keeps 56 (said in the dump)", r.d?.bar.thickness === 56 && r.d.bar.source.compact === "none declared (= expanded)");
   await p.quit();
 }
-const PLAIN_ORDER = "clock,notifications,launcher,workspace,layout,volume,microphone,brightness,battery,network,bluetooth,storage,power,tray,polkit,config,wallpaper";
+const PLAIN_ORDER = "clock,notifications,taskbar,workspace,layout,volume,microphone,brightness,battery,network,bluetooth,storage,power,tray,polkit,config,wallpaper";
 
 // Unlock hold, against the lock test's PAM stack (lockFixture).
 async function unlockHold() {
@@ -2997,26 +2880,26 @@ function notifyClient(tag) {
 // window only, with the reason in the dump.
 async function windowsFallback() {
   const a = new Shell("windows-none", SKINCFG("scene-stub-ticking"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  let r = await a.until((d) => d.skin.active === "scene-stub-ticking" && d.launcher.state === "closed", 8000);
+  let r = await a.until((d) => d.skin.active === "scene-stub-ticking" && d.storage.state !== "loading", 8000);
   const w = r.d?.skin.windows ?? {};
-  check("windows fallback: a skin providing none of the four gets plain's view for each", ["polkit", "storageUnlock", "launcher", "notificationPopups"]
+  check("windows fallback: a skin providing none of the three gets plain's view for each", ["polkit", "storageUnlock", "notificationPopups"]
     .every((k) => w[k]?.skin === "plain" && w[k]?.reason === ""), JSON.stringify(w));
-  ipc(a, "launcher");
-  r = await a.until((d) => d.windows.launcher.open && d.windows.launcher.view === "plain", 3000);
-  check("windows fallback: …and the launcher opens with plain's view", r.ms !== null, JSON.stringify(r.d?.windows.launcher));
   await a.quit();
 
+  fake("add sdd luks");
   const b = new Shell("windows-broken", SKINCFG("window-broken"), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on" });
-  r = await b.until((d) => d.skin.active === "window-broken" && d.launcher.state === "closed" && d.notifications.state === "ok", 8000);
+  r = await b.until((d) => d.skin.active === "window-broken" && d.storage.detail.count >= 1 && d.notifications.state === "ok", 8000);
   const wb = r.d?.skin.windows ?? {};
-  check("windows fallback: the skin stays active; a launcher view that doesn't compile → plain's, reason given; polkit keeps the skin's",
-    r.d?.skin.active === "window-broken" && wb.launcher?.skin === "plain" && /BrokenWindow\.qml fails to load/.test(wb.launcher?.reason ?? "")
+  check("windows fallback: the skin stays active; a storageUnlock view that doesn't compile → plain's, reason given; polkit keeps the skin's",
+    r.d?.skin.active === "window-broken" && wb.storageUnlock?.skin === "plain" && /BrokenWindow\.qml fails to load/.test(wb.storageUnlock?.reason ?? "")
     && wb.polkit?.skin === "window-broken" && wb.notificationPopups?.skin === "window-broken", JSON.stringify(wb));
-  ipc(b, "launcher");
-  r = await b.until((d) => d.windows.launcher.open && d.windows.launcher.view === "plain", 3000);
-  check("windows fallback: …the launcher opens with plain's view, the reason in the dump", r.ms !== null && /BrokenWindow/.test(r.d.windows.launcher.reason),
-    JSON.stringify(r.d?.windows.launcher));
-  ipc(b, "launcher");
+  inv(b, "storage", "unlock", { key: "sdd1" });
+  r = await b.until((d) => d.windows.storageUnlock.open && d.windows.storageUnlock.view === "plain", 3000);
+  check("windows fallback: …the storageUnlock opens with plain's view, the reason in the dump", r.ms !== null && /BrokenWindow/.test(r.d.windows.storageUnlock.reason),
+    JSON.stringify(r.d?.windows.storageUnlock));
+  inv(b, "storage", "unlockCancel", { key: "sdd1" });
+  await b.until((d) => !d.storage.detail.unlock, 2000);
+  fake("remove sdd");
   const nc = notifyClient("windows-broken");
   await nc.notify({ tag: "fb", summary: "fallback card", timeout: 0 });
   r = await b.until((d) => d.windows.notificationPopups.shown && d.windows.notificationPopups.view === "plain", 3000);
@@ -3028,16 +2911,14 @@ async function windowsFallback() {
   await b.quit();
 }
 
-// Dev-only (ONLY=windowsCompare BASE=<a tree of a09d11a>): the four windows in debug and plain,
+// Dev-only (ONLY=windowsCompare BASE=<a tree of a09d11a>): the three windows in debug and plain,
 // in every state the tests reach, from BASE's tree and from this one, compared pixel by pixel
 // (as popoverCompare). Not in the suite (needs BASE).
 async function windowsCompare() {
   const BASE = process.env.BASE;
   if (!BASE || !existsSync(join(BASE, "shell.qml"))) { check("compare: BASE names a checkout", false, String(BASE)); return; }
   const shots = {};
-  const fx = launcherFixture();
-  const lenv = { XDG_DATA_HOME: join(fx.root, "home"), XDG_DATA_DIRS: join(fx.root, "sys"), XDG_CURRENT_DESKTOP: "ShellfTest",
-    PATH: `${fx.bin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
+  const lenv = { PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}` };
   // polkit: the stand-in authority on a private system bus, as in polkit().
   const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
   PRIVATE_SYSTEM_BUS = bus[0];
@@ -3054,21 +2935,9 @@ async function windowsCompare() {
       polkit: { enabled: true, timeoutMs: 60000 }, notifications: { timeoutMs: 60000, popupsMax: 3 } };
     const s = new Shell(`wcmp-${look}-${tree}`, cfg, Object.assign({ HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on",
       DBUS_SYSTEM_BUS_ADDRESS: PRIVATE_SYSTEM_BUS }, lenv), join(OUT, `wcmp-${look}.config.json`), repo);
-    await s.until((d) => d.polkit.state === "idle" && d.notifications.state === "ok" && d.storage.detail.count === 1 && d.launcher.state === "closed", 10000);
+    await s.until((d) => d.polkit.state === "idle" && d.notifications.state === "ok" && d.storage.detail.count === 1, 10000);
     await sleep(1000);
     const snap = async (name) => { await sleep(700); shots[`${look}-${name}-${tree}`] = shot(`wcmp-${look}-${name}-${tree}`, "HEADLESS-1"); };
-    // launcher: empty, a query, a query with a desktop action
-    ipc(s, "launcher");
-    await s.until((d) => d.launcher.state === "open", 2000);
-    await snap("launcher-empty");
-    sh("wtype", ["-s", "200", "t"]);
-    await s.until((d) => d.launcher.detail.query === "t", 2000);
-    await snap("launcher-query");
-    sh("wtype", ["-k", "BackSpace", "-s", "200", "alpha"]);
-    await s.until((d) => d.launcher.detail.query === "alpha", 2000);
-    await snap("launcher-actions");
-    key("Escape");
-    await s.until((d) => d.launcher.state === "closed", 2000);
     // storage: prompt, wrong passphrase
     inv(s, "storage", "unlock", { key: "sdd1" });
     await s.until((d) => d.storage.detail.unlock?.state === "prompt", 2000);
@@ -3109,7 +2978,7 @@ async function windowsCompare() {
   mock.stdin.end();
   try { process.kill(Number(bus[1])); } catch { /* gone */ }
   PRIVATE_SYSTEM_BUS = null;
-  const names = ["launcher-empty", "launcher-query", "launcher-actions", "storage-prompt", "storage-retry", "polkit-prompt", "polkit-checking",
+  const names = ["storage-prompt", "storage-retry", "polkit-prompt", "polkit-checking",
     "polkit-retry", "popups-normal", "popups-critical", "popups-stacked"];
   for (const look of ["debug", "plain"]) for (const name of names) {
     const a = shots[`${look}-${name}-base`], b = shots[`${look}-${name}-new`];
@@ -3179,11 +3048,11 @@ async function compositorNone() {
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run
   });
   let r = await s.until((d) => d.compositor === "none" && d.lock.state === "unlocked"
-    && ["clock", "battery", "network", "config", "volume", "brightness", "storage", "launcher"].every((k) => d[k].state !== "loading"), 10000);
+    && ["clock", "battery", "network", "config", "volume", "brightness", "storage", "taskbar"].every((k) => d[k].state !== "loading"), 10000);
   const d = r.d;
   check("compositor none: starts, workspace contract is unavailable and says why", d?.compositor === "none"
     && /forced by config/.test(d.compositorReason) && ws(d, "HEADLESS-1")?.state === "unavailable", d ? `${d.compositor} ${d.compositorReason}` : "no dump");
-  const others = ["clock", "volume", "brightness", "launcher", "power", "notifications", "config"].filter((k) => !["ok", "closed", "disabled", "off", "dnd", "idle"].includes(d?.[k]?.state));
+  const others = ["clock", "volume", "brightness", "taskbar", "power", "notifications", "config"].filter((k) => !["ok", "closed", "empty", "disabled", "off", "dnd", "idle"].includes(d?.[k]?.state));
   check("compositor none: every other component works", d && others.length === 0, others.map((k) => `${k} ${d[k].state}`).join(", "));
   check("compositor none: layout (Hyprland-only) says unavailable", d?.layout?.state === "unavailable", d?.layout?.state);
   ipc(s, "popover", "volume", "HEADLESS-1");
@@ -3354,7 +3223,7 @@ function savePng(img, x0, w, path) {
 async function brutBar() {
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const views = { clock: "Clock.qml", workspace: "Workspace.qml", volume: "DockRow.qml", power: "Power.qml", launcher: "Small.qml" };
+  const views = { clock: "Clock.qml", workspace: "Workspace.qml", taskbar: "Taskbar.qml", volume: "DockRow.qml", power: "Power.qml", wallpaper: "Small.qml" };
   // The plain skin is still probed as the fallback; its data warns that it has no light tokens
   // (it only has dark). Known; milestone 6 decides the scheme default.
   const allow = [];
@@ -3443,7 +3312,7 @@ async function brutExpand() {
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   const PW = tokens.bar.panelWidth, pad = tokens.space.panel.pad;
   const allow = [];
-  const mods = ["clock", "workspace", "notifications", "storage", "launcher", "layout", "config", "battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"];
+  const mods = ["clock", "workspace", "notifications", "storage", "layout", "config", "battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"];
   const levels = ["volume", "microphone", "brightness"];
   const cfg = (edge, scheme, extra = {}) => Object.assign({ bar: { edge }, appearance: { skin: "brut", scheme }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, extra);
   const openOne = async (s, m) => {
@@ -3631,7 +3500,7 @@ async function brutSurfaces() {
       SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run
     });
     let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.polkit.state === "idle"
-      && d.notifications.state === "ok" && d.storage.detail.count >= 1 && d.launcher.state === "closed" && d.lock.state === "unlocked", 10000);
+      && d.notifications.state === "ok" && d.storage.detail.count >= 1 && d.lock.state === "unlocked", 10000);
     check("brut surfaces: starts with brut active and draws no background", r.ms !== null && r.d.backgrounds === 0,
       JSON.stringify({ active: r.d?.skin.active, backgrounds: r.d?.backgrounds }));
 
@@ -3642,13 +3511,6 @@ async function brutSurfaces() {
     check("brut surfaces: notification card shown with brut view", r.ms !== null && r.d.windows.notificationPopups.view === "brut");
     inv(s, "notifications", "dismiss", { id: nid });
     nc.stop();
-
-    // Launcher
-    ipc(s, "launcher");
-    r = await s.until((d) => d.windows.launcher.open && d.windows.launcher.view === "brut", 3000);
-    check("brut surfaces: launcher opens with brut view", r.ms !== null);
-    key("Escape");
-    await s.until((d) => d.launcher.state === "closed", 3000);
 
     // Keybind cheat sheet + theme toggle
     check("brut surfaces: cheatsheet opens via IPC", ipc(s, "cheatsheet") === "open" && s.dump().cheatsheet?.open === true);
@@ -3710,8 +3572,8 @@ async function brutDefault() {
     const m = JSON.parse(readFileSync(join(sk, "skin.json"), "utf8")); m.bar.thickness = "wide";
     writeFileSync(join(sk, "skin.json"), JSON.stringify(m));
   });
-  const dirBadLauncher = brutCopy("brut-badlauncher", (sk) => writeFileSync(join(sk, "Launcher.qml"), "import QtQuick\nItem { this is not QML }\n"));
-  const skinDirs = `${dirBroken}:${dirBadLauncher}:${join(REPO, "tests/skins")}`;
+  const dirBadPopups = brutCopy("brut-badpopups", (sk) => writeFileSync(join(sk, "NotificationCard.qml"), "import QtQuick\nItem { this is not QML }\n"));
+  const skinDirs = `${dirBroken}:${dirBadPopups}:${join(REPO, "tests/skins")}`;
 
   RAW_DEFAULTS = true;
   let s;
@@ -3724,7 +3586,7 @@ async function brutDefault() {
   const ground = shot("brut-default", "HEADLESS-1").px(20, Math.round(sp.y + sp.height / 3));
   check("default (no config): brut, light scheme, every surface brut's own, no fallback", r.d?.skin.active === "brut" && r.d.skin.chain.length === 1
     && r.d.bar.thickness === tokens.bar.expanded && near(ground, hex(tokens.schemes.light.color.bar), 10)
-    && ["polkit", "storageUnlock", "launcher", "notificationPopups"].every((w) => r.d.skin.windows[w]?.skin === "brut") && r.d.skin.lock === "brut",
+    && ["polkit", "storageUnlock", "notificationPopups"].every((w) => r.d.skin.windows[w]?.skin === "brut") && r.d.skin.lock === "brut",
     JSON.stringify({ active: r.d?.skin.active, chain: r.d?.skin.chain, thickness: r.d?.bar.thickness, ground, windows: r.d?.skin.windows, lock: r.d?.skin.lock }));
   const bad0 = s.badLogLines([]);
   check("default (no config): no warnings at all", bad0.length === 0, bad0.slice(0, 3).join(" | "));
@@ -3750,11 +3612,11 @@ async function brutDefault() {
     r.ms !== null && r.d.skin.chain[0].ok === false && /skin\.json/.test(r.d.skin.chain[0].reason),
     JSON.stringify({ chain: r.d?.skin.chain, config: r.d?.config.state }));
 
-  // Broken launcher view → brut stays active, launcher gets plain's view.
-  s.writeConfig('{ "appearance": { "skin": "brut-badlauncher" } }');
-  r = await s.until((d) => d.skin.active === "brut-badlauncher" && d.skin.windows.launcher?.skin === "plain", 8000);
-  check("brut with a launcher view that doesn't compile: brut stays, the launcher gets plain's view, the reason given",
-    r.ms !== null && /Launcher\.qml/.test(r.d.skin.windows.launcher?.reason ?? "") && r.d.skin.windows.polkit?.skin === "brut-badlauncher",
+  // Broken notificationPopups view → brut stays active, notificationPopups gets plain's view.
+  s.writeConfig('{ "appearance": { "skin": "brut-badpopups" } }');
+  r = await s.until((d) => d.skin.active === "brut-badpopups" && d.skin.windows.notificationPopups?.skin === "plain", 8000);
+  check("brut with a notificationPopups view that doesn't compile: brut stays, notificationPopups gets plain's view, the reason given",
+    r.ms !== null && /NotificationCard\.qml/.test(r.d.skin.windows.notificationPopups?.reason ?? "") && r.d.skin.windows.polkit?.skin === "brut-badpopups",
     JSON.stringify(r.d?.skin.windows));
   await s.quit();
 
@@ -3999,7 +3861,7 @@ elif "-C" in args:
   await u.quit();
 }
 
-const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, main, controls, launcher, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, taskbar, main, controls, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, maskClickThrough, swayncBridge, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
@@ -4031,7 +3893,7 @@ Promise.resolve()
   .then(timed("notificationsProbe", notificationsProbe))
   .then(timed("notificationsSaved", notificationsSaved))
   .then(timed("polkit", polkit))
-  .then(timed("launcher", launcher))
+  .then(timed("taskbar", taskbar))
   .then(timed("storage", storage))
   .then(timed("lockScreen", lockScreen))
   .then(timed("skinFallbacks", skinFallbacks))

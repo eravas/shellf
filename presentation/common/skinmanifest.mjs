@@ -3,13 +3,13 @@
 // and checks what only a running engine can (QML modules importable, files compiling).
 
 // Components a layout may name (the contracts shell.qml gives every bar), in today's order.
-export const COMPONENTS = ["clock", "notifications", "launcher", "workspace", "layout", "volume", "microphone",
+export const COMPONENTS = ["clock", "notifications", "taskbar", "workspace", "layout", "volume", "microphone",
   "brightness", "battery", "network", "bluetooth", "storage", "power", "tray", "polkit", "config", "wallpaper"];
 // Surfaces a skin may provide, and the ones shellf hosts (switcher: declared, no host yet).
-// The four windows of Stage 10d (WINDOWS) each have a host in presentation/ that keeps the
+// The three windows of Stage 10d (WINDOWS) each have a host in presentation/ that keeps the
 // window, keys, secrets and deadlines; the skin's file is only the view. A skin that doesn't
 // provide one gets plain's view for it.
-export const WINDOWS = ["polkit", "storageUnlock", "launcher", "notificationPopups"];
+export const WINDOWS = ["polkit", "storageUnlock", "notificationPopups"];
 export const SURFACES = ["bar", "lock", "background", "switcher"].concat(WINDOWS);
 export const HOSTED = ["bar", "lock", "background"].concat(WINDOWS);
 export const GROUPS = ["top", "middle", "bottom"];

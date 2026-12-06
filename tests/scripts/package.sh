@@ -25,7 +25,7 @@ check "PKGBUILD: ttf-ibm-plex is a hard dependency; OFL-1.1 among the licences" 
 check "layout: no tests, no dev scripts, no agent notes" '! grep -qE "^usr/share/shellf/(tests|docs|dist)/|/(promote|rollback|check-live)$|CLAUDE.md" "$T/layout.txt"'
 check "layout: nothing from session/ or install.sh (the session's configs are the install script's)" '! grep -qE "^usr/share/shellf/session/|/install\.sh$|hyprland\.lua|swayidle|kitty\.conf|/config\.conf$" "$T/layout.txt"'
 check "layout: every QML/JS file of the tree is installed" '[ "$(cd "$SRC" && find config contract model presentation skins -type f | wc -l)" = "$(grep -cE "^usr/share/shellf/(config|contract|model|presentation|skins)/" "$T/layout.txt")" ]'
-check "layout: executables 755 (wrapper, lock-cmd, lib scripts), the rest 644" '[ "$(stat -c %a "$D/usr/bin/shellf")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/scripts/lock-cmd")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/model/lib/desktop-keys.sh")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/model/lib/sync-theme.sh")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/shell.qml")" = 644 ]'
+check "layout: executables 755 (wrapper, lock-cmd, lib scripts), the rest 644" '[ "$(stat -c %a "$D/usr/bin/shellf")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/scripts/lock-cmd")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/model/lib/scoped-launch.sh")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/model/lib/sync-theme.sh")" = 755 ] && [ "$(stat -c %a "$D/usr/share/shellf/shell.qml")" = 644 ]'
 check "unit: runs /usr/bin/shellf, no worktree path" 'grep -qx "ExecStart=/usr/bin/shellf" "$D/usr/lib/systemd/user/shellf.service" && ! grep -q "shellf-live" "$D/usr/lib/systemd/user/shellf.service"'
 
 # ---- the wrapper and lock-cmd, with a recording qs
@@ -33,8 +33,8 @@ mkdir -p "$T/bin"
 printf '#!/bin/sh\necho "qs $*" >> %s/qs.log\ncase "$*" in *"call shellf lock"*) echo locking ;; esac\n' "$T" > "$T/bin/qs"; chmod +x "$T/bin/qs"
 PATH="$T/bin:$PATH" sh "$D/usr/bin/shellf"
 check "wrapper: no argument → qs -n --no-color -p /usr/share/shellf" 'grep -qx "qs -n --no-color -p /usr/share/shellf" "$T/qs.log"'
-PATH="$T/bin:$PATH" sh "$D/usr/bin/shellf" ipc call shellf launcher
-check "wrapper: ipc → qs ipc -p /usr/share/shellf …" 'grep -qx "qs ipc -p /usr/share/shellf call shellf launcher" "$T/qs.log"'
+PATH="$T/bin:$PATH" sh "$D/usr/bin/shellf" ipc call shellf cheatsheet
+check "wrapper: ipc → qs ipc -p /usr/share/shellf …" 'grep -qx "qs ipc -p /usr/share/shellf call shellf cheatsheet" "$T/qs.log"'
 PATH="$T/bin:$PATH" SHELLF_ROOT=/x/checkout sh "$D/usr/bin/shellf" ipc call shellf dump
 check "wrapper: SHELLF_ROOT points it at another tree" 'grep -qx "qs ipc -p /x/checkout call shellf dump" "$T/qs.log"'
 check "wrapper: --help, and an unknown argument → 2" 'sh "$D/usr/bin/shellf" --help | grep -q "shellf ipc" && { sh "$D/usr/bin/shellf" bogus 2>/dev/null; [ $? = 2 ]; }'
@@ -86,7 +86,7 @@ if command -v makepkg >/dev/null 2>&1; then
         aur=$(grep -vE "^\s*(#|$)" "$SRC/dist/arch/session/aur.txt" | awk '{print $1}')
         check "session: no AUR package (aur.txt) in depends" 'for a in $aur; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $a" && exit 1; done; true'
         check "session: nothing shellf already depends on" 'for d in $(tar -xOf "$pkg" .PKGINFO | sed -n "s/^depend = //p"); do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $d" && exit 1; done; true'
-        check "session: depends on Qt6/Wayland desktop packages and drops GTK/swaync/satty tools" 'for p in lxqt-policykit mako pcmanfm-qt qt6ct gvfs xdg-desktop-portal-lxqt xdg-desktop-portal-wlr pavucontrol-qt flameshot; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" || exit 1; done; for p in hyprpolkitagent thunar swaync xdg-desktop-portal-gtk pavucontrol satty; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" && exit 1; done; true'
+        check "session: depends on Qt6/Wayland + rofi/cliphist packages and drops GTK/swaync/satty/fuzzel" 'for p in lxqt-policykit mako pcmanfm-qt qt6ct gvfs xdg-desktop-portal-lxqt xdg-desktop-portal-wlr pavucontrol-qt flameshot rofi cliphist wl-clipboard; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" || exit 1; done; for p in hyprpolkitagent thunar swaync xdg-desktop-portal-gtk pavucontrol satty fuzzel; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" && exit 1; done; true'
     fi
     check "build: the repository is still untouched" '[ "$(git -C "$SRC" status --porcelain)" = "$before" ]'
 else

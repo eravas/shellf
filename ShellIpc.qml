@@ -38,7 +38,7 @@ Scope {
                 microphone: c.microphone.snapshot(),
                 bluetooth: c.bluetooth.snapshot(),
                 storage: c.storage.snapshot(),
-                launcher: c.launcher.snapshot(),
+                taskbar: c.taskbar.snapshot(),
                 layout: c.layout.snapshot(),
                 wallpaper: c.wallpaper.snapshot(),
                 notifications: c.notifications.snapshot(),
@@ -60,7 +60,6 @@ Scope {
                 windows: {
                     polkit: s.polkitDialog.snapshot(),
                     storageUnlock: s.storageUnlock.snapshot(),
-                    launcher: s.launcherWindow.snapshot(),
                     notificationPopups: s.notificationPopups.snapshot()
                 },
                 cheatsheet: s.cheatsheetWindow.snapshot(),
@@ -107,13 +106,6 @@ Scope {
             const a = c.actions.find((x) => x.enabled && (x.role === which || x.id === which));
             if (!a) return "refused";
             return c.invoke(a.id, a.arg ?? {}) ? "ok" : "refused";
-        }
-
-        function launcher(): string {
-            const s = root.rootShell;
-            if (s.contracts.launcher.state === "open") return s.contracts.launcher.invoke("close", {}) ? "closed" : "refused";
-            if (s.dialogUp || s.locked) return "refused";
-            return s.contracts.launcher.invoke("open", {}) ? "open" : "refused";
         }
 
         function cheatsheet(): string {

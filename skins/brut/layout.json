@@ -1,6 +1,6 @@
 {
   "groups": [
-    { "name": "top", "components": ["clock", "workspace", "storage", "tray", "notifications", "launcher", "layout", "wallpaper", "polkit", "config"] },
+    { "name": "top", "components": ["clock", "workspace", "taskbar", "storage", "tray", "notifications", "layout", "wallpaper", "polkit", "config"] },
     { "name": "bottom", "components": ["battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"], "frame": "overflow", "gap": 0 }
   ]
 }

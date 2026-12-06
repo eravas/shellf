@@ -21,7 +21,7 @@ Scope {
     readonly property alias network: networkModel
     readonly property alias bluetooth: bluetoothModel
     readonly property alias storage: storageModel
-    readonly property alias launcher: launcherModel
+    readonly property alias taskbar: taskbarModel
     readonly property alias layout: layoutModel
     readonly property alias compositor: compositorModel
     readonly property alias audio: audioModel
@@ -80,13 +80,8 @@ Scope {
         automount: root.cfg.storage.automount
         skipEnv: sessionEnvModel.skipEnv
     }
-    LauncherModel {
-        id: launcherModel
-        processMs: root.cfg.deadlines.processMs
-        terminal: root.cfg.apps.terminal
-        externalArgv: root.cfg.apps.launcher
-        skipEnv: sessionEnvModel.skipEnv
-        currentDesktop: sessionEnvModel.currentDesktop
+    TaskbarModel {
+        id: taskbarModel
     }
     Compositor {
         id: compositorModel

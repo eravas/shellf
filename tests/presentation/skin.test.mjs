@@ -73,7 +73,7 @@ test("shipped dark tokens are complete; a gap is reported", () => {
 });
 
 test("every bar component has skin rules", () => {
-  for (const n of ["clock", "launcher", "workspace", "layout", "volume", "microphone", "brightness", "battery", "network",
+  for (const n of ["clock", "taskbar", "workspace", "layout", "volume", "microphone", "brightness", "battery", "network",
     "bluetooth", "storage", "power", "tray", "config", "wallpaper"]) assert.ok(icons[n] && icons[n].rules, n);
 });
 
