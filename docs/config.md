@@ -93,11 +93,12 @@ Brightness buttons and scroll.
 
 ## `layout`
 
-Hyprland's window layout switcher (e.g. dwindle, scrolling).
+Window layout switcher (Hyprland per-workspace and MangoWC active layout).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `layout.cycle` | `["dwindle","scrolling"]` | a list of Hyprland window layout names | The window layouts the button switches between, in order. |
+| `layout.cycle` | `["dwindle","scrolling"]` | a list of Hyprland window layout names | The Hyprland window layouts the button switches between on the active workspace, in order. |
+| `layout.mangoCycle` | `["tile","scroller"]` | a list of MangoWC layout names | The MangoWC layouts the button switches between, in order (e.g. tile, scroller). |
 
 ## `power`
 

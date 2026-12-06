@@ -4,6 +4,7 @@ no input devices (so its seat has no pointer and `seat … cursor press` reaches
 
   vpointer.py <width> <height>      (reads commands on stdin; WAYLAND_DISPLAY from the env)
     click <x> <y> [left|right|middle]   move there (absolute, in layout pixels) and click
+    move <x> <y>                        move pointer there (absolute, in layout pixels)
     drag <x1> <y1> <x2> <y2> [steps]   press at 1, move to 2 in steps (default 10), release
     wheel <x> <y> <notches>            move there, then scroll: notches > 0 up (away), < 0 down
     quit
@@ -117,6 +118,12 @@ for line in sys.stdin:
         roundtrip()
         time.sleep(0.05)
         send(pointer, 2, struct.pack("<III", ms(), button, 0))     # released
+        send(pointer, 4)
+        roundtrip()
+        print("ok", flush=True)
+    elif words[0] == "move":
+        x, y = int(words[1]), int(words[2])
+        send(pointer, 1, struct.pack("<IIIII", ms(), x, y, W, H))
         send(pointer, 4)
         roundtrip()
         print("ok", flush=True)

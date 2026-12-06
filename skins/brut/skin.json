@@ -2,7 +2,7 @@
   "name": "brut",
   "version": 1,
   "provides": ["bar", "lock", "polkit", "storageUnlock", "notificationPopups"],
-  "requires": { "qmlModules": ["QtQuick", "QtQuick.Shapes", "Quickshell", "Quickshell.Io"] },
+  "requires": { "qmlModules": ["QtQuick", "QtQuick.Shapes", "Quickshell", "Quickshell.Io", "Quickshell.Wayland"] },
   "fallback": "plain",
   "qml": ".",
   "files": {

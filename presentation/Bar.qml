@@ -39,10 +39,27 @@ PanelWindow {
     implicitWidth: inBarSkin ? wideWidth : thickness
     exclusiveZone: thickness
     readonly property bool maskOpen: inBarSkin && exp.phase !== "idle" && exp.phase !== "closing"
+    property var peekWidths: ({})
+    readonly property real peekThickness: {
+        let m = 0;
+        for (const k of Object.keys(peekWidths)) {
+            if (peekWidths[k] > m) m = peekWidths[k];
+        }
+        return m;
+    }
+    function setPeek(name, w) {
+        const cur = peekWidths[name] ?? 0;
+        if (cur === w) return;
+        const m = Object.assign({}, peekWidths);
+        if (w > 0) m[name] = w;
+        else delete m[name];
+        peekWidths = m;
+    }
+    readonly property real stripMaskWidth: Math.max(thickness, peekThickness)
     mask: Region {
-        x: bar.inBarSkin && !bar.maskOpen ? (bar.edge === "left" ? 0 : bar.width - bar.thickness) : 0
+        x: bar.inBarSkin && !bar.maskOpen ? (bar.edge === "left" ? 0 : bar.width - bar.stripMaskWidth) : 0
         y: 0
-        width: bar.inBarSkin && !bar.maskOpen ? bar.thickness : bar.width
+        width: bar.inBarSkin && !bar.maskOpen ? bar.stripMaskWidth : bar.width
         height: bar.height
     }
 
@@ -193,12 +210,13 @@ PanelWindow {
     function openPopover(name) {
         const c = byName[name];
         if (!c) return false;
+        const s = regionFor(name);
+        if (s && s.item && s.item.expandable === false) return false;
         popoverOpening();
         const prev = popoverContract;
         if (prev && prev !== c) {
             for (const d of (prev.actions ?? []).filter(a => a.role === "dismiss" && a.enabled)) prev.invoke(d.id, d.arg);
         }
-        const s = regionFor(name);
         const a = s && s.item && s.item.popoverAnchor ? s.item.popoverAnchor : null;
         const p = s ? (a ? s.item.mapToItem(null, a.x, a.y) : s.mapToItem(null, 0, 0)) : null;
         const stripX = edge === "right" ? width - thickness : 0;
@@ -280,7 +298,8 @@ PanelWindow {
             const s = regionFor(n);
             return { name: n, group: rectFor(n).group ?? "", x: s ? s.x : 0, y: s ? s.y : 0, width: s ? s.width : 0, height: s ? s.height : 0,
                 hidden: s ? !s.visible : true, opacity: s ? s.opacity : 1, mode: modeFor(n), view: s && s.source ? s.source.toString().split("/").slice(-1)[0] : "",
-                rectFrom: hasOwnRect(n) ? "skin" : "layout" };
+                rectFrom: hasOwnRect(n) ? "skin" : "layout",
+                peekWidth: s && s.item && typeof s.item.peekWidth === "number" ? s.item.peekWidth : 0 };
         });
     }
 
@@ -337,7 +356,7 @@ PanelWindow {
                 readonly property string name: modelData
                 readonly property var contract: bar.byName[name]
                 readonly property var rect: bar.rectFor(name)
-                z: name === exp.name ? 3 : 0
+                z: name === exp.name ? 3 : (item && item.peeking === true ? 2 : 0)
                 enabled: exp.name === ""
                 x: bar.edgeX(rect)
                 y: rect.y

@@ -17,8 +17,8 @@ export const DEFAULTS = {
   battery: { warnPercent: 20, criticalPercent: 10 },
   volume: { step: 5 },
   brightness: { step: 5 },
-  // Hyprland layouts the layout button switches between, in order.
-  layout: { cycle: ["dwindle", "scrolling"] },
+  // Layouts the layout button switches between, in order (Hyprland and MangoWC).
+  layout: { cycle: ["dwindle", "scrolling"], mangoCycle: ["tile", "scroller"] },
   // How long a logout/reboot/poweroff confirm waits.
   power: { confirmMs: 10000 },
   // Actions on system services are logged, not done: session (power), power profile, Wi-Fi,

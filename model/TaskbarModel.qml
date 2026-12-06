@@ -8,6 +8,7 @@ import Quickshell.Wayland
 // Event-driven: zero timers, zero polling.
 Scope {
     id: root
+    property string compositorKind: ""
 
     readonly property var live: Array.from(ToplevelManager.toplevels.values)
     readonly property var _ids: ({ n: 1, map: new Map() })
@@ -52,6 +53,12 @@ Scope {
             screens: Array.from(k.toplevel.screens ?? []).map(s => s.name),
         })),
     })
+
+    function captureSourceFor(key) {
+        if (compositorKind !== "hyprland") return null;
+        const k = keyed.find(x => x.key === key);
+        return k ? k.toplevel : null;
+    }
 
     function act(key, id) {
         const k = keyed.find(x => x.key === key);

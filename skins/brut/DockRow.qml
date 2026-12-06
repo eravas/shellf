@@ -22,15 +22,74 @@ Item {
     // form, starting at the row (expandFrom); the level rows' expanded form is their control
     // (LevelControl in Popover.qml), the others' their details.
     property bool expanded: false
-    readonly property bool expandedOverlay: true
-    readonly property var expandFrom: ({ x: root.pad, y: bg.y, width: root.width - root.pad - root.pad, height: bg.height })
     readonly property string name: contract.name
+    readonly property bool isLevel: name === "volume" || name === "microphone" || name === "brightness"
+    readonly property bool expandable: !isLevel
+    readonly property bool expandedOverlay: !isLevel
+    readonly property var host: root.bar ?? root.barWindow
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state
     readonly property bool hidden: st === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0)
     readonly property real preferredLength: Tokens.ok ? Tokens.pick(Tokens.t.space.row.height, compact) : 0
     implicitHeight: preferredLength
     visible: !hidden
+
+    property bool peekActive: false
+    property real peekProgress: 0
+    readonly property bool peeking: isLevel && compact && (peekActive || peekProgress > 0)
+    readonly property real expandedBarW: Tokens.ok ? Tokens.t.bar.expanded : root.width
+    readonly property real peekWidth: peeking ? root.width + (expandedBarW - root.width) * peekProgress : 0
+    readonly property bool rowCompact: root.compact && !root.peeking
+
+    onPeekWidthChanged: if (host && host.setPeek) host.setPeek(root.name, peekWidth)
+    onCompactChanged: if (!compact) endPeek(true)
+    onVisibleChanged: if (!visible) endPeek(true)
+    Component.onDestruction: if (host && host.setPeek) host.setPeek(root.name, 0)
+
+    function startPeek() {
+        if (!isLevel || !compact) return;
+        peekActive = true;
+        peekHold.restart();
+        peekAnim.go(1);
+    }
+    function endPeek(instant) {
+        peekHold.stop();
+        peekActive = false;
+        if (instant) {
+            peekAnim.stop();
+            peekProgress = 0;
+        } else {
+            peekAnim.go(0);
+        }
+    }
+
+    Timer {
+        id: peekHold
+        interval: Tokens.ok ? Tokens.t.motion.peek.holdMs : 0
+        onTriggered: root.endPeek(false)
+    }
+    NumberAnimation {
+        id: peekAnim
+        target: root
+        property: "peekProgress"
+        function go(targetVal) {
+            stop();
+            const pk = Tokens.ok ? Tokens.t.motion.peek : null;
+            const motion = root.host && root.host.barState ? root.host.barState.motion : "full";
+            if (!pk || motion === "none" || pk.ms <= 0) {
+                root.peekProgress = targetVal;
+                return;
+            }
+            duration = pk.ms;
+            from = root.peekProgress;
+            to = targetVal;
+            if (Array.isArray(pk.curve)) {
+                easing.type = Easing.BezierSpline;   // token-lint: allow (BezierSpline wrapper for token curve)
+                easing.bezierCurve = pk.curve.concat([1, 1]);
+            }
+            start();
+        }
+    }
 
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property var sp: Tokens.ok ? Tokens.t.space.row : null
@@ -72,19 +131,28 @@ Item {
         : look === "on" && contract.level !== "normal" ? contract.level : ""
     readonly property color ink: !c ? "transparent" : look === "off" ? c.dockOffInk : look === "unavailable" ? c.rowUnavailableInk : c.dockInk
 
-    Press { host: root.bar ?? root.barWindow; contract: root.contract }
+    readonly property var expandFrom: ({ x: root.pad, y: bg.y, width: root.width - root.pad - root.pad, height: bg.height })
+    Press { visible: !root.isLevel; enabled: !root.isLevel && root.host !== null; host: root.host; contract: root.contract }
     Rectangle {
         id: bg
-        // The top divider's height is left to the dock frame, which draws the divider there.
-        anchors { fill: parent; leftMargin: root.inset; rightMargin: root.inset; topMargin: Tokens.ok ? Tokens.t.border.divider : 0 }
+        readonly property real topGap: Tokens.ok ? Tokens.t.border.divider : 0
+        readonly property real baseW: Math.max(0, root.width - root.inset - root.inset)
+        readonly property real targetW: Math.max(baseW, root.expandedBarW - root.inset - root.inset)
+        readonly property real curW: root.peeking ? baseW + (targetW - baseW) * root.peekProgress : baseW
+        x: root.edge === "right" ? root.width - root.inset - curW : root.inset
+        y: topGap
+        width: curW
+        height: Math.max(0, root.height - topGap)
+        border.width: root.peeking && Tokens.ok ? Tokens.t.border.plate : 0
+        border.color: root.peeking && root.c ? root.c.plateBorder : "transparent"
         radius: Tokens.ok ? Tokens.t.radius.small : 0
         clip: true
         color: !root.c ? "transparent" : root.look === "error" ? root.c.rowError : root.look === "unavailable" ? root.c.rowUnavailable
             : root.look === "muted" ? root.c.rowMuted : root.look === "off" ? root.c.dockOff
             : root.contract.level === "critical" ? root.c.rowCritical : root.contract.level === "warning" ? root.c.rowWarning : root.c.dockRow
 
-        Rectangle {   // the level fill, 96 px only
-            visible: !root.compact && root.look === "on" && root.level >= 0
+        Rectangle {   // the level fill, non-compact (or peeking) only
+            visible: !root.rowCompact && root.look === "on" && root.level >= 0
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
             width: parent.width * Math.max(0, Math.min(root.level, 100)) / 100   // token-lint: allow (percent scale)
             color: root.c ? root.c.levelFill : "transparent"
@@ -95,13 +163,13 @@ Item {
         Item {   // the level edge
             visible: root.tagLook !== "" || root.look === "muted"
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
+            width: Tokens.ok ? Tokens.pick(Tokens.t.edge, root.rowCompact) : 0
             RoundTile {
                 visible: root.look !== "muted"
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                 pattern: root.tagLook === "muted" ? "" : root.tagLook
                 radius: "small"
-                compact: root.compact
+                compact: root.rowCompact
             }
             Rectangle {   // muted: a plain edge, its left corners the row's
                 visible: root.look === "muted"
@@ -122,8 +190,8 @@ Item {
             name: root.icon
             fill: root.name === "battery" ? "batteryFill" : ""
             ink: root.ink
-            x: root.compact ? (parent.width - width) / 2 : (root.sp ? Tokens.pick(root.sp.padLeft, root.compact) : 0)   // token-lint: allow (centred)
-            y: root.compact ? (parent.height - height - val.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
+            x: root.rowCompact ? (parent.width - width) / 2 : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
+            y: root.rowCompact ? (parent.height - height - val.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
         }
         Rectangle {   // the value, in a tag when it carries a level or state
             id: val
@@ -132,8 +200,8 @@ Item {
             readonly property real py: tagged && root.sp ? root.sp.tagPadY : 0
             width: (root.dots ? dotRow.implicitWidth : txt.implicitWidth) + px + px
             height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
-            x: root.compact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? Tokens.pick(root.sp.padRight, root.compact) : 0)   // token-lint: allow (centred)
-            y: root.compact ? ic.y + ic.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
+            x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? Tokens.pick(root.sp.padRight, root.rowCompact) : 0)   // token-lint: allow (centred)
+            y: root.rowCompact ? ic.y + ic.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
             radius: Tokens.ok ? Tokens.t.radius.small : 0
             color: !root.c || !tagged ? (root.c ? root.c.transparent : "transparent")
                 : root.tagLook === "notice" ? root.c.notice : root.tagLook === "warning" ? root.c.warning
@@ -162,12 +230,45 @@ Item {
                 anchors.centerIn: parent
                 readonly property bool word: root.look !== "on"
                 role: word ? "mono" : "ui"
-                size: word ? "rowState" : root.compact ? "rowValueCompact" : "rowValue"
+                size: word ? "rowState" : root.rowCompact ? "rowValueCompact" : "rowValue"
                 spacing: word ? "" : "rowValue"
                 color: !root.c ? "transparent" : root.tagLook === "notice" ? root.c.noticeInk : root.tagLook === "warning" ? root.c.warningInk
                     : root.tagLook === "critical" ? root.c.criticalInk : root.tagLook === "error" ? root.c.errorTagInk
                     : root.tagLook === "muted" ? root.c.mutedTagInk : root.ink
                 text: root.value
+            }
+        }
+        MouseArea {
+            id: levelMouse
+            anchors.fill: parent
+            visible: root.isLevel
+            enabled: root.isLevel && root.host !== null
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: root.name === "brightness" ? Qt.ArrowCursor : Qt.PointingHandCursor
+            property real notches: 0
+            onContainsMouseChanged: if (!containsMouse && root.peekActive) root.endPeek(false)
+            onClicked: (m) => {
+                if (root.name === "brightness") return;
+                const actions = root.contract.actions ?? [];
+                if (m.button === Qt.LeftButton) {
+                    const a = actions.find(x => x.role === "primary" && x.enabled);
+                    if (a) root.contract.invoke(a.id, a.arg);
+                } else if (m.button === Qt.RightButton) {
+                    const a = actions.find(x => x.id === "openMixer" && x.enabled);
+                    if (a) root.contract.invoke(a.id, a.arg);
+                }
+            }
+            onWheel: (w) => {
+                w.accepted = true;
+                if (root.compact) root.startPeek();
+                notches += w.angleDelta.y;
+                while (Math.abs(notches) >= 120) {   // token-lint: allow (Qt wheel notch units)
+                    const dir = notches > 0 ? "up" : "down";
+                    notches -= Math.sign(notches) * 120;   // token-lint: allow (Qt wheel notch units)
+                    const a = (root.contract.actions ?? []).find(x => x.role === dir && x.enabled);
+                    if (a) root.contract.invoke(a.id, a.arg);
+                }
             }
         }
     }

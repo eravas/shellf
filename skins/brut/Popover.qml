@@ -26,7 +26,6 @@ PopoverBehavior {
 
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.panel : null
-    readonly property var levels: ["volume", "microphone", "brightness"]
     function pal(c) {
         if (!tk) return null;
         const kind = c ? (tk.panelKind[c.name] ?? "default") : "default";
@@ -47,10 +46,9 @@ PopoverBehavior {
     rowSpacing: sp ? sp.rowSpacing : 0
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
-    // Tray: its actions need an item (activate, menu, …): the icons in the body are the controls.
+    // Tray/Taskbar: their actions need an item, and the grid/cards in the body are the controls.
     // External swaync host: blank panel surface only; swaync draws its own controls on top.
-    omit: (a, c) => pop.isBlankHost(c) || (!!c && ((pop.levels.includes(c.name) && ["toggleMute", "step", "set"].includes(a.id)) || c.name === "tray"))
-    bodyFirst: (c) => !!c && pop.levels.includes(c.name)
+    omit: (a, c) => pop.isBlankHost(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
 
     frame: Component {
         Rectangle {
@@ -69,7 +67,7 @@ PopoverBehavior {
             property var ctx: null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool none: !c || pop.levels.includes(c.name) || pop.isBlankHost(c)
+            readonly property bool none: !c || pop.isBlankHost(c)
             width: ctx ? ctx.width : 0
             height: none ? 0 : Math.max(title.implicitHeight, codes.implicitHeight)
             visible: !none
@@ -112,9 +110,6 @@ PopoverBehavior {
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
             readonly property bool blankHost: pop.isBlankHost(c)
-            readonly property bool isLevel: pop.levels.includes(body.n)
-            // PopoverCore focuses this when the look asks (bodyFirst): the level slider.
-            readonly property var focusTarget: controlLd.item ? controlLd.item.slider : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
@@ -122,24 +117,6 @@ PopoverBehavior {
                 visible: body.blankHost
                 width: body.w
                 height: pop.sp ? Math.max(0, pop.sp.externalHeight - pop.padding * 2) : 0   // token-lint: allow (two sides of padding)
-            }
-            Loader {
-                id: controlLd
-                active: body.isLevel
-                visible: active
-                width: body.w
-                sourceComponent: LevelControl {
-                    width: body.w
-                    contract: body.c
-                    colors: body.p
-                }
-            }
-            BText {   // the device list's header (changes.md §7: 10 px mono)
-                visible: body.isLevel && body.c !== null && (body.c.actions ?? []).some(a => a.id === "setDevice")
-                topPadding: pop.sp ? pop.sp.rowSpacing : 0
-                role: "mono"; size: "code"
-                color: body.p ? body.p.sub : "transparent"
-                text: pop.tk ? (pop.tk.codes.sections[body.n] ?? "") : ""
             }
             Loader {
                 active: body.n === "tray" && body.c !== null && body.c.state === "ok"
@@ -157,6 +134,18 @@ PopoverBehavior {
                 }
             }
             Loader {
+                active: body.n === "taskbar" && body.c !== null && body.c.state === "ok"
+                visible: active
+                width: body.w
+                sourceComponent: TaskbarPanel {
+                    width: body.w
+                    contract: body.c
+                    host: pop.host
+                    colors: body.p
+                    items: body.d.items ?? []
+                }
+            }
+            Loader {
                 active: body.n === "clock"
                 visible: active
                 width: body.w
@@ -166,16 +155,8 @@ PopoverBehavior {
                     colors: body.p
                 }
             }
-            BText {
-                visible: body.isLevel && !!(body.d.error || body.d.lastError)
-                width: body.w
-                wrapMode: Text.Wrap
-                role: "ui"; size: "panelSub"; weight: "medium"
-                color: pop.tk ? pop.tk.color.critical : "transparent"
-                text: body.d.error || body.d.lastError || ""
-            }
             Repeater {   // detail lines: battery, network, Bluetooth, notifications, the rest
-                model: body.blankHost || body.n === "clock" || body.isLevel ? [] : PL.linesFor(body.c)
+                model: body.blankHost || body.n === "clock" ? [] : PL.linesFor(body.c)
                 Row {
                     id: line
                     required property var modelData

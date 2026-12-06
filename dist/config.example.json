@@ -90,11 +90,14 @@
     "step": 5
   },
 
-  // Hyprland's window layout switcher (e.g. dwindle, scrolling).
+  // Window layout switcher (Hyprland per-workspace and MangoWC active layout).
   "layout": {
-    // The window layouts the button switches between, in order. Allowed: a list of Hyprland
-    // window layout names.
-    "cycle": ["dwindle","scrolling"]
+    // The Hyprland window layouts the button switches between on the active workspace, in
+    // order. Allowed: a list of Hyprland window layout names.
+    "cycle": ["dwindle","scrolling"],
+    // The MangoWC layouts the button switches between, in order (e.g. tile, scroller).
+    // Allowed: a list of MangoWC layout names.
+    "mangoCycle": ["tile","scroller"]
   },
 
   // The power menu (logout, reboot, power off).

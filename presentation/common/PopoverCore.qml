@@ -183,8 +183,20 @@ Item {
         Keys.onPressed: (e) => {
             if (!core.suppressIdle) idle.restart();
             if (e.key === Qt.Key_Escape) { core.host.closePopover(); e.accepted = true; }
-            else if (e.key === Qt.Key_Up) { if (!core.roleAction("up")) core.moveButtonFocus(-1); e.accepted = true; }
-            else if (e.key === Qt.Key_Down) { if (!core.roleAction("down")) core.moveButtonFocus(1); e.accepted = true; }
+            else if (e.key === Qt.Key_Up) {
+                if (!core.roleAction("up")) {
+                    if (buttons.count > 0) core.moveButtonFocus(-1);
+                    else flick.contentY = Math.max(0, flick.contentY - 60);
+                }
+                e.accepted = true;
+            }
+            else if (e.key === Qt.Key_Down) {
+                if (!core.roleAction("down")) {
+                    if (buttons.count > 0) core.moveButtonFocus(1);
+                    else flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), flick.contentY + 60);
+                }
+                e.accepted = true;
+            }
         }
 
         Flickable {

@@ -82,6 +82,7 @@ Scope {
     }
     TaskbarModel {
         id: taskbarModel
+        compositorKind: compositorModel.kind
     }
     Compositor {
         id: compositorModel

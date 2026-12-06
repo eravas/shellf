@@ -41,8 +41,10 @@ export const SCHEMA = {
   "appearance.motion": (v) => ["full", "reduced", "none"].includes(v) ? null : 'must be "full", "reduced" or "none"',
   "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"dark\")",
   "apps.terminal": argv,
-  "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => typeof s === "string" && /^[a-z]+$/.test(s))
-    ? null : "must be a list of layout names (lowercase letters)",
+  "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => typeof s === "string" && /^[a-z][a-z_]*$/.test(s))
+    ? null : "must be a list of layout names (lowercase letters and underscores)",
+  "layout.mangoCycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => typeof s === "string" && /^[a-z][a-z_]*$/.test(s))
+    ? null : "must be a list of MangoWC layout names (lowercase letters and underscores)",
   "notifications.enabled": bool,
   "notifications.external": oneOf("none", "swaync"),
   "notifications.dnd": bool,

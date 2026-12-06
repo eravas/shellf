@@ -401,14 +401,10 @@ should close after it; `hidden` means no button (only its role runs it: network 
 read once with a FileView (Inspiron: 90), null if the driver has none. Firmware config,
 read-only here.
 
-### Layout (Stage 3b, Hyprland only)
-Read: `hyprctl -j getoption general:layout` (bounded) at start, after a set, and on the
-`configreloaded` event (a reload restores the configured layout). Set: `hyprctl eval
-'hl.config({ general = { layout = "<name>" } })'`, as Illuminated did on this machine;
-checked by reading back ("layout is still X" otherwise). Names come from `layout.cycle`
-(default `["dwindle", "scrolling"]`), validated as lowercase letters, so they can't break
-out of the Lua string. A click goes to the next. Other compositors: `unavailable`.
-*Unverified:* the `eval` on 0.57.2 (Tier B).
+### Layout (Stage 3b + Hyprland per-workspace & MangoWC)
+- **Hyprland:** Read `hyprctl -j activeworkspace` (`tiledLayout`, falling back to `hyprctl -j getoption general:layout` if absent) at start, after a set, and on `configreloaded`/workspace/monitor focus events. Set per-workspace via `hyprctl eval 'local w = hl.get_active_special_workspace() or hl.get_active_workspace(); ... hl.workspace_rule({ workspace = sel, layout = "<name>" })'` in Lua mode (or `hyprctl keyword workspace <sel>, layout:<name>` in legacy mode), checked by reading back. Names come from `layout.cycle` (default `["dwindle", "scrolling"]`), validated as lowercase letters and underscores.
+- **MangoWC:** Detected when `kind === "ext-workspace"` and `MANGO_INSTANCE_SIGNATURE` is set. Reads layout symbols from `mmsg get layouts` and current layout from `mmsg get all-monitors`, follows live changes via `Monitor` on `mmsg watch all-monitors`, and sets via `mmsg dispatch setlayout,<name>` using `layout.mangoCycle` (default `["tile", "scroller"]`).
+- **Other compositors:** `unavailable` ("layout switching requires Hyprland or MangoWC"). A left-click cycles to the next layout (`primary`); right-click expands the panel.
 
 ### Storage (Stage 7; UDisks2)
 - **Back end:** UDisks2, wrapped, not reimplemented; our own mount policy (udiskie was
@@ -1342,7 +1338,7 @@ activate(output, slot) → "" | error       // Compositor.activate routes to the
   | `model/compositor/Compositor.qml` | detection: `HYPRLAND_INSTANCE_SIGNATURE`, a `j/version` probe on Hyprland's socket, `Quickshell.WindowManager.windowsets` | selects `hyprland` | selects `ext-workspace` | selects `none` (forced, or nothing found) |
   | `model/compositor/HyprlandAdapter.qml` | `Quickshell.Hyprland`: workspaces, focused monitor; `Hyprland.dispatch` (`hl.dsp.focus`, or `workspace N` on hyprlang) to switch | loaded | never loaded | never loaded |
   | `model/compositor/ExtWorkspaceAdapter.qml` | `Quickshell.WindowManager`: windowsets, `activate()` | never loaded | loaded | never loaded |
-  | `model/LayoutModel.qml` | `Quickshell.Hyprland` (configreloaded event), `hyprctl -j getoption`, `hyprctl eval` | layout read and set | `unavailable` ("Hyprland-only for now") | `unavailable` |
+  | `model/LayoutModel.qml` | `Quickshell.Hyprland` events, `hyprctl -j activeworkspace` / `hl.workspace_rule`, `mmsg` (`get`/`watch`/`dispatch setlayout`) | per-workspace layout read and set | MangoWC (`MANGO_INSTANCE_SIGNATURE`): active layout read, watch, set; Sway: `unavailable` | `unavailable` |
   | `model/LockModel.qml` | `hyprctl devices -j` for Caps Lock | read from the compositor | not run: the view infers Caps Lock from typed letters | not run: inferred |
   | `model/compositor/FixtureAdapter.qml` | tests only (`SHELLF_WORKSPACE_FIXTURE`) | — | — | — |
 
@@ -1652,6 +1648,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Qt Quick Shapes (Stage 10e) | **verified** (`QtQuick/Shapes/plugins.qmltypes`: `preferredRendererType`, `CurveRenderer`; `QtQuick/PathSvg 6.0`) | brut's icons: SVG path data from tokens in a `ShapePath`, stroked in a token colour, scaled from a 16-unit box. The curve renderer antialiases without multisampling; no shader of the skin's. |
 | `Rectangle` per-corner radii (Stage 10e) | **verified** (`topLeftRadius` … `bottomRightRadius` in `QtQuick/plugins.qmltypes`) | A cargo strip follows only its plate's top corners. |
 | `Image.Tile` (Stage 10e) | **verified** (the `FillMode` enum's `Tile`), **observed** headless | brut's patterns (scripts/gen-patterns.mjs, a few px each) tile seamlessly at 1×; not checked at a fractional scale. |
+| `ScreencopyView` toplevel capture (0.3.2) | **verified** (`quickshell-wayland-screencopy.qmltypes`, `strings /usr/bin/qs` & `/usr/bin/mango`) | Quickshell 0.3.2 supports `ext_output_image_capture_source_manager_v1` (screens) and `hyprland_toplevel_export_manager_v1` (toplevels on Hyprland), not `ext_foreign_toplevel_image_capture_source_manager_v1` (which MangoWC 0.19.9 advertises). `TaskbarModel.captureSourceFor()` passes `Toplevel` on Hyprland and `null` elsewhere so `TaskbarPanel` falls back cleanly to app icon / monogram. |
+| Hyprland 0.57.2 per-workspace `tiledLayout` & `hl.workspace_rule` | **verified** (`/usr/share/hypr/stubs/hl.meta.lua`, `strings /usr/bin/Hyprland`) | `HL.Workspace` exposes `tiled_layout` / `addressable_name`, `activeworkspace` JSON prints `"tiledLayout"`, and `HL.WorkspaceRuleSpec` accepts `workspace`, `layout`, `default_name`. |
+| MangoWC 0.19.9 `mmsg` IPC | **verified** (run live against running MangoWC `0.19.9.r6.g7941520-1`) | `mmsg get layouts` returns `{"layouts":[{"symbol":"T","name":"tile"},...]}`; `mmsg get all-monitors` and `mmsg watch all-monitors` return `{"monitors":[{"name":...,"active":true,"layout_symbol":"T",...}]}`; `mmsg dispatch setlayout,<name>` switches active layout; `toggleview`/`toggletag`/`comboview` handle multi-tag viewing. |
 
 ## Risks
 1. **The Qt ABI mismatch is live.** Quickshell 0.3.2 warns on every start: "built against Qt

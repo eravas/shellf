@@ -153,5 +153,10 @@ test("popoverLines formats component detail rows cleanly", async () => {
   assert.deepEqual(linesFor({ name: "layout", state: "ok", label: "dwindle", detail: { layout: "dwindle" } }),
     [["ACTIVE", "dwindle"]]);
   assert.deepEqual(linesFor({ name: "battery", state: "discharging", label: "80%", detail: { upowerState: "Discharging", percent: 80, onAC: false, timeText: "2h", chargeLimit: 90, profile: "balanced" } }),
-    [["STATE", "Discharging"], ["LEVEL", "80%"], ["TO EMPTY", "2h"], ["LIMIT", "90%"], ["PROFILE", "balanced"]]);
+    [["STATE", "Discharging"], ["LEVEL", "80%"], ["TO EMPTY", "2h"], ["LIMIT", "90%"]]);
+  assert.deepEqual(linesFor({ name: "battery", state: "discharging", label: "80%", detail: { upowerState: "Discharging", percent: 80, profile: "balanced", profileError: "ppd failed" } }),
+    [["STATE", "Discharging"], ["LEVEL", "80%"], ["PROFILE", "ppd failed"]]);
+  assert.deepEqual(linesFor({ name: "taskbar", state: "empty", label: "0", detail: { items: [] } }),
+    [["", "no open windows"]]);
+  assert.deepEqual(linesFor({ name: "taskbar", state: "ok", label: "2", detail: { items: [{}, {}] } }), []);
 });

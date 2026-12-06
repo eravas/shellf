@@ -11,7 +11,6 @@ export function linesFor(c) {
     add("LEVEL", typeof d.percent === "number" ? `${d.percent}%` : "");
     add(d.onAC ? "TO FULL" : "TO EMPTY", d.timeText);
     add("LIMIT", typeof d.chargeLimit === "number" ? `${d.chargeLimit}%` : "");
-    add("PROFILE", d.profile);
     if (d.profileError) add("PROFILE", d.profileError);
   } else if (n === "network") {
     add("LINK", d.kind === "wifi" ? d.ssid : d.kind === "wired" ? d.interface : c.state);
@@ -43,6 +42,9 @@ export function linesFor(c) {
   } else if (n === "tray") {
     if (c.state !== "ok") add("STATE", c.label);
     else if ((d.items ?? []).some((i) => i.status === "needsAttention")) add("", "an item asks for attention");
+  } else if (n === "taskbar") {
+    if (c.state === "empty") add("", "no open windows");
+    else if (c.state !== "ok") add("STATE", c.label);
   } else if (n === "power") {
     if (d.pending) add("CONFIRM", `${d.pending}: cancel or confirm`);
     if (d.dryRun) add("", "dry run: nothing is done");

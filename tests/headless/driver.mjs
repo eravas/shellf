@@ -97,6 +97,7 @@ class Shell {
       SHELLF_NOTIFICATIONS: env.SHELLF_NOTIFICATIONS === "on" ? "on" : "off",
     });
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete childEnv[k];
+    if (!Object.prototype.hasOwnProperty.call(env, "MANGO_INSTANCE_SIGNATURE")) delete childEnv.MANGO_INSTANCE_SIGNATURE;
     this.started = Date.now();
     this.proc = spawn(QS, ["-p", repo], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
     this.logText = "";
@@ -781,12 +782,54 @@ async function stage3b() {
   r = await c.until((d) => d.microphone.state === "muted", 3000);
   check("microphone: mute (volume untouched)", r.ms !== null && r.d.volume.label === vol0 && r.d.volume.state === "ok");
   const l = c.dump().layout;
-  check("layout: Hyprland-only → unavailable under Sway, says so", l.state === "unavailable" && /Hyprland-only/.test(l.detail.error), l.detail.error);
+  check("layout: Hyprland/MangoWC-only → unavailable under Sway, says so", l.state === "unavailable" && /Hyprland or MangoWC/.test(l.detail.error), l.detail.error);
 
   check("3b: no power command reached the system", stubText(c, "power-calls.log") === "");
   const bad = c.badLogLines([/shellf (network|bluetooth): dry run/, /shellf: \w+ \w+: .*(does not take|no action|disabled)/]);
   check("3b: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   await c.quit();
+
+  // MangoWC layout switching via mmsg stub when MANGO_INSTANCE_SIGNATURE is set.
+  const mDir = join(OUT, "mango-stub");
+  mkdirSync(mDir, { recursive: true });
+  const mState = join(mDir, "layout.state");
+  const mCalls = join(mDir, "mmsg.log");
+  writeFileSync(mState, "T");
+  writeFileSync(mCalls, "");
+  writeFileSync(join(mDir, "mmsg"), `#!/bin/sh
+echo "$*" >> ${JSON.stringify(mCalls)}
+sym=$(cat ${JSON.stringify(mState)} 2>/dev/null || echo T)
+if [ "$1" = "get" ] && [ "$2" = "layouts" ]; then
+  echo '{"layouts":[{"symbol":"T","name":"tile"},{"symbol":"S","name":"scroller"}]}'
+elif [ "$1" = "get" ] && [ "$2" = "all-monitors" ]; then
+  echo '{"monitors":[{"name":"HEADLESS-1","active":true,"layout_symbol":"'"$sym"'"}]}'
+elif [ "$1" = "watch" ] && [ "$2" = "all-monitors" ]; then
+  echo '{"monitors":[{"name":"HEADLESS-1","active":true,"layout_symbol":"'"$sym"'"}]}'
+  sleep 1
+  echo '{"monitors":[{"name":"HEADLESS-1","active":true,"layout_symbol":"S"}]}'
+  sleep 30
+elif [ "$1" = "dispatch" ]; then
+  case "$2" in
+    setlayout,scroller) echo S > ${JSON.stringify(mState)} ;;
+    setlayout,tile) echo T > ${JSON.stringify(mState)} ;;
+  esac
+fi
+`, { mode: 0o755 });
+  const ml = new Shell("mango-layout", cfg, {
+    HYPRLAND_INSTANCE_SIGNATURE: undefined,
+    MANGO_INSTANCE_SIGNATURE: "stub-mango",
+    PATH: `${mDir}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
+  });
+  let mr = await ml.until((d) => d.layout.state === "ok" && d.layout.label === "tile", 8000);
+  check("layout (MangoWC): reads tile via mmsg and watches live switch to scroller",
+    mr.ms !== null && mr.d.layout.detail.backend === "mango" && (await ml.until((d) => d.layout.label === "scroller", 4000)).ms !== null,
+    JSON.stringify(mr.d?.layout));
+  const mAns = inv(ml, "layout", "setLayout", { layout: "tile" });
+  mr = await ml.until((d) => d.layout.detail?.last?.layout === "tile", 3000);
+  check("layout (MangoWC): setLayout is dry run (recorded, mmsg dispatch not called)",
+    mAns === "ok" && mr.ms !== null && mr.d.layout.detail.last.dryRun === true && !/dispatch/.test(readFileSync(mCalls, "utf8")),
+    JSON.stringify(mr.d?.layout.detail));
+  await ml.quit();
 }
 
 
@@ -906,6 +949,7 @@ function virtualPointer() {
     await waitFor(() => (p.out.match(/^ok$/gm) ?? []).length > n, ms);
     await sleep(250);
   };
+  p.move = (x, y) => cmd(`move ${x} ${y}`);
   p.drag = (x1, y1, x2, y2, steps = 10) => cmd(`drag ${x1} ${y1} ${x2} ${y2} ${steps}`);
   p.wheel = (x, y, notches) => cmd(`wheel ${x} ${y} ${notches}`);
   return p;
@@ -1460,7 +1504,7 @@ async function notificationsSaved() {
 async function taskbar() {
   const s = new Shell("taskbar", { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
     { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  let winA = null, winB = null, vp = null;
+  let winA = null, winB = null, extraWins = [], vp = null;
   const spawnWin = (name, title, color) => {
     const dir = join(OUT, `taskbar-${name}`);
     mkdirSync(dir, { recursive: true });
@@ -1496,12 +1540,50 @@ async function taskbar() {
     check("taskbar: click on bar item activates inactive window", r.ms !== null, JSON.stringify(r.d?.taskbar.detail.items));
     check("taskbar: unknown key is refused", inv(s, "taskbar", "activate", { key: "nope#1" }) === "refused");
 
+    // Click the 07 // WIN strip to open expanded panel, then click an inactive window card to activate & close.
+    const rExp = regionsOf(s.dump()).find((x) => x.name === "taskbar");
+    if (rExp) await vp.click(Math.round(rExp.x + rExp.width / 2), Math.round(rExp.y + 9));
+    r = await s.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
+    const piExp = r.d ? popInfo(r.d) : {};
+    check("taskbar: clicking strip expands in-bar panel", r.ms !== null && piExp.mode === "inBar" && piExp.body?.height > 100, JSON.stringify(piExp));
+    const curForCard = s.dump().taskbar.detail.items ?? [];
+    const inactiveCardIdx = curForCard.findIndex((i) => !i.activated);
+    if (inactiveCardIdx >= 0 && piExp.body) {
+      const cardY = Math.round(piExp.body.y + inactiveCardIdx * (108 + 26 + 2 + 6) + 50);
+      await vp.click(Math.round(piExp.body.x + piExp.body.width / 2), cardY);
+    }
+    r = inactiveCardIdx >= 0
+      ? await s.until((d) => popInfo(d).phase === undefined && d.taskbar.detail.items.find((i) => i.key === curForCard[inactiveCardIdx].key)?.activated === true, 4000)
+      : { ms: null };
+    check("taskbar: clicking window card in expanded panel activates and closes", r.ms !== null, JSON.stringify(popInfo(r.d ?? {})));
+
+    // Scrollable expanded list when many windows overflow the panel height.
+    for (const [nm, col] of [["gamma", "#339966"], ["delta", "#663399"], ["eps", "#996633"], ["zeta", "#336666"]]) {
+      extraWins.push(spawnWin(nm, `Win-${nm}`, col));
+    }
+    r = await s.until((d) => (d.taskbar.detail.items ?? []).length >= 6, 10000);
+    ipc(s, "popover", "taskbar", "HEADLESS-1");
+    r = await s.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).contentHeight > popInfo(d).viewHeight, 4000);
+    const piScroll0 = r.d ? popInfo(r.d) : {};
+    if (piScroll0.body) await vp.wheel(Math.round(piScroll0.body.x + piScroll0.body.width / 2), Math.round(piScroll0.body.y + 40), -1);
+    const rSc = await s.until((d) => popInfo(d).scrollY > 0, 3000);
+    check("taskbar: expanded panel scrolls when windows exceed output height",
+      r.ms !== null && piScroll0.scrollY === 0 && rSc.ms !== null && popInfo(rSc.d).scrollY > 0,
+      JSON.stringify({ before: piScroll0, after: rSc.d ? popInfo(rSc.d) : null }));
+    ipc(s, "popover", "taskbar", "HEADLESS-1");
+    await s.until((d) => popInfo(d).phase === undefined, 3000);
+    for (const w of extraWins) { try { w?.kill(); } catch { /* gone */ } }
+    extraWins = [];
+    await s.until((d) => (d.taskbar.detail.items ?? []).length === 2, 5000);
+    await sleep(300);
+
     const curItems = s.dump().taskbar.detail.items ?? [];
+    const rAfterExtra = regionsOf(s.dump()).find((x) => x.name === "taskbar");
     const alpha = curItems.find((i) => i.title === "WinAlpha");
     const beta = curItems.find((i) => i.title === "WinBeta");
     const bIdx = beta ? curItems.indexOf(beta) : -1;
-    if (beta && r1 && bIdx >= 0) {
-      await vp.click(Math.round(r1.x + (bIdx % 2 === 0 ? 28 : 68)), Math.round(r1.y + 39), "middle");
+    if (beta && rAfterExtra && bIdx >= 0) {
+      await vp.click(Math.round(rAfterExtra.x + (bIdx % 2 === 0 ? 28 : 68)), Math.round(rAfterExtra.y + 39), "middle");
     }
     r = beta && alpha ? await s.until((d) => !d.taskbar.detail.items.some((i) => i.title === "WinBeta"), 4000) : { ms: null };
     const afterClose = r.d?.taskbar.detail.items ?? [];
@@ -1521,6 +1603,7 @@ async function taskbar() {
     check("taskbar: no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
   } finally {
     vp?.kill();
+    for (const w of extraWins) { try { w?.kill(); } catch { /* gone */ } }
     try { winA?.kill(); } catch { /* gone */ }
     try { winB?.kill(); } catch { /* gone */ }
     if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
@@ -2684,9 +2767,9 @@ async function motionPolicy() {
     // Every transition once on the shipped presentations.
     sh("swaymsg", ["workspace", "2"]); await sleep(500); sh("swaymsg", ["workspace", "1"]); await sleep(500);
     ipc(s, "bar", "toggle"); await sleep(500); ipc(s, "bar", "toggle"); await sleep(500);
-    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(600);
-    if (name === "brut") check("motion: brut's volume opened in the bar (expanded, then closed below)", popInfo(s.dump()).mode === "inBar" && popInfo(s.dump()).phase === "open");
-    ipc(s, "popover", "volume", "HEADLESS-1"); await sleep(400);
+    ipc(s, "popover", "battery", "HEADLESS-1"); await sleep(600);
+    if (name === "brut") check("motion: brut's battery opened in the bar (expanded, then closed below)", popInfo(s.dump()).mode === "inBar" && popInfo(s.dump()).phase === "open");
+    ipc(s, "popover", "battery", "HEADLESS-1"); await sleep(400);
     ipc(s, "lock");
     await s.until((d) => d.lock.state === "locked", 4000);
     await sleep(400);
@@ -3029,7 +3112,7 @@ async function maskClickThrough() {
       await s.until((d) => d.bar.compact === true && d.bar.thickness === 56, 3000);
       await sleep(300);
       await clickThrough(edge === "left" ? 64 : 1280 - 64, "56px compact");
-      ipc(s, "popover", "volume", "HEADLESS-1");
+      ipc(s, "popover", "battery", "HEADLESS-1");
       await s.until((d) => popInfo(d).phase === "open", 3000);
       const pOpen = rec.presses();
       await vp.click(800, 400);
@@ -3062,10 +3145,10 @@ async function compositorNone() {
   const others = ["clock", "volume", "brightness", "taskbar", "power", "notifications", "config"].filter((k) => !["ok", "closed", "empty", "disabled", "off", "dnd", "idle"].includes(d?.[k]?.state));
   check("compositor none: every other component works", d && others.length === 0, others.map((k) => `${k} ${d[k].state}`).join(", "));
   check("compositor none: layout (Hyprland-only) says unavailable", d?.layout?.state === "unavailable", d?.layout?.state);
-  ipc(s, "popover", "volume", "HEADLESS-1");
+  ipc(s, "popover", "battery", "HEADLESS-1");
   r = await s.until((x) => popInfo(x).mode === "inBar" && popInfo(x).phase === "open", 3000);
   check("compositor none: in-bar expansion opens cleanly", r.ms !== null);
-  ipc(s, "popover", "volume", "HEADLESS-1");
+  ipc(s, "popover", "battery", "HEADLESS-1");
   await s.until((x) => popInfo(x).phase === undefined, 3000);
   ipc(s, "lock");
   r = await s.until((x) => x.lock.state === "locked", 4000);
@@ -3319,8 +3402,8 @@ async function brutExpand() {
   const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
   const PW = tokens.bar.panelWidth, pad = tokens.space.panel.pad;
   const allow = [];
-  const mods = ["clock", "workspace", "notifications", "storage", "layout", "config", "battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"];
-  const levels = ["volume", "microphone", "brightness"];
+  const mods = ["clock", "workspace", "notifications", "storage", "layout", "config", "battery", "network", "bluetooth", "power"];
+  const levels = [];
   const cfg = (edge, scheme, extra = {}) => Object.assign({ bar: { edge }, appearance: { skin: "brut", scheme }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, extra);
   const openOne = async (s, m) => {
     ipc(s, "popover", m, "HEADLESS-1");
@@ -3334,13 +3417,14 @@ async function brutExpand() {
   const powerOn = [];
   for (const edge of ["left", "right"]) {
     const s = new Shell(`brutx-${edge}`, cfg(edge, "light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-    let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+    let r = await s.until((d) => d.skin.active === "brut" && regionsOf(d).length > 0 && d.volume.state === "ok"
+      && d.battery.state !== "loading" && d.wallpaper.state === "unavailable" && d.layout.state !== "loading" && d.tray.state !== "loading", 15000);
     if (!check(`brut expand ${edge}: brut active`, r.ms !== null, JSON.stringify(r.d?.skin ?? {}).slice(0, 200))) { await s.quit(); continue; }
     for (const compact of [false, true]) {
       if (compact) await (ipc(s, "bar", "compact"), s.until((d) => d.bar.compact === true, 3000));
       const T = compact ? tokens.bar.compact : tokens.bar.expanded;
       const bad = [];
-      const runMods = (edge === "left" && !compact) || (edge === "right" && compact) ? mods : ["clock", "volume", "power"];
+      const runMods = (edge === "left" && !compact) || (edge === "right" && compact) ? mods : ["clock", "battery", "power"];
       for (const m of runMods) {
         const beforeRegs = regionsOf(s.dump());
         const before = beforeRegs.find((x) => x.name === m);
@@ -3377,9 +3461,11 @@ async function brutExpand() {
         const restored = m !== "battery" || JSON.stringify(afterRegs.map((x) => [x.name, Math.round(x.y)])) === JSON.stringify(beforeRegs.map((x) => [x.name, Math.round(x.y)]));
         if (!(okOpen && okLevel && okForm && c.ms !== null && back && back.opacity === 1 && restored)) bad.push(`${m}: ${JSON.stringify({ okOpen, okLevel, okForm, noBatClip, noTopOverlap, restored, beforeY: m === "battery" ? beforeRegs.map((x) => [x.name, Math.round(x.y)]) : undefined, afterY: m === "battery" ? afterRegs.map((x) => [x.name, Math.round(x.y)]) : undefined, fx, barPad, from: f, target: tg, before, row: pi.row, content: pi.content, regOpacity: reg?.opacity, backOpacity: back?.opacity, open: o.ms, mode: pi.mode, w: pi.panel?.width, x: pi.panel?.x, y: pi.panel?.y, ty: pi.target?.y, shadow: pi.shadow, notice: pi.notice, bodyFocus: pi.bodyFocus, body: pi.body, panelY: pi.panel?.y, frame: frame?.width, closed: c.ms })}`);
       }
-      check(`brut expand ${edge} ${T}: every module transforms in place (from its plate, no header row, the collapsed view faded) to ${PW} px, flush at bar padding (no clipping of battery above volume), with brut's shadow, and back to ${T}; level rows are the control (content over the row, focus on the slider, dock frame stays ${T} wide)`,
+      check(`brut expand ${edge} ${T}: every module transforms in place (from its plate, no header row, the collapsed view faded) to ${PW} px, flush at bar padding (no clipping of battery above volume), with brut's shadow, and back to ${T}; dock frame stays ${T} wide`,
         bad.length === 0, bad.slice(0, 3).join(" | "));
     }
+    check(`brut expand ${edge}: level rows (volume, microphone, brightness) refuse expanded panel`,
+      ["volume", "microphone", "brightness"].every((m) => ipc(s, "popover", m, "HEADLESS-1") === "refused"));
     const badLog = s.badLogLines(allow);
     check(`brut expand ${edge}: no warnings while opening and closing every module`, badLog.length === 0, badLog.slice(0, 3).join(" | "));
     await s.quit();
@@ -3403,42 +3489,77 @@ async function brutExpand() {
     await n.quit();
   }
 
-  // Keys on the volume control, the mute toggle, power's confirm, Esc (left, 96, light).
+  // Inline dock controls (scroll, click, right-click mixer, compact horizontal peek) & power confirm/Esc (left, light).
   const s = new Shell("brutx-keys", cfg("left", "light"), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  let r = await s.until((d) => d.skin.active === "brut" && d.volume.state === "ok", 8000);
-  inv(s, "volume", "set", { percent: 40 });
-  await s.until((d) => d.volume.label === "40%", 4000);
-  await openOne(s, "volume");
-  await sleep(400);
-  const lvl = async (want) => (await s.until((d) => d.volume.detail.percent === want, 3000)).ms !== null;
-  key("Right"); const k1 = await lvl(41);
-  key("Left"); const k2 = await lvl(40);
-  key("Home"); const k3 = await lvl(0);
-  key("End"); const k4 = await lvl(100);
-  key("Down"); const k5 = await lvl(95);
-  check("brut volume control: Right +1, Left −1, Home, End, Down (the step) — all through the slider", k1 && k2 && k3 && k4 && k5, JSON.stringify([k1, k2, k3, k4, k5]));
-  sh("wtype", ["-s", "300", "-M", "shift", "-k", "Tab", "-m", "shift"]);   // from the slider back to the mute toggle
-  await sleep(300);
-  key("space");
-  r = await s.until((d) => d.volume.detail.muted === true, 3000);
-  await sleep(400);
-  let img = shot("brut-volume-muted", "HEADLESS-1");
-  check("brut volume control: Shift+Tab reaches the mute toggle, Space mutes", r.ms !== null);
-  key("space");
-  await s.until((d) => d.volume.detail.muted === false, 3000);
-  key("Escape");
-  r = await s.until((d) => popInfo(d).phase === undefined, 3000);
-  check("brut: Esc closes the expanded control", r.ms !== null);
+  const vp = virtualPointer();
+  try {
+    await waitFor(() => /ready/.test(vp.out), 5000);
+    let r = await s.until((d) => d.skin.active === "brut" && d.volume.state === "ok" && d.brightness.state === "ok", 8000);
+    inv(s, "volume", "set", { percent: 40 });
+    await s.until((d) => d.volume.label === "40%", 4000);
+    await sleep(300);
 
-  await openOne(s, "power");
-  await sleep(300);
-  inv(s, "power", "reboot");
-  r = await s.until((d) => d.power.detail.pending === "reboot" && popInfo(d).focus === "cancel", 3000);
-  check("brut power: reboot asks to confirm, focus on cancel first", r.ms !== null, JSON.stringify({ pending: r.d?.power.detail.pending, focus: popInfo(r.d ?? {}).focus }));
-  key("Escape");
-  r = await s.until((d) => popInfo(d).phase === undefined && d.power.detail.pending === "", 3000);
-  check("brut power: Esc closes and cancels the pending confirm", r.ms !== null, JSON.stringify(r.d?.power.detail));
-  await s.quit();
+    const regOf = (n) => regionsOf(s.dump()).find((x) => x.name === n);
+    const vReg = regOf("volume"), bReg = regOf("brightness"), batReg = regOf("battery");
+
+    await vp.wheel(Math.round(vReg.x + vReg.width / 2), Math.round(vReg.y + vReg.height / 2), 1);
+    r = await s.until((d) => d.volume.detail.percent === 45, 3000);
+    check("brut inline volume (96 px): wheel up steps directly without expanding", r.ms !== null && popInfo(r.d).phase === undefined, JSON.stringify(r.d?.volume));
+
+    await vp.click(Math.round(vReg.x + vReg.width / 2), Math.round(vReg.y + vReg.height / 2), "left");
+    r = await s.until((d) => d.volume.detail.muted === true, 3000);
+    await vp.click(Math.round(vReg.x + vReg.width / 2), Math.round(vReg.y + vReg.height / 2), "left");
+    const rUnmute = await s.until((d) => d.volume.detail.muted === false, 3000);
+    check("brut inline volume: left click toggles mute", r.ms !== null && rUnmute.ms !== null);
+
+    await vp.click(Math.round(vReg.x + vReg.width / 2), Math.round(vReg.y + vReg.height / 2), "right");
+    const mixerSeen = await waitFor(() => /^pavucontrol-qt/m.test(stubText(s, "calls.log")), 3000);
+    check("brut inline volume: right click launches pavucontrol-qt", mixerSeen !== null, stubText(s, "calls.log"));
+
+    const bBefore = s.dump().brightness.detail.percent;
+    await vp.wheel(Math.round(bReg.x + bReg.width / 2), Math.round(bReg.y + bReg.height / 2), 1);
+    r = await s.until((d) => d.brightness.detail.percent === bBefore + 5, 3000);
+    await vp.click(Math.round(bReg.x + bReg.width / 2), Math.round(bReg.y + bReg.height / 2), "left");
+    await sleep(250);
+    check("brut inline brightness (96 px): wheel adjusts, click does nothing",
+      r.ms !== null && popInfo(s.dump()).phase === undefined, JSON.stringify(r.d?.brightness));
+
+    await vp.click(Math.round(batReg.x + batReg.width / 2), Math.round(batReg.y + batReg.height / 2), "left");
+    r = await s.until((d) => popInfo(d).component === "battery" && popInfo(d).phase === "open", 3000);
+    check("brut battery: left click still opens expanded panel", r.ms !== null);
+    key("Escape");
+    await s.until((d) => popInfo(d).phase === undefined, 3000);
+
+    // Compact (56 px): wheel on volume peeks horizontally to 96 px, collapses on leave and after holdMs.
+    ipc(s, "bar", "compact");
+    await s.until((d) => d.bar.compact === true && d.bar.thickness === tokens.bar.compact, 3000);
+    await sleep(300);
+    const vc = regOf("volume");
+    await vp.wheel(Math.round(vc.x + vc.width / 2), Math.round(vc.y + vc.height / 2), 1);
+    r = await s.until((d) => d.volume.detail.percent === 50 && regionsOf(d).find((x) => x.name === "volume")?.peekWidth >= tokens.bar.expanded - 1, 3000);
+    check("brut compact volume: wheel peeks horizontally to non-compact width and updates level", r.ms !== null, JSON.stringify(regOf("volume")));
+    await vp.move(300, Math.round(vc.y + vc.height / 2));
+    r = await s.until((d) => regionsOf(d).find((x) => x.name === "volume")?.peekWidth === 0, 3000);
+    check("brut compact volume: moving pointer away collapses peek", r.ms !== null, JSON.stringify(regOf("volume")));
+
+    await vp.wheel(Math.round(vc.x + vc.width / 2), Math.round(vc.y + vc.height / 2), -1);
+    r = await s.until((d) => d.volume.detail.percent === 45 && regionsOf(d).find((x) => x.name === "volume")?.peekWidth >= tokens.bar.expanded - 1, 3000);
+    const rTimeout = await s.until((d) => regionsOf(d).find((x) => x.name === "volume")?.peekWidth === 0, tokens.motion.peek.holdMs + 2000);
+    check("brut compact volume: peek collapses automatically after scroll ends", r.ms !== null && rTimeout.ms !== null, JSON.stringify(regOf("volume")));
+
+    await openOne(s, "power");
+    await sleep(300);
+    inv(s, "power", "reboot");
+    r = await s.until((d) => d.power.detail.pending === "reboot" && popInfo(d).focus === "cancel", 3000);
+    check("brut power: reboot asks to confirm, focus on cancel first", r.ms !== null, JSON.stringify({ pending: r.d?.power.detail.pending, focus: popInfo(r.d ?? {}).focus }));
+    key("Escape");
+    r = await s.until((d) => popInfo(d).phase === undefined && d.power.detail.pending === "", 3000);
+    check("brut power: Esc closes and cancels the pending confirm", r.ms !== null, JSON.stringify(r.d?.power.detail));
+    await s.quit();
+  } finally {
+    vp.kill();
+    if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
+  }
 
   // Content checks (slotNames, notifications, storage) across light & dark on one instance;
   // full 28-module PNG gallery capture runs only when SHOTS=1.

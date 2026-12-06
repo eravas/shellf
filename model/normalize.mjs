@@ -154,6 +154,57 @@ export function parseHyprLayout(text) {
   }
 }
 
+// `hyprctl -j activeworkspace` → { id, name, tiledLayout, ... }
+export function parseHyprActiveWorkspace(text) {
+  try {
+    const o = JSON.parse(text);
+    if (!o || typeof o !== "object") return null;
+    const id = Number.isInteger(o.id) ? o.id : null;
+    const name = typeof o.name === "string" ? o.name : "";
+    const layout = typeof o.tiledLayout === "string" && o.tiledLayout !== "" ? o.tiledLayout : null;
+    return { id, name, layout };
+  } catch (e) {
+    return null;
+  }
+}
+
+export const MANGO_LAYOUT_SYMBOLS = {
+  T: "tile", S: "scroller", G: "grid", M: "monocle", K: "deck",
+  CT: "center_tile", RT: "right_tile", VS: "vertical_scroller", VT: "vertical_tile",
+  VG: "vertical_grid", VK: "vertical_deck", DW: "dwindle", F: "fair", VF: "vertical_fair",
+};
+
+// `mmsg get layouts` → { layouts: [{ symbol, name }] }
+export function parseMangoLayouts(text) {
+  try {
+    const o = JSON.parse(text);
+    if (!o || !Array.isArray(o.layouts)) return null;
+    const out = {};
+    for (const l of o.layouts) {
+      if (l && typeof l.symbol === "string" && l.symbol !== "" && typeof l.name === "string" && l.name !== "") {
+        out[l.symbol] = l.name;
+      }
+    }
+    return out;
+  } catch (e) {
+    return null;
+  }
+}
+
+// `mmsg get all-monitors` / `mmsg watch all-monitors` → { monitors: [{ name, active, layout_symbol, ... }] }
+export function parseMangoLayout(text, symbolMap) {
+  try {
+    const o = JSON.parse(text);
+    if (!o || !Array.isArray(o.monitors) || o.monitors.length === 0) return null;
+    const m = o.monitors.find((x) => x && x.active === true) ?? o.monitors[0];
+    if (!m || typeof m.layout_symbol !== "string" || m.layout_symbol === "") return null;
+    const sym = m.layout_symbol;
+    return (symbolMap && symbolMap[sym]) || MANGO_LAYOUT_SYMBOLS[sym] || sym;
+  } catch (e) {
+    return null;
+  }
+}
+
 // `udevadm monitor --kernel --subsystem-match=backlight`: one line per uevent, e.g.
 // "KERNEL[1234.567890] change   /devices/.../backlight/intel_backlight (backlight)".
 export function isBacklightChange(line) {

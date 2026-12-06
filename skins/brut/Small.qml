@@ -32,7 +32,22 @@ Item {
     readonly property bool error: contract.state === "error"
     readonly property string text: !Tokens.ok ? "" : error ? Tokens.t.codes.words.error : unavailable ? Tokens.t.codes.words.unavailable : contract.label
 
-    Press { host: root.bar ?? root.barWindow; contract: root.contract }
+    readonly property var host: root.bar ?? root.barWindow
+    readonly property bool primaryLeft: root.name === "layout"
+    Press { visible: !root.primaryLeft; enabled: !root.primaryLeft && root.host !== null; host: root.host; contract: root.contract }
+    MouseArea {
+        anchors.fill: parent
+        visible: root.primaryLeft
+        enabled: root.primaryLeft && root.host !== null
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: (m) => {
+            const a = (root.contract.actions ?? []).find(x => x.role === "primary" && x.enabled);
+            if (m.button === Qt.LeftButton && a) root.contract.invoke(a.id, a.arg);
+            else root.host.togglePopover(root.contract.name);
+        }
+    }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }

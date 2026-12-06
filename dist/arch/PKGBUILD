@@ -23,6 +23,7 @@ depends=(
 )
 optdepends=(
   'hyprland: workspaces on Hyprland, layout switching, Caps Lock on the lock screen (hyprctl) [LayoutModel, LockModel]'
+  'mangowm: layout switching on MangoWC (mmsg) [LayoutModel]'
   'pipewire: volume and microphone [AudioModel]'
   'wireplumber: the default audio device; wpctl for mute and volume [AudioModel]'
   'brightnessctl: screen brightness [BrightnessModel]'

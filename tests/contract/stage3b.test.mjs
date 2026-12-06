@@ -4,7 +4,7 @@ import { validate } from "../../contract/shape.mjs";
 import * as network from "../../contract/network.mjs";
 import * as bluetooth from "../../contract/bluetooth.mjs";
 import * as layout from "../../contract/layout.mjs";
-import { normalizeNetwork, parseHyprLayout } from "../../model/normalize.mjs";
+import { normalizeNetwork, parseHyprLayout, parseHyprActiveWorkspace, parseMangoLayouts, parseMangoLayout } from "../../model/normalize.mjs";
 
 const ids = (c) => c.actions.map((a) => a.id + (a.arg ? JSON.stringify(a.arg) : "") + (a.enabled ? "" : "-"));
 
@@ -103,17 +103,32 @@ test("bluetooth: power, paired connect/disconnect, pairing hands off", () => {
 // Storage moved to UDisks2 in Stage 7: tests/model/storage.test.mjs.
 
 // ---- layout
-test("layout: click switches to the next in the cycle; Hyprland-only", () => {
-  const cfg = { cycle: ["dwindle", "scrolling"] };
-  const c = layout.derive({ status: "ready", layout: "dwindle", lastError: "" }, cfg);
+test("layout: click switches to the next in the cycle; Hyprland per-workspace and MangoWC", () => {
+  const cfg = { cycle: ["dwindle", "scrolling"], mangoCycle: ["tile", "scroller"] };
+  const c = layout.derive({ status: "ready", backend: "hyprland", layout: "dwindle", lastError: "" }, cfg);
   assert.equal(c.label, "dwindle");
   assert.deepEqual(ids(c), ['setLayout{"layout":"dwindle"}-', 'setLayout{"layout":"scrolling"}']);
   assert.equal(c.actions.find((a) => a.role === "primary").arg.layout, "scrolling");
-  assert.equal(layout.derive({ status: "unavailable", error: "layout switching is Hyprland-only for now" }, cfg).state, "unavailable");
+  assert.equal(layout.derive({ status: "unavailable", error: "layout switching requires Hyprland or MangoWC" }, cfg).state, "unavailable");
   // A layout outside the cycle (set elsewhere): the first in the cycle is next.
-  assert.equal(layout.derive({ status: "ready", layout: "master" }, cfg).actions.find((a) => a.role === "primary").arg.layout, "dwindle");
+  assert.equal(layout.derive({ status: "ready", backend: "hyprland", layout: "master" }, cfg).actions.find((a) => a.role === "primary").arg.layout, "dwindle");
   assert.equal(parseHyprLayout('{"option": "general:layout", "str": "dwindle", "set": true }'), "dwindle");
   assert.equal(parseHyprLayout("no such option"), null);
+  assert.deepEqual(parseHyprActiveWorkspace('{"id": 2, "name": "2", "tiledLayout": "scrolling"}'), { id: 2, name: "2", layout: "scrolling" });
+  assert.deepEqual(parseHyprActiveWorkspace('{"id": -99, "name": "special:magic"}'), { id: -99, name: "special:magic", layout: null });
+  assert.equal(parseHyprActiveWorkspace("bad"), null);
+
+  const mc = layout.derive({ status: "ready", backend: "mango", layout: "tile", lastError: "" }, cfg);
+  assert.equal(mc.label, "tile");
+  assert.equal(mc.detail.backend, "mango");
+  assert.deepEqual(ids(mc), ['setLayout{"layout":"tile"}-', 'setLayout{"layout":"scroller"}']);
+  assert.equal(mc.actions.find((a) => a.role === "primary").arg.layout, "scroller");
+
+  const symMap = parseMangoLayouts('{"layouts":[{"symbol":"T","name":"tile"},{"symbol":"S","name":"scroller"}]}');
+  assert.deepEqual(symMap, { T: "tile", S: "scroller" });
+  assert.equal(parseMangoLayout('{"monitors":[{"name":"eDP-1","active":false,"layout_symbol":"T"},{"name":"HDMI-A-1","active":true,"layout_symbol":"S"}]}', symMap), "scroller");
+  assert.equal(parseMangoLayout('{"monitors":[{"name":"eDP-1","active":true,"layout_symbol":"CT"}]}', null), "center_tile");
+  assert.equal(parseMangoLayout("bad json", symMap), null);
 });
 
 // The launcher's contract changed in Stage 6 (the shell's own launcher): tests/contract/launcher.test.mjs.
