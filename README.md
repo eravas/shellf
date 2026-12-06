@@ -9,6 +9,8 @@ theme toggle), and a keybind cheat sheet.
 Peripheral subsystems on the MangoWC session are externalized into focused standard tools
 with unified `brut` theming:
 
+- **Greeter:** `greetd` + `cage` running `shellf`'s standalone [`greeter.qml`](greeter.qml)
+  in `brut`'s lock aesthetic (with a built-in fallback login view; see [`session/system.md`](session/system.md)).
 - **Lock screen:** `swaylock` (via `swayidle` + `~/.config/swaylock/lock.sh`), inheriting a
   pre-cached slightly blurred copy of the active `awww` wallpaper (`ffmpeg`), falling back to
   the active `lockGround` color.
@@ -43,7 +45,7 @@ at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validati
   `pcmanfm-qt`, `qt6ct`, `gvfs`, `udisks2`, `glib2`, `wlopm`, `brightnessctl`, `pipewire` +
   `wireplumber` + `pavucontrol-qt` + `playerctl`, `networkmanager`, `bluez` + `bluez-utils`,
   `upower`, `power-profiles-daemon`, `polkit`, `xdg-utils`, `kitty`, `rofi`, `cliphist`,
-  `wl-clipboard`, `waybar` (crash failover only), `grim`, `slurp`, `flameshot`, `ly`, `stow`,
+  `wl-clipboard`, `waybar` (crash failover only), `grim`, `slurp`, `flameshot`, `greetd`, `cage`, `stow`,
   `adwaita-icon-theme`, `ttf-jetbrains-mono`, `noto-fonts`.
 - See [`dist/arch/PKGBUILD`](dist/arch/PKGBUILD), [`dist/arch/session/PKGBUILD`](dist/arch/session/PKGBUILD),
   and [`docs/install.md`](docs/install.md) for the exact dependency breakdown.

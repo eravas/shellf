@@ -17,7 +17,7 @@ D=$T/dest
 sh "$SRC/dist/install-tree.sh" "$SRC" "$D" || { echo "install-tree failed"; exit 2; }
 (cd "$D" && find . -type f | sed 's|^\./||' | sort) > "$T/layout.txt"
 check "layout: everything under usr/ (nothing in /etc, nothing in a home)" '! grep -qv "^usr/" "$T/layout.txt"'
-check "layout: the QML tree, the wrapper, the unit, lock-cmd" 'for f in usr/share/shellf/shell.qml usr/bin/shellf usr/lib/systemd/user/shellf.service usr/share/shellf/scripts/lock-cmd usr/share/shellf/model/lib/scoped-launch.sh usr/share/shellf/skins/plain/tokens-dark.json; do grep -qx "$f" "$T/layout.txt" || exit 1; done'
+check "layout: the QML tree, the wrapper, the unit, lock-cmd" 'for f in usr/share/shellf/shell.qml usr/share/shellf/greeter.qml usr/share/shellf/skins/brut/Greeter.qml usr/share/shellf/skins/brut/GreeterScene.qml usr/bin/shellf usr/lib/systemd/user/shellf.service usr/share/shellf/scripts/lock-cmd usr/share/shellf/model/lib/scoped-launch.sh usr/share/shellf/skins/plain/tokens-dark.json; do grep -qx "$f" "$T/layout.txt" || exit 1; done'
 check "layout: docs (README, config reference, example, architecture)" 'for f in README.md config.md config.example.json architecture.md; do grep -qx "usr/share/doc/shellf/$f" "$T/layout.txt" || exit 1; done'
 check "layout: the licence texts" 'grep -qx usr/share/licenses/shellf/LICENSE "$T/layout.txt" && grep -qx usr/share/licenses/shellf/LICENSE-GPL "$T/layout.txt"'
 check "layout: brut's vendored font with its OFL, the licence also under licenses/, its patterns" 'for f in usr/share/shellf/skins/brut/fonts/GermaniaOne-Regular.ttf usr/share/shellf/skins/brut/fonts/OFL.txt usr/share/licenses/shellf/OFL-GermaniaOne.txt usr/share/shellf/skins/brut/tokens.json usr/share/shellf/skins/brut/patterns/light/notice.png; do grep -qx "$f" "$T/layout.txt" || exit 1; done'
@@ -86,7 +86,7 @@ if command -v makepkg >/dev/null 2>&1; then
         aur=$(grep -vE "^\s*(#|$)" "$SRC/dist/arch/session/aur.txt" | awk '{print $1}')
         check "session: no AUR package (aur.txt) in depends" 'for a in $aur; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $a" && exit 1; done; true'
         check "session: nothing shellf already depends on" 'for d in $(tar -xOf "$pkg" .PKGINFO | sed -n "s/^depend = //p"); do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $d" && exit 1; done; true'
-        check "session: depends on Qt6/Wayland + rofi/cliphist/waybar packages and drops GTK/swaync/satty/fuzzel" 'for p in lxqt-policykit mako pcmanfm-qt qt6ct gvfs xdg-desktop-portal-lxqt xdg-desktop-portal-wlr pavucontrol-qt flameshot rofi cliphist wl-clipboard waybar; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" || exit 1; done; for p in hyprpolkitagent thunar swaync xdg-desktop-portal-gtk pavucontrol satty fuzzel; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" && exit 1; done; true'
+        check "session: depends on Qt6/Wayland + rofi/cliphist/waybar/greetd packages and drops GTK/swaync/satty/fuzzel/ly" 'for p in lxqt-policykit mako pcmanfm-qt qt6ct gvfs xdg-desktop-portal-lxqt xdg-desktop-portal-wlr pavucontrol-qt flameshot rofi cliphist wl-clipboard waybar greetd cage; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" || exit 1; done; for p in hyprpolkitagent thunar swaync xdg-desktop-portal-gtk pavucontrol satty fuzzel ly; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" && exit 1; done; true'
     fi
     check "build: the repository is still untouched" '[ "$(git -C "$SRC" status --porcelain)" = "$before" ]'
 else

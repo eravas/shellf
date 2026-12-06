@@ -42,6 +42,7 @@ declare -A MODULE_SERVICE=(
     [Quickshell.Bluetooth]="dbus:org.bluez"
     [Quickshell.Services.Polkit]="dbus:org.freedesktop.PolicyKit1"
     [Quickshell.Services.Pipewire]="/usr/bin/pipewire"
+    [Quickshell.Services.Greetd]="/usr/bin/greetd"
 )
 
 # D-Bus names shellf owns itself or that belong to the bus: not a dependency.

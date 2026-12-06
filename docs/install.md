@@ -31,9 +31,9 @@ What it does, in order:
 4. Links each directory of `session/config/` into `$HOME` with `stow --no-folding` (files are
    links; directories stay real, so nothing a program writes lands in the repository). A file
    in the way is moved to `<name>.pre-shellf-<date>`.
-5. The root commands in `session/system.md` (enabling ly, NetworkManager, Bluetooth,
+5. The root commands in `session/system.md` (enabling greetd, NetworkManager, Bluetooth,
    power-profiles-daemon), each after a prompt, skipped when already done.
-6. Enables the session's user units (swayidle, shellf, lxqt-policykit, swaync, awww) for the next login.
+6. Enables the session's user units (swayidle, shellf, lxqt-policykit, awww, cliphist) for the next login.
 
 Every change is recorded in `$XDG_STATE_HOME/shellf-install/install.log`. `--remove`
 disables the units it enabled, unlinks (only links that point into this repository) and

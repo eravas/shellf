@@ -66,7 +66,7 @@ local menu = "rofi -show drun"
 
 hl.on("hyprland.start", function ()
 	-- Session environment for the systemd user manager and D-Bus activation, from Hyprland's
-	-- own (the real values ly set; nothing hard-coded). Hyprland imports only DISPLAY,
+	-- own (the real values greetd set; nothing hard-coded). Hyprland imports only DISPLAY,
 	-- WAYLAND_DISPLAY, XDG_CURRENT_DESKTOP (and its signature) itself; without XDG_SESSION_TYPE
 	-- apps shellf launches start under XWayland. Observed: this hook runs ~3 s before Hyprland
 	-- starts hyprland-session.target (and so shellf.service), but that order isn't guaranteed:

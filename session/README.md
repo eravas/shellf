@@ -15,7 +15,6 @@ The desktop around shellf, as `install.sh` sets it up (docs/install.md).
   `config/*/.config/systemd/user/` with `[Install]` (`awww`, `swayidle`, `lxqt-policykit`, `cliphist`) are enabled too
   (notifications render natively in `shellf`, with `mako` installed as a D-Bus-activated fallback only;
   `waybar.service` has no `[Install]` section and only starts on `shellf.service` `OnFailure=`).
-  (notifications render natively in `shellf`, with `mako` installed as a D-Bus-activated fallback only).
 - The package list is `dist/arch/session/PKGBUILD` (`aur.txt`, `unsorted.txt` beside it).
 
 ## Add a package

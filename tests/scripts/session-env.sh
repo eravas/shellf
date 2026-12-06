@@ -106,5 +106,16 @@ else
     bad "rofi config.rasi or theme.rasi missing or failed validation"
 fi
 
+if grep -q '^greetd | systemctl is-enabled --quiet greetd\.service' session/system.md &&
+   ! grep -q '^ly |' session/system.md &&
+   grep -q 'command = "cage -s -- qs -p /usr/share/shellf/greeter\.qml"' session/system.md &&
+   grep -q '\-m last' session/system.md &&
+   grep -q 'video=eDP-1:d' session/system.md &&
+   grep -q 'Ctrl+Alt+F3' session/system.md; then
+    ok "session/system.md configures greetd + cage greeter, rescue TTY, display flags, and test checklist"
+else
+    bad "session/system.md missing greetd/cage configuration or test checklist"
+fi
+
 printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"
 exit $fail

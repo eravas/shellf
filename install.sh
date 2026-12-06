@@ -433,7 +433,7 @@ if [ "$MODE" = install ]; then
     fi
     say "  - optional config: edit ~/.config/shellf/config.json (storage externalized to pcmanfm-qt; all keys: /usr/share/doc/shellf/config.md)"
     say "  - theme sync: toggling dark/light updates shellf, swaylock, rofi, waybar, and qt6ct (reopen already-open Qt6 apps like pcmanfm-qt to pick up palette changes)"
-    say "  - activation: log out and back in to start the newly enabled user units (or reboot for ly)"
+    say "  - activation: log out and back in to start the newly enabled user units (or reboot for greetd)"
 fi
 [ $APPLY = 1 ] || say "(dry run: nothing changed)"
 exit 0
