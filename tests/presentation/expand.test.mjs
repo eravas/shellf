@@ -162,3 +162,17 @@ test("expand: cross-group collision pushes other groups out of the way (offscree
   assert.equal(f.rects.x.y, 269);
   assert.equal(f.rects.y.y, 297);
 });
+
+test("expand: wide horizontal panel spans across output on both left and right edges", () => {
+  const wideW = 1280;
+  const maxW = wideW - 4 - 4;
+  const e = expand(rects, "b", { x: 4, width: maxW, height: 136 }, { length: 720, padding: 4, gap: 4 });
+  assert.equal(e.panel.x, 4);
+  assert.equal(e.panel.width, 1272);
+  const leftEdge = onEdge(e.panel, "left", wideW);
+  const rightEdge = onEdge(e.panel, "right", wideW);
+  assert.equal(leftEdge.x, 4);
+  assert.equal(leftEdge.x + leftEdge.width, 1276);
+  assert.equal(rightEdge.x, 4);
+  assert.equal(rightEdge.x + rightEdge.width, 1276);
+});

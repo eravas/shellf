@@ -1540,42 +1540,79 @@ async function taskbar() {
     check("taskbar: click on bar item activates inactive window", r.ms !== null, JSON.stringify(r.d?.taskbar.detail.items));
     check("taskbar: unknown key is refused", inv(s, "taskbar", "activate", { key: "nope#1" }) === "refused");
 
-    // Click the 07 // WIN strip to open expanded panel, then click an inactive window card to activate & close.
+    const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
+    const cardW = tokens.space.taskbar.cardWidth;
+    const cardGap = tokens.space.taskbar.panelGap;
+    const pad = tokens.space.barPad.expanded;
+
+    // Click the 07 // WIN strip to open expanded panel, then click an inactive window card horizontally to activate & close.
     const rExp = regionsOf(s.dump()).find((x) => x.name === "taskbar");
     if (rExp) await vp.click(Math.round(rExp.x + rExp.width / 2), Math.round(rExp.y + 9));
     r = await s.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
     const piExp = r.d ? popInfo(r.d) : {};
-    check("taskbar: clicking strip expands in-bar panel", r.ms !== null && piExp.mode === "inBar" && piExp.body?.height > 100, JSON.stringify(piExp));
+    check("taskbar: clicking strip expands wide horizontal in-bar panel",
+      r.ms !== null && piExp.mode === "inBar" && piExp.panel?.width > tokens.bar.panelWidth && piExp.body?.width > 400 && piExp.body?.height > 100 && piExp.bodyFocus === true,
+      JSON.stringify(piExp));
     const curForCard = s.dump().taskbar.detail.items ?? [];
     const inactiveCardIdx = curForCard.findIndex((i) => !i.activated);
     if (inactiveCardIdx >= 0 && piExp.body) {
-      const cardY = Math.round(piExp.body.y + inactiveCardIdx * (108 + 26 + 2 + 6) + 50);
-      await vp.click(Math.round(piExp.body.x + piExp.body.width / 2), cardY);
+      const cardX = Math.round(piExp.body.x + inactiveCardIdx * (cardW + cardGap) + cardW / 2);
+      const cardY = Math.round(piExp.body.y + piExp.body.height / 2);
+      await vp.click(cardX, cardY);
     }
     r = inactiveCardIdx >= 0
       ? await s.until((d) => popInfo(d).phase === undefined && d.taskbar.detail.items.find((i) => i.key === curForCard[inactiveCardIdx].key)?.activated === true, 4000)
       : { ms: null };
-    check("taskbar: clicking window card in expanded panel activates and closes", r.ms !== null, JSON.stringify(popInfo(r.d ?? {})));
+    check("taskbar: clicking horizontal window card in expanded panel activates and closes", r.ms !== null, JSON.stringify(popInfo(r.d ?? {})));
 
-    // Scrollable expanded list when many windows overflow the panel height.
+    // Scrollable horizontal expanded strip when many windows overflow the output width, plus keyboard navigation.
     for (const [nm, col] of [["gamma", "#339966"], ["delta", "#663399"], ["eps", "#996633"], ["zeta", "#336666"]]) {
       extraWins.push(spawnWin(nm, `Win-${nm}`, col));
     }
     r = await s.until((d) => (d.taskbar.detail.items ?? []).length >= 6, 10000);
+    const activeBeforeKey = (r.d?.taskbar.detail.items ?? []).find((i) => i.activated);
     ipc(s, "popover", "taskbar", "HEADLESS-1");
-    r = await s.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).contentHeight > popInfo(d).viewHeight, 4000);
+    r = await s.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).contentWidth > popInfo(d).viewWidth, 4000);
     const piScroll0 = r.d ? popInfo(r.d) : {};
-    if (piScroll0.body) await vp.wheel(Math.round(piScroll0.body.x + piScroll0.body.width / 2), Math.round(piScroll0.body.y + 40), -1);
-    const rSc = await s.until((d) => popInfo(d).scrollY > 0, 3000);
-    check("taskbar: expanded panel scrolls when windows exceed output height",
-      r.ms !== null && piScroll0.scrollY === 0 && rSc.ms !== null && popInfo(rSc.d).scrollY > 0,
+    if (piScroll0.body) await vp.wheel(Math.round(piScroll0.body.x + piScroll0.body.width / 2), Math.round(piScroll0.body.y + piScroll0.body.height / 2), -1);
+    const rSc = await s.until((d) => popInfo(d).scrollX > 0, 3000);
+    check("taskbar: horizontal expanded panel spans output and scrolls when windows exceed width",
+      r.ms !== null && piScroll0.panel?.width === 1280 - 2 * pad && piScroll0.scrollX === 0 && rSc.ms !== null && popInfo(rSc.d).scrollX > 0,
       JSON.stringify({ before: piScroll0, after: rSc.d ? popInfo(rSc.d) : null }));
-    ipc(s, "popover", "taskbar", "HEADLESS-1");
-    await s.until((d) => popInfo(d).phase === undefined, 3000);
+
+    // Keyboard navigation: Right moves selection and Return activates the newly selected window and closes.
+    key("Right");
+    await sleep(150);
+    key("Return");
+    r = activeBeforeKey
+      ? await s.until((d) => popInfo(d).phase === undefined && d.taskbar.detail.items.some((i) => i.activated && i.key !== activeBeforeKey.key), 4000)
+      : { ms: null };
+    check("taskbar: Right + Return navigates horizontal cards and activates", r.ms !== null, JSON.stringify(r.d?.taskbar.detail.items));
+
     for (const w of extraWins) { try { w?.kill(); } catch { /* gone */ } }
     extraWins = [];
     await s.until((d) => (d.taskbar.detail.items ?? []).length === 2, 5000);
     await sleep(300);
+
+    // Right-edge bar: horizontal expanded taskbar panel stays flush to the right bar padding (with 2 windows open).
+    const sr = new Shell("taskbar-right", { bar: { edge: "right" }, appearance: { skin: "brut", scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
+      { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    try {
+      await sr.until((d) => d.skin.active === "brut" && d.taskbar.state === "ok" && (d.taskbar.detail.items ?? []).length >= 2, 8000);
+      ipc(sr, "popover", "taskbar", "HEADLESS-1");
+      const rr = await sr.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
+      const pr = rr.d ? popInfo(rr.d) : {};
+      check("taskbar: right-edge bar expands horizontal panel flush to right padding",
+        rr.ms !== null && pr.panel?.width > tokens.bar.panelWidth && pr.panel.x >= pad && pr.panel.x + pr.panel.width === 1280 - pad,
+        JSON.stringify(pr));
+      ipc(sr, "popover", "taskbar", "HEADLESS-1");
+      await sr.until((d) => popInfo(d).phase === undefined, 3000);
+      await sr.quit();
+      const badRight = sr.badLogLines([/shellf: taskbar \w+: .*no taskbar item/]);
+      check("taskbar: no unexpected warnings (right edge)", badRight.length === 0, badRight.slice(0, 4).join(" | "));
+    } finally {
+      if (sr.proc.exitCode === null && sr.proc.signalCode === null) await sr.quit();
+    }
 
     const curItems = s.dump().taskbar.detail.items ?? [];
     const rAfterExtra = regionsOf(s.dump()).find((x) => x.name === "taskbar");
@@ -1599,8 +1636,8 @@ async function taskbar() {
       r.ms !== null && rEnd?.hidden === true, JSON.stringify({ state: r.d?.taskbar.state, reg: rEnd }));
 
     await s.quit();
-    const bad = s.badLogLines([/shellf: taskbar \w+: .*no taskbar item/]);
-    check("taskbar: no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+    const badLeft = s.badLogLines([/shellf: taskbar \w+: .*no taskbar item/, /Ignoring unexpected wl_keyboard\.leave event/]);
+    check("taskbar: no unexpected warnings", badLeft.length === 0, badLeft.slice(0, 4).join(" | "));
   } finally {
     vp?.kill();
     for (const w of extraWins) { try { w?.kill(); } catch { /* gone */ } }

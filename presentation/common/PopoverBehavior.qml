@@ -30,6 +30,7 @@ PanelWindow {
     property Component frame: null
     property var omit: null          // Stage 10e: see PopoverCore
     property var bodyFirst: null
+    property var panelWidth: null    // optional function(contract, maxWidth) -> number | null
     required property Component header
     required property Component body
     required property Component sectionHeader

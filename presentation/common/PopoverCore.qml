@@ -149,8 +149,10 @@ Item {
         const focused = b && b.focus && row && row.action ? row.action : null;
         const y = b ? b.mapToItem(col, 0, 0).y : 0;
         const bp = bodyLd.mapToItem(null, 0, 0);
+        const bs = core.opt(bodyLd.item, "scrollInfo") ?? null;
         return {
             contentHeight: col.implicitHeight, viewHeight: flick.height, scrollY: flick.contentY,
+            scrollX: bs ? bs.scrollX : 0, contentWidth: bs ? bs.contentWidth : 0, viewWidth: bs ? bs.viewWidth : 0,
             // The body delegate's rect in window coordinates (tests: where a look put a slider).
             body: { x: bp.x, y: bp.y, width: bodyLd.width, height: bodyLd.height },
             focus: focused ? focused.id + (focused.arg !== undefined ? " " + JSON.stringify(focused.arg) : "") : "",

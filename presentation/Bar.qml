@@ -155,7 +155,16 @@ PanelWindow {
     readonly property var expContract: byName[exp.name] ?? null
     readonly property bool expExternalHost: expContract !== null && !!expContract.detail && expContract.detail.external === "swaync" && (expContract.state === "ok" || expContract.state === "dnd")
     readonly property var expLook: exp.name === "" ? null : skinPopover ?? debugPopover
-    readonly property real expWidth: Math.min(expansionCfg ? expansionCfg.expansionWidth : 360, wideWidth)
+    readonly property real expNearX: expFrom ? expFrom.x : 0
+    readonly property real maxExpWidth: Math.max(thickness, wideWidth - expNearX - Math.max(padding, expNearX))
+    readonly property real expWidth: {
+        const base = Math.min(expansionCfg ? expansionCfg.expansionWidth : 360, maxExpWidth);
+        if (!expLook || !expContract || typeof expLook.panelWidth !== "function") return base;
+        const w = expLook.panelWidth(expContract, maxExpWidth);
+        return typeof w === "number" && Number.isFinite(w) && w > 0
+            ? Math.max(thickness, Math.min(Math.round(w), maxExpWidth))
+            : base;
+    }
     readonly property bool expOverlay: {
         const s = exp.name === "" ? null : regionFor(exp.name);
         return !!(s && s.item && s.item.expandedOverlay === true);
@@ -165,6 +174,7 @@ PanelWindow {
         id: exp
         wideWidth: bar.wideWidth
         barWidth: bar.width
+        targetWidth: bar.expWidth
         motionMode: bar.barState.motion
         expansionCfg: bar.expansionCfg
         overlay: bar.expOverlay
@@ -202,7 +212,7 @@ PanelWindow {
     }
     readonly property var expansion: exp.name === "" ? null : R.expand(
         names.reduce((m, n) => { m[n] = baseRect(n); return m; }, {}), exp.name,
-        { x: expFrom ? expFrom.x : 0, width: Math.min(expWidth, wideWidth - (expFrom ? expFrom.x : 0)), height: expOverlay ? expandedPanel.coreImplicitHeight : baseRect(exp.name).height + expandedPanel.coreImplicitHeight },
+        { x: expNearX, width: expWidth, height: expOverlay ? expandedPanel.coreImplicitHeight : baseRect(exp.name).height + expandedPanel.coreImplicitHeight },
         { length: height, padding, gap, headroom: frameHeadrooms })
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
 

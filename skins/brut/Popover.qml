@@ -49,6 +49,15 @@ PopoverBehavior {
     // Tray/Taskbar: their actions need an item, and the grid/cards in the body are the controls.
     // External swaync host: blank panel surface only; swaync draws its own controls on top.
     omit: (a, c) => pop.isBlankHost(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
+    bodyFirst: (c) => !!c && c.name === "taskbar" && c.state === "ok"
+    panelWidth: (c, maxWidth) => {
+        if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
+        const n = c.detail && Array.isArray(c.detail.items) ? c.detail.items.length : 0;
+        if (n <= 0) return null;
+        const tsp = tk.space.taskbar;
+        const need = n * tsp.cardWidth + (n - 1) * tsp.panelGap + pop.padding + pop.padding;
+        return Math.min(maxWidth, Math.max(tk.bar.panelWidth, need));
+    }
 
     frame: Component {
         Rectangle {
@@ -110,6 +119,8 @@ PopoverBehavior {
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
             readonly property bool blankHost: pop.isBlankHost(c)
+            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : null
+            readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
@@ -134,6 +145,7 @@ PopoverBehavior {
                 }
             }
             Loader {
+                id: taskbarLd
                 active: body.n === "taskbar" && body.c !== null && body.c.state === "ok"
                 visible: active
                 width: body.w

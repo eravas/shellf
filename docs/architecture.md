@@ -210,13 +210,20 @@ gets its own debug file only if the generic view hides something it needs to sho
   description (or a description has no key). The config parser accepts `//` comments.
 - Generated asset: `scripts/gen-shadow.mjs` writes `presentation/common/shadow.png` (Node's
   zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
-  `scripts/gen-themes.mjs` writes `qt6ct` (palette + QSS), `swaylock`, `swaync`, and `fuzzel`
-  light/dark configs under `session/config/` from `skins/brut/tokens.json` (`--check` in
-  static.sh), and `ThemeModel.qml` re-renders and syncs them automatically via
+  `scripts/gen-themes.mjs` writes `qt6ct` (palette with QPalette `Accent` slot 21 + `palette(accent)` QSS),
+  `swaylock`, `rofi`, and `waybar` light/dark configs under `session/config/` from
+  `skins/brut/tokens.json` (`--check` in `static.sh`), `install.sh` resolves absolute `qt6ct.conf`
+  paths at stow time, and `ThemeModel.qml` re-renders and syncs them automatically via
   `externalThemes.mjs` + `lib/sync-theme.sh --regen` on `shellf` startup, restart,
   `config.json` scheme change, or `shellf ipc call shellf theme sync` (replacing changed
-  managed files atomically without mutating stow targets). Already-open Qt6 apps
+  managed files atomically without mutating stow targets, and running `systemctl --user try-restart lxqt-policykit.service`
+  only when `qt6ct` files actually changed outside dry-run). Already-open Qt6 apps
   (`pcmanfm-qt`) may need reopening to pick up `qt6ct` palette changes.
+  `org.freedesktop.impl.portal.Settings=gtk` is wired in `portals.conf` and `hyprland-portals.conf`
+  (keeping `FileChooser=lxqt` and `Access=lxqt`) so `ThemeModel`'s `gsettings` `color-scheme`
+  propagates to Chrome, Firefox, Electron, and Flatpak apps. `cliphist.service` runs
+  `wl-paste --watch cliphist store`, relying on `wl-clipboard >= 2.3`'s native
+  `CLIPBOARD_STATE=sensitive` protocol for `x-kde-passwordManagerHint` entries.
   `~/.config/swaylock/lock.sh` launches `swaylock` with the cached blurred
   `awww` wallpaper (`~/.cache/shellf/lock-wallpaper.png`) when present, falling back to `lockGround`.
   `storage.enabled: false` disables `StorageModel`'s UDisks2 monitor/UI when `pcmanfm-qt` +
@@ -901,7 +908,10 @@ its own files, and drives everything through `actions` and their roles.
     sits dx px out from the bar and dy along it, by progress).
   - **PopoverCore for looks** (Stage 10e): a look may `omit` actions it draws in its body
     (they keep their roles), ask focus to start in the body (`bodyFirst`, on the body's
-    `focusTarget`), and every delegate's `ctx` carries the contract (the frame's too).
+    `focusTarget`), ask for per-component panel width (`panelWidth(contract, maxWidth)` on
+    `PopoverBehavior`, used by `brut`'s horizontal `taskbar` row to widen across the output up
+    to `wideWidth` less bar padding on both edges while keeping `ScreencopyView` static once
+    captured), and every delegate's `ctx` carries the contract (the frame's too).
 - **Cost** (10b's method, superseded by "Memory" below: dev instances with defaults and the
   real UDisks2, settled 45 s, alternating, two rounds; RSS/PSS in MB): main 273.8/272.4,
   158.7/157.4; Stage 10b with plain 275.3/277.7, 159.8/162.1; with scene-stub 280.4/280.9,
@@ -1648,7 +1658,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | Qt Quick Shapes (Stage 10e) | **verified** (`QtQuick/Shapes/plugins.qmltypes`: `preferredRendererType`, `CurveRenderer`; `QtQuick/PathSvg 6.0`) | brut's icons: SVG path data from tokens in a `ShapePath`, stroked in a token colour, scaled from a 16-unit box. The curve renderer antialiases without multisampling; no shader of the skin's. |
 | `Rectangle` per-corner radii (Stage 10e) | **verified** (`topLeftRadius` … `bottomRightRadius` in `QtQuick/plugins.qmltypes`) | A cargo strip follows only its plate's top corners. |
 | `Image.Tile` (Stage 10e) | **verified** (the `FillMode` enum's `Tile`), **observed** headless | brut's patterns (scripts/gen-patterns.mjs, a few px each) tile seamlessly at 1×; not checked at a fractional scale. |
-| `ScreencopyView` toplevel capture (0.3.2) | **verified** (`quickshell-wayland-screencopy.qmltypes`, `strings /usr/bin/qs` & `/usr/bin/mango`) | Quickshell 0.3.2 supports `ext_output_image_capture_source_manager_v1` (screens) and `hyprland_toplevel_export_manager_v1` (toplevels on Hyprland), not `ext_foreign_toplevel_image_capture_source_manager_v1` (which MangoWC 0.19.9 advertises). `TaskbarModel.captureSourceFor()` passes `Toplevel` on Hyprland and `null` elsewhere so `TaskbarPanel` falls back cleanly to app icon / monogram. |
+| `ScreencopyView` toplevel capture (0.3.2) | **verified** (`quickshell-wayland-screencopy.qmltypes`, `strings /usr/bin/qs` & `/usr/bin/mango`) | Quickshell 0.3.2 supports `ext_output_image_capture_source_manager_v1` (screens) and `hyprland_toplevel_export_manager_v1` (toplevels on Hyprland), not `ext_foreign_toplevel_image_capture_source_manager_v1` (which MangoWC 0.19.9 advertises). `TaskbarModel.captureSourceFor()` passes `Toplevel` on Hyprland and `null` elsewhere so `TaskbarPanel` falls back cleanly to app icon / monogram. **Layer exception:** `TaskbarContract.captureSource(key)` passes this opaque `Toplevel` handle through to `ScreencopyView.captureSource` (analogous to `TrayContract`'s `window` handle); `TaskbarPanel` never invokes methods or reads service properties on it. |
 | Hyprland 0.57.2 per-workspace `tiledLayout` & `hl.workspace_rule` | **verified** (`/usr/share/hypr/stubs/hl.meta.lua`, `strings /usr/bin/Hyprland`) | `HL.Workspace` exposes `tiled_layout` / `addressable_name`, `activeworkspace` JSON prints `"tiledLayout"`, and `HL.WorkspaceRuleSpec` accepts `workspace`, `layout`, `default_name`. |
 | MangoWC 0.19.9 `mmsg` IPC | **verified** (run live against running MangoWC `0.19.9.r6.g7941520-1`) | `mmsg get layouts` returns `{"layouts":[{"symbol":"T","name":"tile"},...]}`; `mmsg get all-monitors` and `mmsg watch all-monitors` return `{"monitors":[{"name":...,"active":true,"layout_symbol":"T",...}]}`; `mmsg dispatch setlayout,<name>` switches active layout; `toggleview`/`toggletag`/`comboview` handle multi-tag viewing. |
 

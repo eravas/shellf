@@ -11,6 +11,7 @@ Scope {
     id: root
     required property int wideWidth
     required property real barWidth
+    property real targetWidth: 0
     required property string motionMode
     required property var expansionCfg
     required property bool overlay
@@ -51,7 +52,8 @@ Scope {
     }
 
     function widthReady() {
-        const minW = Math.min(wideWidth, expansionCfg ? (expansionCfg.expansionWidth ?? wideWidth) : wideWidth);
+        const wantW = targetWidth > 0 ? targetWidth : (expansionCfg ? (expansionCfg.expansionWidth ?? wideWidth) : wideWidth);
+        const minW = Math.min(wideWidth, wantW);
         return Math.abs(barWidth - wideWidth) <= 2 || barWidth >= minW;
     }
 
