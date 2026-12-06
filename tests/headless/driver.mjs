@@ -6,6 +6,7 @@
 // Env: REPO (repo root), OUT (artifact dir), QUICK=1 skips the minute-boundary clock check.
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync, cpSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../presentation/common/popover.mjs";
 import { encodePng } from "../../scripts/lib/png.mjs";
@@ -3861,7 +3862,196 @@ elif "-C" in args:
   await u.quit();
 }
 
-const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, tray, taskbar, main, controls, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+async function greeter() {
+  const spawnGreeter = (tag, extraEnv = {}) => {
+    const childEnv = Object.assign({}, process.env, {
+      SHELLF_DRY_RUN: "1",
+      PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
+    }, extraEnv);
+    for (const [k, v] of Object.entries(extraEnv)) if (v === undefined) delete childEnv[k];
+    const proc = spawn(QS, ["-n", "--no-color", "-p", join(REPO, "greeter.qml")], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    let logText = "";
+    const add = (d) => { logText += d.toString(); };
+    proc.stdout.on("data", add);
+    proc.stderr.on("data", add);
+    const exited = new Promise((r) => proc.on("exit", (code, signal) => r({ code, signal })));
+    const call = (fn, ...args) => sh("qs", ["ipc", "--pid", String(proc.pid), "call", "greeter", fn, ...args]).trim();
+    const status = () => JSON.parse(call("status"));
+    const until = async (pred, ms) => {
+      const t0 = Date.now();
+      let last = null;
+      while (Date.now() - t0 < ms) {
+        try { last = status(); if (pred(last)) return { d: last, ms: Date.now() - t0 }; } catch { /* starting */ }
+        await sleep(100);
+      }
+      return { d: last, ms: null };
+    };
+    const badLogs = (allow = []) => logText.split("\n")
+      .filter((l) => /\b(WARN|ERROR|CRIT)\b/.test(l))
+      .filter((l) => ![/built against Qt/, /register with host portal/, /Failed to connect pipewire context/, ...allow].some((re) => re.test(l)));
+    const finish = async (expectQuit = true) => {
+      if (expectQuit) {
+        try { call("quit"); } catch { /* already gone */ }
+      } else {
+        proc.kill("SIGTERM");
+      }
+      const r = await Promise.race([exited, sleep(5000).then(() => null)]);
+      writeFileSync(join(OUT, `${tag}.qs.log`), logText);
+      if (r === null) { proc.kill("SIGKILL"); return null; }
+      return r;
+    };
+    return { proc, exited, call, status, until, badLogs, finish, get logText() { return logText; } };
+  };
+
+  // ---- 1. Preview mode with brut skin (GREETD_SOCK unset)
+  const g1 = spawnGreeter("greeter-preview", { GREETD_SOCK: undefined, SHELLF_GREETER_SKIN: undefined });
+  try {
+    let r = await g1.until((d) => d.skinLoaded === true && d.sessions.length > 0 && d.users.length > 0, 8000);
+    check("greeter preview: starts with brut skin, users, and sessions (GREETD_SOCK unset)",
+      r.ms !== null && r.d.available === false && r.d.fallback === false && r.d.scheme === "light",
+      JSON.stringify(r.d));
+
+    await sleep(300);
+    const img = shot("greeter-preview", "HEADLESS-1");
+    let nonBlack = 0;
+    for (let y = Math.floor(img.h * 0.25); y < Math.floor(img.h * 0.75); y += 8) {
+      for (let x = Math.floor(img.w * 0.35); x < Math.floor(img.w * 0.65); x += 8) {
+        const [pr, pg, pb] = img.px(x, y);
+        if (pr + pg + pb > 40) nonBlack++;
+      }
+    }
+    check("greeter preview: renders visible non-blank window on screen", nonBlack > 20, `pixels=${nonBlack}`);
+
+    const schemeAns = g1.call("setScheme", "dark");
+    r = await g1.until((d) => d.scheme === "dark", 2000);
+    check("greeter preview: dark scheme toggle updates state", schemeAns === "ok" && r.ms !== null, JSON.stringify(r.d));
+
+    const bad = g1.badLogs();
+    const ex = await g1.finish(true);
+    check("greeter preview: quits cleanly on IPC with no unexpected warnings", ex && ex.code === 0 && bad.length === 0,
+      `exit=${JSON.stringify(ex)} warn=${JSON.stringify(bad.slice(0, 3))}`);
+  } finally {
+    try { g1.proc.kill("SIGKILL"); } catch { /* gone */ }
+  }
+
+  // ---- 2. Fallback mode (SHELLF_GREETER_SKIN=fallback)
+  const g2 = spawnGreeter("greeter-fallback", { GREETD_SOCK: undefined, SHELLF_GREETER_SKIN: "fallback" });
+  try {
+    const r = await g2.until((d) => d.fallback === true && d.sessions.length > 0, 8000);
+    check("greeter fallback: activates built-in fallback login view when skin disabled",
+      r.ms !== null && r.d.skinLoaded === false && r.d.available === false,
+      JSON.stringify(r.d));
+    const bad = g2.badLogs();
+    const ex = await g2.finish(true);
+    check("greeter fallback: quits cleanly on IPC with no unexpected warnings", ex && ex.code === 0 && bad.length === 0,
+      `exit=${JSON.stringify(ex)} warn=${JSON.stringify(bad.slice(0, 3))}`);
+  } finally {
+    try { g2.proc.kill("SIGKILL"); } catch { /* gone */ }
+  }
+
+  // ---- 3. Mock greetd daemon IPC: auth failure, readyToLaunch -> transition -> Greetd.launch(), and production IPC refusal
+  const sockPath = join(OUT, "mock-greetd.sock");
+  try { rmSync(sockPath, { force: true }); } catch { /* none */ }
+  const events = [];
+  let tReady = 0;
+  let tLaunch = 0;
+  let launchedReq = null;
+  let expectingPass = false;
+
+  const sendMsg = (sock, obj) => {
+    const body = Buffer.from(JSON.stringify(obj), "utf8");
+    const hdr = Buffer.alloc(4);
+    hdr.writeUInt32LE(body.length, 0);
+    sock.write(Buffer.concat([hdr, body]));
+  };
+
+  const srv = createServer((conn) => {
+    let buf = Buffer.alloc(0);
+    conn.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 4) {
+        const len = buf.readUInt32LE(0);
+        if (buf.length < 4 + len) break;
+        const raw = buf.subarray(4, 4 + len).toString("utf8");
+        buf = buf.subarray(4 + len);
+        const msg = JSON.parse(raw);
+        events.push(msg);
+        if (msg.type === "create_session") {
+          expectingPass = true;
+          sendMsg(conn, { type: "auth_message", auth_message_type: "secret", auth_message: "Password: " });
+        } else if (msg.type === "post_auth_message_response") {
+          if (expectingPass && msg.response === "wrong") {
+            expectingPass = false;
+            sendMsg(conn, { type: "error", error_type: "auth_error", description: "Bad password" });
+          } else if (expectingPass && msg.response === "good") {
+            expectingPass = false;
+            tReady = Date.now();
+            sendMsg(conn, { type: "success" });
+          } else {
+            sendMsg(conn, { type: "error", error_type: "auth_error", description: "Unexpected response" });
+          }
+        } else if (msg.type === "start_session") {
+          tLaunch = Date.now();
+          launchedReq = msg;
+          sendMsg(conn, { type: "success" });
+        } else if (msg.type === "cancel_session") {
+          expectingPass = false;
+          sendMsg(conn, { type: "success" });
+        }
+      }
+    });
+  });
+  await new Promise((resolve) => srv.listen(sockPath, resolve));
+
+  try {
+    // 3a. Guard check without SHELLF_GREETER_TEST: test hooks must refuse when Greetd.available is true.
+    const gProd = spawnGreeter("greeter-prod-guard", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: undefined });
+    try {
+      const r = await gProd.until((d) => d.available === true && d.skinLoaded === true, 8000);
+      const qAns = r.ms !== null ? gProd.call("quit") : "no-ipc";
+      const sAns = r.ms !== null ? gProd.call("submitTest", "harsh", "good") : "no-ipc";
+      check("greeter guard: refuses submitTest and IPC quit when GREETD_SOCK is live without test flag",
+        r.ms !== null && qAns === "refused" && sAns === "refused",
+        `ready=${r.ms !== null} quit=${qAns} submit=${sAns}`);
+    } finally {
+      await gProd.finish(false);
+    }
+
+    // 3b. End-to-end wrong password -> good password -> transition completes BEFORE Greetd.launch().
+    const gLive = spawnGreeter("greeter-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: "1" });
+    try {
+      let r = await gLive.until((d) => d.available === true && d.skinLoaded === true && d.sessions.length > 0, 8000);
+      check("greeter live: connects to GREETD_SOCK with skin and sessions ready", r.ms !== null, JSON.stringify(r.d));
+
+      gLive.call("submitTest", "harsh", "wrong");
+      r = await gLive.until((d) => d.phase === "wrong", 4000);
+      check("greeter live: wrong password lands in wrong state", r.ms !== null && /Bad password/.test(r.d.message), JSON.stringify(r.d));
+
+      tReady = 0; tLaunch = 0; launchedReq = null;
+      gLive.call("submitTest", "harsh", "good");
+      const ex = await Promise.race([gLive.exited, sleep(6000).then(() => null)]);
+      const delayMs = tLaunch - tReady;
+      const env = launchedReq?.env ?? [];
+      // Quickshell 0.3.2 sends cancel_session automatically after auth_error while already Inactive,
+      // then logs this single message when the spec-compliant daemon replies {"type":"success"}.
+      const bad = gLive.badLogs([/quickshell\.service\.greetd: Received unexpected greetd response "\{\\"type\\":\\"success\\"\}"/]);
+      writeFileSync(join(OUT, "greeter-live.qs.log"), gLive.logText ?? "");
+      check("greeter live: waits for pre-login transition before Greetd.launch() and passes Wayland env",
+        ex !== null && ex.code === 0 && tReady > 0 && tLaunch > 0 && delayMs >= 120
+        && Array.isArray(launchedReq?.cmd) && launchedReq.cmd.length > 0
+        && env.includes("XDG_SESSION_TYPE=wayland") && env.some((e) => e.startsWith("XDG_SESSION_DESKTOP="))
+        && bad.length === 0,
+        `ex=${JSON.stringify(ex)} delayMs=${delayMs} req=${JSON.stringify(launchedReq)} warn=${JSON.stringify(bad.slice(0, 3))}`);
+    } finally {
+      try { gLive.proc.kill("SIGKILL"); } catch { /* gone */ }
+    }
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    try { rmSync(sockPath, { force: true }); } catch { /* none */ }
+  }
+}
+
+const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, greeter, tray, taskbar, main, controls, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, maskClickThrough, swayncBridge, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
@@ -3916,6 +4106,7 @@ Promise.resolve()
   .then(timed("brutSurfaces", brutSurfaces))
   .then(timed("brutDefault", brutDefault))
   .then(timed("brutTray", brutTray))
+  .then(timed("greeter", greeter))
   .then(timed("motionPolicy", () => process.env.QUICK === "1" ? null : motionPolicy()))
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })
