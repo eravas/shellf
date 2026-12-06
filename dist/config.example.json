@@ -195,7 +195,11 @@
     // How long a skin's lock view may hold an unlock that PAM has already granted, to play
     // a transition. 0: never held. The lock screen can delay an unlock, never cause one.
     // Allowed: 0–3000 (ms; outside values are clamped, with a notice).
-    "transitionMaxMs": 0
+    "transitionMaxMs": 0,
+    // Allow submitting an empty password on the lock screen (for pam_fprintd, pam_u2f or
+    // passwordless PAM stacks). Off by default so an accidental Enter never counts as a
+    // failed login. Allowed: true or false.
+    "allowEmpty": false
   },
 
   // Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine.

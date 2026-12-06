@@ -44,6 +44,7 @@ Scope {
     required property var skinHost
     required property var transitions
     property int holdMaxMs: 0        // lock.transitionMaxMs, already clamped to 0–3000
+    property bool allowEmpty: false  // lock.allowEmpty: allow empty submit for pam_fprintd / pam_u2f
     property string focusName: ""
 
     readonly property bool want: contract.detail.wantLocked
@@ -223,7 +224,7 @@ Scope {
                 clearOnEsc: true
                 readOnly: !root.contract.detail.canSubmit
                 onSubmitted: {
-                    if (!root.contract.detail.canSubmit || field.empty) return;
+                    if (!root.contract.detail.canSubmit || (!root.allowEmpty && field.empty)) return;
                     root.contract.invoke("submit", { password: field.take() });
                 }
                 onCapsKey: root.contract.invoke("capsCheck", {})

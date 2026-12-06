@@ -12,6 +12,8 @@ Scope {
     required property bool configReady
     required property bool dryRun
     required property string stateDir
+    property string externalThemePath: ""
+    property bool skinResolved: true
 
     readonly property alias clock: clockModel
     readonly property alias battery: batteryModel
@@ -98,9 +100,11 @@ Scope {
     }
     ThemeModel {
         id: themeModel
-        enabled: root.configReady
+        enabled: root.configReady && root.skinResolved
         defaultScheme: root.cfg.appearance.scheme
+        externalThemePath: root.externalThemePath
         processMs: root.cfg.deadlines.processMs
+        stateDir: root.stateDir
         dryRun: root.dryRun
     }
     SessionEnvModel { id: sessionEnvModel; processMs: root.cfg.deadlines.processMs }

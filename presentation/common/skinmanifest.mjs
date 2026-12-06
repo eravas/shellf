@@ -37,10 +37,11 @@ const QMLFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.qml$/;            // a file name 
 const RELDIR = /^(\.|\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*)(\/(\.\.|[A-Za-z0-9_][A-Za-z0-9_.-]*))*$/;   // relative, no "//"
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data", "groupFrame", "spacer", "shadow"].concat(WINDOWS);
+const FILE_KEYS = ["item", "items", "popover", "lock", "background", "regions", "data", "groupFrame", "spacer", "shadow", "externalTheme"].concat(WINDOWS);
 // files.shadow (Stage 10e): the in-bar panel's 9-slice shadow, a PNG relative to the skin's
 // QML directory, square, 2·border + 2 px (as common/shadow.png); not compiled by the probe.
 const PNGFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.png$/;
+const JSONFILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.json$/;
 const TOP_KEYS = ["name", "version", "provides", "requires", "fallback", "qml", "files", "bar", "options"];
 
 // raw: the parsed skin.json; dir: the directory's name (a manifest names itself).
@@ -84,6 +85,7 @@ export function validateManifest(raw, dir) {
           if (typeof f !== "string" || !QMLFILE.test(f)) errors.push(`files.items.${c} must be a .qml file name`);
         }
       } else if (k === "shadow") { if (typeof v !== "string" || !PNGFILE.test(v)) errors.push("files.shadow must be a relative .png path"); }
+      else if (k === "externalTheme") { if (typeof v !== "string" || !JSONFILE.test(v)) errors.push("files.externalTheme must be a relative .json path"); }
       else if (typeof v !== "string" || !QMLFILE.test(v)) errors.push(`files.${k} must be a .qml file name`);
     }
     const need = { bar: "item", lock: "lock", background: "background" };

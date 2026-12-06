@@ -73,7 +73,7 @@ Scope {
     Component.onCompleted: readKeys()
     function readKeys() {
         if (keyCmd.busy) { again = true; return; }
-        keyCmd.run(["sh", Qt.resolvedUrl("lib/desktop-keys.sh").toString().replace(/^file:\/\//, "")], r => {
+        keyCmd.run(["sh", decodeURIComponent(Qt.resolvedUrl("lib/desktop-keys.sh").toString().replace(/^file:\/\//, ""))], r => {
             if (r.code === 0 && !r.timedOut) {
                 root.keys = A.parseKeys(r.out);
                 root.filterError = "";

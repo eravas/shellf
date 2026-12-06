@@ -30,18 +30,25 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
     exit 0
 fi
 
+bg_tmp=""
+bg_metatmp=""
+bg_cleanup() {
+    rm -f -- "${bg_tmp:-}" "${bg_metatmp:-}"
+}
+trap bg_cleanup EXIT
+
 mkdir -p -- "$bg_dir"
 bg_tmp=$(mktemp "$bg_dir/lock-wallpaper.XXXXXX.png") || exit 1
 if ffmpeg -nostdin -v error -y -i "$bg_arg" -vf 'scale=min(1920\,iw):-2,gblur=sigma=8' -frames:v 1 "$bg_tmp"; then
     mv -f -- "$bg_tmp" "$bg_out"
+    bg_tmp=""
     bg_metatmp=$(mktemp "$bg_dir/lock-wallpaper.meta.XXXXXX") || { rm -f -- "$bg_out"; exit 1; }
     if printf '%s\n' "$bg_stamp" > "$bg_metatmp"; then
         mv -f -- "$bg_metatmp" "$bg_meta"
+        bg_metatmp=""
     else
-        rm -f -- "$bg_metatmp"
         exit 1
     fi
 else
-    rm -f -- "$bg_tmp"
     exit 1
 fi

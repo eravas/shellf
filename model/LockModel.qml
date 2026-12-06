@@ -38,7 +38,7 @@ Scope {
     required property string compositorKind   // "hyprland" | …
     required property var fallbackArgv          // lock.fallback, e.g. ["swaylock"]
 
-    readonly property string runtimeDir: Quickshell.env("SHELLF_RUNTIME_DIR") || `${Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"}/shellf`
+    readonly property string runtimeDir: Quickshell.env("SHELLF_RUNTIME_DIR") || `${Quickshell.env("XDG_RUNTIME_DIR") || (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")}/shellf`
     readonly property string markerPath: `${runtimeDir}/locked`
     readonly property string pamDir: Quickshell.env("SHELLF_LOCK_PAM_DIR") || "/etc/pam.d"
     readonly property string pamService: Quickshell.env("SHELLF_LOCK_PAM_SERVICE") || "login"
@@ -206,7 +206,7 @@ Scope {
 
     // ---- faillock
     function readFaillock() {
-        const args = ["faillock", "--user", Quickshell.env("USER") || ""].concat(faillockDir ? ["--dir", faillockDir] : []);
+        const args = ["faillock", "--user", Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""].concat(faillockDir ? ["--dir", faillockDir] : []);
         failCmd.run(args, r => {
             if (r.code !== 0 || r.timedOut) { root.faillock = null; return; }   // unknown: no count shown
             const s = F.state(F.parseTally(r.out), root.conf, Date.now());
@@ -214,7 +214,7 @@ Scope {
             if (s.lockedUntil && ["wrong", "locked", "error"].includes(root.lockState)) {
                 root.lockState = "lockedOut";
                 if (s.lockedUntil !== Infinity) {
-                    lockoutEnd.interval = Math.max(1000, s.lockedUntil - Date.now() + 500);
+                    lockoutEnd.interval = Math.min(2147483647, Math.max(1000, s.lockedUntil - Date.now() + 500));
                     lockoutEnd.restart();
                 }
             }

@@ -45,7 +45,7 @@ Scope {
     // fires fileChanged when the directory appears. We then rebuild the config watcher
     // (toggling watchChanges recreates it) and reload. One level only: if the parent is
     // missing too, a restart is needed.
-    readonly property string dir: path.substring(0, path.lastIndexOf("/"))
+    readonly property string dir: { const i = path.lastIndexOf("/"); return i > 0 ? path.substring(0, i) : i === 0 ? "/" : "."; }
     FileView {
         id: dirWatch
         path: root.dir

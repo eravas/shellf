@@ -8,6 +8,8 @@ say() { printf '%s\n' "$*"; }
 # Layer check: presentation, and every skin (shipped or test), reads Contract objects only.
 hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager)|"[^"]*model[/"])' presentation/ skins/ tests/skins/ || true)
 if [ -n "$hits" ]; then say "FAIL layer: presentation or a skin imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer (presentation, skins/, tests/skins/)"; fi
+hits=$(grep -rnE 'skins/' model/ | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then say "FAIL layer: model/ references skins/:"; say "$hits"; fail=1; else say "ok   layer (model/ has no skins/ references)"; fi
 
 # presentation/common/ (Stage 10a) is behaviour shared by every look: it imports no skin or
 # look (debug, plain, real, skins/, skin.mjs), and has no colours or type sizes of its own.
@@ -57,20 +59,22 @@ hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --incl
 if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel, LockModel)"; fi
 
 # Unit tests.
-if node --test "tests/model/*.test.mjs" "tests/config/*.test.mjs" "tests/contract/*.test.mjs" "tests/presentation/*.test.mjs" "tests/skins/*.test.mjs" >/tmp/shellf-node-test.$$ 2>&1; then
-    say "ok   node tests ($(grep -E '^ℹ pass' /tmp/shellf-node-test.$$))"
+tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-node-test.XXXXXX")
+if node --test tests/model/*.test.mjs tests/config/*.test.mjs tests/contract/*.test.mjs tests/presentation/*.test.mjs tests/skins/*.test.mjs >"$tmp_out" 2>&1; then
+    say "ok   node tests ($(grep -E '^(ℹ|# )pass' "$tmp_out" | tail -1))"
 else
-    say "FAIL node tests:"; tail -30 /tmp/shellf-node-test.$$; fail=1
+    say "FAIL node tests:"; tail -30 "$tmp_out"; fail=1
 fi
-rm -f /tmp/shellf-node-test.$$
+rm -f "$tmp_out"
 
 # scripts/promote and scripts/rollback, against a throwaway repo (about a second).
-if tests/scripts/promote-rollback.sh >/tmp/shellf-scripts-test.$$ 2>&1; then
-    say "ok   promote/rollback ($(tail -1 /tmp/shellf-scripts-test.$$))"
+tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-scripts-test.XXXXXX")
+if tests/scripts/promote-rollback.sh >"$tmp_out" 2>&1; then
+    say "ok   promote/rollback ($(tail -1 "$tmp_out"))"
 else
-    say "FAIL promote/rollback:"; grep -A1 '^FAIL' /tmp/shellf-scripts-test.$$; fail=1
+    say "FAIL promote/rollback:"; grep -A1 '^FAIL' "$tmp_out"; fail=1
 fi
-rm -f /tmp/shellf-scripts-test.$$
+rm -f "$tmp_out" 
 
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
@@ -80,12 +84,13 @@ if out=$(node scripts/gen-themes.mjs --check 2>&1); then say "ok   $out"; else s
 if out=$(node tests/scripts/brut-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
 # The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.
-if sh tests/scripts/package.sh >/tmp/shellf-package-test.$$ 2>&1; then
-    say "ok   package ($(tail -1 /tmp/shellf-package-test.$$))"
+tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-package-test.XXXXXX")
+if sh tests/scripts/package.sh >"$tmp_out" 2>&1; then
+    say "ok   package ($(tail -1 "$tmp_out"))"
 else
-    say "FAIL package:"; grep -A3 '^FAIL' /tmp/shellf-package-test.$$; fail=1
+    say "FAIL package:"; grep -A3 '^FAIL' "$tmp_out"; fail=1
 fi
-rm -f /tmp/shellf-package-test.$$
+rm -f "$tmp_out" 
 
 # Dependencies: every program, D-Bus service, QML module and runtime file the shipped code
 # uses is in a package list, and shellf's lists name nothing unused (read-only pacman -Qo).

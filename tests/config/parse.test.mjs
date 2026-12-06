@@ -83,3 +83,10 @@ test("notifications.external accepts none/swaync and rejects invalid values", ()
   assert.equal(bad.config.notifications.external, "none");
   assert.deepEqual(bad.errors.map((e) => e.key), ["notifications.external"]);
 });
+
+test("prototype property names are reported as unknown keys and lock.allowEmpty parses", () => {
+  const r = parseConfig('{"toString": 1, "lock": {"allowEmpty": true}}');
+  assert.equal(r.ok, true);
+  assert.equal(r.config.lock.allowEmpty, true);
+  assert.ok(r.errors.some((e) => e.key === "toString"));
+});

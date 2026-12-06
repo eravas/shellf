@@ -113,11 +113,49 @@ function str(p) {
   fail(p, "unterminated string");
 }
 
+function pushUtf8(bytes, cp) {
+  if (cp < 0x80) bytes.push(cp);
+  else if (cp < 0x800) bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+  else if (cp < 0x10000) bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+  else bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+}
+
 function strBytes(p) {
-  const raw = str(p);
+  const q = p.s[p.i++];
   const bytes = [];
-  for (let i = 0; i < raw.length; i++) bytes.push(raw.charCodeAt(i) & 0xff);
-  return bytes;
+  while (p.i < p.s.length) {
+    const c = p.s[p.i++];
+    if (c === q) return bytes;
+    if (c !== "\\") {
+      const cp = p.s.codePointAt(p.i - 1);
+      if (cp > 0xffff) p.i++;
+      pushUtf8(bytes, cp);
+      continue;
+    }
+    const e = p.s[p.i++];
+    if (e in ESC) bytes.push(ESC[e].charCodeAt(0));
+    else if (e === "u" || e === "U") {
+      const n = e === "u" ? 4 : 8;
+      const hex = p.s.slice(p.i, p.i + n);
+      if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length !== n) fail(p, "bad unicode escape");
+      pushUtf8(bytes, parseInt(hex, 16));
+      p.i += n;
+    } else if (e === "x") {
+      const m = /^[0-9a-fA-F]{1,2}/.exec(p.s.slice(p.i));
+      if (!m) fail(p, "bad hex escape");
+      bytes.push(parseInt(m[0], 16));
+      p.i += m[0].length;
+    } else if (/[0-7]/.test(e)) {
+      const m = /^[0-7]{1,3}/.exec(p.s.slice(p.i - 1));
+      bytes.push(parseInt(m[0], 8) & 0xff);
+      p.i += m[0].length - 1;
+    } else {
+      const cp = p.s.codePointAt(p.i - 1);
+      if (cp > 0xffff) p.i++;
+      pushUtf8(bytes, cp);
+    }
+  }
+  fail(p, "unterminated string");
 }
 
 function decodeUtf8(bytes) {

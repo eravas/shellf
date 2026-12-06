@@ -37,6 +37,7 @@ Scope {
     property string busyAction: ""
     property var lastError: null      // { key, action, reason }
     property var unlock: null         // { key, state: "prompt" | "checking" | "retry", error }
+    property bool unlockCancelled: false
     readonly property string monitor: mon.status   // starting | ok | restarting | absent
     readonly property string monitorError: mon.error
     property bool readAgain: false
@@ -57,6 +58,7 @@ Scope {
             busyAction = "";
             lastError = null;
             unlock = null;
+            unlockCancelled = false;
             readAgain = false;
             pendingThen = [];
             known = null;
@@ -127,10 +129,17 @@ Scope {
 
     function act(id, arg) {
         if (!enabled) return "storage is disabled";
-        if (id === "unlockCancel") { unlock = null; return ""; }
+        if (id === "unlockCancel") {
+            if (unlock && unlock.state === "checking") unlockCancelled = true;
+            unlock = null;
+            return "";
+        }
         const v = volumeByKey(arg.key);
         if (!v) return `no removable volume ${arg.key}`;
-        if (id === "open") return opener.launch([v.mountpoints[0]]);
+        if (id === "open") {
+            if (!v.mountpoints || v.mountpoints.length === 0) return `${v.key} is not mounted`;
+            return opener.launch([v.mountpoints[0]]);
+        }
         if (busy) return `${busy} is busy`;
         if (id === "unlock") { lastError = null; unlock = { key: v.key, state: "prompt", error: "" }; return ""; }
         if (id === "unlockSubmit") return submitUnlock(v, arg.passphrase);
@@ -182,6 +191,7 @@ Scope {
     function submitUnlock(v, passphrase) {
         if (!unlock || unlock.key !== v.key || unlock.state === "checking") return "no unlock prompt open for this volume";
         if (actor.busy) return "UDisks2 is busy with the previous action";
+        unlockCancelled = false;
         unlock = { key: v.key, state: "checking", error: "" };
         busy = v.key;
         busyAction = "unlock";
@@ -189,15 +199,21 @@ Scope {
         actor.run(env.concat(["udisksctl", "unlock", "--object-path", v.object.replace(/^\/org\/freedesktop\/UDisks2\//, ""), "--key-file", "/dev/stdin"]), r => {
             root.busy = "";
             root.busyAction = "";
+            const cancelled = root.unlockCancelled;
+            root.unlockCancelled = false;
             const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err) || `exit ${r.code}` : "";
             if (e) {
-                // A wrong passphrase: the dialog stays, says so, and clears the field (unless the volume vanished).
-                if (root.unlock && root.unlock.key === v.key && root.volumeByKey(v.key))
+                // A wrong passphrase: the dialog stays, says so, and clears the field (unless cancelled or vanished).
+                if (!cancelled && root.unlock && root.unlock.key === v.key && root.volumeByKey(v.key))
                     root.unlock = { key: v.key, state: "retry", error: e };
                 console.warn(`shellf storage: unlock ${v.device}: ${e}`);
                 return;
             }
             root.unlock = null;
+            if (cancelled) {
+                root.read();
+                return;
+            }
             // Then mount what it opened (the reason to unlock it).
             root.read(() => {
                 const u = root.volumeByKey(v.key);

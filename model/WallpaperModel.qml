@@ -27,7 +27,7 @@ Scope {
     property bool enabled: false       // the config has been read
     property bool dryRun: false
 
-    readonly property string lockBgScript: Qt.resolvedUrl("lib/sync-lock-bg.sh").toString().replace(/^file:\/\//, "")
+    readonly property string lockBgScript: decodeURIComponent(Qt.resolvedUrl("lib/sync-lock-bg.sh").toString().replace(/^file:\/\//, ""))
 
     readonly property string dir: W.resolveDir(cfg.dir, {
         HOME: Quickshell.env("HOME") ?? "",
@@ -55,7 +55,7 @@ Scope {
     // ---- The folder.
     FolderListModel {
         id: folder
-        folder: root.enabled ? `file://${root.dir}` : ""
+        folder: root.enabled ? `file://${root.dir.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")}` : ""
         nameFilters: W.NAME_FILTERS
         showDirs: false
         showDotAndDotDot: false

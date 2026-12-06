@@ -19,7 +19,8 @@
     "notificationPopups": "NotificationCard.qml",
     "groupFrame": "GroupFrame.qml",
     "spacer": "Rail.qml",
-    "shadow": "shadow.png"
+    "shadow": "shadow.png",
+    "externalTheme": "tokens.json"
   },
   "bar": {
     "thickness": { "expanded": 96, "compact": 56 },

@@ -22,8 +22,10 @@ Scope {
     required property string requested
     required property string scheme
     property bool enabled: false
+    property bool locked: false
+    property bool pendingResolve: false
 
-    readonly property var searchDirs: [Qt.resolvedUrl("../skins/").toString().replace(/^file:\/\//, "")]
+    readonly property var searchDirs: [decodeURIComponent(Qt.resolvedUrl("../skins/").toString().replace(/^file:\/\//, ""))]
         .concat((Quickshell.env("SHELLF_SKIN_DIRS") ?? "").split(":").filter(d => d !== "").map(d => d.endsWith("/") ? d : d + "/"))
 
     property bool resolved: false
@@ -34,6 +36,7 @@ Scope {
     property var manifest: null             // the active skin's, validated (skinmanifest.mjs)
     property var layout: SM.DEFAULT_LAYOUT
     property string qmlDir: ""              // file URL of the active skin's QML, trailing /
+    property string externalThemePath: ""   // active skin's external-theme JSON path, or ""
     property var skinData: null             // the active skin's data object (plain: Skin.qml)
     // The lock view's skin: the active one if it provides lock, else plain (if usable).
     property var lockSkin: null             // { name, url, data } or null (debug)
@@ -85,8 +88,10 @@ Scope {
     }
     function compileError(url) {
         const c = Qt.createComponent(url, Component.PreferSynchronous);
-        if (c.status === Component.Ready) return "";
-        return c.status === Component.Error ? c.errorString().trim().split("\n")[0] : "did not load synchronously";
+        const err = c.status === Component.Ready ? ""
+            : c.status === Component.Error ? c.errorString().trim().split("\n")[0] : "did not load synchronously";
+        c.destroy();
+        return err;
     }
 
     // One skin, all checks. Returns { ok, reason, fallback, manifest, layout, qmlDir, data }.
@@ -123,15 +128,18 @@ Scope {
             const why = hasModule(mod);
             if (why !== "") return { ok: false, fallback, reason: `QML module ${mod} unavailable: ${why}` };
         }
-        const qmlDir = `file://${dir}${name}/${m.qml === "." ? "" : m.qml + "/"}`;
-        const files = Object.entries(m.files).filter(([k]) => k !== "items" && k !== "shadow" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
+        const rawQmlPath = `${dir}${name}/${m.qml === "." ? "" : m.qml + "/"}`;
+        const qmlDir = `file://${rawQmlPath.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")}`;
+        const files = Object.entries(m.files).filter(([k]) => k !== "items" && k !== "shadow" && k !== "externalTheme" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
         for (const f of files) {
             const why = compileError(qmlDir + f);
             if (why !== "") return { ok: false, fallback, reason: `${f} fails to load: ${why}` };
         }
         let data = null;
         if (m.files.data) {
-            data = Qt.createComponent(qmlDir + m.files.data).createObject(root, { scheme: root.scheme });
+            const dc = Qt.createComponent(qmlDir + m.files.data);
+            data = dc.createObject(root, { scheme: root.scheme });
+            dc.destroy();
             if (!data) return { ok: false, fallback, reason: `${m.files.data}: could not be created` };
             if (data["ok"] === false) {
                 const why = data["error"] || "its data is unusable";
@@ -139,7 +147,8 @@ Scope {
                 return { ok: false, fallback, reason: why };
             }
         }
-        return { ok: true, reason: "", fallback, manifest: m, layout, qmlDir, data, warnings: v.warnings };
+        const externalThemePath = m.files.externalTheme ? `${dir}${name}/${m.files.externalTheme}` : "";
+        return { ok: true, reason: "", fallback, manifest: m, layout, qmlDir, externalThemePath, data, warnings: v.warnings };
     }
 
     // One window's view: the active skin's, else plain's, else debug (see `windows`).
@@ -182,6 +191,7 @@ Scope {
         }
         const a = c.active === "debug" ? null : probed[c.active];
         qmlDir = a ? a.qmlDir : "";
+        externalThemePath = a ? a.externalThemePath : "";
         layout = a ? a.layout : SM.DEFAULT_LAYOUT;
         skinData = a ? a.data : null;
         manifest = a ? a.manifest : null;   // last: see the top of resolve()
@@ -202,8 +212,15 @@ Scope {
         console.info(`shellf skin: active ${active}`);
     }
 
-    onEnabledChanged: if (enabled) resolve()
-    onRequestedChanged: if (enabled) resolve()
+    function scheduleResolve() {
+        if (!enabled) return;
+        if (locked && resolved) { pendingResolve = true; return; }
+        pendingResolve = false;
+        resolve();
+    }
+    onEnabledChanged: scheduleResolve()
+    onRequestedChanged: scheduleResolve()
+    onLockedChanged: if (!locked && pendingResolve) scheduleResolve()
     onSchemeChanged: {
         if (!enabled) return;
         if (skinData && skinData.scheme !== undefined) skinData.scheme = scheme;
@@ -215,7 +232,7 @@ Scope {
         for (const d of extra)
             if (d && d !== skinData && d.scheme !== undefined && d.scheme !== scheme) d.scheme = scheme;
     }
-    Component.onCompleted: if (enabled) resolve()
+    Component.onCompleted: if (enabled && !resolved) scheduleResolve()
 
     function snapshot() {
         return {

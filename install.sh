@@ -68,7 +68,8 @@ record() { [ $APPLY = 1 ] || return 0; mkdir -p "$STATE_DIR" && printf '%s\t%s\n
 logged() { [ -f "$LOG" ] && cut -f2- "$LOG" | grep -E "^$1"$'\t' ; }   # lines of one kind, without the date
 die() { say "error $*" >&2; exit 1; }
 
-pkgver_head() { printf 'r%s.%s-1' "$(git -C "$REPO" rev-list --count HEAD)" "$(git -C "$REPO" rev-parse --short=7 HEAD)"; }
+pkgrel_head() { awk -F= '/^pkgrel=/{print $2; exit}' "$REPO/dist/arch/PKGBUILD"; }
+pkgver_head() { printf 'r%s.%s-%s' "$(git -C "$REPO" rev-list --count HEAD)" "$(git -C "$REPO" rev-parse --short=7 HEAD)" "$(pkgrel_head)"; }
 installed_ver() { pacman -Q "$1" 2>/dev/null | awk '{print $2}'; }
 # shellcheck disable=SC1091,SC2154  # depends= comes from the PKGBUILD
 session_depends() { ( source "$REPO/dist/arch/session/PKGBUILD" >/dev/null 2>&1; printf '%s\n' "${depends[@]}" ); }
@@ -152,7 +153,8 @@ do_install() {
         else
             local t=${TMPDIR:-/tmp}/shellf-yay-$STAMP
             act "install yay from the AUR (git clone + makepkg -si, as its README says)" \
-                sh -c "git clone https://aur.archlinux.org/yay.git '$t' && cd '$t' && makepkg -si" || die "yay failed to install"
+                sh -c 'git clone https://aur.archlinux.org/yay.git "$1" && (cd "$1" && makepkg -si)' sh "$t" || { rm -rf -- "$t"; die "yay failed to install"; }
+            [ $APPLY = 1 ] && rm -rf -- "$t"
         fi
         if [ ${#absent[@]} -gt 0 ]; then act "install from the AUR: ${absent[*]}" yay -S --needed "${absent[@]}" || die "yay failed"
         else inplace "every AUR package in aur.txt is installed"; fi
@@ -176,7 +178,7 @@ do_install() {
             files+=("$out/$p-$want-any.pkg.tar.zst")
         done
         # makepkg.conf's PKGEXT may not be .zst: install what was built.
-        [ $APPLY = 1 ] && mapfile -t files < <(ls "$out"/*.pkg.tar.*)
+        if [ $APPLY = 1 ]; then shopt -s nullglob; files=("$out"/*.pkg.tar.*); shopt -u nullglob; fi
         act "install ${build[*]} (pacman also installs their repository dependencies)" sudo pacman -U "${files[@]}" || die "pacman -U failed"
         [ $APPLY = 1 ] && rm -rf -- "$out"
         for p in "${build[@]}"; do record pkg "$p"; done
@@ -192,7 +194,7 @@ do_stow() {
     command -v stow >/dev/null || [ $APPLY = 0 ] || die "stow isn't installed (shellf-session depends on it)"
     command -v stow >/dev/null || note "stow isn't installed yet: it comes with shellf-session (step 3)"
     local dir pkg f
-    for dir in $(stow_dirs); do for pkg in $(stow_pkgs "$dir"); do
+    while IFS= read -r dir; do while IFS= read -r pkg; do
         local need=0
         while read -r f; do
             local target=$HOME/$f src=$dir/$pkg/$f
@@ -207,7 +209,7 @@ do_stow() {
         if [ $need = 0 ]; then inplace "$pkg: every file linked"; continue; fi
         act "link $pkg: $(pkg_files "$dir" "$pkg" | sed 's|^|~/|' | tr '\n' ' ')" stow --no-folding -d "$dir" -t "$HOME" -S "$pkg" || die "stow $pkg failed"
         record stow "$pkg"
-    done; done
+    done < <(stow_pkgs "$dir"); done < <(stow_dirs)
     local missing_tools=() pair bin pkgname
     for pair in mango:mangowm swaylock:swaylock swayidle:swayidle swaync:swaync \
                 lxqt-policykit-agent:lxqt-policykit pcmanfm-qt:pcmanfm-qt qt6ct:qt6ct awww-daemon:awww; do
@@ -294,8 +296,8 @@ do_remove() {
     done
 
     section "2. configs (unlink; put back what install moved aside)"
-    local dir pkg f any
-    for dir in $(stow_dirs); do for pkg in $(stow_pkgs "$dir"); do
+    local dir pkg f any remove_err=0
+    while IFS= read -r dir; do while IFS= read -r pkg; do
         any=0
         while read -r f; do links_here "$HOME/$f" "$dir/$pkg/$f" && any=1; done < <(pkg_files "$dir" "$pkg")
         if [ $any = 1 ]; then
@@ -304,10 +306,10 @@ do_remove() {
         else inplace "$pkg: nothing linked"; fi
         while read -r f; do
             if managed_theme_file "$f" "$HOME/$f"; then
-                act "remove runtime-synced theme file ~/$f" rm -f -- "$HOME/$f"
+                act "remove runtime-synced theme file ~/$f" rm -f -- "$HOME/$f" || remove_err=1
             fi
         done < <(pkg_files "$dir" "$pkg")
-    done; done
+    done < <(stow_pkgs "$dir"); done < <(stow_dirs)
     local target backup
     while IFS=$'\t' read -r _ target backup; do
         if [ ! -e "$backup" ] && [ ! -L "$backup" ]; then note "backup $backup is gone: $target not restored"; continue; fi
@@ -315,7 +317,7 @@ do_remove() {
             # Something new is there (not our link): keep both.
             note "$target exists again: kept it; the original stays at $backup"; continue
         fi
-        act "restore $target from $(basename "$backup")" mv -- "$backup" "$target"
+        act "restore $target from $(basename "$backup")" mv -- "$backup" "$target" || remove_err=1
     done < <(logged backup | tac)
     # Folders install.sh created (the wallpapers): removed only when empty; images are yours.
     local d
@@ -332,7 +334,7 @@ do_remove() {
         item=$(system_items | awk -F ' \\| ' -v id="$id" '$1 == id')
         [ -n "$item" ] || { note "system: $id was applied but isn't in system.md any more: undo it by hand"; continue; }
         undo=$(field "$item" 4)
-        if ask "undo system: $id with: $undo ?"; then act "undo system: $id" sh -c "$undo"
+        if ask "undo system: $id with: $undo ?"; then act "undo system: $id" sh -c "$undo" || remove_err=1
         else note "system: $id kept (you said no)"; fi
     done
     [ $n = 1 ] || inplace "no system-level change recorded"
@@ -343,7 +345,7 @@ do_remove() {
     if [ $DEV = 1 ]; then inplace "--dev: packages are left as they are"
     elif [ ${#rm[@]} -gt 0 ]; then
         if ask "remove ${rm[*]} and what they pulled in that nothing else needs (pacman -Rns)?"; then
-            act "remove ${rm[*]} (pacman -Rns; pacman lists what goes and asks again)" sudo pacman -Rns "${rm[@]}"
+            act "remove ${rm[*]} (pacman -Rns; pacman lists what goes and asks again)" sudo pacman -Rns "${rm[@]}" || remove_err=1
         else note "packages kept (you said no)"; fi
     else inplace "shellf and shellf-session not installed"; fi
     local name rest
@@ -352,7 +354,10 @@ do_remove() {
     done < <(aur_entries)
     command -v yay >/dev/null && note "yay left installed"
 
-    if [ $APPLY = 1 ] && [ -f "$LOG" ]; then mv "$LOG" "$LOG.removed-$STAMP"; say "      state moved to $LOG.removed-$STAMP"; fi
+    if [ $APPLY = 1 ] && [ -f "$LOG" ]; then
+        if [ $remove_err = 0 ]; then mv "$LOG" "$LOG.removed-$STAMP"; say "      state moved to $LOG.removed-$STAMP"
+        else note "some removal steps failed; kept $LOG so you can retry --remove --apply"; fi
+    fi
 }
 
 if [ "$MODE" = install ]; then do_install; else do_remove; fi

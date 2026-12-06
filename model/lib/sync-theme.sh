@@ -63,7 +63,7 @@ if [ "$th_mode" = "--regen" ]; then
             if [ -n "$th_tmp" ]; then
                 if [ "$th_rel" = "qt6ct/qt6ct.conf" ]; then
                     th_qt2=$(mktemp "$th_parent/.shellf-theme.XXXXXX") || exit 1
-                    sed "s|^color_scheme_path=.*|color_scheme_path=$th_cfg/qt6ct/colors/shellf-$th_scheme.conf|" "$th_tmp" > "$th_qt2"
+                    awk -v p="color_scheme_path=$th_cfg/qt6ct/colors/shellf-$th_scheme.conf" '/^color_scheme_path=/ { print p; next } { print }' "$th_tmp" > "$th_qt2"
                     mv -f -- "$th_qt2" "$th_tmp"
                     th_qt2=""
                 fi
@@ -89,7 +89,7 @@ th_qt_scheme=$th_cfg/qt6ct/colors/shellf-$th_scheme.conf
 if [ -f "$th_qt_conf" ] && [ -f "$th_qt_scheme" ] && grep -q 'shellf-\(light\|dark\)\.conf' "$th_qt_conf"; then
     if ! grep -qxF "color_scheme_path=$th_qt_scheme" "$th_qt_conf"; then
         th_tmp=$(mktemp "$th_cfg/qt6ct/qt6ct.conf.XXXXXX") || exit 1
-        if sed "s|^color_scheme_path=.*|color_scheme_path=$th_qt_scheme|" "$th_qt_conf" > "$th_tmp"; then
+        if awk -v p="color_scheme_path=$th_qt_scheme" '/^color_scheme_path=/ { print p; next } { print }' "$th_qt_conf" > "$th_tmp"; then
             mv -f -- "$th_tmp" "$th_qt_conf"
             th_tmp=""
         else
@@ -100,13 +100,13 @@ if [ -f "$th_qt_conf" ] && [ -f "$th_qt_scheme" ] && grep -q 'shellf-\(light\|da
     fi
 fi
 
-# swaylock: repoint ~/.config/swaylock/config symlink to config-<scheme>.
-if [ -f "$th_cfg/swaylock/config-$th_scheme" ]; then
+# swaylock: repoint ~/.config/swaylock/config symlink to config-<scheme> (never clobber regular files).
+if [ -f "$th_cfg/swaylock/config-$th_scheme" ] && { [ -L "$th_cfg/swaylock/config" ] || [ ! -e "$th_cfg/swaylock/config" ]; }; then
     ln -sfn "config-$th_scheme" "$th_cfg/swaylock/config"
 fi
 
 # swaync: repoint colors.css symlink and reload CSS if swaync is running.
-if [ -f "$th_cfg/swaync/colors-$th_scheme.css" ]; then
+if [ -f "$th_cfg/swaync/colors-$th_scheme.css" ] && { [ -L "$th_cfg/swaync/colors.css" ] || [ ! -e "$th_cfg/swaync/colors.css" ]; }; then
     ln -sfn "colors-$th_scheme.css" "$th_cfg/swaync/colors.css"
     if command -v swaync-client >/dev/null 2>&1; then
         if [ "${SHELLF_THEME_RELOAD_SWAYNC:-}" = 1 ] || busctl --user --timeout=1 status org.erikreider.swaync.cc >/dev/null 2>&1; then
@@ -116,6 +116,6 @@ if [ -f "$th_cfg/swaync/colors-$th_scheme.css" ]; then
 fi
 
 # fuzzel: repoint ~/.config/fuzzel/fuzzel.ini symlink to fuzzel-<scheme>.ini.
-if [ -f "$th_cfg/fuzzel/fuzzel-$th_scheme.ini" ]; then
+if [ -f "$th_cfg/fuzzel/fuzzel-$th_scheme.ini" ] && { [ -L "$th_cfg/fuzzel/fuzzel.ini" ] || [ ! -e "$th_cfg/fuzzel/fuzzel.ini" ]; }; then
     ln -sfn "fuzzel-$th_scheme.ini" "$th_cfg/fuzzel/fuzzel.ini"
 fi

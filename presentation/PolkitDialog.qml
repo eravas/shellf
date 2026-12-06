@@ -45,7 +45,7 @@ Scope {
             viewContract: facade
             canSubmit: root.contract.state === "prompt" || root.contract.state === "retry"
             echo: !!root.contract.detail.echo
-            resetKey: root.contract.state
+            resetKey: `${root.contract.state}:${root.contract.detail.startedAt ?? 0}`
             onSubmitText: (text) => root.contract.invoke("submit", { response: text })
             onCancelled: root.contract.invoke("cancel", {})
             onLoadedChanged: root.lastView = { view: loaded, reason: dlg.reason }

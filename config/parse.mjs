@@ -7,6 +7,7 @@ import { DEFAULTS } from "./defaults.mjs";
 // turned into "skin", with a notice.
 const MODES = ["debug", "skin", "plain"];
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const intIn = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi
   ? null : `must be an integer from ${lo} to ${hi}`;
 const oneOf = (...xs) => (v) => xs.includes(v) ? null : `must be one of ${xs.map((x) => `"${x}"`).join(", ")}`;
@@ -61,6 +62,7 @@ export const SCHEMA = {
   "lock.fallback": argv,
   // Clamped to 0–3000 below (with a notice), not refused.
   "lock.transitionMaxMs": (v) => Number.isInteger(v) ? null : "must be an integer (milliseconds)",
+  "lock.allowEmpty": bool,
   "polkit.timeoutMs": intIn(2000, 600000),
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),
@@ -109,7 +111,7 @@ export function parseConfig(text) {
 
   // Unknown keys are reported, so a typo never silently does nothing.
   for (const [section, value] of Object.entries(raw)) {
-    if (!(section in DEFAULTS)) {
+    if (!hasOwn(DEFAULTS, section)) {
       errors.push({ key: section, message: "unknown key (ignored)" });
     } else if (isObj(DEFAULTS[section])) {
       if (!isObj(value)) {
@@ -117,7 +119,7 @@ export function parseConfig(text) {
         continue;
       }
       for (const k of Object.keys(value)) {
-        if (!(`${section}.${k}` in SCHEMA)) errors.push({ key: `${section}.${k}`, message: "unknown key (ignored)" });
+        if (!hasOwn(SCHEMA, `${section}.${k}`)) errors.push({ key: `${section}.${k}`, message: "unknown key (ignored)" });
       }
     }
   }
@@ -127,7 +129,7 @@ export function parseConfig(text) {
     const parent = b === undefined ? raw : raw[a];
     if (!isObj(parent)) continue;
     const key = b ?? a;
-    if (!(key in parent)) continue;
+    if (!hasOwn(parent, key)) continue;
     const problem = check(parent[key]);
     if (problem) {
       errors.push({ key: path, message: `${problem} (using default)` });

@@ -499,3 +499,37 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("parseThemeState and themeStateText round-trip persisted light/dark choice", async () => {
+  const { parseThemeState, themeStateText } = await import("../../model/externalThemes.mjs");
+  assert.equal(parseThemeState(themeStateText("dark")), "dark");
+  assert.equal(parseThemeState(themeStateText("light")), "light");
+  assert.equal(parseThemeState('{"scheme":"other"}'), "");
+  assert.equal(parseThemeState("not json"), "");
+});
+
+test("serializeBundle accepts minimal skin-agnostic external-theme.json with zero brut keys", async () => {
+  const { serializeBundle } = await import("../../model/externalThemes.mjs");
+  const minimal = {
+    version: 1,
+    font: { ui: "Inter", mono: "JetBrains Mono" },
+    schemes: {
+      light: {
+        bg: "#f5f5f5", surface: "#ffffff", fg: "#111111", fgMuted: "#666666",
+        border: "#cccccc", accent: "#0055ff", accentFg: "#ffffff",
+        warning: "#cc8800", critical: "#cc0022", shadow: "#33000000",
+      },
+      dark: {
+        bg: "#121212", surface: "#1e1e1e", fg: "#eeeeee", fgMuted: "#999999",
+        border: "#333333", accent: "#4488ff", accentFg: "#000000",
+        warning: "#eeaa22", critical: "#ff4455", shadow: "#88000000",
+      },
+    },
+  };
+  const res = serializeBundle(minimal);
+  assert.equal(res.ok, true, res.error);
+  assert.match(res.bundle, /<<<SHELLF_FILE qt6ct\/qt6ct\.conf>>>/);
+  assert.match(res.bundle, /font=Inter:size=12/);
+  assert.match(res.bundle, /@define-color accent #0055FF;/);
+  assert.match(res.bundle, /@define-color accent #4488FF;/);
+});

@@ -223,7 +223,7 @@ Scope {
                 const t = n.expireTimeout;
                 const ms = urgency === "critical" || t === 0 ? 0 : t > 0 ? t : root.timeoutMs;
                 if (ms > 0) {
-                    expiry.interval = ms;
+                    expiry.interval = Math.min(2147483647, ms);
                     expiry.restart();
                 } else {
                     expiry.stop();
@@ -290,16 +290,21 @@ Scope {
             console.warn(`shellf notifications: ${root.storeError}`);
         }
         onSaveFailed: (error) => {
+            root.pendingSaved = "";
             root.storeError = `cannot write ${root.storePath} (FileViewError ${error})`;
             console.warn(`shellf notifications: ${root.storeError}`);
         }
-        onSaved: if (root.storeError.startsWith("cannot write")) root.storeError = ""
+        onSaved: {
+            if (root.pendingSaved !== "") { root.lastSaved = root.pendingSaved; root.pendingSaved = ""; }
+            if (root.storeError.startsWith("cannot write")) root.storeError = "";
+        }
     }
     Command {
         id: storeCmd
         ms: root.processMs
     }
     property string lastSaved: ""      // the items part last written, so popup changes don't rewrite
+    property string pendingSaved: ""
     onItemsChanged: if (storeReady && owner === "self") saveTimer.restart()
     onStoreReadyChanged: if (storeReady && owner === "self") saveTimer.restart()
     onOwnerChanged: if (storeReady && owner === "self") saveTimer.restart()
@@ -311,7 +316,7 @@ Scope {
             if (text === null) return;
             const part = JSON.stringify(JSON.parse(text).items);
             if (part === root.lastSaved) return;
-            root.lastSaved = part;
+            root.pendingSaved = part;
             store.setText(text);
         }
     }

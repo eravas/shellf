@@ -15,6 +15,7 @@ unit=$1; wd=$2; shift 2
 command -v systemd-run >/dev/null 2>&1 || { echo "systemd-run: not installed (apps are launched only in their own scope)" >&2; exit 127; }
 [ "$wd" = - ] || cd "$wd" 2>/dev/null || { echo "cannot enter the working directory $wd" >&2; exit 1; }
 err=$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" shellf-launch.XXXXXX) || exit 1
+trap 'rm -f -- "${err:-}"' EXIT
 # Session variables shellf's own environment lacks (it started before the compositor imported
 # them: possible on Hyprland) come from the user manager's environment, read now, once per
 # launch and only when one is missing (Stage 10e). The same list as FORWARD in
@@ -42,7 +43,7 @@ while [ $i -lt 100 ]; do
         [ $rc = 0 ] || { tr '\n' ' ' < "$err" | sed 's/ *$//' >&2; echo >&2; [ -s "$err" ] || echo "$1 exited $rc right away" >&2; }
         rm -f "$err"; exit $rc        # 0: it ran and already exited (handed off), fine
     fi
-    if grep -q "/$unit.scope\$" "/proc/$pid/cgroup" 2>/dev/null; then
+    if awk -v s="/$unit.scope" 'length($0) >= length(s) && substr($0, length($0) - length(s) + 1) == s { ok = 1; exit } END { exit !ok }' "/proc/$pid/cgroup" 2>/dev/null; then
         rm -f "$err"; exit 0
     fi
     sleep 0.02; i=$((i + 1))

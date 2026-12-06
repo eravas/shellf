@@ -10,6 +10,7 @@ dirs="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 IFS=:
 for d in ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do dirs="$dirs:$d/applications"; done
 for d in $dirs; do
+    while [ "$d" != "/" ] && [ "${d%/}" != "$d" ]; do d=${d%/}; done
     [ -d "$d" ] || continue
     find -L "$d" -type f -name '*.desktop' -print0 2>/dev/null |
         xargs -0 -r awk -v base="$d" '

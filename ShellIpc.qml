@@ -81,8 +81,10 @@ Scope {
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
-            if (a !== null && typeof a === "object" && !Array.isArray(a) && action === "menu" && s.bars.instances.length > 0)
-                a.window = s.bars.instances[0].bar;
+            if (a !== null && typeof a === "object" && !Array.isArray(a) && action === "menu") {
+                const b = s.barFor("");
+                if (b) a.window = b.bar;
+            }
             return c.invoke(action, a) ? "ok" : "refused";
         }
 

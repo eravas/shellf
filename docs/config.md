@@ -176,6 +176,7 @@ The session lock.
 |---|---|---|---|
 | `lock.fallback` | `["swaylock"]` | a command (list of strings) | The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service). |
 | `lock.transitionMaxMs` | `0` | 0–3000 (ms; outside values are clamped, with a notice) | How long a skin's lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one. |
+| `lock.allowEmpty` | `false` | true or false | Allow submitting an empty password on the lock screen (for pam_fprintd, pam_u2f or passwordless PAM stacks). Off by default so an accidental Enter never counts as a failed login. |
 
 ## `deadlines`
 

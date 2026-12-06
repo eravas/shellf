@@ -154,3 +154,10 @@ test("gvariant: UTF-8 byte strings, inf/nan, and bad \\x escape", () => {
   assert.ok(Number.isNaN(parse("nan")));
   assert.throws(() => parse("'\\xZZ'"), /bad hex escape/);
 });
+
+test("gvariant: non-ASCII UTF-8 bytestrings preserve characters", () => {
+  assert.equal(parse("b'/run/media/user/日本語\\x00'"), "/run/media/user/日本語");
+  assert.equal(parse("b'/run/media/user/Café\\x00'"), "/run/media/user/Café");
+  assert.equal(parse("b'/run/media/user/Caf\\xc3\\xa9\\x00'"), "/run/media/user/Café");
+  assert.equal(parse("b'/mnt/💾\\x00'"), "/mnt/💾");
+});

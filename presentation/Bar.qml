@@ -90,6 +90,7 @@ PanelWindow {
         const c = Qt.createComponent(regionsUrl);
         regions = c.status === Component.Ready ? c.createObject(bar, { host: bar, transitions: bar.transitions }) : null;
         if (!regions) console.warn(`shellf bar: the skin's regions object failed: ${c.errorString()}`);
+        c.destroy();
     }
     function baseRect(name) {
         const own = regions && regions.rects ? regions.rects[name] : undefined;

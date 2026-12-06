@@ -1,7 +1,106 @@
 // Pure: renders external tool theme files (qt6ct, swaylock, swaync, fuzzel) from
-// skins/brut/tokens.json (via skins/brut/tokens.mjs). Shared by scripts/gen-themes.mjs
-// and ThemeModel.qml at runtime (no Qt.*, no Node built-ins, no object spread).
-import { check, resolve, parseColor, SCHEMES, DEFAULT_SCHEME } from "../skins/brut/tokens.mjs";
+// a skin-agnostic external-theme.json (or brut's tokens.json). Shared by
+// scripts/gen-themes.mjs and ThemeModel.qml at runtime (no Qt.*, no Node built-ins,
+// no object spread, no imports from skins/).
+
+const SCHEMES = ["light", "dark"];
+const DEFAULT_SCHEME = "light";
+const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// "#RRGGBB" or "#AARRGGBB" (Qt's order) → { r, g, b, a } in 0..255, or null.
+function parseColor(s) {
+  if (typeof s !== "string" || !COLOR.test(s)) return null;
+  const h = s.slice(1);
+  const n = (i) => parseInt(h.slice(i, i + 2), 16);
+  return h.length === 6 ? { r: n(0), g: n(2), b: n(4), a: 255 } : { a: n(0), r: n(2), g: n(4), b: n(6) };
+}
+
+// Normalize either a skin-agnostic external-theme.json or brut's tokens.json into the
+// internal color/font/metrics structure used by the renderers below.
+function normalizeSchemeColors(rawColors, scheme) {
+  if (!isObj(rawColors)) throw new Error(`schemes.${scheme}: missing color map`);
+  const pick = (...keys) => {
+    for (let i = 0; i < keys.length; i++) {
+      const v = rawColors[keys[i]];
+      if (v !== undefined) return v;
+    }
+    return undefined;
+  };
+  const bar = pick("bar", "bg");
+  const plate = pick("plate", "surface", "bar", "bg");
+  const ink = pick("ink", "fg", "text");
+  const inkMuted = pick("inkMuted", "fgMuted", "textMuted", "ink", "fg", "text");
+  const plateBorder = pick("plateBorder", "border", "divider");
+  const divider = pick("divider", "border", "plateBorder");
+  const notice = pick("notice", "accent");
+  const noticeInk = pick("noticeInk", "accentFg", "accentText", "ink", "fg", "text");
+  const warning = pick("warning");
+  const warningInk = pick("warningInk", "warningFg", "warningText", "ink", "fg", "text");
+  const critical = pick("critical");
+  const criticalInk = pick("criticalInk", "criticalFg", "criticalText", "noticeInk", "accentFg", "ink", "fg", "text");
+  const panel = pick("panel", "surface", "plate", "bar", "bg");
+  const panelInk = pick("panelInk", "fg", "text", "ink");
+  const panelSub = pick("panelSub", "fgMuted", "textMuted", "inkMuted");
+  const out = {
+    bar,
+    barBorder: pick("barBorder", "border", "plateBorder"),
+    plate,
+    plateHover: pick("plateHover", "surfaceHover", "plate", "surface"),
+    plateRecess: pick("plateRecess", "surfaceRecess", "bg", "bar"),
+    plateBorder,
+    divider,
+    edgeLine: pick("edgeLine", "border", "plateBorder"),
+    controlTrack: pick("controlTrack", "surfaceRecess", "divider", "border"),
+    ink,
+    inkBody: pick("inkBody", "textBody", "fg", "text", "ink"),
+    inkMuted,
+    inkGhost: pick("inkGhost", "textGhost", "fgMuted", "textMuted", "inkMuted"),
+    clock: pick("clock", "tooltipBg", "panel", "plate", "surface"),
+    clockInk: pick("clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
+    panel,
+    panelInk,
+    panelSub,
+    panelItem: pick("panelItem", "surface", "plate"),
+    panelItemBorder: pick("panelItemBorder", "border", "plateBorder"),
+    lockGround: pick("lockGround", "bg", "bar"),
+    notice,
+    noticeInk,
+    warning,
+    warningInk,
+    critical,
+    criticalInk,
+    focus: pick("focus", "accent", "notice"),
+    shadow: pick("shadow", "barBorder", "border", "plateBorder"),
+  };
+  for (const [k, v] of Object.entries(out)) {
+    if (parseColor(v) === null) throw new Error(`schemes.${scheme}.${k}: missing or invalid color (${JSON.stringify(v)})`);
+  }
+  return out;
+}
+
+function normalizeTheme(raw) {
+  if (!isObj(raw)) throw new Error("external theme must be a JSON object");
+  if (raw.version !== 1) throw new Error("external theme version must be 1");
+  if (!isObj(raw.schemes)) throw new Error("external theme schemes missing");
+  const fam = (isObj(raw.type) && isObj(raw.type.family)) ? raw.type.family : (isObj(raw.font) ? raw.font : null);
+  if (!fam || typeof fam.ui !== "string" || fam.ui === "" || typeof fam.mono !== "string" || fam.mono === "")
+    throw new Error("external theme requires font.ui and font.mono (or type.family)");
+  const m = isObj(raw.metrics) ? raw.metrics : {};
+  const metrics = {
+    iconSize: typeof m.iconSize === "number" ? m.iconSize : (raw.space && raw.space.card && typeof raw.space.card.icon === "number" ? raw.space.card.icon : 22),
+    radius: typeof m.radius === "number" ? m.radius : (raw.radius && typeof raw.radius.plate === "number" ? raw.radius.plate : 2),
+    summarySize: typeof m.summarySize === "number" ? m.summarySize : (raw.type && raw.type.size && typeof raw.type.size.cardSummary === "number" ? raw.type.size.cardSummary : 12),
+    bodySize: typeof m.bodySize === "number" ? m.bodySize : (raw.type && raw.type.size && typeof raw.type.size.cardBody === "number" ? raw.type.size.cardBody : 11),
+  };
+  const schemes = {};
+  for (const s of SCHEMES) {
+    const entry = raw.schemes[s];
+    const colorMap = isObj(entry) && isObj(entry.color) ? entry.color : entry;
+    schemes[s] = normalizeSchemeColors(colorMap, s);
+  }
+  return { family: { ui: fam.ui, mono: fam.mono }, metrics, schemes };
+}
 
 const hex2 = (n) => n.toString(16).padStart(2, "0");
 
@@ -221,9 +320,15 @@ export function swaylockConfig(colors, typeFamily, scheme) {
   ].join("\n");
 }
 
-export function swayncColorsCss(colors, raw, scheme) {
+export function swayncColorsCss(colors, meta, scheme) {
   const c = (role) => cssHex(colors, role);
-  const typeFamily = raw.type.family;
+  const typeFamily = meta.family || (meta.type && meta.type.family);
+  const metrics = meta.metrics || {
+    iconSize: meta.space.card.icon,
+    radius: meta.radius.plate,
+    summarySize: meta.type.size.cardSummary,
+    bodySize: meta.type.size.cardBody,
+  };
   return [
     `/* Generated by scripts/gen-themes.mjs from skins/brut/tokens.json (${scheme}) */`,
     `@define-color bg ${c("bar")};`,
@@ -251,12 +356,12 @@ export function swayncColorsCss(colors, raw, scheme) {
     `@define-color focus ${c("focus")};`,
     "",
     ":root {",
-    `  --notification-icon-size: ${raw.space.card.icon}px;`,
+    `  --notification-icon-size: ${metrics.iconSize}px;`,
     "  --notification-app-icon-size: 14px;",
     "  --notification-group-icon-size: 20px;",
-    `  --border-radius: ${raw.radius.plate}px;`,
-    `  --font-size-summary: ${raw.type.size.cardSummary}px;`,
-    `  --font-size-body: ${raw.type.size.cardBody}px;`,
+    `  --border-radius: ${metrics.radius}px;`,
+    `  --font-size-summary: ${metrics.summarySize}px;`,
+    `  --font-size-body: ${metrics.bodySize}px;`,
     "}",
     "",
     "* {",
@@ -309,49 +414,44 @@ export function fuzzelIni(colors, typeFamily, scheme) {
   ].join("\n");
 }
 
-function validateRaw(raw) {
-  const problems = check(raw);
-  if (problems.length > 0) throw new Error(`invalid tokens.json: ${problems.join("; ")}`);
-}
-
 // All 13 session/config/-relative files (for scripts/gen-themes.mjs and static checks).
 export function renderAll(raw) {
-  validateRaw(raw);
+  const norm = normalizeTheme(raw);
   const out = new Map();
-  const fam = raw.type.family;
-  const def = resolve(raw, DEFAULT_SCHEME);
+  const fam = norm.family;
+  const def = norm.schemes[DEFAULT_SCHEME];
   out.set("qt6ct/.config/qt6ct/qt6ct.conf", qt6ctConf(fam));
-  out.set("qt6ct/.config/qt6ct/qss/shellf.qss", qt6ctQss(cssHex(def.color, "focus")));
+  out.set("qt6ct/.config/qt6ct/qss/shellf.qss", qt6ctQss(cssHex(def, "focus")));
 
   for (const s of SCHEMES) {
-    const t = resolve(raw, s);
-    out.set(`qt6ct/.config/qt6ct/colors/shellf-${s}.conf`, qt6ctScheme(t.color, s));
-    out.set(`swaylock/.config/swaylock/config-${s}`, swaylockConfig(t.color, fam, s));
-    out.set(`swaync/.config/swaync/colors-${s}.css`, swayncColorsCss(t.color, raw, s));
-    out.set(`fuzzel/.config/fuzzel/fuzzel-${s}.ini`, fuzzelIni(t.color, fam, s));
+    const c = norm.schemes[s];
+    out.set(`qt6ct/.config/qt6ct/colors/shellf-${s}.conf`, qt6ctScheme(c, s));
+    out.set(`swaylock/.config/swaylock/config-${s}`, swaylockConfig(c, fam, s));
+    out.set(`swaync/.config/swaync/colors-${s}.css`, swayncColorsCss(c, norm, s));
+    out.set(`fuzzel/.config/fuzzel/fuzzel-${s}.ini`, fuzzelIni(c, fam, s));
   }
 
-  out.set("swaylock/.config/swaylock/config", swaylockConfig(def.color, fam, DEFAULT_SCHEME));
-  out.set("swaync/.config/swaync/colors.css", swayncColorsCss(def.color, raw, DEFAULT_SCHEME));
-  out.set("fuzzel/.config/fuzzel/fuzzel.ini", fuzzelIni(def.color, fam, DEFAULT_SCHEME));
+  out.set("swaylock/.config/swaylock/config", swaylockConfig(def, fam, DEFAULT_SCHEME));
+  out.set("swaync/.config/swaync/colors.css", swayncColorsCss(def, norm, DEFAULT_SCHEME));
+  out.set("fuzzel/.config/fuzzel/fuzzel.ini", fuzzelIni(def, fam, DEFAULT_SCHEME));
   return out;
 }
 
 // The 10 $XDG_CONFIG_HOME-relative files regenerated at runtime by ThemeModel + sync-theme.sh.
 export function renderUserConfig(raw) {
-  validateRaw(raw);
-  const fam = raw.type.family;
-  const def = resolve(raw, DEFAULT_SCHEME);
+  const norm = normalizeTheme(raw);
+  const fam = norm.family;
+  const def = norm.schemes[DEFAULT_SCHEME];
   const entries = [
     { rel: "qt6ct/qt6ct.conf", content: qt6ctConf(fam) },
-    { rel: "qt6ct/qss/shellf.qss", content: qt6ctQss(cssHex(def.color, "focus")) },
+    { rel: "qt6ct/qss/shellf.qss", content: qt6ctQss(cssHex(def, "focus")) },
   ];
   for (const s of SCHEMES) {
-    const t = resolve(raw, s);
-    entries.push({ rel: `qt6ct/colors/shellf-${s}.conf`, content: qt6ctScheme(t.color, s) });
-    entries.push({ rel: `swaylock/config-${s}`, content: swaylockConfig(t.color, fam, s) });
-    entries.push({ rel: `swaync/colors-${s}.css`, content: swayncColorsCss(t.color, raw, s) });
-    entries.push({ rel: `fuzzel/fuzzel-${s}.ini`, content: fuzzelIni(t.color, fam, s) });
+    const c = norm.schemes[s];
+    entries.push({ rel: `qt6ct/colors/shellf-${s}.conf`, content: qt6ctScheme(c, s) });
+    entries.push({ rel: `swaylock/config-${s}`, content: swaylockConfig(c, fam, s) });
+    entries.push({ rel: `swaync/colors-${s}.css`, content: swayncColorsCss(c, norm, s) });
+    entries.push({ rel: `fuzzel/fuzzel-${s}.ini`, content: fuzzelIni(c, fam, s) });
   }
   return entries;
 }
@@ -367,4 +467,18 @@ export function serializeBundle(raw) {
   } catch (e) {
     return { ok: false, error: e && e.message ? e.message : String(e) };
   }
+}
+
+// Persisted light/dark choice ($XDG_STATE_HOME/shellf/theme.json).
+export function parseThemeState(text) {
+  try {
+    const obj = JSON.parse(String(text ?? ""));
+    return obj && (obj.scheme === "light" || obj.scheme === "dark") ? obj.scheme : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+export function themeStateText(scheme) {
+  return JSON.stringify({ scheme }) + "\n";
 }

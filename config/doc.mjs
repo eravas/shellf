@@ -68,6 +68,7 @@ export const KEYS = {
   "storage.automount": { allowed: "true or false", text: "Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own." },
   "lock.transitionMaxMs": { allowed: "0–3000 (ms; outside values are clamped, with a notice)", text: "How long a skin's lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one." },
   "lock.fallback": { allowed: "a command (list of strings)", text: "The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service)." },
+  "lock.allowEmpty": { allowed: "true or false", text: "Allow submitting an empty password on the lock screen (for pam_fprintd, pam_u2f or passwordless PAM stacks). Off by default so an accidental Enter never counts as a failed login." },
   "deadlines.serviceReadyMs": { allowed: "100–120000 (ms)", text: "How long a service may take to answer at start before it is shown as unavailable." },
   "deadlines.processMs": { allowed: "100–120000 (ms)", text: "The default bound on one helper process (busctl, gdbus, hyprctl …)." },
 };

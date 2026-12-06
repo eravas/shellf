@@ -45,12 +45,15 @@ ShellRoot {
         requested: shellRoot.cfg.appearance.skin
         scheme: servicesScope.theme.scheme
         enabled: cfgLoader.ready
+        locked: shellRoot.locked
     }
     Transitions { id: transitionHooks; motion: shellRoot.cfg.appearance.motion }
 
     QtObject {
         id: barStateObj
         property bool compact: false
+        readonly property bool cfgCompact: shellRoot.cfg.bar.compact
+        onCfgCompactChanged: if (cfgLoader.ready) compact = cfgCompact
         readonly property var geometry: SM.barGeometry(shellRoot.cfg.bar.thickness, activeSkinObj.ok ? activeSkinObj.manifest : null)
         readonly property int thickness: compact ? geometry.compact : geometry.expanded
         readonly property string ground: geometry.ground
@@ -70,6 +73,8 @@ ShellRoot {
         configReady: cfgLoader.ready
         dryRun: shellRoot.dryRun
         stateDir: shellRoot.stateDir
+        externalThemePath: activeSkinObj.externalThemePath
+        skinResolved: activeSkinObj.resolved
     }
 
     ShellContracts {
@@ -94,6 +99,7 @@ ShellRoot {
         skinHost: activeSkinObj
         transitions: transitionHooks
         holdMaxMs: shellRoot.cfg.lock.transitionMaxMs
+        allowEmpty: shellRoot.cfg.lock.allowEmpty
         focusName: servicesScope.compositor.value.focusedOutput || ""
     }
     readonly property bool locked: contractsScope.lock.detail.wantLocked

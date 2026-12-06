@@ -79,7 +79,14 @@ PanelWindow {
         const i = order.indexOf(ui.focus);
         focusOn(order[(i + (forward ? 1 : order.length - 1)) % order.length]);
     }
-    onResetKeyChanged: if (canSubmit) { field.text = ""; focusOn("field"); }
+    property bool pendingReset: false
+    onResetKeyChanged: {
+        if (canSubmit) { pendingReset = false; field.text = ""; focusOn("field"); }
+        else pendingReset = true;
+    }
+    onCanSubmitChanged: {
+        if (canSubmit && pendingReset) { pendingReset = false; field.text = ""; focusOn("field"); }
+    }
     Component.onCompleted: focusOn("field")
 
     SurfaceView {

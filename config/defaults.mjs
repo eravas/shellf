@@ -53,6 +53,6 @@ export const DEFAULTS = {
   // the lock (compositor refused, not confirmed within 3 s, no PAM service).
   // transitionMaxMs: how long a skin's lock view may hold an unlock PAM has already granted,
   // to play a transition (0–3000; 0 = never held). It can only delay an unlock, never cause one.
-  lock: { fallback: ["swaylock"], transitionMaxMs: 0 },
+  lock: { fallback: ["swaylock"], transitionMaxMs: 0, allowEmpty: false },
   deadlines: { serviceReadyMs: 8000, processMs: 3000 },
 };
