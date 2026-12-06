@@ -16,6 +16,8 @@ depends=(
   shellf
   # compositors and their companions
   hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-lxqt
+  xdg-desktop-portal-gtk        # org.freedesktop.impl.portal.Settings only (color-scheme; FileChooser/Access stay lxqt)
+  gsettings-desktop-schemas     # org.gnome.desktop.interface color-scheme schema read by ThemeModel & gtk portal
   awww                          # the wallpaper (awww.service; shellf's switcher picks the image)
   ffmpeg                        # pre-renders blurred wallpaper copy for swaylock
   mangowm xdg-desktop-portal-wlr  # MangoWC (AUR/repo) and its screencast/screenshot portal

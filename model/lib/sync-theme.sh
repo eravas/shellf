@@ -22,6 +22,7 @@ esac
 th_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 th_tmp=""
 th_qt2=""
+th_qt_changed=0
 th_cleanup() {
     exec 3>&- 2>/dev/null || true
     rm -f -- "${th_tmp:-}" "${th_qt2:-}"
@@ -82,6 +83,11 @@ if [ "$th_mode" = "--regen" ]; then
                     rm -f -- "$th_tmp"
                 else
                     mv -f -- "$th_tmp" "$th_dst"
+                    case "$th_rel" in
+                        qt6ct/qt6ct.conf|qt6ct/qss/shellf.qss|"qt6ct/colors/shellf-$th_scheme.conf")
+                            th_qt_changed=1
+                            ;;
+                    esac
                 fi
                 th_tmp=""
             fi
@@ -107,12 +113,18 @@ if [ -f "$th_qt_conf" ] && [ -f "$th_qt_scheme" ] && grep -Eq '^color_scheme_pat
             awk 'BEGIN { p = ENVIRON["P"]; q = ENVIRON["Q"] } /^color_scheme_path=/ { print p; next } /^stylesheets=.*shellf\.qss$/ { print q; next } { print }' "$th_qt_conf" > "$th_tmp"; then
             mv -f -- "$th_tmp" "$th_qt_conf"
             th_tmp=""
+            th_qt_changed=1
         else
             rm -f -- "$th_tmp"
             th_tmp=""
             exit 1
         fi
     fi
+fi
+
+# lxqt-policykit-agent stays resident all session and does not live-reload qt6ct.conf.
+if [ "$th_qt_changed" = 1 ] && [ "${SHELLF_DRY_RUN:-0}" != "1" ] && command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet lxqt-policykit.service 2>/dev/null; then
+    systemctl --user try-restart lxqt-policykit.service >/dev/null 2>&1 || true
 fi
 
 th_can_repoint() {
@@ -139,7 +151,7 @@ fi
 # waybar: repoint ~/.config/waybar/colors.css symlink and reload if failover unit is active.
 if [ -f "$th_cfg/waybar/colors-$th_scheme.css" ] && th_can_repoint "$th_cfg/waybar/colors.css" colors-light.css colors-dark.css; then
     ln -sfn "colors-$th_scheme.css" "$th_cfg/waybar/colors.css"
-    if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet waybar.service 2>/dev/null; then
+    if [ "${SHELLF_DRY_RUN:-0}" != "1" ] && command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet waybar.service 2>/dev/null; then
         systemctl --user reload waybar.service >/dev/null 2>&1 || true
     fi
 fi

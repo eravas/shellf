@@ -54,7 +54,7 @@ cfg=$SRC/session/config
 
 run --apply; rc=$?
 check "install: exit 0" '[ $rc = 0 ]'
-check "install: every config file is a link into session/config" 'cd "$cfg" && for p in *; do (cd "$p" && find . -type f | sed "s|^\./||") | while read -r f; do [ "$(readlink -f "$H/$f")" = "$cfg/$p/$f" ] || exit 1; done || exit 1; done'
+check "install: every config file is a link into session/config (qt6ct.conf resolved to absolute paths)" 'cd "$cfg" && for p in *; do (cd "$p" && find . -type f | sed "s|^\./||") | while read -r f; do if [ "$f" = ".config/qt6ct/qt6ct.conf" ]; then [ -f "$H/$f" ] && [ ! -L "$H/$f" ] && grep -qx "color_scheme_path=$H/.config/qt6ct/colors/shellf-light.conf" "$H/$f" && grep -qx "stylesheets=$H/.config/qt6ct/qss/shellf.qss" "$H/$f" && ! grep -q "=~/\.config/" "$H/$f" || exit 1; else [ "$(readlink -f "$H/$f")" = "$cfg/$p/$f" ] || exit 1; fi; done || exit 1; done'
 check "install: no folded directory links (stow --no-folding)" '[ ! -L "$H/.config/hypr" ] && [ ! -L "$H/.config/systemd/user" ] && [ -d "$H/.config/systemd/user" ]'
 check "install: the file in the way was moved aside, and logged" 'ls "$H"/.config/hypr/hyprland.lua.pre-shellf-* >/dev/null && grep -q "^my own" "$H"/.config/hypr/hyprland.lua.pre-shellf-* && grep -qP "\tbackup\t$H/.config/hypr/hyprland.lua\t" "$LOG"'
 check "install: the dangling link in the way was moved aside" '[ -L "$(ls -d "$H"/.config/kitty/kitty.conf.pre-shellf-*)" ]'
@@ -72,7 +72,7 @@ check "install twice: exit 0, nothing to do, nothing logged, no sudo" '[ $rc = 0
 
 # Runtime dark/light theme sync: replaces qt6ct.conf and repoints swaylock/swaync symlinks.
 # Re-running install.sh --apply must remain idempotent and keep the active dark selection.
-XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
+env PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
 : > "$T/calls"
 run --apply; rc=$?
 check "install after runtime dark sync: idempotent, no backups, keeps dark selection" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && [ "$(readlink "$H/.config/swaylock/config")" = "config-dark" ] && [ "$(readlink "$H/.config/rofi/colors.rasi")" = "colors-dark.rasi" ] && [ "$(readlink "$H/.config/waybar/colors.css")" = "colors-dark.css" ] && [ -L "$H/.config/xdg-desktop-portal/portals.conf" ] && [ -L "$H/.config/xdg-desktop-portal/hyprland-portals.conf" ] && grep -q "shellf-dark\.conf" "$H/.config/qt6ct/qt6ct.conf" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
@@ -84,7 +84,7 @@ import { serializeBundle } from "'"$SRC"'/model/externalThemes.mjs";
 const t = JSON.parse(readFileSync("'"$SRC"'/skins/brut/tokens.json", "utf8"));
 t.schemes.dark.color.notice = "#00AA88";
 process.stdout.write(serializeBundle(t).bundle);
-' | env XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark --regen
+' | env PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark --regen
 : > "$T/calls"
 run --apply; rc=$?
 check "install after runtime token --regen: idempotent, no backups, keeps regenerated color" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && grep -q "^key-hl-color=00aa88$" "$H/.config/swaylock/config-dark" && grep -q "accent: #00AA88;" "$H/.config/rofi/colors-dark.rasi" && grep -q "@define-color accent #00AA88;" "$H/.config/waybar/colors-dark.css" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
@@ -165,7 +165,7 @@ check "remove partial failure: exits non-zero and retains install.log" '[ $rc !=
 
 # Failed stow preserves runtime-synced qt6ct.conf instead of losing it in EXIT temp cleanup.
 run --apply >/dev/null 2>&1 || true
-XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
+env PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
 printf '#!/bin/sh\nexit 1\n' > "$B_FAIL/stow"
 chmod +x "$B_FAIL/stow"
 cp -a "$B/systemctl" "$B_FAIL/systemctl"

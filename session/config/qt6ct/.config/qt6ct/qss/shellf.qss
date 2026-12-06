@@ -6,7 +6,7 @@ QLineEdit, QPlainTextEdit, QTextEdit {
     border: 1px solid palette(dark);
 }
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QPushButton:focus {
-    border: 2px solid #FF5A1F;
+    border: 2px solid palette(accent);
 }
 QMenu {
     border: 1px solid palette(dark);

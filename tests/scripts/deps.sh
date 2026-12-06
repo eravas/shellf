@@ -54,6 +54,8 @@ RUNTIME=(
     "/etc/pam.d/login|model/LockModel.qml|\"login\""
     "/etc/security/faillock.conf|model/LockModel.qml|/etc/security/faillock.conf"
     "/usr/share/icons/Adwaita/index.theme|skins/plain/icons.json|-symbolic"
+    "/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml|model/ThemeModel.qml|org.gnome.desktop.interface"
+    "/usr/share/xdg-desktop-portal/portals/gtk.portal|session/config/xdg-desktop-portal/.config/xdg-desktop-portal/portals.conf|org.freedesktop.impl.portal.Settings=gtk"
 )
 
 shipped_files() {

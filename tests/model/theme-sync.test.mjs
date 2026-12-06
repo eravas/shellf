@@ -82,8 +82,12 @@ test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, and waybar light/d
   const qss = files.get("qt6ct/.config/qt6ct/qss/shellf.qss");
   assert.ok(qss);
   assert.match(qss, /border-radius: 0px;/);
-  assert.match(qss, /border: 2px solid #FF5A1F;/);
+  assert.match(qss, /border: 2px solid palette\(accent\);/);
   assert.doesNotMatch(qss, /GermaniaOne|Germania One/i);
+
+  const qtLight = files.get("qt6ct/.config/qt6ct/colors/shellf-light.conf");
+  const lightCols = qtLight.match(/^active_colors=(.+)$/m)[1].split(",").map((s) => s.trim());
+  assert.equal(lightCols[21], "#ffff5a1f");
 });
 
 test("waybar: config.jsonc is valid JSONC with expected modules/handoffs and style.css parses cleanly in GTK3", () => {
@@ -163,15 +167,17 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     const sysCalls = join(dir, "systemctl.calls");
     mkdirSync(fakeBin, { recursive: true });
     writeFileSync(join(fakeBin, "systemctl"), `#!/bin/sh\necho "$*" >> "${sysCalls}"\nexit 0\n`, { mode: 0o755 });
-    const run = (arg, extraEnv = {}) => spawnSync("sh", [SYNC_SH, arg], {
-      env: Object.assign({}, process.env, {
+    const run = (arg, extraEnv = {}) => {
+      const env = Object.assign({}, process.env, {
         XDG_CONFIG_HOME: homeCfg,
         PATH: `${fakeBin}:${process.env.PATH}`,
-      }, extraEnv),
-      encoding: "utf8",
-    });
+      });
+      delete env.SHELLF_DRY_RUN;
+      Object.assign(env, extraEnv);
+      return spawnSync("sh", [SYNC_SH, arg], { env, encoding: "utf8" });
+    };
 
-    // Dark switch (verifies active waybar.service reload via stub systemctl, never live host).
+    // Dark switch (verifies active waybar.service reload and lxqt-policykit.service try-restart via stub systemctl, never live host).
     let r = run("dark");
     assert.equal(r.status, 0, r.stderr);
     assert.equal(lstatSync(join(homeCfg, "qt6ct/qt6ct.conf")).isSymbolicLink(), false);
@@ -181,6 +187,16 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     assert.equal(readlinkSync(join(homeCfg, "rofi/colors.rasi")), "colors-dark.rasi");
     assert.equal(readlinkSync(join(homeCfg, "waybar/colors.css")), "colors-dark.css");
     assert.match(readFileSync(sysCalls, "utf8"), /--user reload waybar\.service/);
+    assert.match(readFileSync(sysCalls, "utf8"), /--user try-restart lxqt-policykit\.service/);
+
+    // No-op re-sync on same scheme must NOT restart lxqt-policykit.service, nor in dryRun.
+    writeFileSync(sysCalls, "");
+    r = run("dark");
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(readFileSync(sysCalls, "utf8"), /try-restart lxqt-policykit\.service/);
+    r = run("light", { SHELLF_DRY_RUN: "1" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(readFileSync(sysCalls, "utf8"), /try-restart lxqt-policykit\.service/);
 
     // External user symlinks must NOT be clobbered by sync-theme.sh.
     const extTarget = join(dir, "user-custom-swaylock");
@@ -277,10 +293,13 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     symlinkAll(join(repoCopy, "rofi"), join(homeCfg, "rofi"));
     symlinkAll(join(repoCopy, "waybar"), join(homeCfg, "waybar"));
 
+    const fakeBin = join(dir, "fakebin");
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(join(fakeBin, "systemctl"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     const runRegen = (scheme, bundle, cfgDir = homeCfg) => spawnSync("sh", [SYNC_SH, scheme, "--regen"], {
       env: Object.assign({}, process.env, {
         XDG_CONFIG_HOME: cfgDir,
-        PATH: process.env.PATH,
+        PATH: `${fakeBin}:${process.env.PATH}`,
       }),
       input: bundle,
       encoding: "utf8",
@@ -482,7 +501,21 @@ test("parseThemeState and themeStateText round-trip persisted light/dark choice"
 });
 
 test("serializeBundle accepts minimal skin-agnostic external-theme.json with zero brut keys", async () => {
-  const { serializeBundle } = await import("../../model/externalThemes.mjs");
+  const { serializeBundle, qt6ctScheme } = await import("../../model/externalThemes.mjs");
+  const lightAccent = qt6ctScheme({
+    ink: "#111111", plate: "#ffffff", plateHover: "#eeeeee", plateBorder: "#cccccc", divider: "#dddddd",
+    noticeInk: "#ffffff", bar: "#f5f5f5", shadow: "#33000000", notice: "#0055ff", warning: "#cc8800",
+    plateRecess: "#f0f0f0", clock: "#111111", clockInk: "#ffffff", inkMuted: "#666666", inkGhost: "#999999",
+    focus: "#112233",
+  }, "light").match(/^active_colors=(.+)$/m)[1].split(",")[21].trim();
+  const darkAccent = qt6ctScheme({
+    ink: "#eeeeee", plate: "#1e1e1e", plateHover: "#2a2a2a", plateBorder: "#333333", divider: "#444444",
+    noticeInk: "#000000", bar: "#121212", shadow: "#88000000", notice: "#4488ff", warning: "#eeaa22",
+    plateRecess: "#161616", clock: "#eeeeee", clockInk: "#111111", inkMuted: "#999999", inkGhost: "#666666",
+    focus: "#ff5a1f",
+  }, "dark").match(/^active_colors=(.+)$/m)[1].split(",")[21].trim();
+  assert.equal(lightAccent, "#ff112233");
+  assert.equal(darkAccent, "#ffff5a1f");
   const minimal = {
     version: 1,
     font: { ui: "Inter", mono: "JetBrains Mono" },

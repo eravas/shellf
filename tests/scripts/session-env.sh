@@ -80,6 +80,13 @@ else
     bad "polkit unit conflict or user-units.txt check failed"
 fi
 
+if grep -v '^\s*--' "$HYPR" | grep -q 'systemctl --user unset-environment MANGO_INSTANCE_SIGNATURE' &&
+   grep -qE '^exec_once=systemctl --user unset-environment HYPRLAND_INSTANCE_SIGNATURE$' "$MANGO"; then
+    ok "compositor startups unset opposite instance signatures in systemd --user"
+else
+    bad "missing opposite-compositor signature unset-environment in hyprland.lua or mango/config.conf"
+fi
+
 if node --input-type=module -e '
 import { readFileSync, existsSync } from "node:fs";
 import { parseConfig } from "./config/parse.mjs";
@@ -88,12 +95,30 @@ if (!r.ok || r.errors.length || r.config.notifications.enabled !== true || r.con
 if (existsSync("session/config/swaync")) process.exit(1);
 const units = readFileSync("session/user-units.txt", "utf8");
 if (/(swaync|mako)\.service/.test(units)) process.exit(1);
-const portals = readFileSync("session/config/xdg-desktop-portal/.config/xdg-desktop-portal/portals.conf", "utf8");
-const hyprPortals = readFileSync("session/config/xdg-desktop-portal/.config/xdg-desktop-portal/hyprland-portals.conf", "utf8");
-if (!/default=wlr/.test(portals) || !/FileChooser=lxqt/.test(portals) || /gtk/.test(portals)) process.exit(1);
-if (!/default=hyprland;wlr/.test(hyprPortals) || !/FileChooser=lxqt/.test(hyprPortals) || /gtk/.test(hyprPortals)) process.exit(1);
+const parseIni = (txt) => {
+  const m = new Map();
+  for (const raw of txt.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#") || line.startsWith("[")) continue;
+    const eq = line.indexOf("=");
+    if (eq > 0) m.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
+  }
+  return m;
+};
+const portals = parseIni(readFileSync("session/config/xdg-desktop-portal/.config/xdg-desktop-portal/portals.conf", "utf8"));
+const hyprPortals = parseIni(readFileSync("session/config/xdg-desktop-portal/.config/xdg-desktop-portal/hyprland-portals.conf", "utf8"));
+const onlySettingsGtk = (m) => {
+  for (const [k, v] of m.entries()) {
+    if (k !== "org.freedesktop.impl.portal.Settings" && /\bgtk\b/.test(v)) return false;
+  }
+  return m.get("org.freedesktop.impl.portal.FileChooser") === "lxqt"
+    && m.get("org.freedesktop.impl.portal.Access") === "lxqt"
+    && m.get("org.freedesktop.impl.portal.Settings") === "gtk";
+};
+if (portals.get("default") !== "wlr" || !onlySettingsGtk(portals)) process.exit(1);
+if (hyprPortals.get("default") !== "hyprland;wlr" || !onlySettingsGtk(hyprPortals)) process.exit(1);
 '; then
-    ok "session config (native notifications, storage/polkit off), no swaync/mako unit, and lxqt+wlr portals.conf are valid"
+    ok "session config (native notifications, storage/polkit off), no swaync/mako unit, and lxqt+wlr+Settings=gtk portals.conf are valid"
 else
     bad "session config, user-units.txt, or portals.conf failed validation"
 fi
