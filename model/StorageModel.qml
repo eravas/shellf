@@ -29,6 +29,7 @@ Scope {
     property bool enabled: true
     required property int processMs
     required property bool automount
+    property string skipEnv: ""
     property string bus: Quickshell.env("SHELLF_STORAGE_BUS") || ""
     readonly property int actionMs: 120000   // an authentication prompt may wait on the user
 
@@ -233,8 +234,10 @@ Scope {
     }
     Tool {
         id: opener
+        enabled: root.enabled
         argv: ["xdg-open"]
         ms: root.processMs
+        skipEnv: root.skipEnv
         onFailed: (m) => { root.lastError = { key: "", action: "open", reason: m }; }
     }
 

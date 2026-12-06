@@ -44,7 +44,7 @@ trap 'exit 129' HUP
 
 mkdir -p -- "$bg_dir"
 bg_tmp=$(mktemp "$bg_dir/lock-wallpaper.XXXXXX.png") || exit 1
-ffmpeg -nostdin -v error -y -i "$bg_arg" -vf 'scale=min(1920\,iw):-2,gblur=sigma=8' -frames:v 1 "$bg_tmp" &
+nice -n 10 ffmpeg -nostdin -v error -y -i "$bg_arg" -vf 'scale=min(1920\,iw):-2,gblur=sigma=8' -frames:v 1 "$bg_tmp" &
 bg_pid=$!
 if wait "$bg_pid"; then
     bg_pid=""

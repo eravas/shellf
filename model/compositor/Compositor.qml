@@ -20,6 +20,7 @@ import "../lib"
 Scope {
     id: root
     required property string mode // config `compositor`: auto | hyprland | ext-workspace
+    property bool enabled: true
     required property int readyMs
     required property int processMs
     required property var names
@@ -106,8 +107,9 @@ Scope {
         if (phase === "ext" && Array.from(WindowManager.windowsets).length > 0) choose("ext-workspace", `${reason}; ext-workspace lists workspaces`);
     }
 
-    onModeChanged: if (phase !== "idle") start()
-    Component.onCompleted: start()
+    onEnabledChanged: if (enabled && phase === "idle") start()
+    onModeChanged: if (enabled && phase !== "idle") start()
+    Component.onCompleted: if (enabled) start()
 
     Socket {
         id: probe

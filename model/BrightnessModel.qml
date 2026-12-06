@@ -77,6 +77,7 @@ Scope {
     }
     Monitor {
         id: watch
+        enabled: root.reading.status === "ready" || root.reading.status === "loading"
         argv: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight"]
         label: "udevadm monitor"
         onLine: (line) => { if (N.isBacklightChange(line)) root.read(); }

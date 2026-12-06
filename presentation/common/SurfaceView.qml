@@ -21,7 +21,7 @@ Item {
     implicitWidth: view ? view.implicitWidth : 0
     implicitHeight: view ? view.implicitHeight : 0
 
-    readonly property var candidates: {
+    readonly property var baseCandidates: {
         const c = [];
         if (mode === "skin" && entry && entry.url !== "") {
             c.push({ skin: entry.skin, url: entry.url, data: entry.data });
@@ -30,14 +30,16 @@ Item {
         c.push({ skin: "debug", url: debugUrl.toString(), data: null });
         return c;
     }
+    property var candidates: []
     property int at: 0
     property bool ready: false
     property bool loading: false
-    onCandidatesChanged: if (ready) start()
+    onBaseCandidatesChanged: if (ready) start()
     Component.onCompleted: { ready = true; start(); }
 
     function start() {
-        reason = mode === "skin" && entry ? entry.reason : "";
+        candidates = baseCandidates.slice();
+        reason = mode === "skin" && entry ? (entry.reason ?? "") : "";
         load(0);
     }
     function load(i) {
@@ -50,8 +52,16 @@ Item {
         if (ld.status === Loader.Error) failed();   // creation is synchronous: most errors are here
     }
     function failed() {
-        if (at + 1 >= candidates.length) return;
         const c = candidates[at];
+        if (at === 0 && mode === "skin" && entry && !entry.plain && typeof entry.getPlain === "function") {
+            const pl = entry.getPlain();
+            if (pl && pl.url !== c.url) {
+                const next = candidates.slice();
+                next.splice(1, 0, { skin: "plain", url: pl.url, data: pl.data });
+                candidates = next;
+            }
+        }
+        if (at + 1 >= candidates.length) { loaded = ""; return; }
         const why = `${c.url.split("/").slice(-1)[0]} (${c.skin}) failed to load; using ${candidates[at + 1].skin}`;
         console.warn(`shellf surface: ${why}`);
         reason = reason ? `${reason}; ${why}` : why;

@@ -17,6 +17,7 @@ Scope {
     required property var terminal       // apps.terminal: argv prefix for Terminal=true apps
     required property var externalArgv   // apps.launcher
     required property int processMs
+    property string skipEnv: ""
 
     property bool open: false
     property string query: ""
@@ -67,10 +68,19 @@ Scope {
     }
 
     // ---- The keys DesktopEntries doesn't expose. One run at a time; a change during a run
-    // queues one more.
+    // queues one more. Coalesced via Qt.callLater so startup + DesktopEntries.values don't double-fork.
     property bool again: false
-    onRawChanged: { keysPending = true; Qt.callLater(readKeys); }
-    Component.onCompleted: readKeys()
+    property bool keyReadScheduled: false
+    function scheduleReadKeys() {
+        if (keyReadScheduled) return;
+        keyReadScheduled = true;
+        Qt.callLater(() => {
+            keyReadScheduled = false;
+            readKeys();
+        });
+    }
+    onRawChanged: { keysPending = true; scheduleReadKeys(); }
+    Component.onCompleted: scheduleReadKeys()
     function readKeys() {
         if (keyCmd.busy) { again = true; return; }
         keyCmd.run(["sh", decodeURIComponent(Qt.resolvedUrl("lib/desktop-keys.sh").toString().replace(/^file:\/\//, ""))], r => {
@@ -82,9 +92,14 @@ Scope {
                 root.filterError = r.timedOut ? `desktop-keys.sh: no answer within ${keyCmd.ms} ms; OnlyShowIn/NotShowIn/TryExec not applied`
                     : `desktop-keys.sh: ${r.err || "exit " + r.code}; OnlyShowIn/NotShowIn/TryExec not applied`;
             }
-            root.keysRead = true;
-            if (root.again) { root.again = false; root.readKeys(); }
-            else root.keysPending = false;
+            if (root.again) {
+                root.again = false;
+                root.keysRead = true;
+                root.readKeys();
+            } else {
+                root.keysPending = false;
+                root.keysRead = true;
+            }
         });
     }
 
@@ -95,11 +110,13 @@ Scope {
     ScopedLaunch {
         id: starter
         ms: root.processMs
+        skipEnv: root.skipEnv
     }
     Tool {
         id: ext
         argv: root.externalArgv
         ms: root.processMs
+        skipEnv: root.skipEnv
         onFailed: (m) => { root.lastError = m; }
     }
 }

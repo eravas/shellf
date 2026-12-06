@@ -23,6 +23,7 @@ th_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 th_tmp=""
 th_qt2=""
 th_cleanup() {
+    exec 3>&- 2>/dev/null || true
     rm -f -- "${th_tmp:-}" "${th_qt2:-}"
 }
 trap th_cleanup EXIT
@@ -59,11 +60,13 @@ if [ "$th_mode" = "--regen" ]; then
                 th_parent=${th_dst%/*}
                 mkdir -p -- "$th_parent"
                 th_tmp=$(mktemp "$th_parent/.shellf-theme.XXXXXX") || exit 1
+                exec 3>"$th_tmp"
             else
                 th_tmp=""
             fi
         elif [ "$th_line" = "<<<SHELLF_END>>>" ]; then
             if [ -n "$th_tmp" ]; then
+                exec 3>&-
                 if [ "$th_rel" = "qt6ct/qt6ct.conf" ]; then
                     th_qt2=$(mktemp "$th_parent/.shellf-theme.XXXXXX") || exit 1
                     P="color_scheme_path=$th_cfg/qt6ct/colors/shellf-$th_scheme.conf" \
@@ -83,7 +86,7 @@ if [ "$th_mode" = "--regen" ]; then
             fi
             th_rel=""
         elif [ -n "$th_tmp" ]; then
-            printf '%s\n' "$th_line" >> "$th_tmp"
+            printf '%s\n' "$th_line" >&3
         fi
     done
 fi

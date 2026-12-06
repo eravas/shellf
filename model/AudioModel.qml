@@ -20,6 +20,8 @@ Scope {
     required property int readyMs
     required property int processMs
     property bool source: false
+    property var sharedMixer: null
+    readonly property var activeMixer: sharedMixer ?? ownMixer
     readonly property string wpTarget: source ? "@DEFAULT_AUDIO_SOURCE@" : "@DEFAULT_AUDIO_SINK@"
 
     // `sink` is the default node in this direction (named for the output case).
@@ -34,7 +36,7 @@ Scope {
     property var fb: ({ status: "loading" })   // the wpctl reading
     property string lastError: ""
     property bool rereadQueued: false   // a fallback read was asked for while one ran
-    readonly property string mixer: mixerTool.status   // pavucontrol: loading | ok | absent
+    readonly property string mixer: activeMixer.status   // pavucontrol: loading | ok | absent
 
     Deadline {
         id: deadline
@@ -64,7 +66,7 @@ Scope {
             return "";
         }
         if (id === "openMixer") {
-            return mixerTool.launch([]);
+            return activeMixer.launch([]);
         }
         if (id === "setDevice") {
             // Quickshell sets PipeWire's configured default (default.configured.audio.*).
@@ -148,9 +150,13 @@ Scope {
         ms: root.processMs
     }
     Tool {
-        id: mixerTool
-        onFailed: (m) => { root.lastError = m; }
+        id: ownMixer
+        enabled: root.sharedMixer === null
         argv: ["pavucontrol"]
         ms: root.processMs
+    }
+    Connections {
+        target: root.activeMixer
+        function onFailed(m) { root.lastError = m; }
     }
 }

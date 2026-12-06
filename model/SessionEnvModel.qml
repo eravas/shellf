@@ -21,6 +21,9 @@ Scope {
     property int attempts: 0
     property var said: []                 // recovered names already logged
     readonly property var result: SE.status(missingHere, manager)
+    readonly property string skipEnv: manager !== null && attempts > tries
+        ? missingHere.filter(k => !Object.prototype.hasOwnProperty.call(manager, k)).join(" ")
+        : ""
     readonly property var value: ({ notices: result.notices, recovered: result.recovered, checked: missingHere.length === 0 || attempts > 0 })
 
     function read() {

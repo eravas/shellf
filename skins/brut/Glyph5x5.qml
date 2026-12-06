@@ -18,13 +18,19 @@ Item {
     implicitWidth: size
     implicitHeight: size
 
+    readonly property var onCells: {
+        if (!cells) return [];
+        const out = [];
+        for (let i = 0; i < cells.length; i++) if (cells[i] === true) out.push(i);
+        return out;
+    }
+
     Repeater {
-        model: root.cells ? root.cells.length : 0
+        model: root.onCells
         Rectangle {
-            required property int index
-            visible: root.cells[index] === true
-            x: (index % root.grid) * root.cell
-            y: Math.floor(index / root.grid) * root.cell
+            required property int modelData
+            x: (modelData % root.grid) * root.cell
+            y: Math.floor(modelData / root.grid) * root.cell
             width: root.cell
             height: root.cell
             color: root.ink

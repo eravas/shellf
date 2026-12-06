@@ -22,6 +22,8 @@ Scope {
     readonly property var tokens: Tokens.t
     property var said: []
     property string displayFile: ""
+    property bool loadedOnce: false
+    property var fontFamiliesCache: null
 
     function note(msg) {
         if (said.includes(msg)) return;
@@ -41,7 +43,7 @@ Scope {
         displayFile = raw.type.displayFile;
         const s = K.schemeFor(raw, scheme);
         const notes = s.note ? [s.note] : [];
-        const fams = Qt.fontFamilies();
+        const fams = fontFamiliesCache ?? (fontFamiliesCache = Qt.fontFamilies());
         for (const role of ["ui", "mono"]) {
             const f = raw.type.family[role];
             if (!fams.includes(f)) notes.push(`font "${f}" is not installed (ttf-ibm-plex); text falls back`);   // token-lint: allow (a package name in a log line)
@@ -71,9 +73,9 @@ Scope {
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
-        onLoaded: root.update()
-        onLoadFailed: root.update()
+        onLoaded: if (root.loadedOnce) root.update()
+        onLoadFailed: if (root.loadedOnce) root.update()
     }
-    Component.onCompleted: update()
+    Component.onCompleted: { loadedOnce = true; update(); }
     Component.onDestruction: if (Tokens.owner === root) Tokens.owner = null
 }

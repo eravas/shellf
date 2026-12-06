@@ -15,6 +15,8 @@ Scope {
     required property int readyMs
     required property bool dryRun
     required property var terminal   // config apps.terminal
+    property var sharedTerminal: null
+    readonly property var activeTerm: sharedTerminal ?? ownTerm
 
     property string lastError: ""
     property var last: null          // { action, name, dryRun }
@@ -33,9 +35,13 @@ Scope {
     }
 
     Tool {
-        id: term
-        onFailed: (m) => { root.lastError = m; }
+        id: ownTerm
+        enabled: root.sharedTerminal === null
         argv: root.terminal
+    }
+    Connections {
+        target: root.activeTerm
+        function onFailed(m) { root.lastError = m; }
     }
 
     // A failed connect reports through the network's own signal.
@@ -52,8 +58,8 @@ Scope {
 
     function act(id, arg) {
         lastError = "";
-        if (id === "nmtui") return term.launch(["nmtui"]);
-        if (id === "setup") return term.launch(["nmtui", "connect", arg.name]);
+        if (id === "nmtui") return activeTerm.launch(["nmtui"]);
+        if (id === "setup") return activeTerm.launch(["nmtui", "connect", arg.name]);
         if (id === "scan") {
             for (const d of wifiDevices()) d.scannerEnabled = arg.on;
             return "";
@@ -107,6 +113,6 @@ Scope {
                         known: n.known, security: n.security, state: n.state }))
                     : [],
             })),
-        }), { terminal: term.status, lastError, last });
+        }), { terminal: activeTerm.status, lastError, last });
     }
 }

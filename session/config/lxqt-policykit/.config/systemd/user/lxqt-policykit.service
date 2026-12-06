@@ -7,8 +7,11 @@
 Description=LXQt Polkit Authentication Agent
 PartOf=graphical-session.target
 After=graphical-session.target
+Requisite=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
 Conflicts=hyprpolkitagent.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 Type=simple

@@ -7,7 +7,10 @@ Description=swayidle: idle, lock and sleep for the graphical session
 Documentation=man:swayidle(1)
 PartOf=graphical-session.target
 After=graphical-session.target
+Requisite=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -18,6 +21,8 @@ ExecStart=/usr/bin/swayidle -w -C %h/.config/swayidle/config
 # (~/.local/bin/shellf, install.sh --dev) ahead of it. Set here, not imported, so the lock
 # path never depends on which compositor imported which PATH.
 Environment=PATH=%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin
+Slice=session.slice
+TimeoutStopSec=5sec
 Restart=on-failure
 RestartSec=2
 

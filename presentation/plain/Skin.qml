@@ -17,6 +17,7 @@ Scope {
     property var tokens: null
     property var icons: ({})
     property string error: ""
+    property bool loadedOnce: false
     readonly property bool ok: tokens !== null && error.indexOf("unusable") < 0
     // For the bar host (Bar.qml): its ground colour and how items are spaced along it.
     readonly property var bar: tokens ? ({ color: tokens.colors.bar, padding: tokens.spacing.barPadding, gap: tokens.spacing.itemGap }) : null
@@ -56,14 +57,17 @@ Scope {
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
-        onLoaded: root.update()
-        onLoadFailed: root.update()
+        onLoaded: if (root.loadedOnce) root.update()
+        onLoadFailed: if (root.loadedOnce) root.update()
     }
     FileView {
         id: darkFile
         path: `${root.dir}tokens-dark.json`
         blockLoading: true
+        watchChanges: true
         printErrors: false
+        onFileChanged: reload()
+        onLoaded: if (root.loadedOnce) root.update()
     }
     FileView {
         id: iconFile
@@ -71,8 +75,8 @@ Scope {
         blockLoading: true
         watchChanges: true
         onFileChanged: reload()
-        onLoaded: root.update()
-        onLoadFailed: root.update()
+        onLoaded: if (root.loadedOnce) root.update()
+        onLoadFailed: if (root.loadedOnce) root.update()
     }
-    Component.onCompleted: update()
+    Component.onCompleted: { loadedOnce = true; update(); }
 }

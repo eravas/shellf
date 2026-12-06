@@ -177,14 +177,16 @@ Item {
                 Loader {
                     id: headLd
                     width: col.width
+                    active: core.contract !== null
                     sourceComponent: core.header
-                    Binding { target: headLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width }) }
+                    Binding { target: headLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width }); when: headLd.status === Loader.Ready }
                 }
                 Loader {
                     id: bodyLd
                     width: col.width
+                    active: core.contract !== null
                     sourceComponent: core.body
-                    Binding { target: bodyLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width }) }
+                    Binding { target: bodyLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width }); when: bodyLd.status === Loader.Ready }
                 }
                 Flow {
                     width: col.width

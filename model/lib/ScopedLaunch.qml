@@ -10,6 +10,7 @@ import Quickshell
 Scope {
     id: root
     property int ms: 3000
+    property string skipEnv: ""
     readonly property bool busy: cmd.busy
     readonly property string script: decodeURIComponent(Qt.resolvedUrl("scoped-launch.sh").toString().replace(/^file:\/\//, ""))
 
@@ -22,7 +23,8 @@ Scope {
     function start(name, argv, workdir, cb) {
         if (!argv || argv.length === 0) return "nothing to launch";
         if (cmd.busy) return "still starting the previous program";
-        cmd.run(["sh", script, unitFor(name), workdir || "-"].concat(argv), r => {
+        const prefix = skipEnv !== "" ? ["env", `SHELLF_SCOPED_ENV_SKIP=${skipEnv}`, "sh"] : ["sh"];
+        cmd.run(prefix.concat([script, unitFor(name), workdir || "-"], argv), r => {
             const error = r.timedOut ? `${name}: did not start within ${cmd.ms} ms`
                 : r.code === 0 ? "" : (r.err || `${name}: exit ${r.code}`);
             if (error) console.warn(`shellf launch: ${error}`);

@@ -12,7 +12,7 @@ Documentation=file://%h/src/shellf/docs/validation.md
 # graphical-session.target and imports WAYLAND_DISPLAY, HYPRLAND_INSTANCE_SIGNATURE and
 # XDG_CURRENT_DESKTOP into the user manager (checked read-only, Stage 1x).
 PartOf=graphical-session.target
-After=graphical-session.target
+After=graphical-session.target awww.service swaync.service
 Requisite=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
 # Crash-loop limit: at most 5 starts in 60 s. Then the unit stays failed and no longer
@@ -25,6 +25,8 @@ AssertPathExists=%h/.local/share/shellf-live/shell.qml
 
 [Service]
 Type=simple
+Slice=session.slice
+TimeoutStopSec=5sec
 # -n: exit at once if this config is already running (no duplicate bars).
 # --no-color: qs writes ANSI colours even when not on a tty; the journal shouldn't get them.
 ExecStart=/usr/bin/qs -n --no-color -p %h/.local/share/shellf-live

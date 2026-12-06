@@ -33,6 +33,8 @@ Scope {
         ms: root.readyMs
         Component.onCompleted: arm()
     }
+    readonly property int setCount: Array.from(WindowManager.windowsets).length
+    onSetCountChanged: if (setCount > 0) deadline.stop()
 
     readonly property var value: {
         const sets = Array.from(WindowManager.windowsets);

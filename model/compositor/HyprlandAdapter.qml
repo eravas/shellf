@@ -33,6 +33,7 @@ Scope {
 
     // focusedMonitor is null until Quickshell's first IPC round trip.
     readonly property bool ready: Hyprland.focusedMonitor !== null
+    onReadyChanged: if (ready) deadline.stop()
 
     readonly property var value: {
         if (!ready) {

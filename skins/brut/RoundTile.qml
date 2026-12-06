@@ -22,7 +22,7 @@ BorderImage {
     readonly property string file: !tk || pattern === "" ? ""
         : kind === "edge" ? `edge-${pattern}-${radius}-${w}-${bottomOnly ? "bottom" : "both"}`
         : `${kind}-${pattern}-${radius}`
-    source: file !== "" ? Tokens.pattern(file) : ""
+    source: visible && file !== "" ? Tokens.pattern(file) : ""
     width: kind === "edge" ? w : implicitWidth
     border { top: r; bottom: r; left: kind === "edge" ? 0 : r; right: kind === "edge" ? 0 : r }
     horizontalTileMode: kind === "edge" ? BorderImage.Stretch : BorderImage.Round

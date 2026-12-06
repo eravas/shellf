@@ -106,7 +106,7 @@ PanelWindow {
 
     // Group frames (files.groupFrame)
     readonly property string groupFrameUrl: skinBar ? skinHost.fileUrl("groupFrame") : ""
-    function shownRects() {
+    readonly property var shownRectsMap: {
         const shown = {};
         for (const n of names) {
             const rep = reported[n];
@@ -114,11 +114,11 @@ PanelWindow {
         }
         return shown;
     }
+    function shownRects() { return shownRectsMap; }
     function groupRect(group) {
-        const shown = shownRects();
         const panel = exp.name !== "" && exp.progress > 0 && baseRect(exp.name).group === group ? panelRect : null;
         const g = layout.groups.find(x => x.name === group);
-        return R.frameRect(shown, group, g && g.frame ? g.frame : "wrap", panel);
+        return R.frameRect(shownRectsMap, group, g && g.frame ? g.frame : "wrap", panel);
     }
 
     readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml", storage: "debug/StorageDebug.qml" })
@@ -221,11 +221,16 @@ PanelWindow {
     }
 
     // Popover windows (for non-inBar skins / debug mode)
-    DebugPopover {
-        id: debugPopover
-        host: bar
-        contract: bar.popoverContract && !bar.inBarFor(bar.popoverName) && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover) ? bar.popoverContract : null
-        anchorRect: bar.popoverAnchor
+    readonly property var debugPopover: debugPopoverLoader.item
+    Loader {
+        id: debugPopoverLoader
+        active: (bar.popoverContract !== null && !bar.inBarFor(bar.popoverName) && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover))
+            || (exp.name !== "" && !bar.skinPopover)
+        sourceComponent: DebugPopover {
+            host: bar
+            contract: bar.popoverContract && !bar.inBarFor(bar.popoverName) && (bar.modeFor(bar.popoverName) !== "skin" || !bar.skinPopover) ? bar.popoverContract : null
+            anchorRect: bar.popoverAnchor
+        }
     }
     property var skinPopover: null
     readonly property string skinPopoverUrl: skinHost.ok ? skinHost.fileUrl("popover") : ""
@@ -246,11 +251,11 @@ PanelWindow {
     // Introspection helpers for IPC dump
     function popoverInfo() {
         if (exp.name !== "") return expandedPanel.info();
-        const w = debugPopover.visible ? debugPopover : skinPopover && skinPopover.visible ? skinPopover : null;
+        const w = debugPopover && debugPopover.visible ? debugPopover : skinPopover && skinPopover.visible ? skinPopover : null;
         return Object.assign({ widthLog: exp.widthLog }, w ? w.info() : {});
     }
     readonly property string spacerUrl: skinBar ? skinHost.fileUrl("spacer") : ""
-    readonly property var spacerSpan: R.freeSpan(shownRects(), { length: height, padding })
+    readonly property var spacerSpan: R.freeSpan(shownRectsMap, { length: height, padding })
     function spacerInfo() {
         return { shown: spacer.visible, x: spacer.x, y: spacer.y, width: spacer.width, height: spacer.height, z: spacer.z };
     }
@@ -411,7 +416,7 @@ PanelWindow {
                 y: r ? r.y - m : 0
                 width: r ? r.width + 2 * m : 0
                 height: r ? r.height + 2 * m : 0
-                readonly property var members: R.membersIn(bar.shownRects(), modelData, r)
+                readonly property var members: R.membersIn(bar.shownRectsMap, modelData, r)
                 Component.onCompleted: setSource(bar.groupFrameUrl, { group: modelData, skin: bar.skinHost.skinData, expanded })
                 Binding { target: frame.item; property: "expanded"; value: frame.expanded; when: frame.status === Loader.Ready }
                 property bool takesRects: false

@@ -16,6 +16,9 @@ Scope {
     required property int processMs
     required property bool dryRun
     required property var terminal   // config apps.terminal
+    property string skipEnv: ""
+    property var sharedTerminal: null
+    readonly property var activeTerm: sharedTerminal ?? ownTerm
 
     property string probe: "loading" // loading | ok | absent
     property string probeError: ""
@@ -50,7 +53,7 @@ Scope {
                 state: deviceStates[d.state] ?? "Disconnected",
                 battery: d.batteryAvailable ? Math.round(d.battery * 100) : null,
             })),
-            pairTool: blueman.status === "ok" ? "ok" : blueman.status === "loading" || term.status === "loading" ? "loading" : term.status,
+            pairTool: blueman.status === "ok" ? "ok" : blueman.status === "loading" || activeTerm.status === "loading" ? "loading" : activeTerm.status,
             pairToolName: blueman.status === "ok" ? "blueman" : "bluetoothctl",
             lastError, last,
         };
@@ -58,7 +61,7 @@ Scope {
 
     function act(id, arg) {
         lastError = "";
-        if (id === "pair") return blueman.status === "ok" ? blueman.launch([]) : term.launch(["bluetoothctl"]);
+        if (id === "pair") return blueman.status === "ok" ? blueman.launch([]) : activeTerm.launch(["bluetoothctl"]);
         if (!adapter) return "no Bluetooth adapter";
         const d = devices.find(x => x.address === arg.address);
         if (id !== "togglePower" && !d) return `no Bluetooth device ${arg.address}`;
@@ -76,15 +79,21 @@ Scope {
 
     Tool {
         id: blueman
+        enabled: root.probe === "ok"
+        skipEnv: root.skipEnv
         onFailed: (m) => { root.lastError = m; }
         argv: ["blueman-manager"]
         ms: root.processMs
     }
     Tool {
-        id: term
-        onFailed: (m) => { root.lastError = m; }
+        id: ownTerm
+        enabled: root.sharedTerminal === null
         argv: root.terminal
         ms: root.processMs
+    }
+    Connections {
+        target: root.activeTerm
+        function onFailed(m) { root.lastError = m; }
     }
 
     Command {

@@ -39,6 +39,20 @@ Scope {
     Command { id: stateDirCmd; ms: root.cfg.deadlines.processMs }
     Component.onCompleted: if (root.stateDir !== "") stateDirCmd.run(["mkdir", "-p", "--", root.stateDir], () => {})
 
+    Tool {
+        id: sharedMixerTool
+        argv: ["pavucontrol"]
+        ms: root.cfg.deadlines.processMs
+        skipEnv: sessionEnvModel.skipEnv
+    }
+    Tool {
+        id: sharedTerminalTool
+        enabled: root.configReady
+        argv: root.cfg.apps.terminal
+        ms: root.cfg.deadlines.processMs
+        skipEnv: sessionEnvModel.skipEnv
+    }
+
     ClockModel { id: clockModel }
     BatteryModel { id: batteryModel; readyMs: root.cfg.deadlines.serviceReadyMs }
     ProfileModel { id: profileModel; processMs: root.cfg.deadlines.processMs; dryRun: root.dryRun }
@@ -47,6 +61,8 @@ Scope {
         readyMs: root.cfg.deadlines.serviceReadyMs
         dryRun: root.dryRun
         terminal: root.cfg.apps.terminal
+        skipEnv: sessionEnvModel.skipEnv
+        sharedTerminal: sharedTerminalTool
     }
     BluetoothModel {
         id: bluetoothModel
@@ -54,21 +70,26 @@ Scope {
         processMs: root.cfg.deadlines.processMs
         dryRun: root.dryRun
         terminal: root.cfg.apps.terminal
+        skipEnv: sessionEnvModel.skipEnv
+        sharedTerminal: sharedTerminalTool
     }
     StorageModel {
         id: storageModel
         enabled: root.configReady && root.cfg.storage.enabled
         processMs: root.cfg.deadlines.processMs
         automount: root.cfg.storage.automount
+        skipEnv: sessionEnvModel.skipEnv
     }
     LauncherModel {
         id: launcherModel
         processMs: root.cfg.deadlines.processMs
         terminal: root.cfg.apps.terminal
         externalArgv: root.cfg.apps.launcher
+        skipEnv: sessionEnvModel.skipEnv
     }
     Compositor {
         id: compositorModel
+        enabled: root.configReady
         mode: root.cfg.compositor
         readyMs: root.cfg.deadlines.serviceReadyMs
         processMs: root.cfg.deadlines.processMs
@@ -84,12 +105,14 @@ Scope {
         id: audioModel
         readyMs: root.cfg.deadlines.serviceReadyMs
         processMs: root.cfg.deadlines.processMs
+        sharedMixer: sharedMixerTool
     }
     AudioModel {
         id: micModel
         source: true
         readyMs: root.cfg.deadlines.serviceReadyMs
         processMs: root.cfg.deadlines.processMs
+        sharedMixer: sharedMixerTool
     }
     BrightnessModel { id: brightnessModel; processMs: root.cfg.deadlines.processMs }
     PowerModel {
@@ -147,5 +170,6 @@ Scope {
         compositorKind: compositorModel.kind
         fallbackArgv: root.cfg.lock.fallback
         allowEmpty: root.cfg.lock.allowEmpty
+        skipEnv: sessionEnvModel.skipEnv
     }
 }

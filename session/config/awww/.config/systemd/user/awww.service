@@ -8,11 +8,16 @@
 Description=awww: the wallpaper daemon for the graphical session
 PartOf=graphical-session.target
 After=graphical-session.target
+Requisite=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/awww-daemon --quiet
+Slice=session.slice
+TimeoutStopSec=5sec
 Restart=on-failure
 RestartSec=2
 

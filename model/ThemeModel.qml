@@ -31,6 +31,8 @@ Scope {
     property bool startupSynced: false
     property bool pendingResync: false
     property bool pendingRegen: false
+    property bool storeBooted: false
+    property bool gsettingsWarned: false
 
     readonly property string syncScript: decodeURIComponent(Qt.resolvedUrl("lib/sync-theme.sh").toString().replace(/^file:\/\//, ""))
 
@@ -127,16 +129,19 @@ Scope {
 
     FileView {
         id: themeStore
-        path: root.enabled && root.stateDir !== "" ? `${root.stateDir}/theme.json` : ""
+        path: root.stateDir !== "" ? `${root.stateDir}/theme.json` : ""
+        blockLoading: true
         printErrors: false
         atomicWrites: true
         watchChanges: false
         onLoaded: {
+            if (!root.storeBooted) return;
             root.savedScheme = ET.parseThemeState(text());
             root.savedRead = true;
             root.maybeStartupSync();
         }
         onLoadFailed: (error) => {
+            if (!root.storeBooted) return;
             if (error !== FileViewError.FileNotFound)
                 console.warn(`shellf theme: cannot read ${path} (FileViewError ${error}); using appearance.scheme`);
             root.savedRead = true;
@@ -146,6 +151,22 @@ Scope {
             root.lastError = `cannot save theme to ${path} (FileViewError ${error})`;
             console.warn(`shellf theme: ${root.lastError}`);
         }
+    }
+
+    Component.onCompleted: {
+        if (root.stateDir !== "") {
+            const t = themeStore.text();
+            if (t !== "") {
+                const s = ET.parseThemeState(t);
+                if (s !== "") {
+                    savedScheme = s;
+                    scheme = s;
+                }
+            }
+            savedRead = true;
+        }
+        storeBooted = true;
+        maybeStartupSync();
     }
 
     FileView {
@@ -207,28 +228,34 @@ Scope {
                     tErr = root.tokensProblem;
                 }
             }
-            const runSync = (gErr) => {
-                if (!syncCmd.run(argv, sr => {
-                    const sErr = (sr.code === 0 && !sr.timedOut) ? ""
-                        : (sr.timedOut ? `sync-theme timed out after ${root.processMs} ms`
-                            : (sr.err || "").trim() || `sync-theme exited ${sr.code}`);
-                    const combined = [tErr, gErr, sErr].filter(Boolean).join("; ");
-                    root.lastError = combined;
-                    if (combined) console.warn(`shellf theme: ${combined}`);
-                    done();
-                }, stdinBundle)) {
-                    const combined = [tErr, gErr].filter(Boolean).join("; ");
-                    root.lastError = combined;
-                    if (combined) console.warn(`shellf theme: ${combined}`);
-                    done();
-                }
+            let pending = 2;
+            let gErr = "";
+            let sErr = "";
+            const finishOne = () => {
+                pending--;
+                if (pending > 0) return;
+                const combined = [tErr, gErr, sErr].filter(Boolean).join("; ");
+                root.lastError = combined;
+                if (combined) console.warn(`shellf theme: ${combined}`);
+                done();
             };
             if (!cmd.run(["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", pref], r => {
-                const gErr = (r.code === 0 && !r.timedOut) ? ""
-                    : (r.timedOut ? `gsettings timed out after ${root.processMs} ms`
-                        : (r.err || "").trim() || `gsettings exited ${r.code}`);
-                runSync(gErr);
-            })) runSync("");
+                const rawErr = (r.err || "").trim();
+                if (r.code !== 0 && r.code !== 127 && !/No such schema/i.test(rawErr)) {
+                    gErr = r.timedOut ? `gsettings timed out after ${root.processMs} ms`
+                        : rawErr || `gsettings exited ${r.code}`;
+                } else if (r.code !== 0 && !root.gsettingsWarned) {
+                    root.gsettingsWarned = true;
+                    console.info(`shellf theme: skipping gsettings (${rawErr || "not installed"})`);
+                }
+                finishOne();
+            })) finishOne();
+            if (!syncCmd.run(argv, sr => {
+                sErr = (sr.code === 0 && !sr.timedOut) ? ""
+                    : (sr.timedOut ? `sync-theme timed out after ${root.processMs} ms`
+                        : (sr.err || "").trim() || `sync-theme exited ${sr.code}`);
+                finishOne();
+            }, stdinBundle)) finishOne();
         }
     }
     Command { id: cmd; ms: root.processMs }

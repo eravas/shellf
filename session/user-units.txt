@@ -1,3 +1,4 @@
 # Packaged user units the session enables (install.sh step 6), besides the ones under
-# session/config/*/.config/systemd/user/ (awww, swayidle, lxqt-policykit, swaync). One per line, then a note.
+# session/config/*/.config/systemd/user/ (awww, swayidle, lxqt-policykit). One per line, then a note.
 shellf.service           the bar (/usr/lib/systemd/user/shellf.service, from the shellf package)
+swaync.service           notification daemon (/usr/lib/systemd/user/swaync.service, Type=dbus)

@@ -112,8 +112,9 @@ PopoverBehavior {
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
             readonly property bool blankHost: pop.isBlankHost(c)
+            readonly property bool isLevel: pop.levels.includes(body.n)
             // PopoverCore focuses this when the look asks (bodyFirst): the level slider.
-            readonly property var focusTarget: control.visible ? control.slider : null
+            readonly property var focusTarget: controlLd.item ? controlLd.item.slider : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
@@ -122,39 +123,50 @@ PopoverBehavior {
                 width: body.w
                 height: pop.sp ? Math.max(0, pop.sp.externalHeight - pop.padding * 2) : 0   // token-lint: allow (two sides of padding)
             }
-            LevelControl {
-                id: control
-                visible: pop.levels.includes(body.n)
+            Loader {
+                id: controlLd
+                active: body.isLevel
+                visible: active
                 width: body.w
-                contract: body.c
-                colors: body.p
+                sourceComponent: LevelControl {
+                    width: body.w
+                    contract: body.c
+                    colors: body.p
+                }
             }
             BText {   // the device list's header (changes.md §7: 10 px mono)
-                visible: control.visible && (body.c.actions ?? []).some(a => a.id === "setDevice")
+                visible: body.isLevel && body.c !== null && (body.c.actions ?? []).some(a => a.id === "setDevice")
                 topPadding: pop.sp ? pop.sp.rowSpacing : 0
                 role: "mono"; size: "code"
                 color: body.p ? body.p.sub : "transparent"
                 text: pop.tk ? (pop.tk.codes.sections[body.n] ?? "") : ""
             }
-            TrayGrid {   // the tray: every item, with its input (the menu opens in the bar's window)
-                visible: body.n === "tray" && body.c.state === "ok"
-                contract: body.c
-                items: visible ? body.d.items ?? [] : []
-                interactive: true
-                window: pop.host
-                columns: pop.tk ? pop.tk.space.tray.panelColumns : 1
-                spacing: pop.tk ? pop.tk.space.tray.panelGap : 0
-                cell: pop.tk ? pop.tk.space.tray.panelCell : 0
-                icon: pop.tk ? pop.tk.space.tray.panelIcon : 0
+            Loader {
+                active: body.n === "tray" && body.c !== null && body.c.state === "ok"
+                visible: active
+                sourceComponent: TrayGrid {   // the tray: every item, with its input (the menu opens in the bar's window)
+                    contract: body.c
+                    items: body.d.items ?? []
+                    interactive: true
+                    window: pop.host
+                    columns: pop.tk ? pop.tk.space.tray.panelColumns : 1
+                    spacing: pop.tk ? pop.tk.space.tray.panelGap : 0
+                    cell: pop.tk ? pop.tk.space.tray.panelCell : 0
+                    icon: pop.tk ? pop.tk.space.tray.panelIcon : 0
+                }
             }
-            Calendar {
-                visible: body.n === "clock"
+            Loader {
+                active: body.n === "clock"
+                visible: active
                 width: body.w
-                iso: body.d.isoDate ?? ""
-                colors: body.p
+                sourceComponent: Calendar {
+                    width: body.w
+                    iso: body.d.isoDate ?? ""
+                    colors: body.p
+                }
             }
             Repeater {   // detail lines: battery, network, Bluetooth, notifications, the rest
-                model: body.blankHost || body.n === "clock" || control.visible ? [] : PL.linesFor(body.c)
+                model: body.blankHost || body.n === "clock" || body.isLevel ? [] : PL.linesFor(body.c)
                 Row {
                     id: line
                     required property var modelData

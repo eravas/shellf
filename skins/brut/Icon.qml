@@ -29,10 +29,20 @@ Item {
             joinStyle: ShapePath.MiterJoin
             PathSvg { path: Tokens.ok && root.name !== "" ? Tokens.t.icon[root.name] ?? "" : "" }
         }
-        ShapePath {
-            strokeWidth: -1
-            fillColor: root.fill !== "" ? root.ink : (Tokens.ok ? Tokens.t.color.transparent : "transparent")
-            PathSvg { path: Tokens.ok && root.fill !== "" ? Tokens.t.icon[root.fill] ?? "" : "" }
+    }
+    Loader {
+        active: root.fill !== ""
+        sourceComponent: Shape {
+            width: root.box
+            height: root.box
+            transformOrigin: Item.TopLeft
+            scale: root.size / root.box
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1
+                fillColor: root.ink
+                PathSvg { path: Tokens.ok && root.fill !== "" ? Tokens.t.icon[root.fill] ?? "" : "" }
+            }
         }
     }
 }

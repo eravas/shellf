@@ -86,11 +86,14 @@ Scope {
             return e.qmlErrors && e.qmlErrors.length > 0 ? e.qmlErrors[0].message : String(e);
         }
     }
+    property var compileCache: ({})
     function compileError(url) {
+        if (Object.prototype.hasOwnProperty.call(compileCache, url)) return compileCache[url];
         const c = Qt.createComponent(url, Component.PreferSynchronous);
         const err = c.status === Component.Ready ? ""
             : c.status === Component.Error ? c.errorString().trim().split("\n")[0] : "did not load synchronously";
         c.destroy();
+        compileCache[url] = err;
         return err;
     }
 
@@ -107,10 +110,15 @@ Scope {
         return r;
     }
     function probeUncached(name) {
-        const dir = searchDirs.find(d => root.read(`${d}${name}/skin.json`) !== "");
+        let rawText = "";
+        const dir = searchDirs.find(d => {
+            const t = root.read(`${d}${name}/skin.json`);
+            if (t !== "") { rawText = t; return true; }
+            return false;
+        });
         if (dir === undefined) return { ok: false, reason: `no skin named "${name}" (searched ${searchDirs.join(", ")})` };
         let raw;
-        try { raw = JSON.parse(read(`${dir}${name}/skin.json`)); } catch (e) { return { ok: false, reason: `skin.json: ${e.message}` }; }
+        try { raw = JSON.parse(rawText); } catch (e) { return { ok: false, reason: `skin.json: ${e.message}` }; }
         const fallback = raw && typeof raw.fallback === "string" ? raw.fallback : "";
         const v = SM.validateManifest(raw, name);
         if (!v.ok) return { ok: false, fallback, reason: `skin.json: ${v.errors.slice(0, 3).join("; ")}` };
@@ -130,7 +138,7 @@ Scope {
         }
         const rawQmlPath = `${dir}${name}/${m.qml === "." ? "" : m.qml + "/"}`;
         const qmlDir = `file://${rawQmlPath.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")}`;
-        const files = Object.entries(m.files).filter(([k]) => k !== "items" && k !== "shadow" && k !== "externalTheme" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items));
+        const files = Array.from(new Set(Object.entries(m.files).filter(([k]) => k !== "items" && k !== "shadow" && k !== "externalTheme" && !SM.WINDOWS.includes(k)).map(([, f]) => f).concat(Object.values(m.files.items))));
         for (const f of files) {
             const why = compileError(qmlDir + f);
             if (why !== "") return { ok: false, fallback, reason: `${f} fails to load: ${why}` };
@@ -151,18 +159,23 @@ Scope {
         return { ok: true, reason: "", fallback, manifest: m, layout, qmlDir, externalThemePath, data, warnings: v.warnings };
     }
 
+    function getPlain() { return probe("plain"); }
+    function plainWindowFor(win) {
+        const pl = getPlain();
+        return pl.ok && pl.manifest.provides.includes(win) ? { url: pl.qmlDir + pl.manifest.files[win], data: pl.data } : null;
+    }
+
     // One window's view: the active skin's, else plain's, else debug (see `windows`).
-    function windowView(win, a, pl, activeName) {
+    function windowView(win, a, activeName) {
         let reason = "";
-        // plain's view and data, for the host's run-time fallback (SurfaceView)
-        const plain = pl.ok && pl.manifest.provides.includes(win) ? { url: pl.qmlDir + pl.manifest.files[win], data: pl.data } : null;
         if (a && a.manifest.provides.includes(win)) {
             const url = a.qmlDir + a.manifest.files[win];
             const why = compileError(url);
-            if (why === "") return { skin: activeName, url, data: a.data, reason, plain };
+            if (why === "") return { skin: activeName, url, data: a.data, reason, plain: null, getPlain: () => root.plainWindowFor(win) };
             reason = `skin "${activeName}": ${a.manifest.files[win]} fails to load: ${why}; using plain`;
             console.warn(`shellf skin: ${reason}`);
         }
+        const pl = getPlain();
         if (pl.ok && pl.manifest.provides.includes(win)) {
             const url = pl.qmlDir + pl.manifest.files[win];
             const why = compileError(url);
@@ -182,6 +195,7 @@ Scope {
         skinData = null;
         lockSkin = null;
         windows = ({});
+        compileCache = ({});
         for (const p of Object.values(probed)) if (p.data) { p.data.destroy(); p.data = null; }
         probed = ({});
         const c = SM.resolveChain(requested, probe);
@@ -197,12 +211,12 @@ Scope {
         manifest = a ? a.manifest : null;   // last: see the top of resolve()
         warnings = a ? a.warnings : [];
         for (const w of warnings) console.warn(`shellf skin: ${c.active}: ${w}`);
-        const pl = probe("plain");
-        const lk = a && a.manifest.provides.includes("lock") ? a : pl;
+        const lk = a && a.manifest.provides.includes("lock") ? a : getPlain();
         lockSkin = lk.ok && lk.manifest.provides.includes("lock") ? { name: lk.manifest.name, url: lk.qmlDir + lk.manifest.files.lock, data: lk.data, options: lk.manifest.options } : null;
         const w = {};
-        for (const win of SM.WINDOWS) w[win] = windowView(win, a, pl, c.active);
+        for (const win of SM.WINDOWS) w[win] = windowView(win, a, c.active);
         windows = w;
+        const pl = probed["plain"] ?? null;
         // Data objects of skins that aren't in use are let go.
         for (const p of Object.values(probed)) if (p.data && p !== a && p !== lk && p !== pl) { p.data.destroy(); p.data = null; }
         chain = c.steps;
@@ -225,6 +239,7 @@ Scope {
         if (!enabled) return;
         if (skinData && skinData.scheme !== undefined) skinData.scheme = scheme;
         const extra = [lockSkin ? lockSkin.data : null];
+        for (const p of Object.values(probed)) if (p && p.data) extra.push(p.data);
         for (const v of Object.values(windows)) {
             extra.push(v.data);
             if (v.plain) extra.push(v.plain.data);

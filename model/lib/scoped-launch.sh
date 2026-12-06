@@ -26,7 +26,10 @@ trap 'exit 129' HUP
 # model/sessionenv.mjs (a node test keeps them equal). Bounded: busctl --timeout.
 FORWARD="WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP"
 need=
-for v in $FORWARD; do eval "[ -n \"\${$v:-}\" ]" || need="$need $v"; done
+for v in $FORWARD; do
+    case " ${SHELLF_SCOPED_ENV_SKIP:-} " in *" $v "*) continue ;; esac
+    eval "[ -n \"\${$v:-}\" ]" || need="$need $v"
+done
 if [ -n "$need" ] && menv=$(busctl --user --timeout=1 get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
         org.freedesktop.systemd1.Manager Environment 2>/dev/null); then
     for v in $need; do

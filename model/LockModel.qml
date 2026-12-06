@@ -38,6 +38,7 @@ Scope {
     required property string compositorKind   // "hyprland" | …
     required property var fallbackArgv          // lock.fallback, e.g. ["swaylock"]
     property bool allowEmpty: false
+    property string skipEnv: ""
 
     readonly property string runtimeDir: Quickshell.env("SHELLF_RUNTIME_DIR") || (Quickshell.env("XDG_RUNTIME_DIR") ? `${Quickshell.env("XDG_RUNTIME_DIR")}/shellf` : `/tmp/shellf-${Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"}`)
     readonly property string markerPath: `${runtimeDir}/locked`
@@ -312,5 +313,5 @@ Scope {
     Command { id: markerCmd; ms: root.processMs }
     Command { id: failCmd; ms: root.processMs }
     Command { id: capsCmd; ms: root.processMs }
-    ScopedLaunch { id: starter; ms: root.processMs }
+    ScopedLaunch { id: starter; ms: root.processMs; skipEnv: root.skipEnv }
 }

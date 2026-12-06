@@ -94,7 +94,7 @@ Item {
                             width: win.sp ? win.sp.icon : 0
                             height: width
                             visible: row.iconSrc !== "" && !row.action
-                            source: row.iconSrc
+                            source: !row.action ? row.iconSrc : ""
                             sourceSize: Qt.size(width, height)
                             asynchronous: true
                             fillMode: Image.PreserveAspectFit

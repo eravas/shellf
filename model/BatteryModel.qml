@@ -12,6 +12,7 @@ Scope {
 
     readonly property var dev: UPower.displayDevice
     readonly property bool ready: dev !== null && dev.ready
+    onReadyChanged: if (ready) deadline.stop()
 
     Deadline {
         id: deadline
