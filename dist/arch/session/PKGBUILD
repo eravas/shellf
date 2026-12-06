@@ -27,8 +27,8 @@ depends=(
   pipewire pipewire-alsa pipewire-pulse pipewire-audio wireplumber pavucontrol-qt playerctl
   # network, Bluetooth, power, storage
   networkmanager bluez bluez-utils upower power-profiles-daemon udisks2 gvfs glib2 polkit xdg-utils
-  # programs the compositor configs bind (terminal, launcher, file manager, screenshots) & Qt6 theming
-  kitty fuzzel pcmanfm-qt qt6ct grim slurp flameshot
+  # programs the compositor configs bind (terminal, launcher, clipboard, file manager, screenshots) & Qt6 theming
+  kitty rofi cliphist wl-clipboard pcmanfm-qt qt6ct grim slurp flameshot
   # fonts (kitty, the fontconfig fallback) and icons
   ttf-jetbrains-mono noto-fonts adwaita-icon-theme
   # install.sh links the configs with it

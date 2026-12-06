@@ -44,10 +44,11 @@ fi
 
 if grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/arch/shellf.service &&
    grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/shellf.service &&
-   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/swayidle/.config/systemd/user/swayidle.service; then
-    ok "ConditionEnvironment=WAYLAND_DISPLAY present in shellf and swayidle units"
+   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/swayidle/.config/systemd/user/swayidle.service &&
+   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/cliphist/.config/systemd/user/cliphist.service; then
+    ok "ConditionEnvironment=WAYLAND_DISPLAY present in shellf, swayidle, and cliphist units"
 else
-    bad "ConditionEnvironment=WAYLAND_DISPLAY missing in a shellf or swayidle unit"
+    bad "ConditionEnvironment=WAYLAND_DISPLAY missing in a shellf, swayidle, or cliphist unit"
 fi
 
 if grep -qx 'Conflicts=hyprpolkitagent.service' session/config/lxqt-policykit/.config/systemd/user/lxqt-policykit.service &&
@@ -75,11 +76,21 @@ else
     bad "session config, user-units.txt, or portals.conf failed validation"
 fi
 
-if ! grep -vE '^\s*#' "$MANGO" | grep -qE 'swaync-client|satty' &&
-   ! grep -vE '^\s*--' "$HYPR" | grep -qE 'swaync-client|satty'; then
-    ok "mango config.conf and hyprland.lua do not invoke swaync-client or satty"
+if ! grep -vE '^\s*#' "$MANGO" | grep -qE 'swaync-client|satty|fuzzel' &&
+   ! grep -vE '^\s*#' session/config/mango/.config/mango/power-menu.sh | grep -qE 'fuzzel' &&
+   ! grep -vE '^\s*--' "$HYPR" | grep -qE 'swaync-client|satty|fuzzel' &&
+   [ ! -e session/config/fuzzel ]; then
+    ok "mango, power-menu.sh, and hyprland.lua do not invoke swaync-client, satty, or fuzzel"
 else
-    bad "mango config.conf or hyprland.lua still invokes swaync-client or satty"
+    bad "mango, power-menu.sh, or hyprland.lua still references swaync-client, satty, or fuzzel"
+fi
+
+if [ -f session/config/rofi/.config/rofi/config.rasi ] && [ -f session/config/rofi/.config/rofi/theme.rasi ] &&
+   { ! command -v rofi >/dev/null 2>&1 || { rofi -config session/config/rofi/.config/rofi/config.rasi -dump-config >/dev/null 2>&1 &&
+     [ -z "$(rofi -no-config -theme session/config/rofi/.config/rofi/theme.rasi -dump-theme 2>&1 >/dev/null | grep -E 'WARNING|Error|Failed')" ]; }; }; then
+    ok "rofi config.rasi and theme.rasi present and parse cleanly"
+else
+    bad "rofi config.rasi or theme.rasi missing or failed validation"
 fi
 
 printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"

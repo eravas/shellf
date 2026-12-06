@@ -25,7 +25,9 @@ function humanizeKey(raw, mainMod) {
 
 function describeCmd(action, vars) {
   const a = action.trim();
-  if (/shellf\s+.*launcher/.test(a)) return "App launcher (shellf / fuzzel)";
+  if (/cliphist\b/.test(a)) return "Clipboard history (cliphist)";
+  if (/rofi\b.*-show\s+combi/.test(a)) return "Unified launcher (rofi)";
+  if (/rofi\b.*-show\s+drun/.test(a)) return "App launcher (rofi)";
   if (/shellf\s+.*cheatsheet/.test(a)) return "Keybind cheat sheet";
   if (/shellf\s+.*powerMenu/.test(a)) return "Power menu";
   if (/shellf\s+.*popover\s+notifications|swaync-client/.test(a)) return "Notifications";
@@ -205,10 +207,11 @@ export function sectionsFor(compositor, configText = "") {
   const programs = {
     title: "Programs & Shell",
     items: [
-      ["SUPER + SPACE", "App launcher (shellf / fuzzel)"],
+      ["SUPER + SPACE", "Unified launcher (rofi)"],
       ["SUPER + Q", "Terminal (kitty)"],
       ["SUPER + E", "File manager (pcmanfm-qt)"],
-      ["SUPER + R", "External launcher (fuzzel)"],
+      ["SUPER + R", "App launcher (rofi)"],
+      ["SUPER + SHIFT + V", "Clipboard history (cliphist)"],
       ["SUPER + N", "Notifications"],
       ["SUPER + L", "Lock screen"],
       ["SUPER + SHIFT + Q", "Power menu"],

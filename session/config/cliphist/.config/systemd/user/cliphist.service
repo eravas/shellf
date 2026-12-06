@@ -1,0 +1,22 @@
+# Clipboard history daemon (wl-paste --watch cliphist store).
+# Logs: journalctl --user -u cliphist. install.sh links and enables it; --remove disables and unlinks it.
+
+[Unit]
+Description=cliphist: Wayland clipboard history watcher
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/wl-paste --watch /usr/bin/cliphist store
+Slice=session.slice
+TimeoutStopSec=5sec
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

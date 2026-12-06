@@ -1,0 +1,23 @@
+configuration {
+    modes: "combi,drun,recursivebrowser,run";
+    combi-modes: "drun,recursivebrowser";
+    combi-display-format: "{mode} {text}";
+    display-combi: "RUN";
+    display-drun: "APP";
+    display-recursivebrowser: "FILE";
+    display-run: "CMD";
+    show-icons: true;
+    icon-theme: "Adwaita";
+    terminal: "kitty";
+    drun-display-format: "{name}";
+    wayland-layer: "overlay";
+    matching: "fuzzy";
+    sort: true;
+    sorting-method: "fzf";
+    case-sensitive: false;
+    filebrowser {
+        directories-first: true;
+        sorting-method: "name";
+    }
+}
+@theme "theme"

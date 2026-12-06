@@ -46,7 +46,7 @@ end
 -- Set programs that you use
 local terminal    = "kitty"
 local fileManager = "pcmanfm-qt"
-local menu = "fuzzel"
+local menu = "rofi -show drun"
 
 
 -------------------
@@ -74,8 +74,9 @@ hl.on("hyprland.start", function ()
 	-- tests/static.sh checks this list.
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME")
 	-- The bar (shellf.service), idle and lock (swayidle.service), the polkit agent
-	-- (lxqt-policykit.service), and the wallpaper (awww.service; shellf's switcher picks from
-	-- ~/.config/shellf/wallpapers) are user units started with graphical-session.target.
+	-- (lxqt-policykit.service), clipboard history (cliphist.service), and the wallpaper
+	-- (awww.service; shellf's switcher picks from ~/.config/shellf/wallpapers) are user units
+	-- started with graphical-session.target.
 end)
 
 -------------------------------
@@ -303,15 +304,15 @@ local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close())
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch exit"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
--- shellf's launcher; fuzzel if shellf doesn't answer within a second.
-hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf launcher || " .. menu))
+hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("rofi -show drun"))
+hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("rofi -show combi"))
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("cliphist list | rofi -dmenu -p 'clip' | cliphist decode | wl-copy"))
 -- Lock through logind, so SUPER+L, idle and lid close all run swayidle's one lock command.
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("loginctl lock-session"))
 -- Power menu: shellf's power module (the skin's in-bar expansion: lock, suspend, log out,
--- reboot, power off, with a confirm step). If shellf doesn't answer within a second, a fuzzel
+-- reboot, power off, with a confirm step). If shellf doesn't answer within a second, a rofi
 -- menu instead: "lock" is first, so a stray Enter only locks; Esc does nothing.
-local powerMenuFallback = [[case "$(printf 'lock\nsuspend\nlogout\nreboot\npoweroff\n' | fuzzel --dmenu --prompt 'power: ')" in lock) loginctl lock-session ;; suspend) systemctl suspend ;; logout) command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch exit ;; reboot) systemctl reboot ;; poweroff) systemctl poweroff ;; esac]]
+local powerMenuFallback = [[case "$(printf 'lock\nsuspend\nlogout\nreboot\npoweroff\n' | rofi -dmenu -p 'power')" in lock) loginctl lock-session ;; suspend) systemctl suspend ;; logout) command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch exit ;; reboot) systemctl reboot ;; poweroff) systemctl poweroff ;; esac]]
 hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf powerMenu || " .. powerMenuFallback))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only

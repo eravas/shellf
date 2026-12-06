@@ -20,10 +20,10 @@ function hasBin(name) {
   return spawnSync("sh", ["-c", `command -v "${name}" >/dev/null 2>&1`]).status === 0;
 }
 
-test("gen-themes: generates valid qt6ct, qss, swaylock, and fuzzel light/dark configs without GermaniaOne", () => {
+test("gen-themes: generates valid qt6ct, qss, swaylock, and rofi light/dark configs without GermaniaOne", () => {
   const files = genAll();
   assert.equal(files.size, 10);
-  assert.equal(files.has("swaync/.config/swaync/colors-light.css"), false);
+  assert.equal(files.has("fuzzel/.config/fuzzel/fuzzel-light.ini"), false);
 
   for (const scheme of ["light", "dark"]) {
     const qt = files.get(`qt6ct/.config/qt6ct/colors/shellf-${scheme}.conf`);
@@ -47,18 +47,21 @@ test("gen-themes: generates valid qt6ct, qss, swaylock, and fuzzel light/dark co
     assert.doesNotMatch(sl, /GermaniaOne|Germania One/i);
     assert.doesNotMatch(sl, /#[0-9a-f]/i);
 
-    const fz = files.get(`fuzzel/.config/fuzzel/fuzzel-${scheme}.ini`);
-    assert.ok(fz, `missing fuzzel ${scheme}`);
-    assert.match(fz, /^font=IBM Plex Sans Condensed:size=12$/m);
-    assert.match(fz, /^radius=0$/m);
-    assert.match(fz, /^background=[0-9a-f]{8}$/m);
-    assert.match(fz, /^selection=[0-9a-f]{8}$/m);
-    assert.doesNotMatch(fz, /GermaniaOne|Germania One/i);
+    const rf = files.get(`rofi/.config/rofi/colors-${scheme}.rasi`);
+    assert.ok(rf, `missing rofi ${scheme}`);
+    assert.match(rf, /^\s*font:\s*"IBM Plex Sans Condensed 12";$/m);
+    assert.match(rf, /^\s*bg:\s*#[0-9A-F]{6,8};$/m);
+    assert.match(rf, /^\s*accent:\s*#[0-9A-F]{6,8};$/m);
+    assert.doesNotMatch(rf, /GermaniaOne|Germania One/i);
+  }
 
-    if (hasBin("fuzzel")) {
-      const r = spawnSync("fuzzel", ["--check-config", `--config=${join(ROOT, "session/config/fuzzel/.config/fuzzel", `fuzzel-${scheme}.ini`)}`], { encoding: "utf8" });
-      assert.equal(r.status, 0, `fuzzel --check-config failed for ${scheme}: ${r.stderr}`);
-    }
+  if (hasBin("rofi")) {
+    const rc = spawnSync("rofi", ["-config", join(ROOT, "session/config/rofi/.config/rofi/config.rasi"), "-dump-config"], { encoding: "utf8" });
+    assert.equal(rc.status, 0, `rofi -dump-config failed: ${rc.stderr}`);
+    assert.doesNotMatch(rc.stderr, /WARNING|Error|Failed/i);
+    const rt = spawnSync("rofi", ["-no-config", "-theme", join(ROOT, "session/config/rofi/.config/rofi/theme.rasi"), "-dump-theme"], { encoding: "utf8" });
+    assert.equal(rt.status, 0, `rofi -dump-theme failed: ${rt.stderr}`);
+    assert.doesNotMatch(rt.stderr, /WARNING|Error|Failed/i);
   }
 
   const qtConf = files.get("qt6ct/.config/qt6ct/qt6ct.conf");
@@ -83,7 +86,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     mkdirSync(homeCfg, { recursive: true });
 
     // Copy generated configs into a simulated stow source so we verify targets stay untouched.
-    for (const tool of ["qt6ct", "swaylock", "fuzzel"]) {
+    for (const tool of ["qt6ct", "swaylock", "rofi"]) {
       cpSync(join(ROOT, "session/config", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
     }
     const qtBaseline = readFileSync(join(repoCopy, "qt6ct/qt6ct.conf"), "utf8");
@@ -92,7 +95,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     mkdirSync(join(homeCfg, "qt6ct/colors"), { recursive: true });
     mkdirSync(join(homeCfg, "qt6ct/qss"), { recursive: true });
     mkdirSync(join(homeCfg, "swaylock"), { recursive: true });
-    mkdirSync(join(homeCfg, "fuzzel"), { recursive: true });
+    mkdirSync(join(homeCfg, "rofi"), { recursive: true });
     const symlinkAll = (srcDir, dstDir) => {
       spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
     };
@@ -100,7 +103,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     symlinkAll(join(repoCopy, "qt6ct/colors"), join(homeCfg, "qt6ct/colors"));
     symlinkAll(join(repoCopy, "qt6ct/qss"), join(homeCfg, "qt6ct/qss"));
     symlinkAll(join(repoCopy, "swaylock"), join(homeCfg, "swaylock"));
-    symlinkAll(join(repoCopy, "fuzzel"), join(homeCfg, "fuzzel"));
+    symlinkAll(join(repoCopy, "rofi"), join(homeCfg, "rofi"));
 
     const run = (arg, extraEnv = {}) => spawnSync("sh", [SYNC_SH, arg], {
       env: Object.assign({}, process.env, {
@@ -116,14 +119,14 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     assert.match(readFileSync(join(homeCfg, "qt6ct/qt6ct.conf"), "utf8"), new RegExp(`^color_scheme_path=${homeCfg}/qt6ct/colors/shellf-dark\\.conf$`, "m"));
     assert.equal(readFileSync(join(repoCopy, "qt6ct/qt6ct.conf"), "utf8"), qtBaseline);
     assert.equal(readlinkSync(join(homeCfg, "swaylock/config")), "config-dark");
-    assert.equal(readlinkSync(join(homeCfg, "fuzzel/fuzzel.ini")), "fuzzel-dark.ini");
+    assert.equal(readlinkSync(join(homeCfg, "rofi/colors.rasi")), "colors-dark.rasi");
 
     // Light switch
     r = run("light");
     assert.equal(r.status, 0, r.stderr);
     assert.match(readFileSync(join(homeCfg, "qt6ct/qt6ct.conf"), "utf8"), new RegExp(`^color_scheme_path=${homeCfg}/qt6ct/colors/shellf-light\\.conf$`, "m"));
     assert.equal(readlinkSync(join(homeCfg, "swaylock/config")), "config-light");
-    assert.equal(readlinkSync(join(homeCfg, "fuzzel/fuzzel.ini")), "fuzzel-light.ini");
+    assert.equal(readlinkSync(join(homeCfg, "rofi/colors.rasi")), "colors-light.rasi");
 
     // Non-symlink custom swaylock/config is left untouched.
     rmSync(join(homeCfg, "swaylock/config"));
@@ -170,13 +173,13 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     mkdirSync(repoCopy, { recursive: true });
     mkdirSync(homeCfg, { recursive: true });
 
-    for (const tool of ["qt6ct", "swaylock", "fuzzel"]) {
+    for (const tool of ["qt6ct", "swaylock", "rofi"]) {
       cpSync(join(ROOT, "session/config", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
     }
     mkdirSync(join(homeCfg, "qt6ct/colors"), { recursive: true });
     mkdirSync(join(homeCfg, "qt6ct/qss"), { recursive: true });
     mkdirSync(join(homeCfg, "swaylock"), { recursive: true });
-    mkdirSync(join(homeCfg, "fuzzel"), { recursive: true });
+    mkdirSync(join(homeCfg, "rofi"), { recursive: true });
     const symlinkAll = (srcDir, dstDir) => {
       spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
     };
@@ -184,7 +187,7 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     symlinkAll(join(repoCopy, "qt6ct/colors"), join(homeCfg, "qt6ct/colors"));
     symlinkAll(join(repoCopy, "qt6ct/qss"), join(homeCfg, "qt6ct/qss"));
     symlinkAll(join(repoCopy, "swaylock"), join(homeCfg, "swaylock"));
-    symlinkAll(join(repoCopy, "fuzzel"), join(homeCfg, "fuzzel"));
+    symlinkAll(join(repoCopy, "rofi"), join(homeCfg, "rofi"));
 
     const runRegen = (scheme, bundle, cfgDir = homeCfg) => spawnSync("sh", [SYNC_SH, scheme, "--regen"], {
       env: Object.assign({}, process.env, {
@@ -199,7 +202,7 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     let r = runRegen("light", sameRes.bundle);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(lstatSync(join(homeCfg, "swaylock/config-light")).isSymbolicLink(), true);
-    assert.equal(lstatSync(join(homeCfg, "fuzzel/fuzzel-light.ini")).isSymbolicLink(), true);
+    assert.equal(lstatSync(join(homeCfg, "rofi/colors-light.rasi")).isSymbolicLink(), true);
 
     // Modified notice color: replaces target files atomically without mutating repoCopy, and keeps custom files untouched.
     const edited = JSON.parse(JSON.stringify(tokens));
@@ -209,20 +212,21 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     assert.equal(modRes.ok, true);
 
     // Custom user file without generator header stays untouched.
-    writeFileSync(join(homeCfg, "fuzzel/fuzzel-light.ini"), "[main]\n# user custom fuzzel\n");
+    writeFileSync(join(homeCfg, "rofi/colors-light.rasi"), "/* user custom rofi */\n");
 
     const repoSwaylockBefore = readFileSync(join(repoCopy, "swaylock/config-dark"), "utf8");
     r = runRegen("dark", modRes.bundle);
     assert.equal(r.status, 0, r.stderr);
 
     assert.equal(lstatSync(join(homeCfg, "swaylock/config-dark")).isSymbolicLink(), false);
-    assert.equal(lstatSync(join(homeCfg, "fuzzel/fuzzel-dark.ini")).isSymbolicLink(), false);
+    assert.equal(lstatSync(join(homeCfg, "rofi/colors-dark.rasi")).isSymbolicLink(), false);
     assert.match(readFileSync(join(homeCfg, "swaylock/config-dark"), "utf8"), /^key-hl-color=00aa88$/m);
-    assert.match(readFileSync(join(homeCfg, "fuzzel/fuzzel-dark.ini"), "utf8"), /^selection=00aa88ff$/m);
+    assert.match(readFileSync(join(homeCfg, "rofi/colors-dark.rasi"), "utf8"), /^\s*accent:\s*#00AA88;$/m);
     assert.match(readFileSync(join(homeCfg, "qt6ct/qt6ct.conf"), "utf8"), new RegExp(`^color_scheme_path=${homeCfg}/qt6ct/colors/shellf-dark\\.conf$`, "m"));
-    assert.match(readFileSync(join(homeCfg, "fuzzel/fuzzel-light.ini"), "utf8"), /user custom fuzzel/);
+    assert.match(readFileSync(join(homeCfg, "rofi/colors-light.rasi"), "utf8"), /user custom rofi/);
     assert.equal(readFileSync(join(repoCopy, "swaylock/config-dark"), "utf8"), repoSwaylockBefore);
     assert.equal(readlinkSync(join(homeCfg, "swaylock/config")), "config-dark");
+    assert.equal(readlinkSync(join(homeCfg, "rofi/colors.rasi")), "colors-dark.rasi");
 
     // Empty XDG_CONFIG_HOME (standalone install): creates nothing, exits 0.
     const emptyCfg = join(dir, "empty-regen");
@@ -368,9 +372,9 @@ test("serializeBundle accepts minimal skin-agnostic external-theme.json with zer
   const res = serializeBundle(minimal);
   assert.equal(res.ok, true, res.error);
   assert.match(res.bundle, /<<<SHELLF_FILE qt6ct\/qt6ct\.conf>>>/);
-  assert.match(res.bundle, /font=Inter:size=12/);
+  assert.match(res.bundle, /font:\s*"Inter 12";/);
   assert.match(res.bundle, /key-hl-color=0055ff/);
   assert.match(res.bundle, /key-hl-color=4488ff/);
-  assert.match(res.bundle, /selection=0055ffff/);
-  assert.match(res.bundle, /selection=4488ffff/);
+  assert.match(res.bundle, /accent:\s*#0055FF;/);
+  assert.match(res.bundle, /accent:\s*#4488FF;/);
 });

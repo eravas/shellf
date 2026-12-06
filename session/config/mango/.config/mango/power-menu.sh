@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fallback power menu when shellf does not answer within 1 s (mirrors hyprland.lua).
 # "lock" is first so a stray Enter only locks; Esc does nothing.
-choice=$(printf 'lock\nsuspend\nlogout\nreboot\npoweroff\n' | fuzzel --dmenu --prompt 'power: ')
+choice=$(printf 'lock\nsuspend\nlogout\nreboot\npoweroff\n' | rofi -dmenu -p 'power')
 case "$choice" in
     lock) loginctl lock-session ;;
     suspend) systemctl suspend ;;

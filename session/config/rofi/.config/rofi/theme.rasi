@@ -1,0 +1,97 @@
+@import "colors"
+
+* {
+    background-color: transparent;
+    text-color: @fg;
+    margin: 0;
+    padding: 0;
+    spacing: 0;
+}
+
+window {
+    width: 520px;
+    background-color: @bg;
+    border: 2px solid;
+    border-color: @border;
+    border-radius: 0px;
+    padding: 12px;
+}
+
+mainbox {
+    spacing: 8px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    background-color: @surface;
+    border: 2px solid;
+    border-color: @border;
+    border-radius: 0px;
+    padding: 8px 10px;
+    spacing: 8px;
+    children: [ prompt, entry ];
+}
+
+prompt {
+    text-color: @accent-fg;
+    background-color: @accent;
+    padding: 2px 6px;
+    border-radius: 0px;
+}
+
+entry {
+    text-color: @fg;
+    placeholder-color: @fg-muted;
+    placeholder: "Search apps & files...";
+    vertical-align: 0.5;
+}
+
+listview {
+    lines: 8;
+    columns: 1;
+    fixed-height: false;
+    scrollbar: false;
+    spacing: 2px;
+    border: 0px;
+}
+
+element {
+    padding: 6px 10px;
+    spacing: 8px;
+    border-radius: 0px;
+    background-color: transparent;
+    text-color: @fg;
+}
+
+element normal.normal,
+element alternate.normal {
+    background-color: transparent;
+    text-color: @fg;
+}
+
+element selected.normal,
+element selected.active {
+    background-color: @accent;
+    text-color: @accent-fg;
+}
+
+element normal.urgent,
+element alternate.urgent {
+    background-color: @critical;
+    text-color: @critical-fg;
+}
+
+element selected.urgent {
+    background-color: @warning;
+    text-color: @warning-fg;
+}
+
+element-icon {
+    size: 20px;
+    vertical-align: 0.5;
+}
+
+element-text {
+    vertical-align: 0.5;
+    text-color: inherit;
+}
