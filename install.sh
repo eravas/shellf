@@ -251,7 +251,13 @@ do_stow() {
                 moved+=("$mf")
             fi
         done < <(pkg_files "$dir" "$pkg")
-        act "link $pkg: $(pkg_files "$dir" "$pkg" | sed 's|^|~/|' | tr '\n' ' ')" stow --no-folding -d "$dir" -t "$HOME" -S "$pkg" || die "stow $pkg failed"
+        if ! act "link $pkg: $(pkg_files "$dir" "$pkg" | sed 's|^|~/|' | tr '\n' ' ')" stow --no-folding -d "$dir" -t "$HOME" -S "$pkg"; then
+            for mf in "${moved[@]:-}"; do
+                [ -n "$mf" ] || continue
+                [ -e "$mdir/$mf" ] && sh -c 'mkdir -p "$(dirname "$2")" && mv -f -- "$1" "$2"' sh "$mdir/$mf" "$HOME/$mf" || true
+            done
+            die "stow $pkg failed"
+        fi
         for mf in "${moved[@]:-}"; do
             [ -n "$mf" ] || continue
             act "restore runtime-synced theme file ~/$mf" sh -c 'mkdir -p "$(dirname "$2")" && mv -f -- "$1" "$2"' sh "$mdir/$mf" "$HOME/$mf" || die "mv failed"
@@ -283,7 +289,9 @@ do_system() {
         id=$(field "$item" 1); check=$(field "$item" 2); apply=$(field "$item" 3); why=$(field "$item" 5)
         if sh -c "$check" 2>/dev/null; then inplace "system: $id ($why)"; continue; fi
         say "      system: $id — $why"
-        if ask "run: $apply ?"; then act "system: $id" sh -c "$apply" && record system "$id"
+        if ask "run: $apply ?"; then
+            if act "system: $id" sh -c "$apply"; then record system "$id"
+            else note "system: $id failed ($apply)"; fi
         else note "system: $id skipped (you said no)"; fi
     done < <(system_items)
 
@@ -332,7 +340,8 @@ do_remove() {
     else say "state: no $LOG (nothing recorded; only links into this repository are removed)"; fi
 
     section "1. user units"
-    local u remove_err=0
+    local u
+    remove_err=0
     for u in $( { logged unit | cut -f2; units; } | awk '!seen[$0]++'); do
         local ours=0; logged unit | cut -f2 | grep -qxF "$u" && ours=1
         local file=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$u
@@ -416,6 +425,7 @@ do_remove() {
     fi
 }
 
+remove_err=0
 if [ "$MODE" = install ]; then do_install; else do_remove; fi
 
 section "summary"
@@ -436,4 +446,5 @@ if [ "$MODE" = install ]; then
     say "  - activation: log out and back in to start the newly enabled user units (or reboot for greetd)"
 fi
 [ $APPLY = 1 ] || say "(dry run: nothing changed)"
+if [ "$MODE" = remove ] && [ $remove_err != 0 ]; then exit 1; fi
 exit 0

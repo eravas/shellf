@@ -15,7 +15,12 @@ unit=$1; wd=$2; shift 2
 command -v systemd-run >/dev/null 2>&1 || { echo "systemd-run: not installed (apps are launched only in their own scope)" >&2; exit 127; }
 [ "$wd" = - ] || cd "$wd" 2>/dev/null || { echo "cannot enter the working directory $wd" >&2; exit 1; }
 err=$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" shellf-launch.XXXXXX) || exit 1
-cleanup() { rm -f -- "${err:-}"; }
+pid=""
+started=0
+cleanup() {
+    [ -n "${pid:-}" ] && [ "${started:-0}" = 0 ] && kill "$pid" 2>/dev/null || true
+    rm -f -- "${err:-}"
+}
 trap cleanup EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
@@ -33,7 +38,39 @@ done
 if [ -n "$need" ] && menv=$(busctl --user --timeout=1 get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
         org.freedesktop.systemd1.Manager Environment 2>/dev/null); then
     for v in $need; do
-        val=$(printf '%s' "$menv" | grep -o "\"$v=[^\"]*\"" | head -1 | sed "s/^\"$v=//; s/\"\$//")
+        val=$(printf '%s' "$menv" | awk -v k="$v" '
+        BEGIN { plen = length(k) + 1 }
+        {
+            s = $0; n = length(s); i = 1
+            while (i <= n) {
+                c = substr(s, i, 1)
+                if (c == "\"") {
+                    i++; cur = ""
+                    while (i <= n) {
+                        ch = substr(s, i, 1)
+                        if (ch == "\\") {
+                            i++
+                            if (i <= n) {
+                                nx = substr(s, i, 1)
+                                if (nx == "n") cur = cur "\n"
+                                else if (nx == "t") cur = cur "\t"
+                                else cur = cur nx
+                            }
+                        } else if (ch == "\"") {
+                            if (substr(cur, 1, plen) == k "=") {
+                                print substr(cur, plen + 1)
+                                exit
+                            }
+                            break
+                        } else {
+                            cur = cur ch
+                        }
+                        i++
+                    }
+                }
+                i++
+            }
+        }')
         [ -n "$val" ] && export "$v=$val"
     done
 fi
@@ -51,6 +88,7 @@ while [ $i -lt 100 ]; do
         rm -f "$err"; exit $rc        # 0: it ran and already exited (handed off), fine
     fi
     if awk -v s="/$unit.scope" 'length($0) >= length(s) && substr($0, length($0) - length(s) + 1) == s { ok = 1; exit } END { exit !ok }' "/proc/$pid/cgroup" 2>/dev/null; then
+        started=1
         rm -f "$err"; exit 0
     fi
     sleep 0.02; i=$((i + 1))

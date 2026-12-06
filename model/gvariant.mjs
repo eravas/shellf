@@ -21,12 +21,35 @@ export function parse(text) {
   return v;
 }
 
+const BASIC_TYPES = new Set(["b", "y", "n", "q", "i", "u", "x", "t", "h", "d", "s", "o", "g", "v", "?", "*", "r"]);
 const RE_WS = /\s+/y;
-const RE_NOT_WS = /\S+/y;
 const RE_IDENT = /[A-Za-z_][A-Za-z0-9_]*/y;
 const RE_HEX12 = /[0-9a-fA-F]{1,2}/y;
 const RE_OCT13 = /[0-7]{1,3}/y;
 const RE_NUM = /[-+]?(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|inf|nan)/y;
+
+function skipType(p) {
+  const ch = p.s[p.i];
+  if (!ch) return false;
+  if (BASIC_TYPES.has(ch)) { p.i++; return true; }
+  if (ch === "a" || ch === "m") { p.i++; return skipType(p); }
+  if (ch === "(") {
+    p.i++;
+    while (p.i < p.s.length && p.s[p.i] !== ")") {
+      if (!skipType(p)) return false;
+    }
+    if (p.s[p.i] !== ")") return false;
+    p.i++;
+    return true;
+  }
+  if (ch === "{") {
+    p.i++;
+    if (!skipType(p) || !skipType(p) || p.s[p.i] !== "}") return false;
+    p.i++;
+    return true;
+  }
+  return false;
+}
 
 function ws(p) {
   RE_WS.lastIndex = p.i;
@@ -44,10 +67,9 @@ function value(p) {
   if (c === "{") return dict(p);
   if (c === "<") { p.i++; const v = value(p); eat(p, ">"); return v; }
   if (c === "'" || c === '"') return str(p);
-  if (c === "@") {            // @a{sv} {} : a type annotation, skipped
+  if (c === "@") {            // @a{sv} {} or @as[] : a GVariant type annotation, skipped
     p.i++;
-    RE_NOT_WS.lastIndex = p.i;
-    if (RE_NOT_WS.exec(p.s)) p.i = RE_NOT_WS.lastIndex;
+    if (!skipType(p)) fail(p, "bad type annotation");
     return value(p);
   }
   if (c === "b" && (p.s[p.i + 1] === "'" || p.s[p.i + 1] === '"')) {
@@ -88,7 +110,7 @@ function dict(p) {
   for (;;) {
     const k = value(p);
     eat(p, ":");
-    out[String(k)] = value(p);
+    Object.defineProperty(out, String(k), { value: value(p), enumerable: true, writable: true, configurable: true });
     ws(p);
     if (p.s[p.i] === ",") { p.i++; continue; }
     if (p.s[p.i] === "}") { p.i++; return out; }

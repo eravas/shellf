@@ -47,7 +47,7 @@ Scope {
             note("tick", d, now, `hold ${hold.interval} ms`);
         } else {
             hold.stop();
-            shown = d;
+            shown = new Date(r.show);
             note("tick", d, now, "show");
         }
     }
@@ -59,6 +59,7 @@ Scope {
 
     // Hold ended: the wall clock's current minute, or hold again if the timer fired early.
     function release() {
+        if (!clock.date) return;
         const now = new Date();
         const r = CT.onRelease(clock.date.getTime(), now.getTime(), lateMarginMs);
         if (r.holdMs !== undefined) {

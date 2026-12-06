@@ -16,11 +16,11 @@ if [ "$bg_arg" = "--clear" ]; then
     exit 0
 fi
 
-if [ -z "$bg_arg" ] || [ ! -r "$bg_arg" ]; then
+if [ -z "$bg_arg" ] || [ ! -f "$bg_arg" ] || [ ! -r "$bg_arg" ]; then
     exit 0
 fi
 
-bg_stat=$(stat -L -c '%Y:%s' "$bg_arg" 2>/dev/null || echo 0:0)
+bg_stat=$(stat -L -c '%Y:%s' -- "$bg_arg" 2>/dev/null || echo 0:0)
 bg_stamp="v1|$bg_arg|$bg_stat"
 if [ -r "$bg_out" ] && [ -r "$bg_meta" ] && [ "$(cat "$bg_meta" 2>/dev/null || true)" = "$bg_stamp" ]; then
     exit 0
@@ -55,6 +55,7 @@ if wait "$bg_pid"; then
         mv -f -- "$bg_metatmp" "$bg_meta"
         bg_metatmp=""
     else
+        rm -f -- "$bg_out"
         exit 1
     fi
 else

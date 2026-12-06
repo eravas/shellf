@@ -29,21 +29,23 @@ export function parsePasswd(text) {
   return out;
 }
 
-// Parse a Freedesktop .desktop Exec= value into an argv array, handling quotes/escapes and
-// stripping Freedesktop field codes (%f, %F, %u, %U, ...; %% -> %).
+// Parse a Freedesktop .desktop Exec= value into an argv array, handling double quotes/escapes
+// per Desktop Entry spec and stripping Freedesktop field codes (%f, %F, ...; %% -> %).
 export function splitExec(execStr) {
   if (typeof execStr !== "string") return [];
   const tokens = [];
   let cur = "";
   let inToken = false;
-  let quote = "";
+  let inQuote = false;
+  let hadQuotes = false;
   for (let i = 0; i < execStr.length; i++) {
     const ch = execStr[i];
-    if (quote !== "") {
-      if (ch === "\\" && quote === "\"" && i + 1 < execStr.length) {
+    if (inQuote) {
+      if (ch === "\\") {
+        if (i + 1 >= execStr.length) return [];
         cur += execStr[++i];
-      } else if (ch === quote) {
-        quote = "";
+      } else if (ch === "\"") {
+        inQuote = false;
       } else {
         cur += ch;
       }
@@ -52,14 +54,16 @@ export function splitExec(execStr) {
     }
     if (ch === " " || ch === "\t") {
       if (inToken) {
-        tokens.push(cur);
+        tokens.push({ raw: cur, quoted: hadQuotes });
         cur = "";
         inToken = false;
+        hadQuotes = false;
       }
       continue;
     }
-    if (ch === "\"" || ch === "'") {
-      quote = ch;
+    if (ch === "\"") {
+      inQuote = true;
+      hadQuotes = true;
       inToken = true;
       continue;
     }
@@ -71,10 +75,12 @@ export function splitExec(execStr) {
     cur += ch;
     inToken = true;
   }
-  if (inToken) tokens.push(cur);
+  if (inQuote) return [];
+  if (inToken) tokens.push({ raw: cur, quoted: hadQuotes });
 
   const out = [];
-  for (const tok of tokens) {
+  for (const item of tokens) {
+    const tok = item.raw;
     let cleaned = "";
     let standaloneCode = false;
     for (let i = 0; i < tok.length; i++) {
@@ -86,14 +92,14 @@ export function splitExec(execStr) {
           continue;
         }
         if (FIELD_CODES.has(next)) {
-          if (tok.length === 2) standaloneCode = true;
+          if (!item.quoted && tok.length === 2) standaloneCode = true;
           i++;
           continue;
         }
       }
       cleaned += tok[i];
     }
-    if (!standaloneCode && cleaned !== "") out.push(cleaned);
+    if (!standaloneCode && (cleaned !== "" || item.quoted)) out.push(cleaned);
   }
   return out;
 }
@@ -200,7 +206,8 @@ export function parseSessionDump(text) {
 
 // Decide how to handle Greetd.authMessage(message, error, responseRequired, echoResponse).
 export function planAuthMessage(state, msg) {
-  const pending = state && typeof state.pendingPassword === "string" ? state.pendingPassword : null;
+  const pending = state && typeof state.pendingPassword === "string" && state.pendingPassword !== ""
+    ? state.pendingPassword : null;
   const message = msg && typeof msg.message === "string" ? msg.message : "";
   const isError = !!(msg && msg.error);
   const required = !!(msg && msg.responseRequired);
@@ -210,14 +217,14 @@ export function planAuthMessage(state, msg) {
     return {
       action: "respond",
       response: "",
-      clearPending: false,
+      clearPending: true,
       prompt: "",
       echoResponse: false,
       message,
       messageIsError: isError,
     };
   }
-  if (!echo && pending !== null) {
+  if (!echo && !isError && pending !== null) {
     return {
       action: "respond",
       response: pending,
@@ -234,7 +241,7 @@ export function planAuthMessage(state, msg) {
     clearPending: true,
     prompt: message || "Response",
     echoResponse: echo,
-    message: isError ? message : "",
+    message: isError ? message : null,
     messageIsError: isError,
   };
 }
@@ -249,5 +256,7 @@ export function canCommitLaunch(state) {
     && state.session !== null
     && typeof state.session === "object"
     && Array.isArray(state.session.command)
-    && state.session.command.length > 0;
+    && state.session.command.length > 0
+    && typeof state.session.command[0] === "string"
+    && state.session.command[0].trim() !== "";
 }

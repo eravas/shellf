@@ -25,13 +25,19 @@ compositor_kind() {   # $1: the kind from shellf's dump, or "" if there is no du
 compositor_config_errors() {   # $1: kind
     case $1 in
         hyprland)
-            _e=$(timeout 5 hyprctl -j configerrors 2>/dev/null | tr -d ' \n\t') || return 2
+            _raw=$(timeout 5 hyprctl -j configerrors 2>/dev/null) || return 2
+            _e=$(printf '%s' "$_raw" | tr -d ' \n\t')
             { [ "$_e" = '[]' ] || [ "$_e" = '[""]' ]; } && return 0
             echo "$_e"; return 1 ;;
         mango)
             # `-c FILE -p` parses the file and exits ("mango -p FILE" passes anything).
+            command -v mango >/dev/null 2>&1 || return 2
             _f=${XDG_CONFIG_HOME:-$HOME/.config}/mango/config.conf
-            _e=$(timeout 10 mango -c "$_f" -p 2>&1) && return 0
+            [ -r "$_f" ] || return 2
+            _e=$(env -u WAYLAND_DISPLAY -u DISPLAY timeout 10 mango -c "$_f" -p 2>&1)
+            _rc=$?
+            [ $_rc = 0 ] && return 0
+            [ $_rc = 124 ] && return 2
             echo "$_e" | tail -5; return 1 ;;
         *) return 2 ;;
     esac
@@ -40,10 +46,22 @@ compositor_config_errors() {   # $1: kind
 # Is a layer surface with this namespace mapped? exit 0 yes, 1 no, 2 can't tell.
 compositor_has_layer() {   # $1: kind, $2: namespace
     case $1 in
-        hyprland) timeout 5 hyprctl -j layers 2>/dev/null | grep -q "\"namespace\": *\"$2\"" ;;
+        hyprland)
+            _o=$(timeout 5 hyprctl -j layers 2>/dev/null) || return 2
+            printf '%s' "$_o" | awk -v ns="$2" '
+                { s = $0; pat = "\"namespace\":"
+                  while ((i = index(s, pat)) > 0) {
+                      s = substr(s, i + length(pat))
+                      sub(/^[[:space:]]*"/, "", s)
+                      if (index(s, ns "\"") == 1) { ok = 1; exit }
+                  }
+                }
+                END { exit !ok }' ;;
         # Inference: mmsg's output format isn't verified here (no MangoWC session yet); the
-        # namespace is looked for as a word anywhere in `get all-layers`.
-        mango) _o=$(timeout 5 mmsg get all-layers 2>/dev/null) || return 2; printf '%s' "$_o" | grep -qw -- "$2" ;;
+        # namespace is looked for as an exact whitespace-delimited token in `get all-layers`.
+        mango)
+            _o=$(timeout 5 mmsg get all-layers 2>/dev/null) || return 2
+            printf '%s\n' "$_o" | awk -v ns="$2" '{ for (i = 1; i <= NF; i++) if ($i == ns) { ok = 1; exit } } END { exit !ok }' ;;
         *) return 2 ;;
     esac
 }

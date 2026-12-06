@@ -19,11 +19,14 @@ Scope {
     property bool dryRun: false
 
     property string scheme: defaultScheme || "dark"
-    property string lastError: ""
+    property string saveError: ""
+    property string syncError: ""
+    readonly property string lastError: [saveError, syncError].filter(Boolean).join("; ")
     property var last: null
 
     property string savedScheme: ""
     property bool savedRead: false
+    property bool userToggled: false
     property string loadedThemePath: ""
     readonly property bool tokensReady: externalThemePath === "" || loadedThemePath === externalThemePath
     property var tokensRaw: null
@@ -45,11 +48,12 @@ Scope {
         const ext = syncSchemeFor(next);
         if (!ext) return;
         savedScheme = ext;
+        saveError = "";
         themeStore.setText(ET.themeStateText(ext));
     }
 
     function submitTheme(ext, regen) {
-        if (!ext) return;
+        if (!ext || !enabled) return;
         pendingRegen = pendingRegen || regen;
         themeWriter.submit({ scheme: ext, regen: pendingRegen });
     }
@@ -57,9 +61,11 @@ Scope {
     function maybeStartupSync() {
         if (!enabled || !tokensReady || (!savedRead && stateDir !== "") || startupSynced) return;
         startupSynced = true;
-        scheme = savedScheme !== "" ? savedScheme : (defaultScheme || "dark");
+        scheme = userToggled ? scheme : (savedScheme !== "" ? savedScheme : (defaultScheme || "dark"));
+        const regen = pendingResync || externalThemePath !== "";
+        pendingResync = false;
         const ext = syncSchemeFor(scheme);
-        if (!dryRun && ext) submitTheme(ext, externalThemePath !== "");
+        if (!dryRun && ext) submitTheme(ext, regen);
     }
 
     onEnabledChanged: maybeStartupSync()
@@ -89,23 +95,33 @@ Scope {
     readonly property var value: ({ scheme, lastError, last, dryRun })
 
     function applyScheme(next, actionId) {
+        userToggled = true;
         scheme = next;
-        lastError = "";
+        syncError = "";
         last = { action: actionId, scheme: next };
         if (dryRun) {
             console.info(`shellf theme (dry run): ${actionId} → ${next}`);
             return "";
         }
+        if (!enabled) return "";
         persistScheme(next);
         submitTheme(next, false);
         return "";
     }
 
     function resync() {
-        lastError = "";
+        syncError = "";
         last = { action: "sync", scheme };
         if (dryRun) {
             console.info(`shellf theme (dry run): sync → ${scheme}`);
+            return true;
+        }
+        if (!enabled || !startupSynced) {
+            pendingResync = true;
+            if (externalThemePath !== "") {
+                loadedThemePath = "";
+                tokensFile.reload();
+            }
             return true;
         }
         if (externalThemePath === "") {
@@ -141,15 +157,15 @@ Scope {
             root.maybeStartupSync();
         }
         onLoadFailed: (error) => {
-            if (!root.storeBooted) return;
             if (error !== FileViewError.FileNotFound)
                 console.warn(`shellf theme: cannot read ${path} (FileViewError ${error}); using appearance.scheme`);
+            if (!root.storeBooted) return;
             root.savedRead = true;
             root.maybeStartupSync();
         }
         onSaveFailed: (error) => {
-            root.lastError = `cannot save theme to ${path} (FileViewError ${error})`;
-            console.warn(`shellf theme: ${root.lastError}`);
+            root.saveError = `cannot save theme to ${path} (FileViewError ${error})`;
+            console.warn(`shellf theme: ${root.saveError}`);
         }
     }
 
@@ -183,12 +199,12 @@ Scope {
                 root.tokensProblem = "external theme file unreadable";
             }
             root.loadedThemePath = path;
-            if (root.pendingResync) {
+            if (!root.startupSynced) {
+                root.maybeStartupSync();
+            } else if (root.pendingResync) {
                 root.pendingResync = false;
                 const ext = root.syncSchemeFor(root.scheme);
                 if (!root.dryRun && ext) root.submitTheme(ext, true);
-            } else {
-                root.maybeStartupSync();
             }
         }
         onLoadFailed: {
@@ -196,12 +212,12 @@ Scope {
             root.tokensRaw = null;
             root.tokensProblem = "external theme file unreadable";
             root.loadedThemePath = path;
-            if (root.pendingResync) {
+            if (!root.startupSynced) {
+                root.maybeStartupSync();
+            } else if (root.pendingResync) {
                 root.pendingResync = false;
                 const ext = root.syncSchemeFor(root.scheme);
                 if (!root.dryRun && ext) root.submitTheme(ext, true);
-            } else {
-                root.maybeStartupSync();
             }
         }
     }
@@ -235,7 +251,7 @@ Scope {
                 pending--;
                 if (pending > 0) return;
                 const combined = [tErr, gErr, sErr].filter(Boolean).join("; ");
-                root.lastError = combined;
+                root.syncError = combined;
                 if (combined) console.warn(`shellf theme: ${combined}`);
                 done();
             };

@@ -7,12 +7,16 @@
 const KEEP = new Set(["b", "i", "u"]);
 const ENTITIES = Object.assign(Object.create(null), { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" });
 const MAX_TEXT = 2000;
+const MAX_TAGS = 256;
 
 function decode(s) {
   return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (m, e) => {
     if (e[0] === "#") {
       const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
+      const okChar = Number.isFinite(n) && n <= 0x10ffff
+        && !(n >= 0xd800 && n <= 0xdfff)
+        && ((n >= 0x20 && n !== 0x7f) || n === 0x09 || n === 0x0a || n === 0x0d);
+      return okChar ? String.fromCodePoint(n) : m;
     }
     const k = e.toLowerCase();
     return Object.prototype.hasOwnProperty.call(ENTITIES, k) ? ENTITIES[k] : m;
@@ -26,7 +30,7 @@ const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/
 export function sanitize(body) {
   const src = String(body ?? "");
   const tag = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^<>]*?)?)\s*(\/?)>/g;
-  let rich = "", text = "", at = 0, m;
+  let rich = "", text = "", at = 0, m, tagCount = 0;
   const open = [];
   const addText = (raw) => {
     if (text.length >= MAX_TEXT) return;
@@ -37,7 +41,8 @@ export function sanitize(body) {
   while ((m = tag.exec(src)) !== null) {
     addText(src.slice(at, m.index));
     at = tag.lastIndex;
-    if (text.length >= MAX_TEXT) break;
+    tagCount++;
+    if (text.length >= MAX_TEXT || tagCount > MAX_TAGS) break;
     const closing = m[1] === "/", name = m[2].toLowerCase(), attrs = m[3] ?? "", selfClosing = m[4] === "/";
     if (KEEP.has(name)) {
       if (selfClosing) continue;

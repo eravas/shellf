@@ -7,22 +7,20 @@ import * as brightness from "../../contract/brightness.mjs";
 import { validate } from "../../contract/level.mjs";
 import { DEFAULTS } from "../../config/defaults.mjs";
 
-// The step rule as it was before Stage 10c (normalize.mjs stepPercent, verbatim), to prove
-// stepTarget reproduces it everywhere.
-function before(current, delta, min = 0, max = 100) {
-  const cur = Math.round(current);
-  if (delta > 0 && cur >= max) return cur;
-  return Math.min(max, Math.max(min, cur + delta));
-}
-
-test("stepTarget: every case of the old step, volume and brightness, levels −5..160, deltas ±1/±2/±5/±10/0", () => {
+test("stepTarget: clamps in-range values, never lowers >max on delta >= 0, clamps down from >max on delta < 0, guards non-finite", () => {
   for (const [rules, min] of [[VOLUME, 0], [BRIGHTNESS, 1]]) {
     for (let c = -5; c <= 160; c += 0.5) {
       for (const d of [-10, -5, -2, -1, 0, 1, 2, 5, 10]) {
-        assert.equal(stepTarget(c, d, rules), before(c, d, min, 100), `${c} ${d} ${JSON.stringify(rules)}`);
+        const cur = Math.round(c);
+        const want = d >= 0 && cur >= rules.max ? cur : Math.min(rules.max, Math.max(min, cur + d));
+        assert.equal(stepTarget(c, d, rules), want, `${c} ${d} ${JSON.stringify(rules)}`);
       }
     }
   }
+  assert.equal(stepTarget(130, 0, VOLUME), 130);
+  assert.equal(stepTarget(NaN, 5, VOLUME), 0);
+  assert.equal(stepTarget(Infinity, -5, BRIGHTNESS), 1);
+  assert.equal(stepTarget(50, NaN, VOLUME), 0);
 });
 
 test("stepTarget: the rules spelled out", () => {

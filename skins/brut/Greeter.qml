@@ -32,7 +32,7 @@ Item {
     readonly property var currentSession: (greeter.sessions && greeter.sessions.length > 0 && greeter.sessionIndex >= 0 && greeter.sessionIndex < greeter.sessions.length)
         ? greeter.sessions[greeter.sessionIndex] : null
 
-    onPhaseChanged: {
+    function syncPhase() {
         if (phase === "launching") {
             if (tk && tk.motion.close.shrinkMs > 0) {
                 exitAnim.restart();
@@ -44,6 +44,8 @@ Item {
             contentCol.opacity = 1;
         }
     }
+    onPhaseChanged: syncPhase()
+    Component.onCompleted: syncPhase()
 
     GreeterScene {
         anchors.fill: parent
@@ -65,7 +67,7 @@ Item {
             from: 1
             to: 0
             duration: root.tk ? root.tk.motion.close.shrinkMs : 0
-            easing.type: Easing.BezierSpline   // token-lint: allow (curve from tokens.json)
+            easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
             easing.bezierCurve: root.tk ? root.tk.motion.close.curve.concat([1, 1]) : []
             onFinished: root.greeter.transitionDone()
         }
@@ -219,11 +221,15 @@ Item {
                                 verticalAlignment: TextInput.AlignVCenter
                                 clip: true
                                 readOnly: !root.greeter.canSubmit
-                                text: root.greeter.username
                                 color: root.c ? root.c.panelInk : "transparent"
                                 selectionColor: root.c ? root.c.notice : "transparent"
                                 font.family: Tokens.family("ui")
                                 font.pixelSize: root.tk ? root.tk.type.size.panelBody : 0
+                                Component.onCompleted: text = root.greeter.username
+                                Connections {
+                                    target: root.greeter
+                                    function onUsernameChanged() { if (userInput.text !== root.greeter.username) userInput.text = root.greeter.username; }
+                                }
                                 onTextEdited: root.greeter.setUsername(text)
                                 Keys.onPressed: (e) => {
                                     if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {
@@ -361,7 +367,7 @@ Item {
                                     color: root.c ? (root.greeter.powerConfirm === "reboot" ? root.c.warningInk : root.c.panelSub) : "transparent"
                                     text: root.greeter.powerConfirm === "reboot" ? "CONFIRM?" : "REBOOT"
                                 }
-                                MouseArea { id: rebArea; anchors.fill: parent; hoverEnabled: true; onClicked: root.greeter.powerAction("reboot") }
+                                MouseArea { id: rebArea; anchors.fill: parent; hoverEnabled: true; enabled: root.greeter.canSubmit; onClicked: root.greeter.powerAction("reboot") }
                             }
                             Rectangle {
                                 height: root.tk ? root.tk.space.panel.buttonHeight : 0
@@ -377,7 +383,7 @@ Item {
                                     color: root.c ? (root.greeter.powerConfirm === "poweroff" ? root.c.criticalInk : root.c.panelSub) : "transparent"
                                     text: root.greeter.powerConfirm === "poweroff" ? "CONFIRM?" : "POWEROFF"
                                 }
-                                MouseArea { id: pwrArea; anchors.fill: parent; hoverEnabled: true; onClicked: root.greeter.powerAction("poweroff") }
+                                MouseArea { id: pwrArea; anchors.fill: parent; hoverEnabled: true; enabled: root.greeter.canSubmit; onClicked: root.greeter.powerAction("poweroff") }
                             }
                             Rectangle {
                                 visible: !root.greeter.available

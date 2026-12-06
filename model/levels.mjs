@@ -11,8 +11,9 @@ export const BRIGHTNESS = { min: 1, max: 100 };   // the floor: a step or set ne
 //   a step up never lowers a level that is already above max (PipeWire volume can be 130 %);
 //   a step down from above max lands on max at most.
 export function stepTarget(current, delta, rules) {
+  if (!Number.isFinite(current) || !Number.isFinite(delta)) return rules.min;
   const cur = Math.round(current);
-  if (delta > 0 && cur >= rules.max) return cur;
+  if (delta >= 0 && cur >= rules.max) return cur;
   return Math.min(rules.max, Math.max(rules.min, cur + delta));
 }
 

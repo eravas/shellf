@@ -100,7 +100,7 @@ ShellRoot {
         allowEmpty: shellRoot.cfg.lock.allowEmpty
         focusName: servicesScope.compositor.value.focusedOutput || ""
     }
-    readonly property bool locked: contractsScope.lock.detail.wantLocked
+    readonly property bool locked: lockScreenHost.lockWanted
     onLockedChanged: if (locked) closeOverlays("")
 
     readonly property var focusScreen: {

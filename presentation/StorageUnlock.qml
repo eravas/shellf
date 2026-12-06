@@ -44,7 +44,7 @@ Scope {
             ns: "shellf-unlock"
             probeName: "storage-unlock"
             viewContract: facade
-            canSubmit: !!root.u && (root.u.state === "prompt" || root.u.state === "retry")
+            canSubmit: !!root.u && !root.contract.detail.busy && (root.u.state === "prompt" || root.u.state === "retry")
             echo: false
             allowEmpty: false
             // Only when the prompt's state changes (a retry), not on every new `u` object: the

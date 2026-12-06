@@ -129,15 +129,17 @@ Scope {
     function submit(password) {
         if (!["locked", "wrong", "error"].includes(lockState)) return "not waiting for a password";
         if (pam.active && !pam.responseRequired) return "PAM is still running";
+        if (pam.active) {
+            if (password === "") return "enter your password";
+            lockState = "checking";
+            pam.respond(password);
+            return "";
+        }
         message = "";
         messageIsError = false;
         prompt = "";
         error = "";
         lockState = "checking";
-        if (pam.active) {
-            pam.respond(password);
-            return "";
-        }
         // An empty password on a fresh stack (pam_fprintd/pam_u2f) starts PAM without pre-seeding
         // `pending`, so any fallback password prompt asks the user instead of auto-submitting "".
         pending = password === "" && allowEmpty ? null : password;
@@ -176,12 +178,13 @@ Scope {
         configDirectory: root.pamDir
         onPamMessage: {
             if (responseRequired) {
-                if (root.pending !== null) {
+                if (root.pending !== null && !responseVisible) {
                     const p = root.pending;
                     root.pending = null;
                     respond(p);
                 } else {
                     // A second prompt (not in the login stack; another PAM setup could ask).
+                    root.pending = null;
                     root.prompt = message;
                     root.lockState = "locked";
                 }

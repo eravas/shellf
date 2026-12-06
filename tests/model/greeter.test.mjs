@@ -33,7 +33,9 @@ test("splitExec: handles quotes, escapes, and Freedesktop field codes", () => {
     "--pct=%",
     "--file=",
   ]);
-  assert.deepEqual(splitExec("my\\ cmd --arg='hello world' %U"), ["my cmd", "--arg=hello world"]);
+  assert.deepEqual(splitExec("my\\ cmd --arg=\"hello world\" --single='lit %U"), ["my cmd", "--arg=hello world", "--single='lit"]);
+  assert.deepEqual(splitExec("/opt/Bob's\\ WM/run --title \"\" --next"), ["/opt/Bob's WM/run", "--title", "", "--next"]);
+  assert.deepEqual(splitExec("\"/unclosed/quote"), []);
 });
 
 test("parseDesktopFile: extracts command, desktop names, env, and respects Hidden/NoDisplay/sections", () => {
@@ -103,7 +105,7 @@ test("planAuthMessage: auto-responds once for hidden password, prompts for secon
     message: "Touch security key", error: false, responseRequired: false, echoResponse: false,
   });
   assert.deepEqual(info, {
-    action: "respond", response: "", clearPending: false,
+    action: "respond", response: "", clearPending: true,
     prompt: "", echoResponse: false, message: "Touch security key", messageIsError: false,
   });
 
@@ -120,7 +122,7 @@ test("planAuthMessage: auto-responds once for hidden password, prompts for secon
   });
   assert.deepEqual(otp, {
     action: "prompt", response: null, clearPending: true,
-    prompt: "Verification code:", echoResponse: true, message: "", messageIsError: false,
+    prompt: "Verification code:", echoResponse: true, message: null, messageIsError: false,
   });
 
   const echoedWithPending = planAuthMessage({ pendingPassword: "secret" }, {

@@ -64,12 +64,28 @@ export function check(raw) {
     for (const r of ROLES) if (parseColor(c[r]) === null) p.push(`schemes.${s}.color.${r}: not a colour (${JSON.stringify(c[r])})`);
     for (const k of Object.keys(c)) if (!ROLES.includes(k)) p.push(`schemes.${s}.color.${k}: unknown role`);
   }
-  for (const g of GROUPS) if (raw[g] === undefined) p.push(`${g} missing`);
+  for (const g of GROUPS) {
+    if (g === "glyphs") { if (!Array.isArray(raw[g])) p.push("glyphs must be a list"); }
+    else if (!isObj(raw[g])) p.push(`${g} missing or not an object`);
+  }
   const fam = raw.type && raw.type.family;
   if (!isObj(fam) || !["ui", "mono", "display"].every((k) => typeof fam[k] === "string" && fam[k] !== "")) p.push("type.family needs ui, mono and display");
-  // A glyph that doesn't parse isn't a problem here: its slot draws the number (glyphFor,
-  // glyphNote) and the rest of the skin is fine. Only a non-list makes the file unusable.
-  if (!Array.isArray(raw.glyphs)) p.push("glyphs must be a list");
+  if (!isObj(raw.type) || typeof raw.type.displayFile !== "string" || raw.type.displayFile === "") p.push("type.displayFile missing");
+  if (isObj(raw.panels)) {
+    for (const [k, pal] of Object.entries(raw.panels)) {
+      if (k === "about") continue;
+      if (!isObj(pal)) { p.push(`panels.${k} not an object`); continue; }
+      for (const [part, role] of Object.entries(pal)) {
+        if (!ROLES.includes(role)) p.push(`panels.${k}.${part}: unknown role ${role}`);
+      }
+    }
+  }
+  if (isObj(raw.powerButtons)) {
+    for (const [id, pair] of Object.entries(raw.powerButtons)) {
+      if (!Array.isArray(pair) || pair.length !== 2 || !pair.every((r) => ROLES.includes(r)))
+        p.push(`powerButtons.${id}: invalid role pair`);
+    }
+  }
   return p;
 }
 

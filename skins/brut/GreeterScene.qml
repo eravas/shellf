@@ -17,12 +17,18 @@ Rectangle {
     readonly property var sp: tk ? tk.space.lock : null
     readonly property var c: tk ? tk.color : null
 
+    function imageUrl(p) {
+        if (!p) return "";
+        if (p.indexOf("://") !== -1) return p;
+        return "file://" + p.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
+    }
+
     color: c ? c.lockGround : "transparent"
 
     Image {
         anchors.fill: parent
         visible: root.backgroundImage !== ""
-        source: root.backgroundImage
+        source: root.imageUrl(root.backgroundImage)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: true

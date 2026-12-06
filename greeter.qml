@@ -18,6 +18,7 @@ ShellRoot {
     id: root
 
     readonly property bool testMode: Quickshell.env("SHELLF_GREETER_TEST") === "1"
+    readonly property bool dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1"
     readonly property string forcedSkin: Quickshell.env("SHELLF_GREETER_SKIN") || ""
     readonly property bool forceFallback: forcedSkin === "fallback" || forcedSkin === "none"
     readonly property string backgroundImage: Quickshell.env("SHELLF_GREETER_BG") || ""
@@ -43,7 +44,7 @@ ShellRoot {
 
     readonly property var currentSession: (sessions.length > 0 && sessionIndex >= 0 && sessionIndex < sessions.length)
         ? sessions[sessionIndex] : null
-    readonly property bool canSubmit: phase !== "authenticating" && phase !== "launching" && currentSession !== null
+    readonly property bool canSubmit: phase !== "authenticating" && phase !== "launching"
     readonly property bool skinLoaded: skinLoader.status === Loader.Ready && skinLoader.item !== null
     readonly property bool fallbackActive: fallbackLoader.status === Loader.Ready && fallbackLoader.item !== null
 
@@ -86,6 +87,10 @@ ShellRoot {
             onStreamFinished: {
                 root.sessions = G.parseSessionDump(text);
                 if (root.sessionIndex >= root.sessions.length) root.sessionIndex = 0;
+                if (root.sessions.length === 0 && root.message === "") {
+                    root.message = "No Wayland sessions found in /usr/share/wayland-sessions";
+                    root.messageIsError = true;
+                }
             }
         }
     }
@@ -137,8 +142,10 @@ ShellRoot {
             root.phase = "prompt";
             root.prompt = plan.prompt;
             root.echoResponse = plan.echoResponse;
-            root.message = plan.message;
-            root.messageIsError = plan.messageIsError;
+            if (plan.message !== null) {
+                root.message = plan.message;
+                root.messageIsError = plan.messageIsError;
+            }
             secretField.text = "";
             secretField.forceActiveFocus();
         }
@@ -247,8 +254,9 @@ ShellRoot {
 
     function triggerPower(kind) {
         if (kind !== "reboot" && kind !== "poweroff") return;
-        if (!Greetd.available) {
-            root.message = "Preview mode: power actions disabled";
+        if (root.phase === "launching" || root.phase === "authenticating") return;
+        if (!Greetd.available || root.dryRun) {
+            root.message = root.dryRun ? "Dry run: power actions disabled" : "Preview mode: power actions disabled";
             root.messageIsError = false;
             return;
         }
@@ -357,13 +365,16 @@ ShellRoot {
             Loader {
                 id: skinLoader
                 anchors.fill: parent
-                active: !root.forceFallback && brutData.status === Loader.Ready && brutData.item !== null && brutData.item.ok
-                function reloadSkin() {
-                    if (!active) { setSource(""); return; }
+                readonly property bool wantActive: !root.forceFallback && brutData.status === Loader.Ready && brutData.item !== null && brutData.item.ok
+                property bool loadedOnce: false
+                function syncSkin() {
+                    if (!wantActive) { loadedOnce = false; setSource(""); return; }
+                    if (loadedOnce) return;
+                    loadedOnce = true;
                     setSource(host.skinFileUrl("skins/brut/Greeter.qml"), { greeter: greeterFacade, ui: fieldUi });
                 }
-                onActiveChanged: reloadSkin()
-                Component.onCompleted: reloadSkin()
+                onWantActiveChanged: syncSkin()
+                Component.onCompleted: syncSkin()
                 onStatusChanged: if (status === Loader.Error) console.warn("shellf greeter: brut Greeter.qml failed to load; using fallback")
             }
 
@@ -428,7 +439,11 @@ ShellRoot {
                                     verticalAlignment: TextInput.AlignVCenter
                                     clip: true; readOnly: !greeterFacade.canSubmit
                                     color: "#F3F3F0"; font.pixelSize: 12
-                                    text: greeterFacade.username
+                                    Component.onCompleted: text = greeterFacade.username
+                                    Connections {
+                                        target: greeterFacade
+                                        function onUsernameChanged() { if (fbUser.text !== greeterFacade.username) fbUser.text = greeterFacade.username; }
+                                    }
                                     onTextEdited: greeterFacade.setUsername(text)
                                     Keys.onPressed: (e) => {
                                         if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {
@@ -484,13 +499,17 @@ ShellRoot {
                 slot: win.activeView ? (win.activeView.secretSlot ?? null) : null
                 style: win.activeView ? (win.activeView.secretStyle ?? ({})) : ({})
                 secret: !root.echoResponse
-                clearOnEsc: true
+                clearOnEsc: false
                 readOnly: !root.canSubmit
                 onSubmitted: {
                     if (!root.canSubmit) return;
                     root.submitSecret(secretField.take());
                 }
                 onEscaped: {
+                    if (!secretField.empty) {
+                        secretField.text = "";
+                        return;
+                    }
                     if (root.phase === "prompt" && Greetd.available && Greetd.state !== GreetdState.Inactive) {
                         Greetd.cancelSession();
                         root.phase = "idle";

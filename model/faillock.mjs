@@ -9,8 +9,11 @@ export function parseConf(text) {
     const line = raw.replace(/#.*/, "").trim();
     const m = /^(deny|fail_interval|unlock_time)\s*=\s*(\S+)$/.exec(line);
     if (!m) continue;
-    const v = m[2] === "never" ? 0 : parseInt(m[2], 10);
-    if (!Number.isFinite(v) || v < 0) continue;
+    let v;
+    if (m[1] === "unlock_time" && m[2] === "never") v = 0;
+    else if (/^\d+$/.test(m[2])) v = Number(m[2]);
+    else continue;
+    if (!Number.isSafeInteger(v) || v < 0) continue;
     if (m[1] === "deny") c.deny = v;
     else if (m[1] === "fail_interval") c.failInterval = v;
     else c.unlockTime = v;
@@ -40,7 +43,8 @@ export function parseTally(text) {
 // subtle (it measures fail_interval from the newest failure); the PAM result is what
 // actually decides, this only informs.
 export function state(tally, conf, now) {
-  const recent = (tally ?? []).filter((r) => r.valid && now - r.time <= conf.failInterval * 1000);
+  const recent = (tally ?? []).filter((r) => r.valid && r.time <= now + 1000
+    && (conf.failInterval === 0 || now - r.time <= conf.failInterval * 1000));
   const failures = recent.length;
   if (conf.deny <= 0) return { failures, attemptsLeft: null, lockedUntil: 0 };
   let lockedUntil = 0;

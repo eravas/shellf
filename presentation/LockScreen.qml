@@ -235,20 +235,21 @@ Scope {
                 clearOnEsc: true
                 readOnly: !root.contract.detail.canSubmit
                 onSubmitted: {
-                    if (!root.contract.detail.canSubmit || (!root.allowEmpty && field.empty)) return;
+                    const needText = !root.allowEmpty || (root.contract.detail.prompt ?? "") !== "";
+                    if (!root.contract.detail.canSubmit || (needText && field.empty)) return;
                     root.contract.invoke("submit", { password: field.take() });
                 }
                 onCapsKey: root.contract.invoke("capsCheck", {})
                 onCapsSeen: (on) => { if ((on ? "on" : "off") !== root.contract.detail.caps) root.contract.invoke("caps", { on }); }
                 readonly property string st: root.contract.state
                 onStChanged: {
-                    if (st === "unlocked" || st === "wrong" || st === "error") field.text = "";
+                    if (st === "unlocked" || st === "wrong" || st === "error" || st === "lockedOut") field.text = "";
                     if (surf.primary && st !== "unlocked") field.forceActiveFocus();
                 }
                 Component.onCompleted: if (surf.primary) field.forceActiveFocus()
                 Connections {
                     target: surf
-                    function onPrimaryChanged() { if (surf.primary) field.forceActiveFocus(); }
+                    function onPrimaryChanged() { Qt.callLater(() => { if (surf.primary) field.forceActiveFocus(); }); }
                 }
             }
         }
