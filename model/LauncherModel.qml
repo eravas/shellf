@@ -18,6 +18,7 @@ Scope {
     required property var externalArgv   // apps.launcher
     required property int processMs
     property string skipEnv: ""
+    property string currentDesktop: ""
 
     property bool open: false
     property string query: ""
@@ -35,7 +36,7 @@ Scope {
     property var keys: ({})
     property bool keysRead: false
     property string filterError: ""
-    readonly property var desktops: (Quickshell.env("XDG_CURRENT_DESKTOP") || "").split(":").filter(s => s)
+    readonly property var desktops: (currentDesktop || Quickshell.env("XDG_CURRENT_DESKTOP") || "").split(":").filter(s => s)
     property bool keysPending: true      // a re-read is due or running (raw changed)
     readonly property var apps: A.apps(raw, keys, desktops, keysPending)
 

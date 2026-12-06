@@ -18,7 +18,7 @@ depends=(
   hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
   awww                          # the wallpaper (awww.service; shellf's switcher picks the image)
   ffmpeg                        # pre-renders blurred wallpaper copy for swaylock
-  mangowm                       # MangoWC; mangowm-git (AUR) provides it too
+  mangowm xdg-desktop-portal-wlr  # MangoWC (AUR/repo) and its screencast/screenshot portal
   lxqt-policykit                # Qt6 polkit agent (styled via qt6ct; shellf's own is off by default)
   swaync                        # external notification daemon + control center
   # login, idle, lock, screen

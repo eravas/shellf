@@ -22,7 +22,8 @@ export function minuteStart(ms) {
 // release().
 export function onTick(tickMs, nowMs, marginMs) {
   const early = tickMs - nowMs;
-  if (early > 0) return { holdMs: early + marginMs };
+  if (early > 0 && early <= 1000) return { holdMs: early + marginMs };
+  if (early > 1000) return { show: minuteStart(nowMs) };
   return { show: tickMs };
 }
 

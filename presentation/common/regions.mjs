@@ -71,7 +71,7 @@ export function expand(rects, name, want, o) {
   const comps = Object.keys(rects).filter((n) => n !== name && rects[n].group === r.group);
   for (const n of comps) {
     const q = rects[n];
-    if (up && q.y < r.y && grownAbove > 0) out[n] = Object.assign({}, q, { y: q.y - grownAbove });
+    if (q.y < r.y && grownAbove > 0) out[n] = Object.assign({}, q, { y: q.y - grownAbove });
     else if (q.y > r.y && grownBelow > 0) out[n] = Object.assign({}, q, { y: q.y + grownBelow });
   }
   const header = Object.assign({}, r, { y });

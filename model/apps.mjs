@@ -9,12 +9,12 @@ import { parseExec } from "./exec.mjs";
 // Directories come in XDG order and the first file for an id wins, so keys from a file
 // that a higher-priority one overrides are dropped.
 export function parseKeys(text) {
-  const out = {}, owner = {};
+  const out = Object.create(null), owner = Object.create(null);
   for (const line of String(text ?? "").split("\n")) {
     const [id, key, value = ""] = line.split("\t");
     if (!id || !key) continue;
     if (key === "seen") {
-      if (!(id in owner)) { owner[id] = value; out[id] = { onlyShowIn: [], notShowIn: [], tryExec: "", tryExecFound: true, file: "" }; }
+      if (!Object.hasOwn(owner, id)) { owner[id] = value; out[id] = { onlyShowIn: [], notShowIn: [], tryExec: "", tryExecFound: true, file: "" }; }
       continue;
     }
     const e = out[id];
@@ -87,11 +87,12 @@ export function commandFor(execString, quickshellCommand, ctx) {
 // genericName, comment, icon, keywords, exec, terminal, command, execError, workingDirectory,
 // actions: [{ id, name, icon, command, execError }] }]
 export function apps(raw, keys, desktops, pending = false) {
+  const km = keys ?? Object.create(null);
   return (raw ?? [])
-    .filter((a) => !(pending && !(a.id in keys)))
-    .filter((a) => shown(keys[a.id], desktops))
+    .filter((a) => !(pending && !Object.hasOwn(km, a.id)))
+    .filter((a) => shown(Object.hasOwn(km, a.id) ? km[a.id] : null, desktops))
     .map((a) => {
-      const file = (keys[a.id] ?? {}).file ?? "";
+      const file = (Object.hasOwn(km, a.id) ? km[a.id] : {}).file ?? "";
       const main = commandFor(a.execString, a.command, { name: a.name, icon: a.icon, file });
       const actions = (a.actions ?? []).map((x) => Object.assign({}, x,
         commandFor(x.execString, x.command, { name: a.name, icon: x.icon || a.icon, file })));

@@ -37,6 +37,10 @@ Scope {
 
     // The contract has already checked that `id` is listed and enabled.
     function act(id, arg) {
+        if (id === "clearError") {
+            last = null;
+            return "";
+        }
         if (id === "cancel") {
             pending = "";
             expiry.stop();
@@ -58,6 +62,7 @@ Scope {
     }
 
     function run(id) {
+        if (cmd.busy) return "power action is busy";
         const argv = commands[id];
         if (dryRun) {
             console.info(`shellf power: dry run, not running ${id}: ${JSON.stringify(argv)}`);

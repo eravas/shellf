@@ -48,7 +48,7 @@ export function derive(input) {
       acts.push(action("unlock", "unlock…", !busy, { arg, section: s, reason: why }));
     } else if (v.mountpoints.length) {
       acts.push(action("open", "open", input.opener === "ok", { arg, section: s, closes: true,
-        reason: input.opener === "ok" ? "" : "xdg-open is not installed" }));
+        reason: input.opener === "ok" ? "" : input.opener === "loading" ? "checking for xdg-open" : "xdg-open is not installed" }));
       acts.push(action("unmount", "unmount", !busy, { arg, section: s, reason: why }));
     } else if (v.fsObject) {
       acts.push(action("mount", "mount", !busy, { arg, section: s, reason: why }));
@@ -58,8 +58,8 @@ export function derive(input) {
   }
   if (unlock) {
     const k = { key: unlock.key };
-    acts.push(action("unlockSubmit", "unlock", unlock.state !== "checking", { arg: k, hidden: true,
-      reason: unlock.state === "checking" ? "checking the passphrase" : "" }));
+    acts.push(action("unlockSubmit", "unlock", !busy && unlock.state !== "checking", { arg: k, hidden: true,
+      reason: unlock.state === "checking" ? "checking the passphrase" : why }));
     acts.push(action("unlockCancel", "cancel", true, { arg: k, hidden: true }));
   }
   c.actions = acts;

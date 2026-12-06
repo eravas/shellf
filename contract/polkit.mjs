@@ -1,4 +1,4 @@
-import { make, action, loading, errorState } from "./shape.mjs";
+import { make, action, loading, errorState, validate as exact } from "./shape.mjs";
 
 // input (PolkitModel.value):
 //   { status: "off" | "loading" | "ready" | "error", error,
@@ -53,10 +53,11 @@ export function derive(input) {
 // invoke() check for this contract. submit carries the typed response, which never appears
 // in the returned reason (reasons are logged).
 export function validate(c, id, arg) {
+  if (id !== "submit") return exact("polkit", c, id, arg);
   const a = (c.actions ?? []).find((x) => x.id === id);
   if (!a) return `polkit has no action "${id}"`;
   if (!a.enabled) return `polkit action "${id}" is disabled${a.reason ? `: ${a.reason}` : ""}`;
-  if (id === "submit" && !(arg && typeof arg.response === "string" && arg.response.length <= 4096)) {
+  if (!(arg && typeof arg === "object" && !Array.isArray(arg) && typeof arg.response === "string" && arg.response.length <= 4096)) {
     return "submit needs a response string";
   }
   return "";

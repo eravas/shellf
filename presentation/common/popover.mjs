@@ -44,7 +44,7 @@ export function reasons(actions) {
 // The popover's height: its content plus padding, but never taller than the output allows
 // less a margin of two paddings (then it scrolls).
 export function fitHeight(contentH, pad, outH) {
-  return Math.min(contentH + 2 * pad, outH - 2 * pad);
+  return Math.max(1, Math.min(contentH + 2 * pad, outH - 2 * pad));
 }
 
 // Where the popover sits, as layer-shell margins on a surface anchored to the bar's edge

@@ -194,12 +194,14 @@ Scope {
         }
         onCompleted: (result) => {
             root.pending = null;
+            if (root.lockState === "unlocked") return;
             if (result === PamResult.Success) { root.unlocked(); return; }
             root.lockState = "wrong";
             root.readFaillock();
         }
         onError: (err) => {
             root.pending = null;
+            if (root.lockState === "unlocked") return;
             root.lockState = "error";
             root.error = err === PamError.StartFailed ? `PAM could not start (service ${root.pamService})`
                 : err === PamError.TryAuthFailed ? "PAM authentication could not run" : "PAM internal error";
@@ -212,6 +214,7 @@ Scope {
     function readFaillock() {
         const args = ["faillock", "--user", Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""].concat(faillockDir ? ["--dir", faillockDir] : []);
         failCmd.run(args, r => {
+            if (root.lockState === "unlocked") return;
             if (r.code !== 0 || r.timedOut) { root.faillock = null; return; }   // unknown: no count shown
             const s = F.state(F.parseTally(r.out), root.conf, Date.now());
             root.faillock = Object.assign({ deny: root.conf.deny, unlockTime: root.conf.unlockTime }, s);

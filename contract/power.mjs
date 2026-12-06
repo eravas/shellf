@@ -6,29 +6,32 @@ export const SESSION_ACTIONS = ["lock", "suspend", "logout", "reboot", "poweroff
 //   (its command is running), dryRun, needsConfirm: [action], confirmMs,
 //   last: null | { action, argv, dryRun, ok, error } }
 export function derive(input) {
+  const i = input ?? {};
+  const needsConfirm = Array.isArray(i.needsConfirm) ? i.needsConfirm : [];
   const detail = {
-    pending: input.pending, busy: input.busy, dryRun: input.dryRun === true,
-    needsConfirm: input.needsConfirm, last: input.last,
+    pending: i.pending ?? "", busy: i.busy ?? "", dryRun: i.dryRun === true,
+    needsConfirm, last: i.last ?? null,
   };
-  const tag = input.dryRun ? "dry" : "pwr"; // dry-run is visible on the bar itself
+  const tag = i.dryRun ? "dry" : "pwr"; // dry-run is visible on the bar itself
 
-  if (input.pending) {
-    const c = make("confirm", "warning", `${input.pending}?`, detail);
+  if (detail.pending) {
+    const c = make("confirm", "warning", `${detail.pending}?`, detail);
     // Cancel first, so the default (first focused) choice is the safe one.
     c.actions = [
       action("cancel", "cancel", true, { role: "dismiss" }),
-      action("confirm", `${input.pending}: confirm`, true, { closes: true }),
+      action("confirm", `${detail.pending}: confirm`, true, { closes: true }),
     ];
     return c;
   }
 
-  const failed = input.last && !input.last.ok && !input.busy;
-  const c = input.busy ? make("running", "normal", "…", detail)
-    : failed ? make("error", "notice", tag, Object.assign({}, detail, { error: `${input.last.action}: ${input.last.error}` }))
+  const failed = i.last && !i.last.ok && !detail.busy;
+  const c = detail.busy ? make("running", "normal", "…", detail)
+    : failed ? make("error", "notice", tag, Object.assign({}, detail, { error: `${i.last.action}: ${i.last.error}` }))
     : make("idle", "normal", tag, detail);
-  c.actions = SESSION_ACTIONS.map((id) => {
-    const confirm = input.needsConfirm.includes(id);
-    return action(id, confirm ? `${id}…` : id, !input.busy, { closes: !confirm, reason: input.busy ? `${input.busy} is running` : "" });
-  });
+  c.actions = (failed ? [action("clearError", "dismiss", true, { role: "dismiss" })] : []).concat(
+    SESSION_ACTIONS.map((id) => {
+      const confirm = needsConfirm.includes(id);
+      return action(id, confirm ? `${id}…` : id, !detail.busy, { closes: !confirm, reason: detail.busy ? `${detail.busy} is running` : "" });
+    }));
   return c;
 }

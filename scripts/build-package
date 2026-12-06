@@ -15,10 +15,12 @@ fi
 OUTDIR=$(mkdir -p "${1:-.}" && cd "${1:-.}" && pwd)
 T=$(mktemp -d "${TMPDIR:-/tmp}/shellf-build.XXXXXX")
 trap 'rm -rf "$T"' EXIT
+if [ -n "$(git -C "$REPO" status --porcelain -- "$dir" 2>/dev/null)" ]; then
+    echo "build-package: warning: uncommitted changes in $dir combined with HEAD archive" >&2
+fi
 for f in $files; do cp "$dir/$f" "$T/"; done
 cd "$T"
 SHELLF_SRC=$REPO BUILDDIR=$T/build SRCDEST=$T/src PKGDEST=$OUTDIR makepkg -d --noconfirm --nocolor >"$T/makepkg.log" 2>&1 ||
     { cat "$T/makepkg.log" >&2; echo "build-package: makepkg failed" >&2; exit 1; }
 # The version starts with r, so shellf-r* never matches shellf-session-*. The names are ours.
-# shellcheck disable=SC2012
-ls -t "$OUTDIR/$name"-r*.pkg.tar.* | head -1
+find "$OUTDIR" -maxdepth 1 -type f -name "$name-r*.pkg.tar*" ! -name '*.sig' -printf '%T@ %p\n' | sort -nr | sed -n '1{s/^[^ ]* //;p}'

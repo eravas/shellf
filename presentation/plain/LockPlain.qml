@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "skin.mjs" as S
 
 // Plain lock screen content (one per screen, inside WlSessionLockSurface). Behaviour is the
 // host's (LockScreen.qml: Enter unlocks, Esc clears the field without touching PAM, Caps Lock
@@ -17,7 +18,7 @@ Rectangle {
     required property var ui         // empty, fieldFocused
     readonly property Item secretSlot: slot
     readonly property var secretStyle: ({ color: t.colors.fg, font: Qt.font({ pixelSize: t.type.popoverTitle }) })
-    readonly property var t: skin.tokens
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
     readonly property var d: contract.detail
     readonly property bool wrong: contract.state === "wrong"
     color: t.colors.bar

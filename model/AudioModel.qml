@@ -31,7 +31,7 @@ Scope {
         ? Array.from(Pipewire.nodes.values).filter(n => n.audio && !n.isStream && n.isSink === !root.source) : []
     // Node audio properties are only live while a tracker binds the node.
     PwObjectTracker { objects: root.sink ? [root.sink] : [] }
-    readonly property bool pw: Pipewire.ready && sink !== null && sink.ready && sink.audio !== null
+    readonly property bool pw: Pipewire.ready && sink !== null && sink.ready && sink.audio !== null && Number.isFinite(sink.audio.volume)
 
     property var fb: ({ status: "loading" })   // the wpctl reading
     property string lastError: ""
@@ -71,7 +71,7 @@ Scope {
         if (id === "setDevice") {
             // Quickshell sets PipeWire's configured default (default.configured.audio.*).
             const n = nodes.find(x => x.name === arg.name);
-            if (!pw || !n) return `no audio device ${arg.name}`;
+            if (!Pipewire.ready || !n) return `no audio device ${arg.name}`;
             if (source) Pipewire.preferredDefaultAudioSource = n;
             else Pipewire.preferredDefaultAudioSink = n;
             return "";
@@ -86,9 +86,9 @@ Scope {
             sink.audio.muted = !sink.audio.muted;
             return "";
         }
-        if (cmd.busy) return "wpctl is busy";
+        if (muteCmd.busy) return "wpctl is busy";
         const argv = ["wpctl", "set-mute", root.wpTarget, "toggle"];
-        cmd.run(argv, r => {
+        muteCmd.run(argv, r => {
             if (r.code !== 0 || r.timedOut) root.lastError = describe(argv, r);
             root.readFallback();
         });
@@ -147,6 +147,10 @@ Scope {
     }
     Command {
         id: setCmd
+        ms: root.processMs
+    }
+    Command {
+        id: muteCmd
         ms: root.processMs
     }
     Tool {

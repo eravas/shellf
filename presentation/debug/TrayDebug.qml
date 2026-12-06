@@ -25,7 +25,7 @@ Column {
         active: root.items.length === 0 || root.contract.state === "error"
         visible: active
         width: root.width
-        Component.onCompleted: setSource("DebugItem.qml", { contract: root.contract, width: root.width })
+        Component.onCompleted: setSource("DebugItem.qml", { contract: root.contract, width: root.width, bar: root.barWindow })
     }
 
     Repeater {
@@ -63,7 +63,7 @@ Column {
                     if (wantMenu && cell.modelData.hasMenu) {
                         // Window coordinates: open the menu just past the bar's inner edge.
                         const p = cell.mapToItem(null, 0, 0);
-                        root.contract.invoke("menu", { key, window: root.barWindow, x: p.x + cell.width, y: p.y });
+                        root.contract.invoke("menu", { key, window: root.barWindow, x: root.edge === "right" ? p.x : p.x + cell.width, y: p.y });
                     } else if (m.button === Qt.MiddleButton) {
                         root.contract.invoke("secondaryActivate", { key });
                     } else if (m.button === Qt.LeftButton) {

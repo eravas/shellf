@@ -20,6 +20,7 @@ function withActions(c, items) {
   c.actions = ACTIONS.map((id) => ({
     id,
     label: id,
+    hidden: true,
     enabled: id === "menu" ? items.some((i) => i.hasMenu) : any,
   }));
   return c;
@@ -32,11 +33,12 @@ export function validate(c, id, arg) {
   const a = (c.actions ?? []).find((x) => x.id === id);
   if (!a) return `tray has no action "${id}"`;
   if (!a.enabled) return `tray action "${id}" is disabled`;
-  const key = arg && arg.key;
-  const item = (c.detail.items ?? []).find((i) => i.key === key);
+  const okObj = typeof arg === "object" && arg !== null && !Array.isArray(arg);
+  const key = okObj && typeof arg.key === "string" ? arg.key : undefined;
+  const item = key !== undefined ? (c.detail.items ?? []).find((i) => i.key === key) : null;
   if (!item) return `no tray item "${key}"`;
   if (id === "menu" && !item.hasMenu) return `tray item "${key}" has no menu`;
-  if (id === "menu" && (!arg.window || !Number.isFinite(arg.x) || !Number.isFinite(arg.y))) return "menu needs window, x and y";
-  if (id === "scroll" && !Number.isFinite(arg.delta)) return "scroll needs a numeric delta";
+  if (id === "menu" && (typeof arg.window !== "object" || arg.window === null || !Number.isFinite(arg.x) || !Number.isFinite(arg.y))) return "menu needs window, x and y";
+  if (id === "scroll" && (!Number.isFinite(arg.delta) || (arg.horizontal !== undefined && typeof arg.horizontal !== "boolean"))) return "scroll needs a numeric delta";
   return "";
 }

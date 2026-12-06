@@ -88,12 +88,24 @@ export function rank(query, apps, max = 50) {
     }
   }
   out.sort((a, b) => b.score - a.score || (a.kind === b.kind ? 0 : a.kind === "app" ? -1 : 1) || byName(a, b));
-  const listed = new Set(out.filter((x) => x.kind === "app").map((x) => x.id));
+  const listed = new Set();
+  const actionsByApp = new Map();
+  for (const x of out) {
+    if (x.kind === "app") listed.add(x.id);
+    else if (x.kind === "action") {
+      let arr = actionsByApp.get(x.id);
+      if (!arr) { arr = []; actionsByApp.set(x.id, arr); }
+      arr.push(x);
+    }
+  }
   const grouped = [];
   for (const x of out) {
     if (x.kind === "action" && listed.has(x.id)) continue;   // placed under its app below
     grouped.push(x);
-    if (x.kind === "app") for (const y of out) if (y.kind === "action" && y.id === x.id) grouped.push(y);
+    if (x.kind === "app") {
+      const sub = actionsByApp.get(x.id);
+      if (sub) for (const y of sub) grouped.push(y);
+    }
   }
   return grouped.slice(0, max);
 }

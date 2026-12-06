@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import "skin.mjs" as S
 
 // Plain polkit dialog: the view only (Stage 10d). The host (PolkitDialog.qml, common/
 // SecretDialog) keeps the window, the keys (Enter authenticates, Esc cancels, Tab moves
@@ -14,7 +15,7 @@ Item {
     required property var skin
     required property var ui
     required property var handle
-    readonly property var t: skin.tokens
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
     readonly property var d: contract.detail
     readonly property bool canSubmit: ui.canSubmit
     readonly property bool retry: contract.state === "retry"
@@ -73,6 +74,7 @@ Item {
             Text {
                 width: col.width
                 text: dlg.d.message || "(no message)"
+                textFormat: Text.PlainText
                 color: dlg.t.colors.fg
                 font.pixelSize: dlg.t.type.popoverBody
                 wrapMode: Text.Wrap
@@ -80,6 +82,7 @@ Item {
             Text {
                 width: col.width
                 text: dlg.d.actionId
+                textFormat: Text.PlainText
                 color: dlg.t.colors.dim
                 font.pixelSize: dlg.t.type.popoverDim
                 wrapMode: Text.WrapAnywhere
@@ -96,6 +99,7 @@ Item {
                 width: col.width
                 visible: text !== ""
                 text: dlg.d.info
+                textFormat: Text.PlainText
                 color: dlg.d.infoIsError ? dlg.t.colors.critical : dlg.t.colors.warning
                 font.pixelSize: dlg.t.type.popoverBody
                 wrapMode: Text.Wrap
@@ -114,6 +118,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: dlg.ui.empty
                     text: dlg.contract.state === "checking" ? "Checking…" : dlg.contract.state === "waiting" ? "Starting…" : dlg.d.prompt
+                    textFormat: Text.PlainText
                     color: dlg.t.colors.dim
                     font.pixelSize: dlg.t.type.popoverBody
                 }

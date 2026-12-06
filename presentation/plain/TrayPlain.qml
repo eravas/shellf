@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "skin.mjs" as S
 
 // Plain view of the tray contract: the items' own icons (SNI, not the theme), with token
 // sizes and colors. Same input as TrayDebug. With no items it falls back to PlainItem
@@ -15,7 +16,7 @@ Column {
     property string edge: "left"
     required property var barWindow   // the PanelWindow; the menu is placed relative to it
     required property var skin
-    readonly property var t: skin.tokens
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
 
     readonly property var items: contract.detail.items ?? []
     spacing: 4
@@ -26,7 +27,7 @@ Column {
         active: root.items.length === 0 || root.contract.state === "error"
         visible: active && item !== null && item.visible
         width: root.width
-        Component.onCompleted: setSource("PlainItem.qml", { contract: root.contract, width: root.width, skin: root.skin })
+        Component.onCompleted: setSource("PlainItem.qml", { contract: root.contract, width: root.width, skin: root.skin, bar: root.barWindow })
     }
     readonly property bool hidden: root.items.length === 0 && root.contract.state === "empty"
     visible: !hidden
@@ -67,7 +68,7 @@ Column {
                     if (wantMenu && cell.modelData.hasMenu) {
                         // Window coordinates: open the menu just past the bar's inner edge.
                         const p = cell.mapToItem(null, 0, 0);
-                        root.contract.invoke("menu", { key, window: root.barWindow, x: p.x + cell.width, y: p.y });
+                        root.contract.invoke("menu", { key, window: root.barWindow, x: root.edge === "right" ? p.x : p.x + cell.width, y: p.y });
                     } else if (m.button === Qt.MiddleButton) {
                         root.contract.invoke("secondaryActivate", { key });
                     } else if (m.button === Qt.LeftButton) {

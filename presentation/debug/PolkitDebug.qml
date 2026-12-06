@@ -46,12 +46,14 @@ Item {
             Text {
                 width: col.width
                 text: dlg.d.message || "(no message)"
+                textFormat: Text.PlainText
                 font.pixelSize: 13
                 wrapMode: Text.Wrap
             }
             Text {
                 width: col.width
                 text: `action: ${dlg.d.actionId}`
+                textFormat: Text.PlainText
                 font.pixelSize: 11
                 wrapMode: Text.WrapAnywhere
                 opacity: 0.7
@@ -68,12 +70,14 @@ Item {
                 width: col.width
                 visible: text !== ""
                 text: dlg.d.info
+                textFormat: Text.PlainText
                 font.pixelSize: 12
                 color: dlg.d.infoIsError ? "#b00000" : "black"
                 wrapMode: Text.Wrap
             }
             Text {
                 text: dlg.contract.state === "checking" ? "checking…" : dlg.contract.state === "waiting" ? "starting…" : dlg.d.prompt
+                textFormat: Text.PlainText
                 font.pixelSize: 12
             }
             Rectangle {

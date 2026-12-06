@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import "skin.mjs" as S
 
 // Plain launcher: the view only (Stage 10d). The host (LauncherWindow.qml) keeps the window,
 // the query field (drawn over `querySlot`), the selection and the keys; this draws the rows
@@ -14,7 +15,7 @@ Item {
     required property var skin
     required property var ui
     required property var handle
-    readonly property var t: skin.tokens
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
     readonly property var d: contract.detail
     readonly property var results: d.results ?? []
     readonly property int sel: ui.selected

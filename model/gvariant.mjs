@@ -21,7 +21,17 @@ export function parse(text) {
   return v;
 }
 
-function ws(p) { while (p.i < p.s.length && /\s/.test(p.s[p.i])) p.i++; }
+const RE_WS = /\s+/y;
+const RE_NOT_WS = /\S+/y;
+const RE_IDENT = /[A-Za-z_][A-Za-z0-9_]*/y;
+const RE_HEX12 = /[0-9a-fA-F]{1,2}/y;
+const RE_OCT13 = /[0-7]{1,3}/y;
+const RE_NUM = /[-+]?(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|inf|nan)/y;
+
+function ws(p) {
+  RE_WS.lastIndex = p.i;
+  if (RE_WS.exec(p.s)) p.i = RE_WS.lastIndex;
+}
 function fail(p, what) { throw new Error(`gvariant: ${what} at ${p.i}: ${JSON.stringify(p.s.slice(p.i, p.i + 20))}`); }
 function eat(p, c) { ws(p); if (p.s[p.i] !== c) fail(p, `expected ${c}`); p.i++; }
 
@@ -36,14 +46,16 @@ function value(p) {
   if (c === "'" || c === '"') return str(p);
   if (c === "@") {            // @a{sv} {} : a type annotation, skipped
     p.i++;
-    while (p.i < p.s.length && !/\s/.test(p.s[p.i])) p.i++;
+    RE_NOT_WS.lastIndex = p.i;
+    if (RE_NOT_WS.exec(p.s)) p.i = RE_NOT_WS.lastIndex;
     return value(p);
   }
   if (c === "b" && (p.s[p.i + 1] === "'" || p.s[p.i + 1] === '"')) {
     p.i++;
     return bytesToString(strBytes(p));
   }
-  const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(p.s.slice(p.i));
+  RE_IDENT.lastIndex = p.i;
+  const m = RE_IDENT.exec(p.s);
   if (m) {
     const w = m[0];
     if (w === "true" || w === "false") { p.i += w.length; return w === "true"; }
@@ -104,12 +116,14 @@ function str(p) {
       out += String.fromCodePoint(cp);
       p.i += n;
     } else if (e === "x") {
-      const m = /^[0-9a-fA-F]{1,2}/.exec(p.s.slice(p.i));
+      RE_HEX12.lastIndex = p.i;
+      const m = RE_HEX12.exec(p.s);
       if (!m) fail(p, "bad hex escape");
       out += String.fromCharCode(parseInt(m[0], 16));
       p.i += m[0].length;
     } else if (/[0-7]/.test(e)) {
-      const m = /^[0-7]{1,3}/.exec(p.s.slice(p.i - 1));
+      RE_OCT13.lastIndex = p.i - 1;
+      const m = RE_OCT13.exec(p.s);
       out += String.fromCharCode(parseInt(m[0], 8));
       p.i += m[0].length - 1;
     } else out += e;
@@ -147,12 +161,14 @@ function strBytes(p) {
       if (!pushUtf8(bytes, parseInt(hex, 16))) fail(p, "bad unicode code point");
       p.i += n;
     } else if (e === "x") {
-      const m = /^[0-9a-fA-F]{1,2}/.exec(p.s.slice(p.i));
+      RE_HEX12.lastIndex = p.i;
+      const m = RE_HEX12.exec(p.s);
       if (!m) fail(p, "bad hex escape");
       bytes.push(parseInt(m[0], 16));
       p.i += m[0].length;
     } else if (/[0-7]/.test(e)) {
-      const m = /^[0-7]{1,3}/.exec(p.s.slice(p.i - 1));
+      RE_OCT13.lastIndex = p.i - 1;
+      const m = RE_OCT13.exec(p.s);
       bytes.push(parseInt(m[0], 8) & 0xff);
       p.i += m[0].length - 1;
     } else {
@@ -188,7 +204,8 @@ function decodeUtf8(bytes) {
 }
 
 function number(p) {
-  const m = /^[-+]?(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?|inf|nan)/.exec(p.s.slice(p.i));
+  RE_NUM.lastIndex = p.i;
+  const m = RE_NUM.exec(p.s);
   if (!m) fail(p, "unexpected text");
   p.i += m[0].length;
   if (m[1] === "inf") return m[0].startsWith("-") ? -Infinity : Infinity;

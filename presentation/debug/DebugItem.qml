@@ -36,6 +36,7 @@ Item {
             width: root.width
             horizontalAlignment: Text.AlignHCenter
             text: root.marker + root.contract.label
+            textFormat: Text.PlainText
             font.pixelSize: 16
             font.bold: true
             wrapMode: Text.WrapAnywhere
@@ -46,6 +47,7 @@ Item {
             width: root.width
             horizontalAlignment: Text.AlignHCenter
             text: root.contract.state
+            textFormat: Text.PlainText
             font.pixelSize: 11
             wrapMode: Text.WrapAnywhere
             maximumLineCount: 2

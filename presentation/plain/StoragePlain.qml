@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import "skin.mjs" as S
 
 // Plain view of the storage contract: one small object per removable volume, its icon by
 // kind (USB stick, SD card, external disk, optical, anything else as a phone). LUKS volumes
@@ -18,7 +19,7 @@ Column {
     property string edge: "left"
     required property var barWindow
     required property var skin
-    readonly property var t: skin.tokens
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
     // The model re-derives on any UDisks2 change, even one that changes nothing here (an
     // ignored device): a new array with the same volumes made the Repeater rebuild every cell,
     // a repaint with nothing visible changed (Stage 10c's exemption; traced in 10d). The old

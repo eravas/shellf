@@ -23,7 +23,8 @@ export function derive(input, now = Date.now()) {
     attemptsLeft: f ? f.attemptsLeft : null, failures: f ? f.failures : 0, deny: f ? f.deny : null,
     lockedUntil: lockedUntil === Infinity ? -1 : lockedUntil,   // -1: until an administrator resets it
     lockoutText: st !== "lockedOut" ? "" : lockedUntil === Infinity ? "Locked out until the failure count is reset (as root: faillock --reset)"
-      : `Locked out until ${hhmm(lockedUntil)} (too many wrong passwords)`,
+      : lockedUntil > 0 ? `Locked out until ${hhmm(lockedUntil)} (too many wrong passwords)`
+      : "Locked out (too many wrong passwords)",
     message: i.message ?? "", messageIsError: !!i.messageIsError, prompt: i.prompt ?? "",
     error: i.error ?? "", lastError: i.lastError ?? "", releasePending: !!i.releasePending,
     allowEmpty: !!i.allowEmpty,

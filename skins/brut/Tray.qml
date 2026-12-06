@@ -67,6 +67,7 @@ Item {
                 verticalItemAlignment: Grid.AlignVCenter
                 TrayGrid {
                     contract: root.contract
+                    edge: root.edge
                     items: root.items.slice(0, root.shown)
                     columns: Math.max(1, root.shown)
                     spacing: root.sp ? root.sp.gap : 0

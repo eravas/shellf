@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "skin.mjs" as S
 
 // Plain LUKS passphrase dialog: the view only (Stage 10d). The host (StorageUnlock.qml,
 // common/SecretDialog) keeps the window, the keys (Enter unlocks, Esc cancels, Tab moves
@@ -12,7 +13,7 @@ Item {
     required property var skin
     required property var ui
     required property var handle
-    readonly property var t: skin.tokens
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
     readonly property var u: contract.detail.unlock ?? { key: "", state: "", error: "" }
     readonly property var vol: (contract.detail.volumes ?? []).find(v => v.key === u.key) ?? null
     readonly property bool canSubmit: ui.canSubmit

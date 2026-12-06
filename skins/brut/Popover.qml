@@ -148,6 +148,7 @@ PopoverBehavior {
                     contract: body.c
                     items: body.d.items ?? []
                     interactive: true
+                    edge: pop.host && pop.host.edge ? pop.host.edge : "left"
                     window: pop.host
                     columns: pop.tk ? pop.tk.space.tray.panelColumns : 1
                     spacing: pop.tk ? pop.tk.space.tray.panelGap : 0

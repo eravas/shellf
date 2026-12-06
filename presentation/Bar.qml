@@ -38,10 +38,11 @@ PanelWindow {
     }
     implicitWidth: inBarSkin ? wideWidth : thickness
     exclusiveZone: thickness
+    readonly property bool maskOpen: inBarSkin && exp.phase !== "idle" && exp.phase !== "closing"
     mask: Region {
-        x: bar.inBarSkin && exp.name === "" ? (bar.edge === "left" ? 0 : bar.width - bar.thickness) : 0
+        x: bar.inBarSkin && !bar.maskOpen ? (bar.edge === "left" ? 0 : bar.width - bar.thickness) : 0
         y: 0
-        width: bar.inBarSkin && exp.name === "" ? bar.thickness : bar.width
+        width: bar.inBarSkin && !bar.maskOpen ? bar.thickness : bar.width
         height: bar.height
     }
 
@@ -60,7 +61,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "shellf"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") && !(expExternalHost && expContract.detail.panelOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") && !expExternalHost ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Layout and spacing
     readonly property var layout: skinBar ? skinHost.layout : SM.DEFAULT_LAYOUT
@@ -188,9 +189,11 @@ PanelWindow {
         { length: height, padding, gap, headroom: frameHeadrooms })
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
 
+    signal popoverOpening()
     function openPopover(name) {
         const c = byName[name];
         if (!c) return false;
+        popoverOpening();
         const prev = popoverContract;
         if (prev && prev !== c) {
             for (const d of (prev.actions ?? []).filter(a => a.role === "dismiss" && a.enabled)) prev.invoke(d.id, d.arg);
@@ -198,8 +201,9 @@ PanelWindow {
         const s = regionFor(name);
         const a = s && s.item && s.item.popoverAnchor ? s.item.popoverAnchor : null;
         const p = s ? (a ? s.item.mapToItem(null, a.x, a.y) : s.mapToItem(null, 0, 0)) : null;
+        const stripX = edge === "right" ? width - thickness : 0;
         popoverAnchor = P.anchorRect(edge, screen ? screen.width : 0, thickness,
-            s ? { x: p.x, y: p.y, width: a ? a.width : s.width, height: a ? a.height : s.height, visible: s.visible } : null, padding);
+            s ? { x: p.x - stripX, y: p.y, width: a ? a.width : s.width, height: a ? a.height : s.height, visible: s.visible } : null, padding);
         popoverName = name;
         if (inBarFor(name)) exp.expandIn(name);
         else if (exp.name !== "") exp.finishCollapse();
@@ -277,8 +281,10 @@ PanelWindow {
     }
 
     DismissSurface {
-        active: bar.popoverName !== "" && !bar.inBarFor(bar.popoverName)
+        readonly property bool inBarMode: bar.inBarFor(bar.popoverName)
+        active: bar.popoverName !== "" && (!inBarMode || Quickshell.screens.length > 1)
         screen: bar.screen
+        excludeScreen: inBarMode ? bar.screen : null
         probeName: "dismiss"
         onDismissed: bar.closePopover()
     }
@@ -431,7 +437,7 @@ PanelWindow {
 
     MouseArea {
         anchors.fill: parent
-        visible: exp.name !== ""
+        visible: exp.phase !== "idle" && exp.phase !== "closing"
         acceptedButtons: Qt.AllButtons
         onPressed: bar.closePopover()
         onWheel: (w) => { w.accepted = true; }

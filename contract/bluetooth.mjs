@@ -38,7 +38,7 @@ export function derive(input) {
     }
   }
   acts.push(action("pair", `pair… (${input.pairToolName || "?"})`, input.pairTool === "ok",
-    { closes: true, reason: input.pairTool === "absent" ? "neither blueman-manager nor a terminal (apps.terminal) found" : "" }));
+    { closes: true, reason: input.pairTool === "absent" ? "neither blueman-manager nor a terminal (apps.terminal) found" : input.pairTool === "loading" ? "checking pairing tool…" : "" }));
   c.actions = acts;
   return c;
 }

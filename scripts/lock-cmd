@@ -12,9 +12,11 @@
 # The shell asked is the tree this script lives in (the live worktree, or /usr/share/shellf
 # when packaged). Tests only: SHELLF_LIVE (another tree), SHELLF_PID (that instance, by PID),
 # SHELLF_RUNTIME_DIR (the marker's directory, as shellf reads it).
-ROOT=${SHELLF_LIVE:-$(cd "$(dirname "$0")/.." && pwd)}
+ROOT=${SHELLF_ROOT:-${SHELLF_LIVE:-$(cd "$(dirname "$0")/.." && pwd)}}
 WAIT_MS=${SHELLF_LOCK_TIMEOUT_MS:-2000}
 case $WAIT_MS in ''|*[!0-9]*) echo "lock-cmd: SHELLF_LOCK_TIMEOUT_MS is not a number of ms ($WAIT_MS); using 2000" >&2; WAIT_MS=2000 ;; esac
+while [ "${WAIT_MS#0}" != "$WAIT_MS" ]; do WAIT_MS=${WAIT_MS#0}; done
+: "${WAIT_MS:=0}"
 if [ -n "${SHELLF_RUNTIME_DIR:-}" ]; then RT=$SHELLF_RUNTIME_DIR
 elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then RT=$XDG_RUNTIME_DIR/shellf
 else RT=/tmp/shellf-${USER:-${LOGNAME:-user}}; fi

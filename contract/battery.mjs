@@ -33,10 +33,10 @@ function battery(input, cfg) {
     chargeLimit: input.chargeLimit ?? null, // percent the firmware stops charging at, or null
   };
   let level = "normal";
-  if (state === "discharging" && input.percent <= cfg.criticalPercent) level = "critical";
-  else if (state === "discharging" && input.percent <= cfg.warnPercent) level = "warning";
+  if (state === "discharging" && typeof input.percent === "number" && input.percent <= cfg.criticalPercent) level = "critical";
+  else if (state === "discharging" && typeof input.percent === "number" && input.percent <= cfg.warnPercent) level = "warning";
   else if (state === "unknown") level = "notice";
-  return make(state, level, `${input.percent}%`, detail);
+  return make(state, level, input.percent == null ? "—" : `${input.percent}%`, detail);
 }
 
 export function duration(minutes) {
@@ -48,13 +48,14 @@ export function duration(minutes) {
 // profile), as in Illuminated's battery card. It is independent of the battery itself.
 function withProfile(c, p) {
   const st = p ? p.status : "loading";
+  const profiles = st === "ready" && Array.isArray(p.profiles) ? p.profiles : [];
   c.detail = Object.assign({}, c.detail, {
     profileState: st,
     profile: st === "ready" ? p.profile : null,
-    profiles: st === "ready" ? p.profiles : [],
+    profiles,
     profileError: st === "error" ? p.error : (p && p.lastError) || "",
   });
-  c.actions = st !== "ready" ? [] : p.profiles.map((name) =>
+  c.actions = profiles.map((name) =>
     action("setProfile", name, name !== p.profile, { arg: { profile: name }, reason: name === p.profile ? "current" : "" }));
   return c;
 }

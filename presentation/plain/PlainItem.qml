@@ -17,8 +17,8 @@ Item {
     property var bar: null
     required property var skin
 
-    readonly property var t: skin.tokens
-    readonly property var p: S.present(skin.icons[contract.name], {
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
+    readonly property var p: S.present((skin && skin.icons ? skin.icons[contract.name] : null), {
         state: contract.state, level: contract.level, label: contract.label, detail: contract.detail })
     readonly property bool hasIcon: p.icon !== "" && Quickshell.hasThemeIcon(p.icon)
     readonly property color tint: t.colors[p.color] ?? t.colors.fg
@@ -68,6 +68,7 @@ Item {
             width: root.width
             horizontalAlignment: Text.AlignHCenter
             text: root.text
+            textFormat: Text.PlainText
             color: root.tint
             font.pixelSize: root.p.style === "time" ? root.t.type.time : root.p.style === "workspace" ? root.t.type.workspace : root.t.type.label
             font.bold: true
@@ -80,6 +81,7 @@ Item {
             width: root.width
             horizontalAlignment: Text.AlignHCenter
             text: root.p.sub
+            textFormat: Text.PlainText
             color: root.t.colors.dim
             font.pixelSize: root.t.type.date
             wrapMode: Text.WordWrap

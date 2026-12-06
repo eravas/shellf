@@ -24,6 +24,7 @@ Scope {
     readonly property string skipEnv: manager !== null && attempts > tries
         ? missingHere.filter(k => !Object.prototype.hasOwnProperty.call(manager, k)).join(" ")
         : ""
+    readonly property string currentDesktop: Quickshell.env("XDG_CURRENT_DESKTOP") || (manager && manager.XDG_CURRENT_DESKTOP) || ""
     readonly property var value: ({ notices: result.notices, recovered: result.recovered, checked: missingHere.length === 0 || attempts > 0 })
 
     function read() {

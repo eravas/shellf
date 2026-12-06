@@ -39,7 +39,7 @@ Item {
 
     function start() {
         candidates = baseCandidates.slice();
-        reason = mode === "skin" && entry ? (entry.reason ?? "") : "";
+        reason = mode === "skin" && entry ? String(entry.reason ?? "") : "";
         load(0);
     }
     function load(i) {

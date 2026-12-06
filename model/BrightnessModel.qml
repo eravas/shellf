@@ -56,7 +56,9 @@ Scope {
     LatestWins {
         id: levelWriter
         writer: (t, done) => {
-            const argv = ["brightnessctl", "-m", "--class=backlight", "-d", root.reading.device, "set", `${t}%`];
+            const dev = root.reading.device;
+            if (!dev) { root.lastError = "brightnessctl: no backlight device"; done(); return; }
+            const argv = ["brightnessctl", "-m", "--class=backlight", "-d", dev, "set", `${t}%`];
             if (!set.run(argv, r => {
                 if (r.code !== 0 || r.timedOut) root.lastError = r.timedOut ? `brightnessctl set: no answer within ${set.ms} ms` : `brightnessctl set: ${r.err || "exit " + r.code}`;
                 done();

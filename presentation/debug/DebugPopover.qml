@@ -29,6 +29,7 @@ PopoverBehavior {
             property var ctx: null
             readonly property var c: ctx ? ctx.contract : null
             text: c ? `${c.name}: ${c.label}  (${c.state}, ${c.level})` : ""
+            textFormat: Text.PlainText
             font.pixelSize: 14
             font.bold: true
             wrapMode: Text.WrapAnywhere
@@ -44,7 +45,7 @@ PopoverBehavior {
             // A plain slider for any contract with a `set` action (Stage 10c): behaviour is
             // common/LevelSlider; this is only its look (a track, a handle, a focus frame).
             Loader {
-                active: lines.c !== null && (lines.c.actions ?? []).some(a => a.id === "set")
+                active: lines.c !== null && (lines.c.actions ?? []).some(a => a.id === "set" && a.role === "set")
                 width: lines.width
                 height: active ? 22 : 0
                 sourceComponent: Component {
@@ -81,6 +82,7 @@ PopoverBehavior {
                     required property string modelData
                     width: lines.width
                     text: `${modelData}: ${pop.show(lines.c.detail[modelData])}`
+                    textFormat: Text.PlainText
                     font.pixelSize: 11
                     wrapMode: Text.WrapAnywhere
                     visible: modelData !== "error" || lines.c.detail.error !== ""
@@ -98,6 +100,7 @@ PopoverBehavior {
             Text {
                 width: parent.width
                 text: headCol.head ? (headCol.head.level === "critical" ? "!! " : "") + headCol.head.title : ""
+                textFormat: Text.PlainText
                 font.pixelSize: 12
                 font.bold: true
                 elide: Text.ElideRight
@@ -105,6 +108,7 @@ PopoverBehavior {
             Text {
                 width: parent.width
                 text: headCol.head ? headCol.head.body : ""
+                textFormat: Text.PlainText
                 visible: text !== ""
                 font.pixelSize: 11
                 wrapMode: Text.WrapAnywhere
@@ -127,6 +131,7 @@ PopoverBehavior {
                 id: txt
                 anchors.centerIn: parent
                 text: face.ctx ? face.ctx.label : ""
+                textFormat: Text.PlainText
                 font.pixelSize: 13
             }
         }
@@ -136,6 +141,7 @@ PopoverBehavior {
         Text {   // why buttons are disabled, each reason once
             property var ctx: null
             text: ctx ? ctx.reasons.join("\n") : ""
+            textFormat: Text.PlainText
             font.pixelSize: 10
             opacity: 0.7
             wrapMode: Text.WrapAnywhere

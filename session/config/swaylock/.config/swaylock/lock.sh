@@ -3,7 +3,7 @@
 # and otherwise falling back to the active solid lockGround color in ~/.config/swaylock/config.
 set -eu
 
-if pidof swaylock >/dev/null 2>&1; then
+if pgrep -u "$(id -u)" -x swaylock >/dev/null 2>&1; then
     exit 0
 fi
 

@@ -48,9 +48,11 @@ Scope {
     property string focusName: ""
 
     readonly property bool want: contract.detail.wantLocked
+    property string lockedPrimaryName: ""
     readonly property var primaryScreen: {
         const list = Array.from(Quickshell.screens);
-        return (root.focusName !== "" ? list.find(s => s.name === root.focusName) : null) ?? list[0] ?? null;
+        const name = root.lockWanted && root.lockedPrimaryName !== "" ? root.lockedPrimaryName : root.focusName;
+        return (name !== "" ? list.find(s => s.name === name) : null) ?? list[0] ?? null;
     }
     readonly property var lockSkin: skinHost.lockSkin
     readonly property string mode: lockSkin ? M.modeFor(modes, "lock", lockSkin.data ? lockSkin.data.ok !== false : true) : "debug"
@@ -86,7 +88,7 @@ Scope {
         readonly property var options: root.lockSkin && root.lockSkin.options ? root.lockSkin.options : ({})
         readonly property int maxMs: root.holdMaxMs
         // Ask that the next unlock be held for this view's transition (call while locked).
-        function hold() { root.viewWantsHold = true; }
+        function hold() { if (!root.want) return; root.viewWantsHold = true; }
         // Let a held unlock go now. Does nothing unless PAM has already said yes.
         function release() { root.releaseUnlock(); }
     }
@@ -104,11 +106,18 @@ Scope {
     // failed and the fallback locker took over, there is no release to report, and the
     // marker stays (fail locked).
     onLockWantedChanged: {
-        if (lockWanted) return;
+        if (lockWanted) {
+            const list = Array.from(Quickshell.screens);
+            const chosen = (root.focusName !== "" ? list.find(s => s.name === root.focusName) : null) ?? list[0] ?? null;
+            lockedPrimaryName = chosen ? chosen.name : "";
+            return;
+        }
+        lockedPrimaryName = "";
         viewWantsHold = false;
         // Checked after this change's bindings have run (their order is undefined; the
         // contract may not have re-derived yet when lockWanted changes).
         Qt.callLater(() => {
+            if (root.lockWanted) return;
             if ((root.contract.actions ?? []).some(a => a.id === "released" && a.enabled)) root.contract.invoke("released", {});
         });
     }
@@ -131,9 +140,11 @@ Scope {
             armed = true;
             return;
         }
+        releasedBy = "";
         heldSince = Date.now();
         transitions.unlockAsked();
         holdHandle.unlockRequested();
+        if (!armed) return;
         if (armedHold) {
             holdTimer.interval = holdMaxMs;
             holdTimer.restart();
@@ -230,11 +241,14 @@ Scope {
                 onCapsKey: root.contract.invoke("capsCheck", {})
                 onCapsSeen: (on) => { if ((on ? "on" : "off") !== root.contract.detail.caps) root.contract.invoke("caps", { on }); }
                 readonly property string st: root.contract.state
-                onStChanged: { field.text = ""; if (surf.primary) field.forceActiveFocus(); }
+                onStChanged: {
+                    if (st === "unlocked" || st === "wrong" || st === "error") field.text = "";
+                    if (surf.primary && st !== "unlocked") field.forceActiveFocus();
+                }
                 Component.onCompleted: if (surf.primary) field.forceActiveFocus()
                 Connections {
                     target: surf
-                    function onPrimaryChanged() { if (surf.primary) field.forceActiveFocus(); else field.text = ""; }
+                    function onPrimaryChanged() { if (surf.primary) field.forceActiveFocus(); }
                 }
             }
         }

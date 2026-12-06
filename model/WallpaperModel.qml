@@ -78,12 +78,13 @@ Scope {
         if (JSON.stringify(sorted) !== JSON.stringify(images)) images = sorted;
         listed = true;
     }
-    onDirChanged: { listed = false; relist(); }
+    onDirChanged: { listed = false; if (!enabled) images = []; }
 
     // ---- The saved selection.
     FileView {
         id: store
-        path: root.enabled ? `${root.stateDir}/wallpaper.json` : ""
+        path: root.enabled && root.stateDir !== "" ? `${root.stateDir}/wallpaper.json` : ""
+        onPathChanged: if (path === "" && root.enabled) root.savedRead = true
         printErrors: false
         atomicWrites: true
         watchChanges: false
@@ -107,15 +108,17 @@ Scope {
         const want = currentPath;
         query.run(["awww", "query"], r => {
             if (r.code === 0 && !r.timedOut) {
+                retry.stop();
                 root.daemon = "up";
                 root.tries = 0;
                 const parsed = W.parseQuery(r.out);
+                if (want !== root.currentPath) { root.again = true; root.settle(); return; }
                 if (want === "") {
-                    if (!W.showingColor(parsed, "000000") && root.currentPath === "") root.showClear();
+                    if (!W.showingColor(parsed, "000000")) root.showClear();
                     else { root.syncLockBg(""); root.settle(); }
                     return;
                 }
-                if (!W.showing(parsed, want) && want === root.currentPath) root.show(want);
+                if (!W.showing(parsed, want)) root.show(want);
                 else { root.syncLockBg(want); root.settle(); }
                 return;
             }

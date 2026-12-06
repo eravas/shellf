@@ -10,11 +10,14 @@ Scope {
     id: root
     property bool active: false
     property var screen: null
+    property var excludeScreen: null
     property string probeName: "dismiss"
     signal dismissed()
 
+    readonly property var targetScreens: Quickshell.screens.length > 0 ? Quickshell.screens : (root.screen ? [root.screen] : [])
+
     Variants {
-        model: root.active ? (Quickshell.screens.length > 0 ? Quickshell.screens : (root.screen ? [root.screen] : [])) : []
+        model: root.active ? root.targetScreens.filter(s => s !== root.excludeScreen) : []
         PanelWindow {
             required property var modelData
             FrameProbe { name: root.probeName }
@@ -34,6 +37,7 @@ Scope {
                 anchors.fill: parent
                 acceptedButtons: Qt.AllButtons
                 onPressed: root.dismissed()
+                onWheel: (w) => { root.dismissed(); w.accepted = true; }
             }
         }
     }

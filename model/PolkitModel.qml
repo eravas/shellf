@@ -48,6 +48,19 @@ Scope {
     property var orphans: []         // flows Quickshell replaced while they were still open
     property int dropped: 0          // how many of those were cancelled since start
 
+    onEnabledChanged: {
+        if (!enabled) {
+            registration.stop();
+            deadline.stop();
+            orphans = [];
+            shown = null;
+            ending = "";
+            endDetail = "";
+            submitted = false;
+            failures = 0;
+        }
+    }
+
     readonly property var value: {
         const base = { status: "ready", error: "", request: null, last: root.last, dropped: root.dropped };
         if (!root.enabled) return Object.assign(base, { status: "off" });

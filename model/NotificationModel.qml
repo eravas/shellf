@@ -59,7 +59,21 @@ Scope {
     property bool swayncDnd: false
     property bool swayncVisible: false
     property bool swayncInhibited: false
-    property var swayncQueued: null
+    property var swayncQueue: []
+
+    onBuiltinEnabledChanged: {
+        if (!builtinEnabled) {
+            saveTimer.stop();
+            probeAgain = false;
+            pendingQueue = [];
+            restored = [];
+            storeReady = false;
+            storeError = "";
+            owner = "loading";
+            ownerName = "";
+            ownerError = "";
+        }
+    }
 
     onSwayncEnabledChanged: {
         swayncConnected = false;
@@ -68,7 +82,7 @@ Scope {
         swayncDnd = false;
         swayncVisible = false;
         swayncInhibited = false;
-        swayncQueued = null;
+        swayncQueue = [];
     }
 
     property int revision: 0           // bumped on add/remove so `items` re-reads the list
@@ -233,7 +247,7 @@ Scope {
             function hide() {
                 popup = false;
                 expiry.stop();
-                if (n.transient) Qt.callLater(() => n.expire()); // never kept in history
+                if (n.transient) Qt.callLater(() => { try { if (n) n.expire(); } catch (err) {} }); // never kept in history
             }
 
             property Timer expiry: Timer { onTriggered: e.hide() }
@@ -374,14 +388,17 @@ Scope {
         ms: root.processMs
     }
     function runSwaync(argv) {
-        if (!swayncCmd.run(argv, () => {
-            if (root.swayncQueued) {
-                const next = root.swayncQueued;
-                root.swayncQueued = null;
+        if (!swayncCmd.run(argv, r => {
+            if (r.timedOut || r.code !== 0) {
+                console.warn(`shellf notifications: swaync-client exited ${r.code}${r.timedOut ? " (timeout)" : r.err ? ": " + r.err : ""}`);
+            }
+            if (root.swayncQueue.length > 0) {
+                const next = root.swayncQueue[0];
+                root.swayncQueue = root.swayncQueue.slice(1);
                 root.runSwaync(next);
             }
         })) {
-            swayncQueued = argv;
+            swayncQueue = swayncQueue.concat([argv]);
         }
     }
     Monitor {

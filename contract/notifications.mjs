@@ -61,12 +61,15 @@ export function derive(input, cfg = {}) {
   const storeError = input.storeError ?? "";
   const c = make(dnd ? "dnd" : "ok", critical > 0 ? "critical" : storeError ? "notice" : "normal", label, {
     dnd, count, critical, owner: "shellf", external: "none", panelOpen: false, items, popups, live: live.live, storeError,
-    sections: items.map((n) => ({
-      key: `n${n.id}`,
-      title: [n.app, n.summary].filter((s) => s).join(" · ") || "(no summary)",
-      body: n.bodyText.length > 240 ? n.bodyText.slice(0, 239) + "…" : n.bodyText,
-      level: n.urgency === "critical" ? "critical" : "normal",
-    })),
+    sections: items.map((n) => {
+      const b = n.bodyText ?? "";
+      return {
+        key: `n${n.id}`,
+        title: [n.app, n.summary].filter((s) => s).join(" · ") || "(no summary)",
+        body: b.length > 240 ? b.slice(0, 239) + "…" : b,
+        level: n.urgency === "critical" ? "critical" : "normal",
+      };
+    }),
   });
   c.actions = [
     action("dnd", dnd ? "allow popups" : "do not disturb", true, { arg: { on: !dnd } }),

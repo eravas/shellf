@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import "skin.mjs" as S
 
 // Plain notification card: the view only (Stage 10d). The host (NotificationPopups.qml)
 // keeps the window, the stack and every click (left: default action or dismiss; right: hide
@@ -14,7 +15,7 @@ Rectangle {
     required property var skin
     required property var ui
     readonly property var n: notification
-    readonly property var t: skin.tokens
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
     readonly property real stackWidth: t.popover.cardWidth
     readonly property real stackSpacing: t.spacing.popoverGap
     readonly property real marginTop: t.spacing.popoverGap

@@ -16,8 +16,9 @@ export function derive(input) {
 // The Wi-Fi part (Stage 3b). Known networks connect directly (NetworkManager's saved
 // settings); new ones hand off to nmtui in a terminal, which asks for the password.
 function withWifi(c, input) {
-  const wifi = input.devices.some((d) => d.kind === "wifi");
-  const nets = input.networks ?? [];
+  const devs = input.devices ?? [];
+  const wifi = devs.some((d) => d.kind === "wifi");
+  const nets = (input.networks ?? []).slice(0, MAX_LISTED);
   const term = input.terminal === "ok";
   const termWhy = input.terminal === "absent" ? "no terminal (apps.terminal) found" : input.terminal === "loading" ? "checking for a terminal" : "";
   c.detail = Object.assign({}, c.detail, {
@@ -31,10 +32,11 @@ function withWifi(c, input) {
       // Scan while a popover shows the list; hidden from buttons (roles open/dismiss).
       acts.push(action("scan", "scan", true, { arg: { on: true }, role: "open", hidden: true }));
       acts.push(action("scan", "stop scan", true, { arg: { on: false }, role: "dismiss", hidden: true }));
-      for (const n of nets.slice(0, MAX_LISTED)) {
+      for (const n of nets) {
         const sig = n.signal == null ? "" : ` ${n.signal}%`;
-        if (n.connected) acts.push(action("disconnect", `disconnect ${n.name}`, true, { arg: { name: n.name } }));
-        else if (n.known) acts.push(action("connect", `${n.name}${sig}`, n.state !== "Connecting", { arg: { name: n.name }, reason: n.state === "Connecting" ? "connecting" : "" }));
+        const busy = n.state === "Connecting" || n.state === "Disconnecting";
+        if (n.connected) acts.push(action("disconnect", `disconnect ${n.name}`, !busy, { arg: { name: n.name }, reason: busy ? n.state.toLowerCase() : "" }));
+        else if (n.known) acts.push(action("connect", `${n.name}${sig}`, !busy, { arg: { name: n.name }, reason: busy ? n.state.toLowerCase() : "" }));
         else acts.push(action("setup", `${n.name}${sig}${n.secure ? " (new)" : " (new, open)"}`, term, { arg: { name: n.name }, closes: true, reason: termWhy }));
       }
     }
@@ -49,7 +51,7 @@ function status(input) {
   if (input.status === "error") return errorState(input.error);
   if (input.backend !== "NetworkManager") return unavailable("no NetworkManager backend");
 
-  const devs = input.devices.filter((d) => d.kind === "wifi" || d.kind === "wired");
+  const devs = (input.devices ?? []).filter((d) => d.kind === "wifi" || d.kind === "wired");
   if (devs.length === 0) return make("absent", "notice", "no net", { kind: "none" });
 
   const base = { connectivity: input.connectivity, connectivityChecked: input.connectivityChecked };
@@ -66,8 +68,9 @@ function status(input) {
   if (connecting) {
     return make("connecting", "notice", "…", Object.assign({}, base, { kind: connecting.kind, interface: connecting.interface, ssid: "", signal: null }));
   }
+  const hasWifi = devs.some((d) => d.kind === "wifi");
   const wiredLink = devs.some((d) => d.kind === "wired" && d.hasLink);
-  if (!input.wifiEnabled && !wiredLink) {
+  if (hasWifi && !input.wifiEnabled && !wiredLink) {
     return make("radioOff", "notice", "wifi off", Object.assign({}, base, { kind: "none", interface: "", ssid: "", signal: null }));
   }
   return make("offline", "warning", "offline", Object.assign({}, base, { kind: "none", interface: "", ssid: "", signal: null }));

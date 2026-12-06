@@ -20,6 +20,23 @@ export function action(id, label, enabled = true, extra = {}) {
   return Object.assign({ id, label, enabled: !!enabled }, extra);
 }
 
+const SECRET_KEY = /^(password|passphrase|response|secret|token)$/i;
+export function safeJson(v) {
+  const seen = new WeakSet();
+  try {
+    return JSON.stringify(v, (k, val) => {
+      if (k && SECRET_KEY.test(k)) return "[redacted]";
+      if (typeof val === "object" && val !== null) {
+        if (seen.has(val)) return "[circular]";
+        seen.add(val);
+      }
+      return val;
+    });
+  } catch {
+    return "[unserializable]";
+  }
+}
+
 // The generic invoke() check: the call must match a listed action, id and argument, and
 // that action must be enabled. Returns "" when allowed, else the reason. (The tray has its
 // own validate(), because its arguments are per item and per click.)
@@ -27,7 +44,7 @@ export function validate(name, c, id, arg) {
   const same = (c.actions ?? []).filter((a) => a.id === id);
   if (same.length === 0) return `${name} has no action "${id}"`;
   const match = same.find((a) => sameArg(a.arg, arg));
-  if (!match) return `${name} action "${id}" does not take ${JSON.stringify(arg ?? {})}`;
+  if (!match) return `${name} action "${id}" does not take ${safeJson(arg ?? {})}`;
   if (!match.enabled) return `${name} action "${id}" is disabled${match.reason ? `: ${match.reason}` : ""}`;
   return "";
 }

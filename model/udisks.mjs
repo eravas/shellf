@@ -81,11 +81,12 @@ const REASONS = [
   [/AlreadyMounted|already mounted/i, "already mounted"],
   [/Cancelled/i, "cancelled"],
   [/Timed out|Timeout was reached|did not receive a reply/i, "UDisks2 did not answer in time"],
-  [/Operation not permitted|Failed to activate device|No key available|incorrect passphrase/i, "wrong passphrase"],
+  [/Failed to activate device|No key available|incorrect passphrase/i, "wrong passphrase"],
 ];
-export function reason(err) {
+export function reason(err, action = "") {
   const e = String(err ?? "").trim();
   if (!e) return "";
+  if (action === "unlock" && /Operation not permitted/i.test(e)) return "wrong passphrase";
   for (const [re, words] of REASONS) if (re.test(e)) return words;
   // "Error: GDBus.Error:org.freedesktop.UDisks2.Error.Failed: Error mounting …: <detail>"
   const m = /GDBus\.Error:[\w.]+:\s*([\s\S]*)$/.exec(e);   // no /s flag: QML's JS engine rejects it

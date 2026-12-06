@@ -5,7 +5,7 @@
 // ("a < b", "<3") stays literal. Entities are decoded once and re-escaped on the way out.
 
 const KEEP = new Set(["b", "i", "u"]);
-const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const ENTITIES = Object.assign(Object.create(null), { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" });
 const MAX_TEXT = 2000;
 
 function decode(s) {
@@ -14,7 +14,8 @@ function decode(s) {
       const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
     }
-    return ENTITIES[e.toLowerCase()] ?? m;
+    const k = e.toLowerCase();
+    return Object.hasOwn(ENTITIES, k) ? ENTITIES[k] : m;
   });
 }
 

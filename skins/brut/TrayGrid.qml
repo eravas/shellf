@@ -13,6 +13,7 @@ Grid {
     required property var contract
     property var items: []
     property bool interactive: false
+    property string edge: "left"
     property var window: null
     property real cell: 0
     property real icon: 0
@@ -30,6 +31,7 @@ Grid {
                 sourceSize: Qt.size(width, height)
                 source: cellItem.modelData.icon
                 fillMode: Image.PreserveAspectFit
+                asynchronous: true
             }
             Rectangle {   // asks for attention: an orange underline
                 visible: cellItem.modelData.status === "needsAttention"
@@ -46,7 +48,7 @@ Grid {
                     const wantMenu = m.button === Qt.RightButton || (m.button === Qt.LeftButton && cellItem.modelData.onlyMenu);
                     if (wantMenu && cellItem.modelData.hasMenu) {
                         const p = cellItem.mapToItem(null, 0, 0);
-                        root.contract.invoke("menu", { key, window: root.window, x: p.x + cellItem.width, y: p.y });
+                        root.contract.invoke("menu", { key, window: root.window, x: root.edge === "right" ? p.x : p.x + cellItem.width, y: p.y });
                     } else if (m.button === Qt.MiddleButton) root.contract.invoke("secondaryActivate", { key });
                     else if (m.button === Qt.LeftButton) root.contract.invoke("activate", { key });
                 }

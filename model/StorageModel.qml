@@ -43,6 +43,8 @@ Scope {
     readonly property string monitorError: mon.error
     property bool readAgain: false
     property var known: null          // keys seen by the previous read (null: none yet)
+    property int readGen: 0
+    property int actGen: 0
 
     readonly property var busArgs: bus ? ["--address", bus] : ["--system"]
     readonly property var value: !enabled ? ({
@@ -54,6 +56,10 @@ Scope {
 
     onEnabledChanged: {
         if (!enabled) {
+            readGen++;
+            actGen++;
+            reader.abort();
+            actor.abort();
             reading = { status: "loading" };
             busy = "";
             busyAction = "";
@@ -73,8 +79,10 @@ Scope {
     function read(then) {
         if (!enabled) { if (then) then(); return; }
         if (reader.busy) { readAgain = true; if (then) pendingThen.push(then); return; }
+        const gen = readGen;
         reader.run(gdbus(["call", "--dest", "org.freedesktop.UDisks2", "--object-path", "/org/freedesktop/UDisks2",
                 "--method", "org.freedesktop.DBus.ObjectManager.GetManagedObjects", "--timeout", "3"]), r => {
+            if (!root.enabled || gen !== root.readGen) return;
             if (r.code === 127) root.reading = { status: "unavailable", error: "gdbus is not installed (glib2)" };
             else if (r.timedOut || r.code !== 0) {
                 const e = r.timedOut ? `no answer within ${reader.ms} ms` : r.err;
@@ -131,7 +139,10 @@ Scope {
     function act(id, arg) {
         if (!enabled) return "storage is disabled";
         if (id === "unlockCancel") {
-            if (unlock && unlock.state === "checking") unlockCancelled = true;
+            if (unlock && unlock.state === "checking") {
+                unlockCancelled = true;
+                actor.abort();
+            }
             unlock = null;
             return "";
         }
@@ -166,12 +177,14 @@ Scope {
     // Runs argv lists in order; stops at the first failure, whose reason lands in lastError.
     function runAction(v, id, steps, done) {
         if (actor.busy) return "UDisks2 is busy with the previous action";
+        const gen = actGen;
         busy = v.key;
         busyAction = id;
         const next = (i) => {
             if (i >= steps.length) { finishAction(v, id, ""); if (done) done(""); return; }
             actor.run(steps[i], r => {
-                const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err) || `exit ${r.code}` : "";
+                if (!root.enabled || gen !== root.actGen) return;
+                const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err, id) || `exit ${r.code}` : "";
                 if (e) { finishAction(v, id, e); if (done) done(e); return; }
                 next(i + 1);
             });
@@ -192,22 +205,24 @@ Scope {
     function submitUnlock(v, passphrase) {
         if (!unlock || unlock.key !== v.key || unlock.state === "checking") return "no unlock prompt open for this volume";
         if (actor.busy) return "UDisks2 is busy with the previous action";
+        const gen = actGen;
         unlockCancelled = false;
         unlock = { key: v.key, state: "checking", error: "" };
         busy = v.key;
         busyAction = "unlock";
         const env = bus ? ["env", `DBUS_SYSTEM_BUS_ADDRESS=${bus}`] : [];
         actor.run(env.concat(["udisksctl", "unlock", "--object-path", v.object.replace(/^\/org\/freedesktop\/UDisks2\//, ""), "--key-file", "/dev/stdin"]), r => {
+            if (!root.enabled || gen !== root.actGen) return;
             root.busy = "";
             root.busyAction = "";
             const cancelled = root.unlockCancelled;
             root.unlockCancelled = false;
-            const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err) || `exit ${r.code}` : "";
+            const e = r.timedOut ? `no answer within ${actor.ms / 1000} s` : r.code !== 0 ? U.reason(r.err, "unlock") || `exit ${r.code}` : "";
             if (e) {
                 // A wrong passphrase: the dialog stays, says so, and clears the field (unless cancelled or vanished).
                 if (!cancelled && root.unlock && root.unlock.key === v.key && root.volumeByKey(v.key))
                     root.unlock = { key: v.key, state: "retry", error: e };
-                console.warn(`shellf storage: unlock ${v.device}: ${e}`);
+                if (!cancelled) console.warn(`shellf storage: unlock ${v.device}: ${e}`);
                 return;
             }
             root.unlock = null;
@@ -249,6 +264,6 @@ Scope {
         label: "gdbus monitor"
         readyPattern: /^Monitoring signals/
         onStarted: root.read()   // read: anything before the subscription
-        onLine: root.read()      // a signal, or the name changing owner (udisksd restarted)
+        onLine: (line) => { if (!/^The name .* is owned by/.test(line)) root.read(); }
     }
 }

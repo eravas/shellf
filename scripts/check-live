@@ -58,7 +58,7 @@ else:
     det = la.get("detail", {})
     errs = "; ".join(x for x in (det.get("lastError"), det.get("filterError")) if x)
     print("ok  " if not errs else "info", f"launcher: {la['state']} / {det.get('count')} apps" + (f" ({errs})" if errs else ""))
-print("info", f"compositor {d['compositor']}, edge {d['edge']}, thickness {d['thickness']}, screens {d['screens']}")
+print("info", f"compositor {d['compositor']}, edge {d['edge']}, thickness {(d.get('bar') or {}).get('thickness', d.get('thickness'))}, screens {d['screens']}")
 sys.exit(bad)
 EOF
 )
@@ -83,7 +83,7 @@ if [ "$(systemctl --user show -p ActiveState --value $UNIT)" = failed ]; then
 fi
 [ "$(systemctl --user is-enabled $UNIT 2>/dev/null)" = enabled ] && ok "$UNIT enabled" || bad "$UNIT not enabled"
 pid=${SHELLF_PID:-$(systemctl --user show -p MainPID --value $UNIT)}   # SHELLF_PID: check a dev instance
-info "pid $pid, restarts since boot: $(systemctl --user show -p NRestarts --value $UNIT), worktree at $(git -C "$HOME/.local/share/shellf-live" log -1 --format='%h %s' 2>/dev/null)"
+info "pid $pid, restarts since boot: $(systemctl --user show -p NRestarts --value $UNIT), worktree at $(git -C "${XDG_DATA_HOME:-$HOME/.local/share}/shellf-live" log -1 --format='%h %s' 2>/dev/null)"
 
 dump=$( [ "${pid:-0}" != 0 ] && timeout 5 qs ipc --pid "$pid" call shellf dump 2>/dev/null )
 # `qs ipc` prints its own errors on stdout ("No instance found for pid N", or an unknown
@@ -95,7 +95,7 @@ elif [ -n "$dump" ]; then
     printf '%s' "$dump" | python3 -I -c "$PY_DUMP" || fail=1
     # Guarded too: once, on a shell stuck on an old generation after a failed reload, this
     # parse crashed while the one above passed (cause not found; not reproduced).
-    edge=$(printf '%s' "$dump" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["edge"], d["thickness"])' 2>/dev/null)
+    edge=$(printf '%s' "$dump" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["edge"], (d.get("bar") or {}).get("thickness", d.get("thickness")))' 2>/dev/null)
     [ -n "$edge" ] || bad "could not read edge/thickness from the dump"
 else
     bad "shellf does not answer IPC (pid ${pid:-none})"; edge=""

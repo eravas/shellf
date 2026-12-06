@@ -77,7 +77,7 @@ Scope {
             const s = root.rootShell;
             const [name, output] = component.split("@");
             const ws = name === "workspace" ? s.barFor(output ?? "") : null;
-            const c = ws ? ws.workspace : s.contracts.invokeMap[name];
+            const c = ws ? ws.workspace : (Object.hasOwn(s.contracts.invokeMap, name) ? s.contracts.invokeMap[name] : null);
             if (!c) return "refused";
             let a;
             try { a = JSON.parse(arg || "{}"); } catch (e) { return "refused"; }
@@ -101,7 +101,8 @@ Scope {
         function powerMenu(): string { return popover("power", ""); }
 
         function key(component: string, which: string): string {
-            const c = { volume: root.rootShell.contracts.volume, microphone: root.rootShell.contracts.microphone, brightness: root.rootShell.contracts.brightness }[component];
+            const m = { volume: root.rootShell.contracts.volume, microphone: root.rootShell.contracts.microphone, brightness: root.rootShell.contracts.brightness };
+            const c = Object.hasOwn(m, component) ? m[component] : null;
             if (!c) return "refused";
             const a = c.actions.find((x) => x.enabled && (x.role === which || x.id === which));
             if (!a) return "refused";

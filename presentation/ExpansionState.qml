@@ -50,12 +50,17 @@ Scope {
         }
     }
 
+    function widthReady() {
+        const minW = Math.min(wideWidth, expansionCfg ? (expansionCfg.expansionWidth ?? wideWidth) : wideWidth);
+        return Math.abs(barWidth - wideWidth) <= 2 || barWidth >= minW;
+    }
+
     function expandIn(targetName) {
         expAnim.stop();
         const swap = name !== "" && name !== targetName;
         name = targetName;
         if (swap) { progress = 0; fade = 1; }
-        if (barWidth === wideWidth) { phase = "widening"; wide = true; startExpand(); return; }
+        if (widthReady()) { phase = "widening"; wide = true; startExpand(); return; }
         phase = "widening";
         wide = true;
         widenDeadline.restart();
@@ -102,7 +107,7 @@ Scope {
     onBarWidthChanged: {
         const last = widthLog.length > 0 ? widthLog[widthLog.length - 1].width : -1;
         if (barWidth !== last) widthLog = widthLog.concat([{ width: barWidth, progress, phase }]).slice(-16);
-        if (wide && barWidth === wideWidth && phase === "widening") startExpand();
+        if (wide && widthReady() && phase === "widening") startExpand();
     }
 
     SequentialAnimation {

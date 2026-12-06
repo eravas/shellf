@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { encodePng } from "./lib/png.mjs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const R = 16;              // the blur radius = the 9-slice border
 const SIGMA = R / 2.5;
@@ -30,13 +30,15 @@ export function png() {
   return encodePng(N, N, (x, y) => [0, 0, 0, alphaAt(x, y)]);   // RGB stay 0
 }
 
-const want = png();
-if (process.argv.includes("--check")) {
-  let have = null;
-  try { have = readFileSync(OUT); } catch {}
-  if (!have || !have.equals(want)) { console.log("presentation/common/shadow.png is out of date: run node scripts/gen-shadow.mjs"); process.exit(1); }
-  console.log(`shadow.png current (${N}x${N}, ${want.length} bytes)`);
-} else {
-  writeFileSync(OUT, want);
-  console.log(`wrote presentation/common/shadow.png (${N}x${N}, ${want.length} bytes)`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const want = png();
+  if (process.argv.includes("--check")) {
+    let have = null;
+    try { have = readFileSync(OUT); } catch {}
+    if (!have || !have.equals(want)) { console.log("presentation/common/shadow.png is out of date: run node scripts/gen-shadow.mjs"); process.exit(1); }
+    console.log(`shadow.png current (${N}x${N}, ${want.length} bytes)`);
+  } else {
+    writeFileSync(OUT, want);
+    console.log(`wrote presentation/common/shadow.png (${N}x${N}, ${want.length} bytes)`);
+  }
 }

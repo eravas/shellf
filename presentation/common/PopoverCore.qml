@@ -95,6 +95,26 @@ Item {
     // confirm), it goes to the first enabled one, which is the safe choice (cancel).
     property int focusIndex: 0
     property string actionsKey: ""
+    readonly property bool suppressIdle: !!(contract && contract.detail.external === "swaync" && contract.detail.panelOpen)
+    onSuppressIdleChanged: {
+        if (suppressIdle) idle.stop();
+        else if (active) idle.restart();
+    }
+    onContractChanged: if (active && !suppressIdle) idle.restart()
+
+    function moveButtonFocus(step) {
+        const list = [];
+        for (let i = 0; i < buttons.count; i++) {
+            const b = buttons.itemAt(i);
+            if (b && b.activeFocusOnTab) list.push(b);
+        }
+        if (list.length === 0) return;
+        let idx = list.findIndex(b => b.activeFocus);
+        if (idx < 0) idx = step > 0 ? -1 : 0;
+        const next = list[(idx + step + list.length) % list.length];
+        if (next) next.forceActiveFocus();
+    }
+
     onOrderedChanged: {
         const key = P.actionsKey(ordered);
         const same = key === actionsKey;
@@ -103,11 +123,15 @@ Item {
         // slider's own `set` re-derives the contract on every step. `focus`, not activeFocus
         // (the window loses the keyboard briefly; see info()).
         if (same && bodyLd.focus) return;
-        if (active) Qt.callLater(() => focusRow(P.focusAfter(ordered, same, focusIndex)));
+        if (active) Qt.callLater(() => { if (core.active) focusRow(P.focusAfter(ordered, same, focusIndex)); });
     }
     onActiveChanged: {
-        if (active) { idle.restart(); Qt.callLater(() => { if (!focusBody()) focusRow(P.focusAfter(ordered, false, 0)); }); }
-        else idle.stop();
+        if (active) {
+            if (!suppressIdle) idle.restart();
+            Qt.callLater(() => { if (core.active && !focusBody()) focusRow(P.focusAfter(ordered, false, 0)); });
+        } else {
+            idle.stop();
+        }
     }
 
     // For the dump (tests, debugging): what has focus, whether that is in view, the scroll.
@@ -133,7 +157,7 @@ Item {
     Timer {
         id: idle
         interval: 30000
-        onTriggered: core.host.closePopover()
+        onTriggered: if (!core.suppressIdle) core.host.closePopover()
     }
 
     Loader {
@@ -151,10 +175,10 @@ Item {
         focus: true
         opacity: core.contentOpacity
         Keys.onPressed: (e) => {
-            idle.restart();
+            if (!core.suppressIdle) idle.restart();
             if (e.key === Qt.Key_Escape) { core.host.closePopover(); e.accepted = true; }
-            else if (e.key === Qt.Key_Up) { if (!core.roleAction("up")) scope.nextItemInFocusChain(false)?.forceActiveFocus(); e.accepted = true; }
-            else if (e.key === Qt.Key_Down) { if (!core.roleAction("down")) scope.nextItemInFocusChain(true)?.forceActiveFocus(); e.accepted = true; }
+            else if (e.key === Qt.Key_Up) { if (!core.roleAction("up")) core.moveButtonFocus(-1); e.accepted = true; }
+            else if (e.key === Qt.Key_Down) { if (!core.roleAction("down")) core.moveButtonFocus(1); e.accepted = true; }
         }
 
         Flickable {
@@ -166,6 +190,7 @@ Item {
             contentHeight: col.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            onContentYChanged: if (core.active && !core.suppressIdle) idle.restart()
 
             // A delegate with zero height (a body with nothing to show) takes no room or
             // spacing: Column skips zero-sized items, as it skips invisible ones.

@@ -21,8 +21,11 @@ Scope {
     // Items, keyed `<id>#<n>` (n counts repeats of the same id), so a stale key from the
     // presentation fails explicitly instead of hitting another item.
     readonly property var live: Array.from(SystemTray.items.values)
+    onLiveChanged: {
+        if (live.length > 0 && watcher === "error") { watcher = "ok"; watcherError = ""; }
+    }
     readonly property var keyed: {
-        const seen = {};
+        const seen = Object.create(null);
         return live.map(it => {
             const n = seen[it.id] = (seen[it.id] ?? 0) + 1;
             return { key: `${it.id}#${n}`, item: it };

@@ -85,8 +85,8 @@ ShellRoot {
         skinNotices: activeSkinObj.notices
     }
 
-    function closeOverlays(except) {
-        if (except !== "popover") for (const i of barVariants.instances) i.bar.closePopover();
+    function closeOverlays(except, exceptBar) {
+        if (except !== "popover") for (const i of barVariants.instances) if (!exceptBar || i.bar !== exceptBar) i.bar.closePopover();
         if (except !== "launcher" && contractsScope.launcher.state === "open") contractsScope.launcher.invoke("close", {});
         if (except !== "cheatsheet") cheatsheetWindowHost.open = false;
     }
@@ -206,6 +206,7 @@ ShellRoot {
                 skinHost: activeSkinObj
                 transitions: transitionHooks
                 contracts: [workspaceC].concat(contractsScope.sharedForBar)
+                onPopoverOpening: shellRoot.closeOverlays("barSwitch", barWin)
             }
         }
     }

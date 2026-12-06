@@ -16,8 +16,8 @@ PopoverBehavior {
     id: pop
     required property var skin
 
-    readonly property var t: skin.tokens
-    readonly property var entry: contract ? skin.icons[contract.name] : null
+    readonly property var t: (skin && skin.tokens) || S.EMPTY_TOKENS
+    readonly property var entry: contract && skin && skin.icons ? skin.icons[contract.name] : null
     readonly property var snap: contract ? { state: contract.state, level: contract.level, label: contract.label, detail: contract.detail } : null
     readonly property var p: snap ? S.present(entry, snap) : null
     readonly property bool hasIcon: p !== null && p.icon !== "" && Quickshell.hasThemeIcon(p.icon)
@@ -68,6 +68,7 @@ PopoverBehavior {
             Column {
                 Text {
                     text: head.c ? `${head.c.name.charAt(0).toUpperCase()}${head.c.name.slice(1)}  ${head.c.label}` : ""
+                    textFormat: Text.PlainText
                     color: pop.t.colors.fg
                     font.pixelSize: pop.t.type.popoverTitle
                     font.bold: true
@@ -76,6 +77,7 @@ PopoverBehavior {
                 }
                 Text {
                     text: head.c ? head.c.state + (head.c.detail.error ? ` · ${head.c.detail.error}` : "") : ""
+                    textFormat: Text.PlainText
                     color: pop.p && head.c && head.c.level !== "normal" ? (pop.t.colors[pop.p.color] ?? pop.t.colors.dim) : pop.t.colors.dim
                     font.pixelSize: pop.t.type.popoverDim
                     width: head.textWidth
@@ -114,6 +116,7 @@ PopoverBehavior {
                     spacing: pop.t.spacing.popoverGap
                     Text {
                         text: parent.modelData.title
+                        textFormat: Text.PlainText
                         color: pop.t.colors.dim
                         font.pixelSize: pop.t.type.popoverBody
                         width: bodyCol.w * 0.38
@@ -121,6 +124,7 @@ PopoverBehavior {
                     }
                     Text {
                         text: parent.modelData.value
+                        textFormat: Text.PlainText
                         color: pop.t.colors.fg
                         font.pixelSize: pop.t.type.popoverBody
                         width: bodyCol.w * 0.62 - pop.t.spacing.popoverGap
@@ -141,6 +145,7 @@ PopoverBehavior {
             Text {
                 width: parent.width
                 text: headCol.head ? headCol.head.title : ""
+                textFormat: Text.PlainText
                 color: headCol.head && headCol.head.level === "critical" ? pop.t.colors.critical : pop.t.colors.fg
                 font.pixelSize: pop.t.type.popoverBody
                 font.bold: true
@@ -149,6 +154,7 @@ PopoverBehavior {
             Text {
                 width: parent.width
                 text: headCol.head ? headCol.head.body : ""
+                textFormat: Text.PlainText
                 visible: text !== ""
                 color: pop.t.colors.dim
                 font.pixelSize: pop.t.type.popoverDim
@@ -177,6 +183,7 @@ PopoverBehavior {
                 width: Math.min(implicitWidth, face.avail - 2 * pop.t.spacing.buttonPadX)
                 elide: Text.ElideRight
                 text: face.ctx ? face.ctx.label : ""
+                textFormat: Text.PlainText
                 color: face.current ? pop.t.colors.popover : face.ctx && face.ctx.enabled ? pop.t.colors.buttonFg : pop.t.colors.buttonDisabledFg
                 font.pixelSize: pop.t.type.button
                 font.bold: face.current

@@ -48,6 +48,13 @@ Scope {
         if (f) f(r);
     }
 
+    function abort() {
+        if (!busy) return;
+        deadline.stop();
+        proc.running = false;
+        kill.restart();
+    }
+
     Process {
         id: proc
         stdout: StdioCollector { id: out }

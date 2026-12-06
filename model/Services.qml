@@ -86,6 +86,7 @@ Scope {
         terminal: root.cfg.apps.terminal
         externalArgv: root.cfg.apps.launcher
         skipEnv: sessionEnvModel.skipEnv
+        currentDesktop: sessionEnvModel.currentDesktop
     }
     Compositor {
         id: compositorModel

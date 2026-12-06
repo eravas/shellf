@@ -50,7 +50,8 @@ TextInput {
         else if (e.key === Qt.Key_Tab) { f.tabbed(true); e.accepted = true; }
         else if (e.key === Qt.Key_Backtab) { f.tabbed(false); e.accepted = true; }
         else if (e.key === Qt.Key_CapsLock) f.capsKey();
-        else if (e.text.length === 1 && e.text.toLowerCase() !== e.text.toUpperCase())
+        else if (!(e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+            && e.text.length === 1 && e.text.toLowerCase() !== e.text.toUpperCase())
             f.capsSeen((e.text !== e.text.toLowerCase()) !== !!(e.modifiers & Qt.ShiftModifier));
     }
 

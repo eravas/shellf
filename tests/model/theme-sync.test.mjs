@@ -368,9 +368,9 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
       const lockLog = join(dir, "swaylock.log");
       mkdirSync(lockBin, { recursive: true });
       writeFileSync(join(lockBin, "swaylock"), `#!/bin/sh\necho "$*" >> "${lockLog}"\n`);
-      writeFileSync(join(lockBin, "pidof"), "#!/bin/sh\nexit 1\n");
+      writeFileSync(join(lockBin, "pgrep"), "#!/bin/sh\nexit 1\n");
       chmodSync(join(lockBin, "swaylock"), 0o755);
-      chmodSync(join(lockBin, "pidof"), 0o755);
+      chmodSync(join(lockBin, "pgrep"), 0o755);
 
       r = spawnSync("sh", [LOCK_SH], {
         env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
@@ -395,8 +395,8 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
       assert.equal(r.status, 0, r.stderr);
       assert.equal(readFileSync(lockLog, "utf8").trim(), "--daemonize");
 
-      // When pidof swaylock reports running, lock.sh exits 0 without invoking swaylock.
-      writeFileSync(join(lockBin, "pidof"), "#!/bin/sh\nexit 0\n");
+      // When pgrep reports swaylock running, lock.sh exits 0 without invoking swaylock.
+      writeFileSync(join(lockBin, "pgrep"), "#!/bin/sh\nexit 0\n");
       writeFileSync(lockLog, "");
       r = spawnSync("sh", [LOCK_SH], {
         env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },

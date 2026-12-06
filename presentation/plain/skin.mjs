@@ -82,6 +82,18 @@ export const TOKEN_KEYS = {
   popover: ["width", "buttonHeight", "meterHeight", "dialogWidth", "cardWidth", "cardIcon", "launcherWidth", "launcherRows", "rowHeight", "rowIcon"],
 };
 
+export const EMPTY_TOKENS = {
+  colors: { bar: "#000000", fg: "#ffffff", dim: "#888888", notice: "#ffaa00", warning: "#ffaa00", critical: "#ff4444",
+    popover: "#111111", popoverBorder: "#333333", button: "#222222", buttonFg: "#ffffff", buttonDisabledFg: "#666666",
+    focus: "#ffffff", meterTrack: "#333333", meterFill: "#ffffff", attention: "#ffaa00", field: "#111111" },
+  spacing: { barPadding: 4, itemGap: 8, labelGap: 2, popoverPadding: 8, popoverGap: 6, buttonGap: 4, buttonPadX: 8 },
+  radii: { popover: 4, button: 3, meter: 2, attention: 3 },
+  type: { label: 11, time: 14, date: 10, workspace: 14, popoverTitle: 14, popoverBody: 12, popoverDim: 10, button: 12 },
+  icon: { bar: 18, popover: 20, tray: 18 },
+  popover: { width: 260, buttonHeight: 28, meterHeight: 6, dialogWidth: 340, cardWidth: 320, cardIcon: 36,
+    launcherWidth: 360, launcherRows: 8, rowHeight: 32, rowIcon: 20 },
+};
+
 export function checkTokens(t) {
   const problems = [];
   for (const [group, keys] of Object.entries(TOKEN_KEYS)) {
