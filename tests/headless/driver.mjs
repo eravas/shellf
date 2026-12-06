@@ -5,7 +5,7 @@
 //   and run.sh's outer `timeout` (exit 124) = something hung.
 // Env: REPO (repo root), OUT (artifact dir), QUICK=1 skips the minute-boundary clock check.
 import { spawn, execFileSync, spawnSync } from "node:child_process";
-import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync, cpSync } from "node:fs";
+import { writeFileSync, readFileSync, readlinkSync, renameSync, mkdirSync, existsSync, readdirSync, symlinkSync, rmSync, cpSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../presentation/common/popover.mjs";
@@ -1232,7 +1232,7 @@ async function polkit() {
   const reg = ev().find((e) => e.ev === "register");
   check("polkit: the agent registers (state idle)", r.ms !== null && reg?.path === "/org/quickshell/PolkitAgent" && reg?.subject === "unix-session",
     `${r.d?.polkit.state} ${JSON.stringify(reg)}`);
-  if (r.ms === null) { await p.quit(); mock.kill(); process.kill(busPid); return; }
+  if (r.ms === null) { await p.quit(); mock.kill(); try { process.kill(busPid); } catch { /* gone */ } PRIVATE_SYSTEM_BUS = null; return; }
   const begin = (cookie, msg) => tell(`begin ${cookie} 65534 org.shellf.test.${cookie} ${msg}`);
   const asking = (d) => ["prompt", "retry"].includes(d.polkit.state);
 
@@ -1499,25 +1499,31 @@ async function taskbar() {
     const curItems = s.dump().taskbar.detail.items ?? [];
     const alpha = curItems.find((i) => i.title === "WinAlpha");
     const beta = curItems.find((i) => i.title === "WinBeta");
-    const ansClose = beta ? inv(s, "taskbar", "close", { key: beta.key }) : "missing";
+    const bIdx = beta ? curItems.indexOf(beta) : -1;
+    if (beta && r1 && bIdx >= 0) {
+      await vp.click(Math.round(r1.x + (bIdx % 2 === 0 ? 28 : 68)), Math.round(r1.y + 39), "middle");
+    }
     r = beta && alpha ? await s.until((d) => !d.taskbar.detail.items.some((i) => i.title === "WinBeta"), 4000) : { ms: null };
     const afterClose = r.d?.taskbar.detail.items ?? [];
-    check("taskbar: close dismisses WinBeta while preserving WinAlpha key",
-      ansClose === "ok" && r.ms !== null && !afterClose.some((i) => i.key === beta.key) && afterClose.some((i) => i.key === alpha.key && i.title === "WinAlpha"),
+    check("taskbar: middle-click dismisses WinBeta while preserving WinAlpha key",
+      r.ms !== null && !afterClose.some((i) => i.key === beta.key) && afterClose.some((i) => i.key === alpha.key && i.title === "WinAlpha"),
       JSON.stringify(afterClose));
 
     try { winA?.kill(); } catch { /* gone */ }
     try { winB?.kill(); } catch { /* gone */ }
     r = await s.until((d) => d.taskbar.state === "empty", 4000);
-    check("taskbar: returns to empty when all windows exit", r.ms !== null, r.d?.taskbar.state);
+    const rEnd = regionsOf(r.d ?? {}).find((x) => x.name === "taskbar");
+    check("taskbar: returns to empty and hides plate when all windows exit",
+      r.ms !== null && rEnd?.hidden === true, JSON.stringify({ state: r.d?.taskbar.state, reg: rEnd }));
 
+    await s.quit();
     const bad = s.badLogLines([/shellf: taskbar \w+: .*no taskbar item/]);
     check("taskbar: no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
   } finally {
     vp?.kill();
     try { winA?.kill(); } catch { /* gone */ }
     try { winB?.kill(); } catch { /* gone */ }
-    await s.quit();
+    if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
   }
 }
 
@@ -3740,6 +3746,8 @@ async function seeThrough() {
       check(`expansion see-through (${skin}, ${edge}): the screen outside the bar and panel shows what is under it while opening, open and closing`,
         magenta(rest) && bad.length === 0, JSON.stringify({ rest, seen: seen.map(([k, px]) => `${k}:${px.join(",")}`) }));
       await s.quit();
+      const seeLogs = s.badLogLines();
+      check(`expansion see-through (${skin}, ${edge}): no unexpected warnings`, seeLogs.length === 0, seeLogs.slice(0, 4).join(" | "));
     }
   } finally { win.kill(); }
 }
@@ -3867,6 +3875,7 @@ async function greeter() {
     const childEnv = Object.assign({}, process.env, {
       SHELLF_DRY_RUN: "1",
       PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
+      PATH: `${STUBS}:${process.env.PATH}`,
     }, extraEnv);
     for (const [k, v] of Object.entries(extraEnv)) if (v === undefined) delete childEnv[k];
     const proc = spawn(QS, ["-n", "--no-color", "-p", join(REPO, "greeter.qml")], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
@@ -3912,22 +3921,27 @@ async function greeter() {
       JSON.stringify(r.d));
 
     await sleep(300);
-    const img = shot("greeter-preview", "HEADLESS-1");
+    const imgLight = shot("greeter-preview-light", "HEADLESS-1");
     let nonBlack = 0;
-    for (let y = Math.floor(img.h * 0.25); y < Math.floor(img.h * 0.75); y += 8) {
-      for (let x = Math.floor(img.w * 0.35); x < Math.floor(img.w * 0.65); x += 8) {
-        const [pr, pg, pb] = img.px(x, y);
+    for (let y = Math.floor(imgLight.h * 0.25); y < Math.floor(imgLight.h * 0.75); y += 8) {
+      for (let x = Math.floor(imgLight.w * 0.35); x < Math.floor(imgLight.w * 0.65); x += 8) {
+        const [pr, pg, pb] = imgLight.px(x, y);
         if (pr + pg + pb > 40) nonBlack++;
       }
     }
+    const bgLight = imgLight.px(80, 80).reduce((a, b) => a + b, 0);
     check("greeter preview: renders visible non-blank window on screen", nonBlack > 20, `pixels=${nonBlack}`);
 
     const schemeAns = g1.call("setScheme", "dark");
     r = await g1.until((d) => d.scheme === "dark", 2000);
-    check("greeter preview: dark scheme toggle updates state", schemeAns === "ok" && r.ms !== null, JSON.stringify(r.d));
+    await sleep(250);
+    const bgDark = shot("greeter-preview-dark", "HEADLESS-1").px(80, 80).reduce((a, b) => a + b, 0);
+    check("greeter preview: dark scheme toggle updates state and rendered ground",
+      schemeAns === "ok" && r.ms !== null && bgLight > 500 && bgDark < 100,
+      JSON.stringify({ d: r.d, bgLight, bgDark }));
 
-    const bad = g1.badLogs();
     const ex = await g1.finish(true);
+    const bad = g1.badLogs();
     check("greeter preview: quits cleanly on IPC with no unexpected warnings", ex && ex.code === 0 && bad.length === 0,
       `exit=${JSON.stringify(ex)} warn=${JSON.stringify(bad.slice(0, 3))}`);
   } finally {
@@ -3938,11 +3952,20 @@ async function greeter() {
   const g2 = spawnGreeter("greeter-fallback", { GREETD_SOCK: undefined, SHELLF_GREETER_SKIN: "fallback" });
   try {
     const r = await g2.until((d) => d.fallback === true && d.sessions.length > 0, 8000);
-    check("greeter fallback: activates built-in fallback login view when skin disabled",
-      r.ms !== null && r.d.skinLoaded === false && r.d.available === false,
-      JSON.stringify(r.d));
-    const bad = g2.badLogs();
+    await sleep(250);
+    const fbImg = shot("greeter-fallback", "HEADLESS-1");
+    let fbNonBlack = 0;
+    for (let y = Math.floor(fbImg.h * 0.3); y < Math.floor(fbImg.h * 0.7); y += 8) {
+      for (let x = Math.floor(fbImg.w * 0.35); x < Math.floor(fbImg.w * 0.65); x += 8) {
+        const [pr, pg, pb] = fbImg.px(x, y);
+        if (pr + pg + pb > 40) fbNonBlack++;
+      }
+    }
+    check("greeter fallback: activates visible built-in fallback login view when skin disabled",
+      r.ms !== null && r.d.skinLoaded === false && r.d.available === false && fbNonBlack > 20,
+      JSON.stringify({ d: r.d, fbNonBlack }));
     const ex = await g2.finish(true);
+    const bad = g2.badLogs();
     check("greeter fallback: quits cleanly on IPC with no unexpected warnings", ex && ex.code === 0 && bad.length === 0,
       `exit=${JSON.stringify(ex)} warn=${JSON.stringify(bad.slice(0, 3))}`);
   } finally {
@@ -4004,20 +4027,24 @@ async function greeter() {
   await new Promise((resolve) => srv.listen(sockPath, resolve));
 
   try {
-    // 3a. Guard check without SHELLF_GREETER_TEST: test hooks must refuse when Greetd.available is true.
+    // 3a. Guard check without SHELLF_GREETER_TEST: test/scheme/quit hooks must refuse when Greetd.available is true.
     const gProd = spawnGreeter("greeter-prod-guard", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: undefined });
     try {
       const r = await gProd.until((d) => d.available === true && d.skinLoaded === true, 8000);
       const qAns = r.ms !== null ? gProd.call("quit") : "no-ipc";
       const sAns = r.ms !== null ? gProd.call("submitTest", "harsh", "good") : "no-ipc";
-      check("greeter guard: refuses submitTest and IPC quit when GREETD_SOCK is live without test flag",
-        r.ms !== null && qAns === "refused" && sAns === "refused",
-        `ready=${r.ms !== null} quit=${qAns} submit=${sAns}`);
-    } finally {
+      const thAns = r.ms !== null ? gProd.call("setScheme", "dark") : "no-ipc";
       await gProd.finish(false);
+      const bad = gProd.badLogs();
+      check("greeter guard: refuses submitTest, setScheme, and IPC quit when GREETD_SOCK is live without test flag",
+        r.ms !== null && qAns === "refused" && sAns === "refused" && thAns === "refused" && bad.length === 0,
+        `ready=${r.ms !== null} quit=${qAns} submit=${sAns} scheme=${thAns} warn=${JSON.stringify(bad.slice(0, 3))}`);
+    } finally {
+      try { gProd.proc.kill("SIGKILL"); } catch { /* gone */ }
     }
 
-    // 3b. End-to-end wrong password -> good password -> transition completes BEFORE Greetd.launch().
+    // 3b. End-to-end wrong password -> good password -> brut close transition (170 ms) completes BEFORE Greetd.launch().
+    events.length = 0;
     const gLive = spawnGreeter("greeter-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: "1" });
     try {
       let r = await gLive.until((d) => d.available === true && d.skinLoaded === true && d.sessions.length > 0, 8000);
@@ -4036,14 +4063,33 @@ async function greeter() {
       // then logs this single message when the spec-compliant daemon replies {"type":"success"}.
       const bad = gLive.badLogs([/quickshell\.service\.greetd: Received unexpected greetd response "\{\\"type\\":\\"success\\"\}"/]);
       writeFileSync(join(OUT, "greeter-live.qs.log"), gLive.logText ?? "");
-      check("greeter live: waits for pre-login transition before Greetd.launch() and passes Wayland env",
-        ex !== null && ex.code === 0 && tReady > 0 && tLaunch > 0 && delayMs >= 120
+      const hasUserCreate = events.some((e) => e.type === "create_session" && e.username === "harsh");
+      const leakedSecret = /"response":"(wrong|good)"/.test(gLive.logText) || gLive.logText.includes("good");
+      check("greeter live: waits for brut transition before Greetd.launch(), passes user+env, and hides secrets",
+        ex !== null && ex.code === 0 && hasUserCreate && !leakedSecret
+        && tReady > 0 && tLaunch > 0 && delayMs >= 120 && delayMs <= 450
         && Array.isArray(launchedReq?.cmd) && launchedReq.cmd.length > 0
         && env.includes("XDG_SESSION_TYPE=wayland") && env.some((e) => e.startsWith("XDG_SESSION_DESKTOP="))
         && bad.length === 0,
-        `ex=${JSON.stringify(ex)} delayMs=${delayMs} req=${JSON.stringify(launchedReq)} warn=${JSON.stringify(bad.slice(0, 3))}`);
+        `ex=${JSON.stringify(ex)} delayMs=${delayMs} hasUser=${hasUserCreate} leaked=${leakedSecret} req=${JSON.stringify(launchedReq)} warn=${JSON.stringify(bad.slice(0, 3))}`);
     } finally {
       try { gLive.proc.kill("SIGKILL"); } catch { /* gone */ }
+    }
+
+    // 3c. Fallback end-to-end login with mock GREETD_SOCK.
+    events.length = 0; tReady = 0; tLaunch = 0; launchedReq = null;
+    const gFbLive = spawnGreeter("greeter-fb-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_SKIN: "fallback", SHELLF_GREETER_TEST: "1" });
+    try {
+      const r = await gFbLive.until((d) => d.available === true && d.fallback === true && d.sessions.length > 0, 8000);
+      if (r.ms !== null) gFbLive.call("submitTest", "harsh", "good");
+      const ex = await Promise.race([gFbLive.exited, sleep(6000).then(() => null)]);
+      const bad = gFbLive.badLogs();
+      writeFileSync(join(OUT, "greeter-fb-live.qs.log"), gFbLive.logText ?? "");
+      check("greeter fallback live: authenticates and launches session cleanly via mock GREETD_SOCK",
+        r.ms !== null && ex !== null && ex.code === 0 && Array.isArray(launchedReq?.cmd) && launchedReq.cmd.length > 0 && bad.length === 0,
+        JSON.stringify({ ready: r.ms !== null, ex, req: launchedReq, warn: bad.slice(0, 3) }));
+    } finally {
+      try { gFbLive.proc.kill("SIGKILL"); } catch { /* gone */ }
     }
   } finally {
     await new Promise((resolve) => srv.close(resolve));
@@ -4051,7 +4097,103 @@ async function greeter() {
   }
 }
 
-const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, greeter, tray, taskbar, main, controls, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
+// End-to-end ThemeModel persistence + external theme sync in an isolated sandbox (non-dry-run).
+async function themePersist() {
+  const dir = join(OUT, "theme-persist");
+  const cfgDir = join(dir, "xdg-cfg");
+  const stateDir = join(dir, "state");
+  const fakeBin = join(dir, "bin");
+  const cfgPath = join(dir, "config.json");
+  mkdirSync(cfgDir, { recursive: true });
+  mkdirSync(stateDir, { recursive: true });
+  mkdirSync(fakeBin, { recursive: true });
+  for (const tool of ["qt6ct", "swaylock", "rofi", "waybar"]) {
+    cpSync(join(REPO, "session/config", tool, ".config", tool), join(cfgDir, tool), { recursive: true });
+  }
+  writeFileSync(join(fakeBin, "gsettings"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  writeFileSync(join(fakeBin, "systemctl"), `#!/bin/sh\necho "$*" >> "${join(dir, "sys.log")}"\nexit 0\n`, { mode: 0o755 });
+  writeFileSync(cfgPath, JSON.stringify({ appearance: { skin: "brut", scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } }));
+
+  const spawnPersist = (tag) => {
+    const childEnv = Object.assign({}, process.env, {
+      SHELLF_CONFIG: cfgPath,
+      SHELLF_STATE_DIR: stateDir,
+      XDG_CONFIG_HOME: cfgDir,
+      SHELLF_DRY_RUN: "0",
+      SHELLF_POLKIT: "off",
+      SHELLF_NOTIFICATIONS: "off",
+      SHELLF_WALLPAPER_DIR: join(OUT, "no-wallpapers"),
+      SHELLF_STORAGE_BUS: STORAGE.bus ?? "unix:path=/nonexistent/shellf-test-no-udisks",
+      SHELLF_RUNTIME_DIR: join(stateDir, "run"),
+      PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
+      PATH: `${fakeBin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
+    });
+    delete childEnv.HYPRLAND_INSTANCE_SIGNATURE;
+    const proc = spawn(QS, ["-n", "--no-color", "-p", REPO], { env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    let logText = "";
+    const add = (d) => { logText += d.toString(); };
+    proc.stdout.on("data", add);
+    proc.stderr.on("data", add);
+    const exited = new Promise((r) => proc.on("exit", (code, signal) => r({ code, signal })));
+    const dump = () => JSON.parse(sh("qs", ["ipc", "--pid", String(proc.pid), "call", "shellf", "dump"]));
+    const call = (...a) => sh("qs", ["ipc", "--pid", String(proc.pid), "call", "shellf", ...a]).trim();
+    const until = async (pred, ms) => {
+      const t0 = Date.now();
+      let last = null;
+      while (Date.now() - t0 < ms) {
+        try { last = dump(); if (pred(last)) return { d: last, ms: Date.now() - t0 }; } catch { /* starting */ }
+        await sleep(100);
+      }
+      return { d: last, ms: null };
+    };
+    const badLogs = () => logText.split("\n")
+      .filter((l) => /\b(WARN|ERROR|CRIT)\b/.test(l))
+      .filter((l) => ![/built against Qt/, /register with host portal/, /Failed to connect pipewire context/].some((re) => re.test(l)));
+    const quit = async () => {
+      try { call("quit"); } catch { /* gone */ }
+      const r = await Promise.race([exited, sleep(5000).then(() => null)]);
+      writeFileSync(join(OUT, `${tag}.qs.log`), logText);
+      if (r === null) { proc.kill("SIGKILL"); return null; }
+      return r;
+    };
+    return { proc, call, until, badLogs, quit };
+  };
+
+  // Instance 1: boot light -> toggle dark -> verifies theme.json persisted and external symlinks updated.
+  const t1 = spawnPersist("theme-persist-1");
+  try {
+    let r = await t1.until((d) => d.skin?.active === "brut" && d.theme?.detail?.scheme === "light", 8000);
+    const ans = r.ms !== null ? t1.call("theme", "toggle") : "not-ready";
+    r = await t1.until((d) => d.theme?.detail?.scheme === "dark" && existsSync(join(stateDir, "theme.json"))
+      && readlinkSync(join(cfgDir, "swaylock/config")) === "config-dark", 6000);
+    const ex = await t1.quit();
+    const bad = t1.badLogs();
+    const stateObj = existsSync(join(stateDir, "theme.json")) ? JSON.parse(readFileSync(join(stateDir, "theme.json"), "utf8")) : null;
+    check("themePersist: toggle persists theme.json and syncs swaylock/rofi/waybar symlinks",
+      ans === "dark" && r.ms !== null && stateObj?.scheme === "dark"
+      && readlinkSync(join(cfgDir, "rofi/colors.rasi")) === "colors-dark.rasi"
+      && readlinkSync(join(cfgDir, "waybar/colors.css")) === "colors-dark.css"
+      && ex?.code === 0 && bad.length === 0,
+      JSON.stringify({ ans, ready: r.ms !== null, stateObj, ex, warn: bad.slice(0, 3) }));
+  } finally {
+    try { t1.proc.kill("SIGKILL"); } catch { /* gone */ }
+  }
+
+  // Instance 2: reboot with appearance.scheme still "light" -> persisted theme.json "dark" wins.
+  const t2 = spawnPersist("theme-persist-2");
+  try {
+    const r = await t2.until((d) => d.skin?.active === "brut" && d.theme?.detail?.scheme === "dark", 8000);
+    const ex = await t2.quit();
+    const bad = t2.badLogs();
+    check("themePersist: persisted theme.json dark overrides appearance.scheme light across restart",
+      r.ms !== null && ex?.code === 0 && bad.length === 0,
+      JSON.stringify({ ready: r.ms !== null, scheme: r.d?.theme?.detail?.scheme, ex, warn: bad.slice(0, 3) }));
+  } finally {
+    try { t2.proc.kill("SIGKILL"); } catch { /* gone */ }
+  }
+}
+
+const SECTIONS = { seeThrough, plain, stage3b, missingTools, notificationsProbe, brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, greeter, themePersist, tray, taskbar, main, controls, notificationsSaved, storage, lockScreen, popoverLooks, popoverCompare, notifications, polkit,
   windowsSkinned, windowsFallback, windowsCompare, maskClickThrough, swayncBridge, compositorNone, activeSlots, shadowFramesEdge,
   skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment, frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion };
 // Each section's wall time (Stage 10e): logged as it ends (so a run cut short by
@@ -4093,6 +4235,7 @@ Promise.resolve()
   .then(timed("frameEqualUpdate", frameEqualUpdate))
   .then(timed("levelSet", levelSet))
   .then(timed("inBarExpansion", inBarExpansion))
+  .then(timed("seeThrough", seeThrough))
   .then(timed("maskClickThrough", maskClickThrough))
   .then(timed("swayncBridge", swayncBridge))
   .then(timed("activeSlots", activeSlots))
@@ -4107,6 +4250,7 @@ Promise.resolve()
   .then(timed("brutDefault", brutDefault))
   .then(timed("brutTray", brutTray))
   .then(timed("greeter", greeter))
+  .then(timed("themePersist", themePersist))
   .then(timed("motionPolicy", () => process.env.QUICK === "1" ? null : motionPolicy()))
   .then(() => guards(UDEV_BEFORE))
   .catch((e) => { if (e === "only") return; log(`HARNESS ERROR ${e.stack}`); process.exitCode = 2; })

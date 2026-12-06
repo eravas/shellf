@@ -50,11 +50,17 @@ def read_events(until_callback):
     globals_ = {}
     while True:
         while len(buf) < 8:
-            buf += sock.recv(4096)
+            chunk = sock.recv(4096)
+            if not chunk:
+                sys.exit("vpointer: wayland socket closed")
+            buf += chunk
         obj, word = struct.unpack("<II", buf[:8])
         size, opcode = word >> 16, word & 0xFFFF
         while len(buf) < size:
-            buf += sock.recv(4096)
+            chunk = sock.recv(4096)
+            if not chunk:
+                sys.exit("vpointer: wayland socket closed")
+            buf += chunk
         body, buf = buf[8:size], buf[size:]
         if obj == until_callback and opcode == 0:
             return globals_
