@@ -33,6 +33,14 @@ test("check: a missing role, a bad colour, an unknown role, a missing group; gly
   assert.deepEqual(check(t), []);                       // a bad glyph only costs its slot (glyphFor)
   t = copy(); t.glyphs = "#####";
   assert.match(check(t).join("\n"), /glyphs must be a list/);
+  t = copy(); t.space = null;
+  assert.match(check(t).join("\n"), /space missing or not an object/);
+  t = copy(); t.motion = 42;
+  assert.match(check(t).join("\n"), /motion missing or not an object/);
+  t = copy(); delete t.type.displayFile;
+  assert.match(check(t).join("\n"), /type\.displayFile missing/);
+  t = copy(); t.panels.dock.bg = "missingRole";
+  assert.match(check(t).join("\n"), /panels\.dock\.bg: unknown role missingRole/);
   assert.deepEqual(check(null), ["tokens.json is not a JSON object"]);
 });
 

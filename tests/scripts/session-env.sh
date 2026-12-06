@@ -36,37 +36,46 @@ ENVD=session/config/environment/.config/environment.d/10-shellf.conf
 if grep -qx 'QT_QPA_PLATFORMTHEME=qt6ct' "$ENVD" &&
    grep -qx 'PATH=\$HOME/\.local/bin:\$PATH' "$ENVD" &&
    grep -qx 'env=QT_QPA_PLATFORMTHEME,qt6ct' "$MANGO" &&
-   grep -q 'QT_QPA_PLATFORMTHEME' "$HYPR"; then
+   grep -v '^\s*--' "$HYPR" | grep -qE 'hl\.env\("QT_QPA_PLATFORMTHEME",\s*"qt6ct"\)' &&
+   grep -v '^\s*--' "$HYPR" | grep -q '\.local/bin'; then
     ok "QT_QPA_PLATFORMTHEME=qt6ct and ~/.local/bin PATH exported across environment.d and compositors"
 else
     bad "missing QT_QPA_PLATFORMTHEME=qt6ct or ~/.local/bin PATH in environment.d / compositor configs"
 fi
 
-if grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/arch/shellf.service &&
-   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' dist/shellf.service &&
-   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/swayidle/.config/systemd/user/swayidle.service &&
-   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/cliphist/.config/systemd/user/cliphist.service &&
-   grep -qx 'ConditionEnvironment=WAYLAND_DISPLAY' session/config/waybar/.config/systemd/user/waybar.service; then
-    ok "ConditionEnvironment=WAYLAND_DISPLAY present in shellf, swayidle, cliphist, and waybar units"
+unit_has() {   # $1: file, $2: section ([Unit] etc.), $3: exact line
+    awk -v sec="$2" -v want="$3" '
+        /^[[:space:]]*\[/ { in_sec = ($0 == sec); next }
+        in_sec && $0 == want { found = 1; exit }
+        END { exit !found }
+    ' "$1"
+}
+
+if unit_has dist/arch/shellf.service '[Unit]' 'ConditionEnvironment=WAYLAND_DISPLAY' &&
+   unit_has dist/shellf.service '[Unit]' 'ConditionEnvironment=WAYLAND_DISPLAY' &&
+   unit_has session/config/swayidle/.config/systemd/user/swayidle.service '[Unit]' 'ConditionEnvironment=WAYLAND_DISPLAY' &&
+   unit_has session/config/cliphist/.config/systemd/user/cliphist.service '[Unit]' 'ConditionEnvironment=WAYLAND_DISPLAY' &&
+   unit_has session/config/waybar/.config/systemd/user/waybar.service '[Unit]' 'ConditionEnvironment=WAYLAND_DISPLAY'; then
+    ok "ConditionEnvironment=WAYLAND_DISPLAY present under [Unit] in shellf, swayidle, cliphist, and waybar units"
 else
-    bad "ConditionEnvironment=WAYLAND_DISPLAY missing in a shellf, swayidle, cliphist, or waybar unit"
+    bad "ConditionEnvironment=WAYLAND_DISPLAY missing under [Unit] in a shellf, swayidle, cliphist, or waybar unit"
 fi
 
-if grep -qx 'OnFailure=waybar\.service' dist/arch/shellf.service &&
-   grep -qx 'Conflicts=waybar\.service' dist/arch/shellf.service &&
-   grep -qx 'OnFailure=waybar\.service' dist/shellf.service &&
-   grep -qx 'Conflicts=waybar\.service' dist/shellf.service &&
-   grep -qx 'Conflicts=shellf\.service' session/config/waybar/.config/systemd/user/waybar.service &&
-   ! grep -qx '\[Install\]' session/config/waybar/.config/systemd/user/waybar.service &&
+if unit_has dist/arch/shellf.service '[Unit]' 'OnFailure=waybar.service' &&
+   unit_has dist/arch/shellf.service '[Unit]' 'Conflicts=waybar.service' &&
+   unit_has dist/shellf.service '[Unit]' 'OnFailure=waybar.service' &&
+   unit_has dist/shellf.service '[Unit]' 'Conflicts=waybar.service' &&
+   unit_has session/config/waybar/.config/systemd/user/waybar.service '[Unit]' 'Conflicts=shellf.service' &&
+   ! grep -qE '^\s*\[Install\]\s*$' session/config/waybar/.config/systemd/user/waybar.service &&
    ! grep -q 'waybar\.service' session/user-units.txt; then
-    ok "waybar failover wired via OnFailure=/Conflicts= and waybar.service is never enabled at login"
+    ok "waybar failover wired via [Unit] OnFailure=/Conflicts= and waybar.service is never enabled at login"
 else
     bad "waybar failover wiring or login-disabled check failed"
 fi
 
-if grep -qx 'Conflicts=hyprpolkitagent.service' session/config/lxqt-policykit/.config/systemd/user/lxqt-policykit.service &&
+if unit_has session/config/lxqt-policykit/.config/systemd/user/lxqt-policykit.service '[Unit]' 'Conflicts=hyprpolkitagent.service' &&
    ! grep -qx 'hyprpolkitagent.service' session/user-units.txt; then
-    ok "lxqt-policykit conflicts with hyprpolkitagent.service and hyprpolkitagent is not in user-units.txt"
+    ok "lxqt-policykit conflicts with hyprpolkitagent.service under [Unit] and hyprpolkitagent is not in user-units.txt"
 else
     bad "polkit unit conflict or user-units.txt check failed"
 fi
@@ -99,8 +108,11 @@ else
 fi
 
 if [ -f session/config/rofi/.config/rofi/config.rasi ] && [ -f session/config/rofi/.config/rofi/theme.rasi ] &&
-   { ! command -v rofi >/dev/null 2>&1 || { rofi -config session/config/rofi/.config/rofi/config.rasi -dump-config >/dev/null 2>&1 &&
-     [ -z "$(rofi -no-config -theme session/config/rofi/.config/rofi/theme.rasi -dump-theme 2>&1 >/dev/null | grep -E 'WARNING|Error|Failed')" ]; }; }; then
+   { ! command -v rofi >/dev/null 2>&1 || {
+       rofi -config session/config/rofi/.config/rofi/config.rasi -dump-config >/dev/null 2>&1 &&
+       rofi_out=$(rofi -no-config -theme session/config/rofi/.config/rofi/theme.rasi -dump-theme 2>&1) &&
+       ! printf '%s\n' "$rofi_out" | grep -qE 'WARNING|Error|Failed';
+   }; }; then
     ok "rofi config.rasi and theme.rasi present and parse cleanly"
 else
     bad "rofi config.rasi or theme.rasi missing or failed validation"

@@ -52,3 +52,39 @@ test("the manager lacks it too, or can't be read: launched anyway, the variable 
   assert.equal(r.got.XDG_SESSION_TYPE, "");
   assert.equal(r.got.WAYLAND_DISPLAY, "wayland-1");
 });
+
+test("escaped quote spoofing in busctl output cannot override env; SHELLF_SCOPED_ENV_SKIP respected", () => {
+  const own = { WAYLAND_DISPLAY: "wayland-1" };
+  const r = run(own, 'as 2 "FOO=x \\"DISPLAY=:99\\"" "XDG_SESSION_TYPE=wayland"');
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.got.DISPLAY, "");
+  assert.equal(r.got.XDG_SESSION_TYPE, "wayland");
+
+  const rSkip = run(Object.assign({}, own, { SHELLF_SCOPED_ENV_SKIP: "DISPLAY XDG_CURRENT_DESKTOP" }), 'as 2 "DISPLAY=:0" "XDG_SESSION_DESKTOP=Hyprland"');
+  assert.equal(rSkip.code, 0, rSkip.err);
+  assert.equal(rSkip.got.DISPLAY, "");
+  assert.equal(rSkip.got.XDG_SESSION_DESKTOP, "Hyprland");
+});
+
+test("negative paths: invalid workdir, missing program, missing systemd-run", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shellf-scoped-neg-"));
+  try {
+    const bin = join(dir, "bin"); mkdirSync(bin);
+    writeFileSync(join(bin, "systemd-run"), '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n', { mode: 0o755 });
+    const env = { PATH: `${bin}:/usr/bin:/bin`, XDG_RUNTIME_DIR: dir, HOME: dir, WAYLAND_DISPLAY: "wayland-1", DISPLAY: ":0", XDG_CURRENT_DESKTOP: "Hyprland", XDG_SESSION_TYPE: "wayland", XDG_SESSION_DESKTOP: "Hyprland" };
+
+    const badWd = spawnSync("sh", [SCRIPT, "app-neg", "/nonexistent-workdir-xyz", "true"], { env, encoding: "utf8" });
+    assert.equal(badWd.status, 1);
+    assert.match(badWd.stderr, /cannot enter the working directory/);
+
+    const missingProg = spawnSync("sh", [SCRIPT, "app-neg", "-", "definitely-not-a-binary-xyz"], { env, encoding: "utf8" });
+    assert.equal(missingProg.status, 127);
+    assert.match(missingProg.stderr, /not found/);
+
+    const noSysd = spawnSync("sh", [SCRIPT, "app-neg", "-", "true"], { env: Object.assign({}, env, { PATH: "/usr/bin:/bin" }), encoding: "utf8" });
+    // Only asserts missing systemd-run when systemd-run isn't in /usr/bin; otherwise verify normal path doesn't hang.
+    if (noSysd.status === 127) assert.match(noSysd.stderr, /systemd-run: not installed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

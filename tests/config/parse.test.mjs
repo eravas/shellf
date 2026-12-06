@@ -35,6 +35,10 @@ test("an invalid value falls back alone; valid neighbours are kept", () => {
   assert.equal(r.config.bar.edge, "left");
   assert.equal(r.config.bar.thickness, 50);
   assert.deepEqual(r.errors.map((e) => e.key), ["bar.edge"]);
+
+  const cyc = parseConfig(JSON.stringify({ layout: { cycle: [true, false, null] } }));
+  assert.deepEqual(cyc.config.layout.cycle, DEFAULTS.layout.cycle);
+  assert.deepEqual(cyc.errors.map((e) => e.key), ["layout.cycle"]);
 });
 
 test("unknown keys are reported, not silently ignored", () => {

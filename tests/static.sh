@@ -13,7 +13,7 @@ trap 'exit 129' HUP
 say() { printf '%s\n' "$*"; }
 
 # Layer check: presentation, and every skin (shipped or test), reads Contract objects only.
-hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager)|"[^"]*model[/"])' presentation/ skins/ tests/skins/ || true)
+hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager|Bluetooth)|"[^"]*model[/"])' presentation/ skins/ tests/skins/ || true)
 if [ -n "$hits" ]; then say "FAIL layer: presentation or a skin imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer (presentation, skins/, tests/skins/)"; fi
 hits=$(grep -rnE 'skins/' model/ | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL layer: model/ references skins/:"; say "$hits"; fail=1; else say "ok   layer (model/ has no skins/ references)"; fi
@@ -29,7 +29,7 @@ if [ -n "$hits" ]; then say "FAIL layer: presentation/common has a colour, a typ
 mjs=$(find model config contract presentation skins -name '*.mjs')
 hits=$(grep -nE '\bQt\.|^\s*import\s+(Qt|Quickshell)' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL pure: .mjs uses Qt or a QML import:"; say "$hits"; fail=1; else say "ok   pure (no Qt.*)"; fi
-hits=$(grep -nE '\{\s*\.\.\.|,\s*\.\.\.[A-Za-z_][A-Za-z0-9_.]*\s*\}' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
+hits=$(grep -nE '(\{|\.\.\.|,)\s*\.\.\.[A-Za-z_(]|^\s*\.\.\.[A-Za-z_(]' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL pure: object spread in .mjs:"; say "$hits"; fail=1; else say "ok   pure (no object spread)"; fi
 
 # No rest animation: repeating running Timers and infinite animations need a "rest-ok:" comment.
@@ -38,7 +38,7 @@ if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:";
 
 # Lock screen (Stage 8): its presentation reads nothing from notifications, and never unlocks
 # by itself (only the model does, on PAM's Success; WlSessionLock follows the contract).
-lockfiles="presentation/LockScreen.qml presentation/debug/LockDebug.qml presentation/plain/LockPlain.qml"
+lockfiles="presentation/LockScreen.qml presentation/debug/LockDebug.qml presentation/plain/LockPlain.qml skins/brut/Lock.qml"
 # Skins (Stage 10b): a lock view may delay an unlock (host.releaseUnlock), never cause one, so
 # no skin file may touch the session lock, its `locked`, or the unlock action at all.
 # tests/skins/lock-escape is the containment fixture: it misuses the lock on purpose, to show
@@ -147,13 +147,21 @@ else
     say "info shellcheck not installed (install.sh and the shipped scripts not linted)"
 fi
 
-# qmllint: Quickshell types are partly unknown to it, so report the count, don't fail.
+# qmllint: fail on hard QML Error: lines; Quickshell-specific Warnings are still tracked/reported.
 QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then
     # -i: common/'s qmldir declares FrameMeter a singleton, brut's Tokens; qmllint doesn't read it for a file
     # given by a relative path unless told (Stage 10d).
-    n=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir -i skins/brut/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 | grep -cE '^(Warning|Error)')
-    say "info qmllint: $n warnings (tracked, not failing)"
+    qout=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir -i skins/brut/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 || true)
+    qerr=$(printf '%s\n' "$qout" | grep -cE '^Error:' || true)
+    n=$(printf '%s\n' "$qout" | grep -cE '^(Warning|Error)' || true)
+    if [ "$qerr" -gt 0 ]; then
+        say "FAIL qmllint: $qerr hard error(s):"
+        printf '%s\n' "$qout" | grep -A1 '^Error:' | head -20
+        fail=1
+    else
+        say "info qmllint: $n warnings (0 errors; tracked, not failing)"
+    fi
 else
     say "info qmllint not found"
 fi

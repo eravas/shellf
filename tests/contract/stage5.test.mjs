@@ -201,10 +201,18 @@ test("Stage 5 keys: notifications and polkit", () => {
   assert.deepEqual(r.errors.map((e) => e.key).sort(), ["notifications.popupsMax", "polkit.timeoutMs"]);
 });
 
-test("body markup: self-closing kept tags are ignored and tags stop after MAX_TEXT", () => {
+test("body markup: self-closing kept tags are ignored, tags stop after MAX_TEXT/MAX_TAGS, and unsafe entities stay literal", () => {
   assert.deepEqual(sanitize("hi <b/>there"), { rich: "hi there", text: "hi there" });
   const huge = "a".repeat(2000) + "<b>".repeat(500);
   const out = sanitize(huge);
   assert.equal(out.text.length, 2000);
   assert.equal(out.rich, "a".repeat(2000));
+
+  const tagBomb = sanitize("<b>".repeat(10000) + "ok");
+  assert.ok(tagBomb.text.length <= 2000 && tagBomb.rich.length < 10000, `unexpected rich length: ${tagBomb.rich.length}`);
+
+  assert.deepEqual(sanitize("&#xD800;&#1;&#7;safe"), {
+    rich: "&amp;#xD800;&amp;#1;&amp;#7;safe",
+    text: "&#xD800;&#1;&#7;safe",
+  });
 });

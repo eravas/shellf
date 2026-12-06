@@ -7,7 +7,7 @@ test("faillock.conf: defaults, overrides, comments, never", () => {
   assert.deepEqual(parseConf(""), { deny: 3, failInterval: 900, unlockTime: 600 });
   assert.deepEqual(parseConf("# deny = 9\ndeny = 5\n unlock_time=120 # two minutes\nfail_interval = 60\n"), { deny: 5, failInterval: 60, unlockTime: 120 });
   assert.equal(parseConf("unlock_time = never").unlockTime, 0);
-  assert.deepEqual(parseConf("deny = lots\n"), { deny: 3, failInterval: 900, unlockTime: 600 });
+  assert.deepEqual(parseConf("deny = lots\ndeny = 5foo\ndeny = never\nunlock_time = 10m\n"), { deny: 3, failInterval: 900, unlockTime: 600 });
 });
 
 const TALLY = `alice:
@@ -35,6 +35,8 @@ test("faillock state: failures inside fail_interval, attempts left, lockout end"
   assert.deepEqual(state(three, conf, T("13:22:00")), { failures: 3, attemptsLeft: 0, lockedUntil: T("13:31:00") });
   assert.equal(state(three, conf, T("13:31:30")).lockedUntil, 0);              // over
   assert.equal(state(three, { deny: 3, failInterval: 900, unlockTime: 0 }, T("13:22:00")).lockedUntil, Infinity);
+  assert.equal(state(three, { deny: 3, failInterval: 0, unlockTime: 600 }, T("23:59:00")).failures, 3);
+  assert.deepEqual(state([{ time: T("13:30:00") + 10000, valid: true }], conf, T("13:22:00")), { failures: 0, attemptsLeft: 3, lockedUntil: 0 });
   assert.equal(state([], conf, T("13:22:00")).attemptsLeft, 3);
 });
 

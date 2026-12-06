@@ -32,6 +32,7 @@ test("keybinds parses Mango 3-finger swipe, overview under Windows, spawn_shell,
   const ws = pm.find((s) => s.title === "Tags & Mouse");
   assert.ok(win.items.some(([, d]) => d === "Workspace overview"));
   assert.ok(ws.items.some(([k]) => k === "3-Finger Swipe"));
+  assert.ok(pm.some((s) => s.items.some(([k, d]) => k === "SUPER + X" && d === "mytool")));
 
   const hypr = [
     "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"kitty\")) -- launch 'term'",
@@ -44,6 +45,8 @@ test("keybinds parses Mango 3-finger swipe, overview under Windows, spawn_shell,
   assert.ok(ph);
   const hws = ph.find((s) => s.title === "Workspaces & Mouse");
   assert.ok(hws.items.some(([k]) => k === "3-Finger Swipe"));
+  assert.ok(ph.some((s) => s.items.some(([k]) => k === "SUPER + Q")));
+  assert.ok(!JSON.stringify(ph).includes("launch 'term'"));
 });
 
 test("workspace multi-tag view allows deactivating focused slot", () => {
@@ -77,7 +80,8 @@ test("network reports offline for unplugged wired-only machine and caps networks
 
 test("clocktick.onTick does not stall on large backward NTP clock jumps", () => {
   const r = onTick(1700000100000, 1700000000000, 50);
-  assert.ok("show" in r);
+  assert.equal(r.show, 1699999980000);
+  assert.equal(r.holdMs, undefined);
 });
 
 test("tray actions are hidden from generic buttons and validate checks arg types", () => {

@@ -89,6 +89,8 @@ process.stdout.write(serializeBundle(t).bundle);
 run --apply; rc=$?
 check "install after runtime token --regen: idempotent, no backups, keeps regenerated color" '[ $rc = 0 ] && grep -qx "nothing to do" "$T/out" && [ "$(wc -l < "$LOG")" = "$lines" ] && grep -q "^key-hl-color=00aa88$" "$H/.config/swaylock/config-dark" && grep -q "accent: #00AA88;" "$H/.config/rofi/colors-dark.rasi" && grep -q "@define-color accent #00AA88;" "$H/.config/waybar/colors-dark.css" && [ "$(find "$H" -name "*.pre-shellf-*" | wc -l)" = 2 ]'
 
+# Preserve a real runtime state file under $H/.local/state/shellf across --remove.
+mkdir -p "$H/.local/state/shellf" && echo '{"scheme":"dark"}' > "$H/.local/state/shellf/theme.json"
 : > "$T/calls"
 run --remove --apply; rc=$?
 check "remove: exit 0" '[ $rc = 0 ]'
@@ -101,7 +103,8 @@ check "remove: pacman -Rns shellf-session shellf" 'grep -qx "sudo pacman -Rns sh
 check "remove: says the AUR package is left" 'grep -q "AUR package left installed: mangowm-git" "$T/out"'
 check "remove: the log moved aside" '[ ! -f "$LOG" ] && ls "$LOG".removed-* >/dev/null'
 check "remove: the empty wallpapers folder removed" '[ ! -e "$H/.config/shellf/wallpapers" ]'
-check "remove: shellf's own state untouched" '[ ! -e "$H/.local/state/shellf" ]'
+check "remove: shellf's own state file preserved" '[ -f "$H/.local/state/shellf/theme.json" ]'
+rm -rf "$H/.local/state/shellf"
 
 : > "$T/calls"
 run --remove --apply; rc=$?
@@ -149,6 +152,28 @@ check "dev remove: shim and links gone, the original back, no pacman" '[ $rc = 0
 
 run; rc=$?
 check "dry run changes nothing (no state, no links)" '[ $rc = 0 ] && [ ! -f "$LOG" ] && [ -z "$(find "$H" -type l -lname "$cfg/*")" ]'
+
+# Failure paths: partial --remove failure exits non-zero and keeps install.log; failed stow restores managed theme files.
+run --apply >/dev/null
+printf '#!/bin/sh\n[ "$1" = --user ] && [ "$2" = disable ] && exit 1\nexec "%s/systemctl" "$@"\n' "$B" > "$B/systemctl-fail"
+chmod +x "$B/systemctl-fail"
+B_FAIL=$T/bin-fail; mkdir -p "$B_FAIL"
+cp -a "$B"/* "$B_FAIL/"
+mv -f "$B_FAIL/systemctl-fail" "$B_FAIL/systemctl"
+env HOME="$H" XDG_STATE_HOME="$H/.local/state" PATH="$B_FAIL:$PATH" SHELLF_INSTALL_ANSWER=y bash "$SRC/install.sh" --remove --apply > "$T/out-failrm" 2>&1; rc=$?
+check "remove partial failure: exits non-zero and retains install.log" '[ $rc != 0 ] && [ -f "$LOG" ]'
+
+# Failed stow preserves runtime-synced qt6ct.conf instead of losing it in EXIT temp cleanup.
+run --apply >/dev/null 2>&1 || true
+XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark
+printf '#!/bin/sh\nexit 1\n' > "$B_FAIL/stow"
+chmod +x "$B_FAIL/stow"
+cp -a "$B/systemctl" "$B_FAIL/systemctl"
+echo "extra" >> "$H/.config/qt6ct/qt6ct.conf"
+rm -f "$H/.config/hypr/hyprland.lua"
+echo "conflict" > "$H/.config/hypr/hyprland.lua"
+env HOME="$H" XDG_STATE_HOME="$H/.local/state" PATH="$B_FAIL:$PATH" SHELLF_INSTALL_ANSWER=y bash "$SRC/install.sh" --apply > "$T/out-failstow" 2>&1; rc=$?
+check "stow failure: exits non-zero without deleting preserved runtime qt6ct.conf" '[ $rc != 0 ] && [ -f "$H/.config/qt6ct/qt6ct.conf" ] && grep -q "extra" "$H/.config/qt6ct/qt6ct.conf"'
 
 printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"
 exit $fail

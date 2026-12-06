@@ -14,17 +14,18 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NAMES = ["black", "white", "red", "green", "blue", "yellow", "orange", "magenta", "cyan", "gray", "grey", "pink", "purple",
-  "brown", "navy", "teal", "lime", "olive", "maroon", "silver", "gold", "violet", "indigo", "crimson", "coral", "salmon"];
-const ALLOW = /\/\/\s*token-lint:\s*allow\s*\(([^)]+)\)/;
+  "brown", "navy", "teal", "lime", "olive", "maroon", "silver", "gold", "violet", "indigo", "crimson", "coral", "salmon",
+  "lightgray", "lightgrey", "darkgray", "darkgrey", "darkred", "darkblue", "darkgreen", "firebrick", "steelblue", "darkslategray", "tomato", "aqua", "fuchsia", "ivory"];
+const ALLOW = /\/\/\s*token-lint:\s*allow\s*\(([^)]*\S[^)]*)\)/;
 
-// Splits a line into code and string literals (", ', `), dropping a trailing // comment.
+// Splits a line into code, string literals (", ', `), and trailing // comment.
 // Template strings' ${…} parts count as code. Multi-line strings aren't used in QML here.
 export function split(line) {
   const code = [], strings = [];
-  let i = 0, cur = "";
+  let i = 0, cur = "", comment = "";
   while (i < line.length) {
     const ch = line[i];
-    if (ch === "/" && line[i + 1] === "/") break;
+    if (ch === "/" && line[i + 1] === "/") { comment = line.slice(i); break; }
     if (ch === '"' || ch === "'" || ch === "`") {
       code.push(cur); cur = "";
       let s = "", j = i + 1;
@@ -44,7 +45,7 @@ export function split(line) {
     cur += ch; i++;
   }
   code.push(cur);
-  return { code: code.join(" "), strings };
+  return { code: code.join(" "), strings, comment };
 }
 
 // One file's text → [{ line, rule, text }].
@@ -53,18 +54,20 @@ export function lint(text) {
   text.split("\n").forEach((line, n) => {
     const t = line.trim();
     if (t === "" || t.startsWith("//") || /^import\s/.test(t) || /^pragma\s/.test(t)) return;
-    if (ALLOW.test(line)) return;
-    const { code, strings } = split(line);
+    const { code, strings, comment } = split(line);
+    if (ALLOW.test(comment)) return;
     const hit = (rule) => out.push({ line: n + 1, rule, text: t });
+    const rawCode = comment ? line.slice(0, line.length - comment.length) : line;
+    let fontHit = false;
     for (const s of strings) {
-      if (/#[0-9a-fA-F]{3,8}\b/.test(s)) hit("colour literal");
+      if (/#[0-9a-fA-F]{3,12}\b/.test(s)) hit("colour literal");
       else if (NAMES.includes(s.toLowerCase())) hit("colour name");
-      if (/plex|germania|serif|sans|monospace|courier|helvetica|arial/i.test(s)) hit("font family string");
+      if (!fontHit && /plex|germania|serif|sans|monospace|courier|helvetica|arial/i.test(s)) { fontHit = true; hit("font family string"); }
     }
-    if (/\bQt\.(rgba|hsla|hsva|color|lighter|darker|tint)\s*\(/.test(code)) hit("colour function");
+    if (/\bQt\.(rgba|hsla|hsva|color|lighter|darker|tint|alpha)\s*\(/.test(code)) hit("colour function");
     if (/\bEasing\.[A-Za-z]/.test(code)) hit("curve literal");
-    if (/\bfont\.family\s*:\s*["'`]/.test(line.replace(/\/\/.*$/, ""))) hit("font family string");
-    for (const m of code.matchAll(/(?<![\w.$])(\d+\.\d+|\.\d+|\d+)(?![\w.])/g)) {
+    if (!fontHit && /\bfont\.family\s*[:=]\s*["'`]|\bfont\s*\{[^}]*\bfamily\s*:\s*["'`]/.test(rawCode)) hit("font family string");
+    for (const m of code.matchAll(/(?<![\w.$])(0[xX][0-9a-fA-F]+|(?:\d+\.\d+|\.\d+|\d+)(?:[eE][+-]?\d+)?)(?![\w.])/g)) {
       const v = Number(m[1]);
       if (v !== 0 && v !== 1) { hit(`number ${m[1]}`); break; }
     }

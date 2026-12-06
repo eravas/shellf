@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   mkdtempSync, mkdirSync, writeFileSync, readFileSync, readlinkSync,
-  lstatSync, statSync, cpSync, chmodSync, rmSync, existsSync,
+  lstatSync, statSync, cpSync, chmodSync, rmSync, existsSync, unlinkSync, symlinkSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -101,23 +101,28 @@ test("waybar: config.jsonc is valid JSONC with expected modules/handoffs and sty
     const checkPy = spawnSync("python3", [
       "-c",
       [
-        "import gi, pathlib, sys",
+        "import gi, os, pathlib, shutil, sys, tempfile",
         "try:",
         "    gi.require_version('Gtk', '3.0')",
         "    from gi.repository import Gtk",
         "except Exception:",
         "    sys.exit(0)",
-        "style = pathlib.Path(sys.argv[1]).read_text()",
-        "style_body = '\\n'.join(l for l in style.splitlines() if not l.startswith('@import'))",
-        "for s in ('light', 'dark'):",
-        "    colors = pathlib.Path(sys.argv[2], f'colors-{s}.css').read_text()",
-        "    p = Gtk.CssProvider()",
-        "    errs = []",
-        "    p.connect('parsing-error', lambda prov, sec, err: errs.append(f'{sec.get_start_location().lines+1}: {err.message}'))",
-        "    p.load_from_data((colors + '\\n' + style_body).encode())",
-        "    assert not errs, f'{s}: {errs}'",
+        "src = pathlib.Path(sys.argv[1])",
+        "with tempfile.TemporaryDirectory() as td:",
+        "    tdp = pathlib.Path(td)",
+        "    shutil.copy(src / 'style.css', tdp / 'style.css')",
+        "    shutil.copy(src / 'colors-light.css', tdp / 'colors-light.css')",
+        "    shutil.copy(src / 'colors-dark.css', tdp / 'colors-dark.css')",
+        "    for s in ('light', 'dark'):",
+        "        c = tdp / 'colors.css'",
+        "        if c.exists() or c.is_symlink(): c.unlink()",
+        "        os.symlink(f'colors-{s}.css', c)",
+        "        p = Gtk.CssProvider()",
+        "        errs = []",
+        "        p.connect('parsing-error', lambda prov, sec, err: errs.append(f'{sec.get_start_location().lines+1}: {err.message}'))",
+        "        p.load_from_path(str(tdp / 'style.css'))",
+        "        assert not errs, f'{s}: {errs}'",
       ].join("\n"),
-      join(ROOT, "session/config/waybar/.config/waybar/style.css"),
       join(ROOT, "session/config/waybar/.config/waybar"),
     ], { encoding: "utf8" });
     assert.equal(checkPy.status, 0, checkPy.stderr);
@@ -154,14 +159,19 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     symlinkAll(join(repoCopy, "rofi"), join(homeCfg, "rofi"));
     symlinkAll(join(repoCopy, "waybar"), join(homeCfg, "waybar"));
 
+    const fakeBin = join(dir, "fakebin");
+    const sysCalls = join(dir, "systemctl.calls");
+    mkdirSync(fakeBin, { recursive: true });
+    writeFileSync(join(fakeBin, "systemctl"), `#!/bin/sh\necho "$*" >> "${sysCalls}"\nexit 0\n`, { mode: 0o755 });
     const run = (arg, extraEnv = {}) => spawnSync("sh", [SYNC_SH, arg], {
       env: Object.assign({}, process.env, {
         XDG_CONFIG_HOME: homeCfg,
+        PATH: `${fakeBin}:${process.env.PATH}`,
       }, extraEnv),
       encoding: "utf8",
     });
 
-    // Dark switch
+    // Dark switch (verifies active waybar.service reload via stub systemctl, never live host).
     let r = run("dark");
     assert.equal(r.status, 0, r.stderr);
     assert.equal(lstatSync(join(homeCfg, "qt6ct/qt6ct.conf")).isSymbolicLink(), false);
@@ -170,6 +180,27 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     assert.equal(readlinkSync(join(homeCfg, "swaylock/config")), "config-dark");
     assert.equal(readlinkSync(join(homeCfg, "rofi/colors.rasi")), "colors-dark.rasi");
     assert.equal(readlinkSync(join(homeCfg, "waybar/colors.css")), "colors-dark.css");
+    assert.match(readFileSync(sysCalls, "utf8"), /--user reload waybar\.service/);
+
+    // External user symlinks must NOT be clobbered by sync-theme.sh.
+    const extTarget = join(dir, "user-custom-swaylock");
+    writeFileSync(extTarget, "color=123456\n");
+    unlinkSync(join(homeCfg, "swaylock/config"));
+    symlinkSync(extTarget, join(homeCfg, "swaylock/config"));
+    r = run("light");
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readlinkSync(join(homeCfg, "swaylock/config")), extTarget);
+    unlinkSync(join(homeCfg, "swaylock/config"));
+    symlinkSync("config-light", join(homeCfg, "swaylock/config"));
+
+    // Custom qt6ct.conf merely mentioning shellf-light.conf in a comment must stay untouched.
+    const commentQt = join(dir, "comment-qt");
+    mkdirSync(join(commentQt, "qt6ct/colors"), { recursive: true });
+    writeFileSync(join(commentQt, "qt6ct/colors/shellf-dark.conf"), "[ColorScheme]\n");
+    writeFileSync(join(commentQt, "qt6ct/qt6ct.conf"), "# formerly color_scheme_path=/x/shellf-light.conf\ncolor_scheme_path=/user/custom.conf\n");
+    r = spawnSync("sh", [SYNC_SH, "dark"], { env: Object.assign({}, process.env, { XDG_CONFIG_HOME: commentQt, PATH: `${fakeBin}:${process.env.PATH}` }), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(readFileSync(join(commentQt, "qt6ct/qt6ct.conf"), "utf8"), /color_scheme_path=\/user\/custom\.conf/);
 
     // Light switch
     r = run("light");
@@ -297,6 +328,23 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     r = runRegen("dark", modRes.bundle, emptyCfg);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(existsSync(join(emptyCfg, "swaylock")), false);
+
+    // Truncated bundle (missing <<<SHELLF_END>>>) fails non-zero cleanly without leaving temp/target corruption.
+    const trunc = modRes.bundle.slice(0, modRes.bundle.lastIndexOf("<<<SHELLF_END>>>"));
+    r = runRegen("light", trunc);
+    assert.notEqual(r.status, 0);
+
+    // Broken user symlink is never overwritten during --regen.
+    unlinkSync(join(homeCfg, "waybar/colors-light.css"));
+    symlinkSync("/nonexistent/user-colors", join(homeCfg, "waybar/colors-light.css"));
+    r = runRegen("light", modRes.bundle);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readlinkSync(join(homeCfg, "waybar/colors-light.css")), "/nonexistent/user-colors");
+
+    // Final <<<SHELLF_END>>> without trailing newline still completes cleanly.
+    const noNl = modRes.bundle.replace(/\n$/, "");
+    r = runRegen("dark", noNl);
+    assert.equal(r.status, 0, r.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -328,6 +376,24 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
     });
     assert.equal(r.status, 0, r.stderr);
 
+    // Leading-dash filename without ffmpeg still exits 0 safely, and directory arg is ignored.
+    const dashImg = join(dir, "-odd.png");
+    writeFileSync(dashImg, "not-an-image");
+    r = spawnSync("sh", [SYNC_LOCK_BG_SH, dashImg], { env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir }, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    r = spawnSync("sh", [SYNC_LOCK_BG_SH, dir], { env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir }, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+
+    // Always test lock.sh with stub swaylock/pgrep even if ffmpeg is absent.
+    const lockBin = join(dir, "lockbin");
+    const lockLog = join(dir, "swaylock.log");
+    const outPng = join(cache, "shellf/lock-wallpaper.png");
+    mkdirSync(lockBin, { recursive: true });
+    writeFileSync(join(lockBin, "swaylock"), `#!/bin/sh\necho "$*" >> "${lockLog}"\n`);
+    writeFileSync(join(lockBin, "pgrep"), "#!/bin/sh\nexit 1\n");
+    chmodSync(join(lockBin, "swaylock"), 0o755);
+    chmodSync(join(lockBin, "pgrep"), 0o755);
+
     if (hasBin("ffmpeg")) {
       const srcImg = join(dir, "wall.png");
       const gen = spawnSync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=#224466:s=320x200", "-frames:v", "1", srcImg], { encoding: "utf8" });
@@ -339,15 +405,14 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
         encoding: "utf8",
       });
       assert.equal(r.status, 0, r.stderr);
-      assert.equal(existsSync(join(cache, "shellf/lock-wallpaper.png")), false);
+      assert.equal(existsSync(outPng), false);
 
-      // With ffmpeg -> renders cached PNG and stamp.
+      // With ffmpeg -> renders cached PNG and stamp, including leading-dash path.
       r = spawnSync("sh", [SYNC_LOCK_BG_SH, srcImg], {
         env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir },
         encoding: "utf8",
       });
       assert.equal(r.status, 0, r.stderr);
-      const outPng = join(cache, "shellf/lock-wallpaper.png");
       assert.equal(existsSync(outPng), true);
       const firstMtime = statSync(outPng).mtimeMs;
 
@@ -359,48 +424,50 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
       assert.equal(r.status, 0, r.stderr);
       assert.equal(statSync(outPng).mtimeMs, firstMtime);
 
-      // Test lock.sh with cached wallpaper vs after --clear vs while swaylock is running.
-      const lockBin = join(dir, "lockbin");
-      const lockLog = join(dir, "swaylock.log");
-      mkdirSync(lockBin, { recursive: true });
-      writeFileSync(join(lockBin, "swaylock"), `#!/bin/sh\necho "$*" >> "${lockLog}"\n`);
-      writeFileSync(join(lockBin, "pgrep"), "#!/bin/sh\nexit 1\n");
-      chmodSync(join(lockBin, "swaylock"), 0o755);
-      chmodSync(join(lockBin, "pgrep"), 0o755);
-
-      r = spawnSync("sh", [LOCK_SH], {
-        env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
-        encoding: "utf8",
-      });
-      assert.equal(r.status, 0, r.stderr);
-      assert.equal(readFileSync(lockLog, "utf8").trim(), `--daemonize -i ${outPng} -s fill`);
-
-      // --clear deletes cache, and lock.sh falls back to --daemonize.
-      r = spawnSync("sh", [SYNC_LOCK_BG_SH, "--clear"], {
+      const dashReal = join(dir, "-real.png");
+      cpSync(srcImg, dashReal);
+      r = spawnSync("sh", [SYNC_LOCK_BG_SH, dashReal], {
         env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir },
         encoding: "utf8",
       });
       assert.equal(r.status, 0, r.stderr);
-      assert.equal(existsSync(outPng), false);
-
-      writeFileSync(lockLog, "");
-      r = spawnSync("sh", [LOCK_SH], {
-        env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
-        encoding: "utf8",
-      });
-      assert.equal(r.status, 0, r.stderr);
-      assert.equal(readFileSync(lockLog, "utf8").trim(), "--daemonize");
-
-      // When pgrep reports swaylock running, lock.sh exits 0 without invoking swaylock.
-      writeFileSync(join(lockBin, "pgrep"), "#!/bin/sh\nexit 0\n");
-      writeFileSync(lockLog, "");
-      r = spawnSync("sh", [LOCK_SH], {
-        env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
-        encoding: "utf8",
-      });
-      assert.equal(r.status, 0, r.stderr);
-      assert.equal(readFileSync(lockLog, "utf8"), "");
+    } else {
+      mkdirSync(join(cache, "shellf"), { recursive: true });
+      writeFileSync(outPng, "stub");
     }
+
+    r = spawnSync("sh", [LOCK_SH], {
+      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(lockLog, "utf8").trim(), `--daemonize -i ${outPng} -s fill`);
+
+    // --clear deletes cache, and lock.sh falls back to --daemonize.
+    r = spawnSync("sh", [SYNC_LOCK_BG_SH, "--clear"], {
+      env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(outPng), false);
+
+    writeFileSync(lockLog, "");
+    r = spawnSync("sh", [LOCK_SH], {
+      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(lockLog, "utf8").trim(), "--daemonize");
+
+    // When pgrep reports swaylock running, lock.sh exits 0 without invoking swaylock.
+    writeFileSync(join(lockBin, "pgrep"), "#!/bin/sh\nexit 0\n");
+    writeFileSync(lockLog, "");
+    r = spawnSync("sh", [LOCK_SH], {
+      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(lockLog, "utf8"), "");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

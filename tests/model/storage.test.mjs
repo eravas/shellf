@@ -85,14 +85,24 @@ test("kindOf: usb stick, external disk, sd, optical, other", () => {
   assert.equal(kindOf({ ConnectionBus: "ieee1394" }), "other");
 });
 
-test("reason: UDisks2 errors in plain words", () => {
+test("reason: UDisks2 errors in plain words", async () => {
+  const { parse } = await import("../../model/gvariant.mjs");
   assert.match(reason("Error: GDBus.Error:org.freedesktop.UDisks2.Error.DeviceBusy: Error unmounting /dev/sdb1: target is busy"), /^busy/);
   assert.match(reason("Error unlocking /dev/sdd1: Failed to activate device: Operation not permitted"), /wrong passphrase/);
+  assert.match(reason("Error unlocking /dev/sdd1: Failed to activate device: Operation not permitted", "unlock"), /wrong passphrase/);
   assert.match(reason("GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorizedDismissed: Not authorized"), /not authorized/);
   assert.equal(reason("Error: GDBus.Error:org.freedesktop.UDisks2.Error.Failed: Error mounting /dev/sdb1: bad superblock"), "Error mounting /dev/sdb1: bad superblock");
   assert.equal(reason(""), "");
   assert.equal(humanSize(15931539456), "16 GB");
   assert.equal(humanSize(1.5e9), "1.5 GB");
+
+  // GVariant edge cases: compact @as[] / (@a{sv} {}), bare @ rejection, __proto__ key safety.
+  assert.deepEqual(parse("@as[]"), []);
+  assert.deepEqual(parse("(@a{sv} {},)"), [{}]);
+  assert.throws(() => parse("@ {}"), /bad type annotation/);
+  const protoDict = parse("{'__proto__': {'x': 1}}");
+  assert.equal(Object.prototype.x, undefined);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(protoDict, "__proto__").value, { x: 1 });
 });
 
 // ---- contract

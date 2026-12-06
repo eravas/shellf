@@ -130,6 +130,22 @@ test("planAuthMessage: auto-responds once for hidden password, prompts for secon
   });
   assert.equal(echoedWithPending.action, "prompt");
   assert.equal(echoedWithPending.echoResponse, true);
+  assert.equal(echoedWithPending.message, null);
+
+  // An error prompt clears pendingPassword instead of auto-retrying the bad secret.
+  const errReq = planAuthMessage({ pendingPassword: "secret" }, {
+    message: "Retry password:", error: true, responseRequired: true, echoResponse: false,
+  });
+  assert.deepEqual(errReq, {
+    action: "prompt", response: null, clearPending: true,
+    prompt: "Retry password:", echoResponse: false, message: "Retry password:", messageIsError: true,
+  });
+
+  // Empty pendingPassword does not auto-submit "".
+  const emptyPending = planAuthMessage({ pendingPassword: "" }, {
+    message: "Password:", error: false, responseRequired: true, echoResponse: false,
+  });
+  assert.equal(emptyPending.action, "prompt");
 });
 
 test("canCommitLaunch: enforces readyToLaunch + transitionDone + single-fire + valid session", () => {
@@ -138,5 +154,7 @@ test("canCommitLaunch: enforces readyToLaunch + transitionDone + single-fire + v
   assert.equal(canCommitLaunch({ ready: false, transitionDone: true, launched: false, session }), false);
   assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: true, session }), false);
   assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: false, session: null }), false);
+  assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: false, session: { id: "x", command: [""] } }), false);
+  assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: false, session: { id: "x", command: [null] } }), false);
   assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: false, session }), true);
 });
