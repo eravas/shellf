@@ -36,7 +36,7 @@ Scope {
     property var fb: ({ status: "loading" })   // the wpctl reading
     property string lastError: ""
     property bool rereadQueued: false   // a fallback read was asked for while one ran
-    readonly property string mixer: activeMixer.status   // pavucontrol: loading | ok | absent
+    readonly property string mixer: activeMixer.status   // pavucontrol-qt: loading | ok | absent
 
     Deadline {
         id: deadline
@@ -156,7 +156,7 @@ Scope {
     Tool {
         id: ownMixer
         enabled: root.sharedMixer === null
-        argv: ["pavucontrol"]
+        argv: ["pavucontrol-qt"]
         ms: root.processMs
     }
     Connections {

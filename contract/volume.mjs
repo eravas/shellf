@@ -28,9 +28,9 @@ export function derive(input, cfg) {
     action("toggleMute", input.muted ? "unmute" : "mute", ready, { role: "primary" }),
     action("step", `+${step}%`, ready, { arg: { delta: step }, role: "up" }),
     action("step", `−${step}%`, ready, { arg: { delta: -step }, role: "down" }),
-    action("openMixer", "pavucontrol", input.mixer === "ok", {
+    action("openMixer", "pavucontrol-qt", input.mixer === "ok", {
       closes: true,
-      reason: input.mixer === "absent" ? "pavucontrol is not installed" : input.mixer === "loading" ? "checking for pavucontrol" : "",
+      reason: input.mixer === "absent" ? "pavucontrol-qt is not installed" : input.mixer === "loading" ? "checking for pavucontrol-qt" : "",
     }),
   ];
   // Choosing the default device: PipeWire only (the wpctl fallback has no node list).

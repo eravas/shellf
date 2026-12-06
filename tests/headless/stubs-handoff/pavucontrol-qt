@@ -1,0 +1,3 @@
+#!/bin/sh
+# Test stub for pavucontrol-qt: records the launch and exits.
+echo "pavucontrol-qt $*" >> "${SHELLF_STUB_DIR:?}/calls.log"

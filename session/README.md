@@ -6,14 +6,14 @@ The desktop around shellf, as `install.sh` sets it up (docs/install.md).
   (`config/kitty/.config/kitty/kitty.conf` → `~/.config/kitty/kitty.conf`), including
   `config/environment/` (`~/.config/environment.d/10-shellf.conf` for `~/.local/bin` on
   `PATH` and `QT_QPA_PLATFORMTHEME=qt6ct`), `config/lxqt-policykit/`, `config/qt6ct/` (palette + QSS),
-  `config/swaylock/`, `config/swaync/`, and `config/fuzzel/`. Light/dark variants for `qt6ct`, `swaylock`,
-  `swaync`, and `fuzzel` are generated from `skins/brut/tokens.json` via `scripts/gen-themes.mjs`
+  `config/swaylock/`, `config/fuzzel/`, and `config/xdg-desktop-portal/`. Light/dark variants for
+  `qt6ct`, `swaylock`, and `fuzzel` are generated from `skins/brut/tokens.json` via `scripts/gen-themes.mjs`
   (and regenerated at runtime on startup/reload/resync via `ThemeModel.qml` + `model/externalThemes.mjs`).
 - `system.md`: system-level setup (system services), with the apply and undo commands that
   `install.sh` reads from its `system-items` block.
 - `user-units.txt`: packaged user units the session enables (`shellf.service`). Units under
-  `config/*/.config/systemd/user/` (`awww`, `swayidle`, `lxqt-policykit`, `swaync`) are
-  enabled too.
+  `config/*/.config/systemd/user/` (`awww`, `swayidle`, `lxqt-policykit`) are enabled too
+  (notifications render natively in `shellf`, with `mako` installed as a D-Bus-activated fallback only).
 - The package list is `dist/arch/session/PKGBUILD` (`aur.txt`, `unsorted.txt` beside it).
 
 ## Add a package

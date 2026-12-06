@@ -41,7 +41,7 @@ Scope {
 
     Tool {
         id: sharedMixerTool
-        argv: ["pavucontrol"]
+        argv: ["pavucontrol-qt"]
         ms: root.cfg.deadlines.processMs
         skipEnv: sessionEnvModel.skipEnv
     }

@@ -15,20 +15,20 @@ license=('LGPL-3.0-only')
 depends=(
   shellf
   # compositors and their companions
-  hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+  hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-lxqt
   awww                          # the wallpaper (awww.service; shellf's switcher picks the image)
   ffmpeg                        # pre-renders blurred wallpaper copy for swaylock
   mangowm xdg-desktop-portal-wlr  # MangoWC (AUR/repo) and its screencast/screenshot portal
   lxqt-policykit                # Qt6 polkit agent (styled via qt6ct; shellf's own is off by default)
-  swaync                        # external notification daemon + control center
+  mako                          # D-Bus-activated notification fallback only (not enabled at login)
   # login, idle, lock, screen
   ly swayidle swaylock wlopm brightnessctl
   # audio
-  pipewire pipewire-alsa pipewire-pulse pipewire-audio wireplumber pavucontrol playerctl
+  pipewire pipewire-alsa pipewire-pulse pipewire-audio wireplumber pavucontrol-qt playerctl
   # network, Bluetooth, power, storage
   networkmanager bluez bluez-utils upower power-profiles-daemon udisks2 gvfs glib2 polkit xdg-utils
   # programs the compositor configs bind (terminal, launcher, file manager, screenshots) & Qt6 theming
-  kitty fuzzel pcmanfm-qt qt6ct grim slurp satty
+  kitty fuzzel pcmanfm-qt qt6ct grim slurp flameshot
   # fonts (kitty, the fontconfig fallback) and icons
   ttf-jetbrains-mono noto-fonts adwaita-icon-theme
   # install.sh links the configs with it

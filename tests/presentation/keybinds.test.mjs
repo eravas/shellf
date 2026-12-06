@@ -24,10 +24,12 @@ test("parseHyprland and parseMango parse the shipped session configs dynamically
   assert.match(flat(h), /SUPER \+ \/:Keybind cheat sheet/);
   assert.match(flat(h), /SUPER \+ N:Notifications/);
   assert.match(flat(h), /SUPER \+ E:fileManager \(pcmanfm-qt\)/);
+  assert.match(flat(h), /SUPER \+ SHIFT \+ R:Region screenshot \(flameshot\)/);
   assert.match(flat(h), /SUPER \+ 1\.\.0:Switch workspace/);
   assert.match(flat(m), /SUPER \+ \/:Keybind cheat sheet/);
   assert.match(flat(m), /SUPER \+ N:Notifications/);
   assert.match(flat(m), /SUPER \+ E:pcmanfm-qt/);
+  assert.match(flat(m), /SUPER \+ SHIFT \+ R:Region screenshot \(flameshot\)/);
   assert.match(flat(m), /SUPER \+ SHIFT \+ Q:Power menu/);
   assert.match(flat(m), /SUPER \+ 1\.\.9:Switch tag/);
   assert.match(flat(m), /SUPER \+ SHIFT \+ S:Move to scratchpad/);

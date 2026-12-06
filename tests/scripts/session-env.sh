@@ -58,15 +58,28 @@ else
 fi
 
 if node --input-type=module -e '
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { parseConfig } from "./config/parse.mjs";
 const r = parseConfig(readFileSync("session/config/shellf/.config/shellf/config.json", "utf8"));
-if (!r.ok || r.errors.length || r.config.notifications.enabled !== false || r.config.storage.enabled !== false || r.config.polkit.enabled !== false) process.exit(1);
-JSON.parse(readFileSync("session/config/swaync/.config/swaync/config.json", "utf8"));
+if (!r.ok || r.errors.length || r.config.notifications.enabled !== true || r.config.notifications.external !== "none" || r.config.storage.enabled !== false || r.config.polkit.enabled !== false) process.exit(1);
+if (existsSync("session/config/swaync")) process.exit(1);
+const units = readFileSync("session/user-units.txt", "utf8");
+if (/(swaync|mako)\.service/.test(units)) process.exit(1);
+const portals = readFileSync("session/config/xdg-desktop-portal/.config/xdg-desktop-portal/portals.conf", "utf8");
+const hyprPortals = readFileSync("session/config/xdg-desktop-portal/.config/xdg-desktop-portal/hyprland-portals.conf", "utf8");
+if (!/default=wlr/.test(portals) || !/FileChooser=lxqt/.test(portals) || /gtk/.test(portals)) process.exit(1);
+if (!/default=hyprland;wlr/.test(hyprPortals) || !/FileChooser=lxqt/.test(hyprPortals) || /gtk/.test(hyprPortals)) process.exit(1);
 '; then
-    ok "session shellf config.json (notifications/storage/polkit off) and swaync config.json are valid"
+    ok "session config (native notifications, storage/polkit off), no swaync/mako unit, and lxqt+wlr portals.conf are valid"
 else
-    bad "session shellf config.json or swaync config.json failed validation"
+    bad "session config, user-units.txt, or portals.conf failed validation"
+fi
+
+if ! grep -vE '^\s*#' "$MANGO" | grep -qE 'swaync-client|satty' &&
+   ! grep -vE '^\s*--' "$HYPR" | grep -qE 'swaync-client|satty'; then
+    ok "mango config.conf and hyprland.lua do not invoke swaync-client or satty"
+else
+    bad "mango config.conf or hyprland.lua still invokes swaync-client or satty"
 fi
 
 printf '%s checks, %s\n' "$n" "$([ $fail = 0 ] && echo pass || echo FAIL)"

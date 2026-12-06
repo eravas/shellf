@@ -472,7 +472,7 @@ async function controls() {
   const v = r.d.volume;
   check("volume: no PipeWire → wpctl fallback reads level and sink", v.state === "ok" && v.label === "40%"
     && v.detail.backend === "wpctl" && v.detail.sink === "Stub Sink", JSON.stringify(v.detail));
-  check("volume: pavucontrol found → openMixer enabled", v.actions.find((a) => a.id === "openMixer")?.enabled === true);
+  check("volume: pavucontrol-qt found → openMixer enabled", v.actions.find((a) => a.id === "openMixer")?.enabled === true);
   let ans = inv(c, "volume", "step", { delta: 5 });
   r = await c.until((d) => d.volume.label === "45%", 3000);
   check("volume: step +5 → 45% (wpctl set-volume 0.45)", ans === "ok" && r.ms !== null && /set-volume @DEFAULT_AUDIO_SINK@ 0\.45/.test(stubText(c, "calls.log")),
@@ -485,18 +485,18 @@ async function controls() {
   check("volume: toggleMute again → ok", r.ms !== null, r.d?.volume.state);
   check("volume: an unlisted step (+7) is refused", inv(c, "volume", "step", { delta: 7 }) === "refused");
   ans = inv(c, "volume", "openMixer");
-  check("volume: openMixer launches pavucontrol (stub)", ans === "ok" && await waitFor(() => /^pavucontrol/m.test(stubText(c, "calls.log")), 3000) !== null, ans);
+  check("volume: openMixer launches pavucontrol-qt (stub)", ans === "ok" && await waitFor(() => /^pavucontrol-qt/m.test(stubText(c, "calls.log")), 3000) !== null, ans);
   // Every hand-off goes through systemd-run, in its own scope under app.slice (Stage 6).
-  check("launch: through systemd-run --scope in app.slice, unit app-shellf-pavucontrol-*",
-    /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-pavucontrol-[0-9a-f]+ --collect --quiet$/m.test(stubText(c, "calls.log")),
+  check("launch: through systemd-run --scope in app.slice, unit app-shellf-pavucontrol-qt-*",
+    /^systemd-run --user --scope --slice=app\.slice --unit=app-shellf-pavucontrol-qt-[0-9a-f]+ --collect --quiet$/m.test(stubText(c, "calls.log")),
     stubText(c, "calls.log").split("\n").filter((l) => l.startsWith("systemd-run")).join(" | "));
   // systemd-run refusing: the error lands in the contract; nothing is launched another way.
   writeFileSync(join(c.stubDir, "systemd-run.fail"), "");
-  const before = (stubText(c, "calls.log").match(/^pavucontrol/gm) ?? []).length;
+  const before = (stubText(c, "calls.log").match(/^pavucontrol-qt/gm) ?? []).length;
   ans = inv(c, "volume", "openMixer");
   r = await c.until((d) => /test refusal/.test(d.volume.detail.lastError), 4000);
   check("launch: systemd-run refusing → its message in volume's lastError, level notice; no other launch",
-    ans === "ok" && r.ms !== null && r.d.volume.level === "notice" && (stubText(c, "calls.log").match(/^pavucontrol/gm) ?? []).length === before,
+    ans === "ok" && r.ms !== null && r.d.volume.level === "notice" && (stubText(c, "calls.log").match(/^pavucontrol-qt/gm) ?? []).length === before,
     r.d?.volume.detail.lastError);
   rmSync(join(c.stubDir, "systemd-run.fail"));
   writeFileSync(join(c.stubDir, "wpctl.fail"), "");
@@ -1346,7 +1346,7 @@ async function polkit() {
   PRIVATE_SYSTEM_BUS = null;
 }
 
-// ---- 8. Missing tools: no wpctl, brightnessctl, pavucontrol or udevadm on PATH, and no
+// ---- 8. Missing tools: no wpctl, brightnessctl, pavucontrol-qt or udevadm on PATH, and no
 // PipeWire. Each says so in its contract.
 async function missingTools() {
   const minPath = join(OUT, "minpath");
@@ -1364,7 +1364,7 @@ async function missingTools() {
   check("missing: no udevadm → brightness not live", d?.brightness.detail.live === false);
   check("missing: volume error names wpctl", d?.volume.state === "error" && /wpctl.*not installed/.test(d.volume.detail.error), d?.volume.detail.error);
   const mix = d?.volume.actions.find((a) => a.id === "openMixer");
-  check("missing: openMixer disabled, reason given", mix && !mix.enabled && /pavucontrol is not installed/.test(mix.reason), JSON.stringify(mix));
+  check("missing: openMixer disabled, reason given", mix && !mix.enabled && /pavucontrol-qt is not installed/.test(mix.reason), JSON.stringify(mix));
   const ext = d?.launcher.actions.find((a) => a.id === "external");
   check("missing: no fuzzel → the launcher's external action disabled, reason given", ext && !ext.enabled && /fuzzel is not installed/.test(ext.reason), JSON.stringify(ext));
   check("missing: no gdbus → storage unavailable, says so", d?.storage.state === "unavailable" && /gdbus is not installed/.test(d.storage.detail.error), d?.storage.detail.error);
@@ -1374,7 +1374,7 @@ async function missingTools() {
   check("missing: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   await m.quit();
 
-  // pavucontrol is there, systemd-run isn't: the launch fails visibly instead of starting it
+  // pavucontrol-qt is there, systemd-run isn't: the launch fails visibly instead of starting it
   // in the shell's own cgroup.
   const noRun = join(OUT, "minpath-norun");
   mkdirSync(noRun, { recursive: true });
@@ -1382,14 +1382,14 @@ async function missingTools() {
     const real = sh("sh", ["-c", `command -v ${t}`]).trim();
     if (!existsSync(join(noRun, t))) symlinkSync(real, join(noRun, t));
   }
-  if (!existsSync(join(noRun, "pavucontrol"))) symlinkSync(join(STUBS_HANDOFF, "pavucontrol"), join(noRun, "pavucontrol"));
+  if (!existsSync(join(noRun, "pavucontrol-qt"))) symlinkSync(join(STUBS_HANDOFF, "pavucontrol-qt"), join(noRun, "pavucontrol-qt"));
   const n = new Shell("missing-systemd-run", { deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
     { HYPRLAND_INSTANCE_SIGNATURE: undefined, PATH: noRun });
   let rn = await n.until((d) => d.volume.actions.find((a) => a.id === "openMixer")?.enabled === true && d.volume.state !== "loading", 8000);
   const ansN = rn.d ? inv(n, "volume", "openMixer") : "no dump";
   rn = await n.until((d) => /systemd-run: not installed/.test(d.volume.detail.lastError), 4000);
   check("missing: no systemd-run → the launch fails, says so (no fallback into our cgroup)", ansN === "ok" && rn.ms !== null
-    && !/^pavucontrol/m.test(stubText(n, "calls.log")), rn.d?.volume.detail.lastError);
+    && !/^pavucontrol-qt/m.test(stubText(n, "calls.log")), rn.d?.volume.detail.lastError);
   const badN = n.badLogLines([/shellf launch: systemd-run: not installed/]);
   check("missing systemd-run: no other warnings", badN.length === 0, badN.slice(0, 5).join(" | "));
   await n.quit();

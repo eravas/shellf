@@ -12,13 +12,13 @@ with unified `brut` theming:
 - **Lock screen:** `swaylock` (via `swayidle` + `~/.config/swaylock/lock.sh`), inheriting a
   pre-cached slightly blurred copy of the active `awww` wallpaper (`ffmpeg`), falling back to
   the active `lockGround` color.
-- **Notifications:** `swaync` (`SUPER+N`), styled with `brut` corners, typography, timeouts,
-  and 6 px left urgency markers.
+- **Notifications:** built-in `shellf` notification server and bar module (`SUPER+N`), with `mako`
+  installed only as a D-Bus-activated fallback if `shellf` is stopped (0 MB resident while `shellf` runs).
 - **Polkit agent:** `lxqt-policykit` (Qt6, styled via `qt6ct`).
 - **Removable storage & files:** `pcmanfm-qt` (`SUPER+E`, Qt6 via `qt6ct`) + `gvfs` / `udisks2`
-  / `udisksctl` (`storage.enabled: false` and `notifications.enabled: false` in
-  `session/config/shellf/.config/shellf/config.json`; in-shell implementations remain available
-  for Hyprland or standalone configs).
+  / `udisksctl` (`storage.enabled: false` and `notifications.enabled: true` in
+  `session/config/shellf/.config/shellf/config.json`; in-shell storage remains available
+  for standalone configs).
 - **External launcher fallback:** `fuzzel`, synced to the active light/dark `brut` palette.
 
 Errors and missing services show as explicit states on the bar, never as blanks. Nothing animates
@@ -32,11 +32,12 @@ at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validati
 - A compositor that starts `graphical-session.target` and imports `WAYLAND_DISPLAY` into the
   systemd user manager (MangoWC and Hyprland both do; `mango-session.target` / `start-hyprland`).
 - **Full desktop (`shellf-session`):** `mangowm` (repository or `mangowm-git` AUR), `hyprland`,
-  `awww`, `ffmpeg`, `swayidle`, `swaylock`, `swaync`, `lxqt-policykit`, `pcmanfm-qt`, `qt6ct`,
-  `gvfs`, `udisks2`, `glib2`, `wlopm`, `brightnessctl`, `pipewire` + `wireplumber` +
-  `pavucontrol` + `playerctl`, `networkmanager`, `bluez` + `bluez-utils`, `upower`,
-  `power-profiles-daemon`, `polkit`, `xdg-utils`, `kitty`, `fuzzel`, `grim`, `slurp`, `satty`,
-  `ly`, `stow`, `adwaita-icon-theme`, `ttf-jetbrains-mono`, `noto-fonts`.
+  `xdg-desktop-portal-hyprland`, `xdg-desktop-portal-lxqt`, `xdg-desktop-portal-wlr`,
+  `awww`, `ffmpeg`, `swayidle`, `swaylock`, `mako` (D-Bus fallback), `lxqt-policykit`,
+  `pcmanfm-qt`, `qt6ct`, `gvfs`, `udisks2`, `glib2`, `wlopm`, `brightnessctl`, `pipewire` +
+  `wireplumber` + `pavucontrol-qt` + `playerctl`, `networkmanager`, `bluez` + `bluez-utils`,
+  `upower`, `power-profiles-daemon`, `polkit`, `xdg-utils`, `kitty`, `fuzzel`, `grim`, `slurp`,
+  `flameshot`, `ly`, `stow`, `adwaita-icon-theme`, `ttf-jetbrains-mono`, `noto-fonts`.
 - See [`dist/arch/PKGBUILD`](dist/arch/PKGBUILD), [`dist/arch/session/PKGBUILD`](dist/arch/session/PKGBUILD),
   and [`docs/install.md`](docs/install.md) for the exact dependency breakdown.
 
@@ -47,7 +48,7 @@ at rest. Design notes live in `docs/` (`requirements`, `architecture`, `validati
 `./install.sh` installs or links the full desktop—Arch packages, `shellf` and `shellf-session`
 meta-package built from committed `HEAD`, stowed configs under `session/config/` into `$HOME`,
 optional root system setup in [`session/system.md`](session/system.md), and systemd user
-units (`swayidle`, `shellf`, `lxqt-policykit`, `swaync`, `awww`; automatically disabling
+units (`swayidle`, `shellf`, `lxqt-policykit`, `awww`; automatically disabling
 conflicting `hyprpolkitagent.service`):
 
 ```sh
@@ -93,26 +94,25 @@ and [`session/config/swayidle/.config/swayidle/config`](session/config/swayidle/
 | `SUPER + E` | File manager & removable drives (`pcmanfm-qt`) |
 | `SUPER + SPACE` | `shellf` launcher (1 s timeout fallback to `fuzzel`) |
 | `SUPER + R` | `fuzzel` directly |
-| `SUPER + N` | Toggle `swaync` notification center (`swaync-client -t -sw`) |
+| `SUPER + N` | Toggle `shellf` notification popover (`shellf ipc call shellf popover notifications ''`) |
 | `SUPER + L` | Lock session (`loginctl lock-session` → `~/.config/swaylock/lock.sh`) |
 | `SUPER + /` | Toggle `shellf` keybind cheat sheet |
 | `SUPER + SHIFT + Q` | `shellf` power menu (fallback to `fuzzel` power-menu script) |
-| `SUPER + SHIFT + R / F` | Region screenshot (`slurp` + `satty`) / Full-screen screenshot |
+| `SUPER + SHIFT + R / F` | Region screenshot (`flameshot gui`) / Full-screen screenshot |
 | `SUPER + C / V / M` | Close window / Toggle floating / Exit MangoWC |
 | `SUPER + Arrows` / `1–9` | Focus direction / Switch tags (`SUPER+SHIFT+1–9` move window) |
 | `SUPER + J / Tab / CTRL+R` | Switch layout / Overview / Reload MangoWC config |
 | Hardware keys | Volume, mic mute, brightness (via `shellf` with direct `wpctl`/`brightnessctl` fallback), media (`playerctl`) |
 
-On Hyprland (`hyprland.lua`), `SUPER + N` opens `shellf`'s built-in notification popover when
-in-shell notifications are enabled, and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
+On Hyprland (`hyprland.lua`), `SUPER + N` likewise opens `shellf`'s built-in notification popover,
+and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
 
 ### Theming, Wallpapers & IPC
 
 - **Light / dark toggle:** Click the theme button in the bar (or run
   `shellf ipc call shellf theme toggle`). This switches `shellf` live, updates `gsettings`
-  freedesktop `color-scheme`, reloads `swaync` immediately (`swaync-client -rs`), and updates
-  the active scheme configs for `swaylock`, `fuzzel`, and `qt6ct` (already-open Qt6 apps like
-  `pcmanfm-qt` pick up palette changes when reopened).
+  freedesktop `color-scheme`, and updates the active scheme configs for `swaylock`, `fuzzel`,
+  and `qt6ct` (already-open Qt6 apps like `pcmanfm-qt` pick up palette changes when reopened).
 - **Customizing tokens:** Edit [`skins/brut/tokens.json`](skins/brut/tokens.json). On startup,
   restart, `config.json` reload, or `shellf ipc call shellf theme sync`, `shellf` automatically
   regenerates changed external theme files under `$XDG_CONFIG_HOME` without touching git-tracked
@@ -133,7 +133,7 @@ change. Invalid values fall back to their defaults and are reported in the bar's
 - A commented example: [`dist/config.example.json`](dist/config.example.json)
   (installed as `/usr/share/doc/shellf/config.example.json`).
 - Session default: [`session/config/shellf/.config/shellf/config.json`](session/config/shellf/.config/shellf/config.json)
-  sets `"notifications": { "enabled": false }` and `"storage": { "enabled": false }` for `swaync` + `pcmanfm-qt`.
+  sets `"notifications": { "enabled": true, "external": "none" }` and `"storage": { "enabled": false }` for `pcmanfm-qt`.
 
 ## Uninstall
 
@@ -166,9 +166,9 @@ sudo pacman -R shellf
 - **Too many wrong passwords.** `pam_faillock` locks the account (by default 10 minutes after 3
   failures in 15); wait or reset as root: `faillock --user <you> --reset`.
 - **A stale lock marker** (in-shell lock triggers right after login): `rm /run/user/$(id -u)/shellf/locked`.
-- **Notifications stopped.** Check `busctl --user status org.freedesktop.Notifications` (on MangoWC
-  ensure `swaync.service` is active; when using in-shell notifications, another daemon leaves
-  `shellf` in standby).
+- **Notifications stopped.** Check `busctl --user status org.freedesktop.Notifications` (if
+  another daemon owns the bus name, `shellf` stays in standby; `mako` activates on demand via
+  D-Bus only when `shellf` is not running).
 
 ## Dogfooding (developing it while using it)
 
@@ -203,7 +203,7 @@ Full description: [`docs/validation.md`](docs/validation.md) ("Dogfooding").
 ## Compositors
 
 - **MangoWC** (primary session target): workspaces through `ext-workspace`, externalized
-  `swaylock` / `swaync` / `lxqt-policykit` / `pcmanfm-qt` (`session/config/mango/`).
+  `swaylock` / `lxqt-policykit` / `pcmanfm-qt` / `xdg-desktop-portal-lxqt` (`session/config/mango/`).
 - **Hyprland** (0.57, Lua config): workspaces through Hyprland IPC, in-shell or externalized
   subsystems (`session/config/hypr/`).
 - Headless **Sway** runs the automatic tests.

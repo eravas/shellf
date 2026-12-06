@@ -42,7 +42,7 @@ optdepends=(
   'xdg-utils: open removable volumes (xdg-open) [StorageModel]'
   'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl, Terminal=true apps)'
   'fuzzel: the default external launcher, apps.launcher [LauncherModel]'
-  'pavucontrol: the mixer hand-off [AudioModel]'
+  'pavucontrol-qt: the mixer hand-off [AudioModel]'
   'adwaita-icon-theme: icons for the plain skin'
 )
 makedepends=(git)

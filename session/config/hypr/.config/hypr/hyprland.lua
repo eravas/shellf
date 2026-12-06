@@ -74,9 +74,8 @@ hl.on("hyprland.start", function ()
 	-- tests/static.sh checks this list.
 	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP QT_QPA_PLATFORMTHEME")
 	-- The bar (shellf.service), idle and lock (swayidle.service), the polkit agent
-	-- (lxqt-policykit.service), notifications (swaync.service), and the wallpaper
-	-- (awww.service; shellf's switcher picks from ~/.config/shellf/wallpapers) are user units
-	-- started with graphical-session.target.
+	-- (lxqt-policykit.service), and the wallpaper (awww.service; shellf's switcher picks from
+	-- ~/.config/shellf/wallpapers) are user units started with graphical-session.target.
 end)
 
 -------------------------------
@@ -316,8 +315,8 @@ local powerMenuFallback = [[case "$(printf 'lock\nsuspend\nlogout\nreboot\npower
 hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf powerMenu || " .. powerMenuFallback))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
--- Notifications (swaync, falling back to shellf if enabled)
-hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("timeout 1 swaync-client -t -sw || shellf ipc call shellf popover notifications ''"))
+-- Notifications (shellf built-in notification popover)
+hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf popover notifications ''"))
 -- Keybind cheat sheet
 hl.bind(mainMod .. " + SLASH", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf cheatsheet"))
 
@@ -367,7 +366,7 @@ hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = tr
 hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
 
 -- Screenshots
-hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd('r=$(slurp) && grim -g "$r" - | satty --filename -'))
+hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("flameshot gui"))
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.exec_cmd('mkdir -p "$HOME/Pictures/Screenshots" && grim "$HOME/Pictures/Screenshots/$(date +%Y%m%d-%H%M%S).png"'))
 --------------------------------
 ---- WINDOWS AND WORKSPACES ----

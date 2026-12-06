@@ -60,7 +60,8 @@ test("volume: actions — click mutes, wheel steps, mixer only if installed", ()
   assert.equal(role(c, "primary").id, "toggleMute");
   assert.deepEqual(role(c, "up").arg, { delta: 5 });
   assert.deepEqual(role(c, "down").arg, { delta: -5 });
-  assert.match(c.actions[3].reason, /pavucontrol is not installed/);
+  assert.equal(c.actions[3].label, "pavucontrol-qt");
+  assert.match(c.actions[3].reason, /pavucontrol-qt is not installed/);
   assert.equal(volume.derive(vol({ muted: true }), vcfg).actions[0].label, "unmute");
   assert.equal(volume.derive(vol({ mixer: "ok" }), vcfg).actions[3].enabled, true);
   // Not ready: the level actions are listed but disabled; nothing reaches the model.

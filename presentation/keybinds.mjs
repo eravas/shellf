@@ -30,6 +30,7 @@ function describeCmd(action, vars) {
   if (/shellf\s+.*powerMenu/.test(a)) return "Power menu";
   if (/shellf\s+.*popover\s+notifications|swaync-client/.test(a)) return "Notifications";
   if (/loginctl\s+lock-session/.test(a)) return "Lock screen";
+  if (/flameshot\b/.test(a)) return "Region screenshot (flameshot)";
   if (/grim.*slurp.*satty/.test(a)) return "Region screenshot (satty)";
   if (/grim\b/.test(a)) return "Full screenshot";
   if (/volume\s+up|5%\+/.test(a) && /Audio|volume/i.test(a)) return "Volume up";
@@ -241,7 +242,7 @@ export function sectionsFor(compositor, configText = "") {
   const media = {
     title: "Screenshots & Hardware",
     items: [
-      ["SUPER + SHIFT + R", "Region screenshot (satty)"],
+      ["SUPER + SHIFT + R", "Region screenshot (flameshot)"],
       ["SUPER + SHIFT + F", "Full screenshot"],
       ["Vol Up / Down / Mute", "Speaker volume / mute"],
       ["Mic Mute", "Microphone mute"],
