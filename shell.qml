@@ -151,7 +151,6 @@ ShellRoot {
         id: cheatsheetWindowHost
         compositorKind: servicesScope.compositor.kind
         skinHost: activeSkinObj
-        scheme: servicesScope.theme.scheme
         screen: shellRoot.focusScreen
     }
 

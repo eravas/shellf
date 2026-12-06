@@ -65,8 +65,9 @@ Item {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
             onPressed: (m) => {
-                const onModule = m.y < expCore.y && (root.edge === "left" ? m.x < root.thickness : m.x >= width - root.thickness);
-                if (onModule) root.host.closePopover();
+                const headH = root.expansion && root.expansion.header ? root.expansion.header.height : 0;
+                const onBar = root.edge === "left" ? m.x < root.thickness : m.x >= width - root.thickness;
+                if (headH > 0 && m.y < headH && onBar) root.host.closePopover();
             }
             onWheel: (w) => { w.accepted = true; }
         }

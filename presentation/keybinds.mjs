@@ -32,8 +32,8 @@ function describeCmd(action, vars) {
   if (/loginctl\s+lock-session/.test(a)) return "Lock screen";
   if (/grim.*slurp.*satty/.test(a)) return "Region screenshot (satty)";
   if (/grim\b/.test(a)) return "Full screenshot";
-  if (/volume\s+up|5%\+/.test(a) && /Audio|volume/.test(a)) return "Volume up";
-  if (/volume\s+down|5%-/.test(a) && /Audio|volume/.test(a)) return "Volume down";
+  if (/volume\s+up|5%\+/.test(a) && /Audio|volume/i.test(a)) return "Volume up";
+  if (/volume\s+down|5%-/.test(a) && /Audio|volume/i.test(a)) return "Volume down";
   if (/volume\s+toggleMute|DEFAULT_AUDIO_SINK.*toggle/.test(a)) return "Speaker mute";
   if (/microphone\s+toggleMute|DEFAULT_AUDIO_SOURCE.*toggle/.test(a)) return "Microphone mute";
   if (/brightness\s+up|brightnessctl.*\+/.test(a)) return "Brightness up";
@@ -48,14 +48,14 @@ function describeCmd(action, vars) {
   if (/switch_layout/.test(a)) return "Switch layout";
   if (/toggleworkspaceoverview/.test(a)) return "Workspace overview";
   if (/reload_config/.test(a)) return "Reload config";
-  if (/hyprshutdown|dsp\.exit|\bquit\b/.test(a)) return "Exit compositor";
+  if (/hyprshutdown|dsp\.exit|dispatch\s+exit|\bquit\b/.test(a)) return "Exit compositor";
   if (/toggle_special|toggle_scratchpad/.test(a)) return "Toggle scratchpad";
   if (/special:magic|\bminimized\b/.test(a)) return "Move to scratchpad";
   if (/window\.drag|curmove/.test(a)) return "Drag window";
   if (/window\.resize|curresize/.test(a)) return "Resize window";
   const mExec = a.match(/exec_cmd\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/);
   if (mExec && vars[mExec[1]]) return `${mExec[1]} (${vars[mExec[1]]})`;
-  const mSpawn = a.match(/^spawn,\s*(.+)$/);
+  const mSpawn = a.match(/^(?:spawn|spawn_shell),\s*(.+)$/);
   if (mSpawn) return mSpawn[1].trim();
   const mFocus = a.match(/direction\s*=\s*"(\w+)"|focusdir,\s*(\w+)/);
   if (mFocus) return `Focus ${(mFocus[1] || mFocus[2]).toLowerCase()}`;
@@ -64,9 +64,25 @@ function describeCmd(action, vars) {
 
 function categorize(key, desc) {
   if (/XF86|Screenshot|screenshot|Volume|Brightness|Speaker|Microphone|Play|Next track|Previous track/i.test(`${key} ${desc}`)) return "media";
-  if (/workspace|tag|LMB|RMB|Scroll|Swipe/i.test(`${key} ${desc}`)) return "workspaces";
   if (/Close|float|Focus|scratchpad|split|layout|overview|Reload|pseudo|Exit/i.test(desc)) return "windows";
+  if (/workspace|tag|LMB|RMB|Scroll|Swipe/i.test(`${key} ${desc}`)) return "workspaces";
   return "programs";
+}
+
+function stripLuaComment(s) {
+  let quote = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < s.length) { i++; continue; }
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === "-" && s[i + 1] === "-") {
+      return s.slice(0, i).trim();
+    }
+  }
+  return s.trim();
 }
 
 function buildSections(entries, wsTitle) {
@@ -91,16 +107,20 @@ export function parseHyprland(text) {
   const vars = {};
   let mainMod = "SUPER";
   const entries = [];
-  let arrowSeen = false, mediaSeen = false;
+  let arrowSeen = false, mediaSeen = false, swipeSeen = false;
   for (const rawLine of text.split("\n")) {
     const trimmed = rawLine.trim();
     if (!trimmed || trimmed.startsWith("--")) continue;
-    const line = trimmed.replace(/\s+--\s+[^"']*$/, "").trim();
+    const line = stripLuaComment(trimmed);
     if (!line) continue;
     const mv = line.match(/^local\s+(\w+)\s*=\s*"([^"]+)"/);
     if (mv) {
       if (mv[1] === "mainMod") mainMod = mv[2];
       else vars[mv[1]] = mv[2];
+      continue;
+    }
+    if (line.includes("hl.gesture(")) {
+      if (!swipeSeen) { swipeSeen = true; entries.push(["3-Finger Swipe", "Switch workspace", "workspaces"]); }
       continue;
     }
     if (!line.includes("hl.bind(")) continue;
@@ -134,7 +154,7 @@ export function parseHyprland(text) {
 export function parseMango(text) {
   if (typeof text !== "string" || text.trim() === "") return null;
   const entries = [];
-  let maxView = 0, maxTag = 0, arrowSeen = false, axisSeen = false, mediaSeen = false, swipeSeen = false;
+  let maxView = 0, maxTag = 0, viewMod = "SUPER", tagMod = "SUPER + SHIFT", arrowSeen = false, axisSeen = false, mediaSeen = false, swipeSeen = false;
   for (const rawLine of text.split("\n")) {
     const line = rawLine.replace(/^\s*#.*$/, "").trim();
     if (!line) continue;
@@ -142,18 +162,20 @@ export function parseMango(text) {
     if (!m) continue;
     const [, kind, mod, keyRaw, disp, rest = ""] = m;
     if (kind === "gesturebind") {
-      if (!swipeSeen && /view/.test(disp)) { swipeSeen = true; entries.push(["3-Finger Swipe", "Switch tag", "workspaces"]); }
+      if (!swipeSeen && (/view/.test(disp) || /view/.test(rest))) { swipeSeen = true; entries.push(["3-Finger Swipe", "Switch tag", "workspaces"]); }
       continue;
     }
     if (kind === "axisbind") {
-      if (!axisSeen) { axisSeen = true; entries.push([`${mod} + Scroll`, "Previous / next tag", "workspaces"]); }
+      if (!axisSeen) { axisSeen = true; entries.push([`${mod.replace(/\+/g, " + ")} + Scroll`, "Previous / next tag", "workspaces"]); }
       continue;
     }
     if (disp === "view" && /^\d+$/.test(keyRaw.trim())) {
+      viewMod = mod.replace(/\+/g, " + ");
       maxView = Math.max(maxView, Number(keyRaw.trim()));
       continue;
     }
     if (disp === "tag" && /^\d+/.test(rest.trim())) {
+      tagMod = mod.replace(/\+/g, " + ");
       maxTag = Math.max(maxTag, parseInt(rest.trim(), 10));
       continue;
     }
@@ -170,8 +192,8 @@ export function parseMango(text) {
     const desc = describeCmd(fullAct, {});
     entries.push([key, desc, categorize(key, desc)]);
   }
-  if (maxView > 0) entries.push([`SUPER + 1..${maxView}`, "Switch tag", "workspaces"]);
-  if (maxTag > 0) entries.push([`SUPER + SHIFT + 1..${maxTag}`, "Move window to tag", "workspaces"]);
+  if (maxView > 0) entries.push([`${viewMod} + 1..${maxView}`, "Switch tag", "workspaces"]);
+  if (maxTag > 0) entries.push([`${tagMod} + 1..${maxTag}`, "Move window to tag", "workspaces"]);
   return entries.length >= 4 ? buildSections(entries, "Tags & Mouse") : null;
 }
 

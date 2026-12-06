@@ -56,7 +56,7 @@ Rectangle {
                 id: slot
                 anchors.fill: parent
                 anchors.leftMargin: root.t.spacing.buttonPadX
-                anchors.rightMargin: root.t.spacing.buttonPadX
+                anchors.rightMargin: capsPill.visible ? capsPill.width + 2 * root.t.spacing.buttonGap : root.t.spacing.buttonPadX
             }
             Text {
                 anchors.left: parent.left
@@ -68,6 +68,7 @@ Rectangle {
                 font.pixelSize: root.t.type.popoverTitle
             }
             Rectangle {   // caps-lock indicator, inside the field's right end
+                id: capsPill
                 visible: root.d.caps === "on"
                 anchors.right: parent.right
                 anchors.rightMargin: root.t.spacing.buttonGap

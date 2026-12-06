@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Removable storage (CARGO 03 STO): one row per volume, 5 px corners; an encrypted volume
+// Removable storage (CARGO 03 STO): one row per volume; an encrypted volume
 // gets the cobalt striped edge and tint. Compact: icon and size only. Hidden when there are
 // none; unavailable and error are stated. Click: the module (actions live in its panel).
 Item {
@@ -91,7 +91,6 @@ Item {
                     }
                     BText {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: root.sp ? Tokens.pick(root.sp.padX, root.compact) : 0 }
-                        visible: !root.compact
                         // The size takes what the label leaves, and elides rather than touch it.
                         width: Math.max(0, row.width - rowLabel.x - rowLabel.width - (root.sp ? root.sp.iconGap + Tokens.pick(root.sp.padX, root.compact) : 0))
                         horizontalAlignment: Text.AlignRight

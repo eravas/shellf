@@ -7,10 +7,5 @@ Contract {
     name: "lock"
     required property var input // LockModel.value
     out: C.derive(input)
-
-    function invoke(id, arg) {
-        const why = C.validate(out, id, arg) || (handler ? handler.act(id, arg ?? {}) : "lock has no handler");
-        if (why) console.warn(`shellf: lock ${id}: ${why}`);
-        return why === "";
-    }
+    validateFn: C.validate
 }

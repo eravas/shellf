@@ -170,16 +170,24 @@ Rectangle {
                             BText { id: caps; anchors.centerIn: parent; role: "mono"; size: "rowTag"; color: root.c ? root.c.warningInk : "transparent"; text: "CAPS" }
                         }
                     }
-                    BText {   // the state, stated
-                        visible: text !== ""
+                    Rectangle {   // the state, stated (warning uses a high-contrast pill)
+                        visible: stateText.text !== ""
                         width: pass.width
-                        wrapMode: Text.Wrap
-                        role: "mono"; size: "code"; weight: "bold"
-                        color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.out || root.failed ? root.c.critical : root.c.panelSub
-                        text: root.st === "checking" ? "CHECKING…"
-                            : root.wrong ? `WRONG PASSWORD.${root.d.hint ? " " + root.d.hint.toUpperCase() : ""}`
-                            : root.out ? `LOCKED OUT. ${(root.d.lockoutText ?? "").toUpperCase()}`
-                            : root.failed ? `ERR · ${(root.d.error ?? "").toUpperCase()}` : ""
+                        height: stateText.implicitHeight + (root.sp ? root.sp.capsPadX : 0)
+                        radius: root.tk ? root.tk.radius.small : 0
+                        color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.transparent
+                        BText {
+                            id: stateText
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
+                                leftMargin: root.wrong && root.sp ? root.sp.capsPadX : 0; rightMargin: root.wrong && root.sp ? root.sp.capsPadX : 0 }
+                            wrapMode: Text.Wrap
+                            role: "mono"; size: "code"; weight: "bold"
+                            color: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.out || root.failed ? root.c.critical : root.c.panelSub
+                            text: root.st === "checking" ? "CHECKING…"
+                                : root.wrong ? `WRONG PASSWORD.${root.d.hint ? " " + root.d.hint.toUpperCase() : ""}`
+                                : root.out ? `LOCKED OUT. ${(root.d.lockoutText ?? "").toUpperCase()}`
+                                : root.failed ? `ERR · ${(root.d.error ?? "").toUpperCase()}` : ""
+                        }
                     }
                     BText {   // PAM's own text
                         visible: text !== ""

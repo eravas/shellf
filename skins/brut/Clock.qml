@@ -59,7 +59,7 @@ Item {
                     lineHeightToken: root.compact ? "clockStacked" : "clockTime"
                     color: Tokens.ok ? Tokens.t.color.clockInk : "transparent"
                     text: root.contract.state === "ok" || root.d.hours !== undefined
-                        ? (root.compact ? `${root.two(root.d.hours)}\n${root.two(root.d.minutes)}` : `${root.two(root.d.hours)}:${root.two(root.d.minutes)}`)
+                        ? (root.compact ? `${root.two(root.d.hours)}\n${root.two(root.d.minutes)}` : (root.d.timeText || `${root.two(root.d.hours)}:${root.two(root.d.minutes)}`))
                         : root.contract.label
                 }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.dateGap, root.compact) : 0 }

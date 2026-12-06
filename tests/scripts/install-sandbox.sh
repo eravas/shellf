@@ -16,7 +16,8 @@ bad() { n=$((n + 1)); fail=1; printf 'FAIL %s\n' "$1"; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; echo "     condition: $2"; fi; }
 
 H=$T/home; B=$T/bin; mkdir -p "$H/.config/hypr" "$H/.config/kitty" "$B" "$T/enabled"
-ver="r$(git -C "$SRC" rev-list --count HEAD).$(git -C "$SRC" rev-parse --short=7 HEAD)-1"
+rel=$(awk -F= '/^pkgrel=/{ v=$2; sub(/#.*/, "", v); gsub(/["'\''[:space:]]/, "", v); print v; exit }' "$SRC/dist/arch/PKGBUILD")
+ver="r$(git -C "$SRC" rev-list --count HEAD).$(git -C "$SRC" rev-parse --short=7 HEAD)-${rel:-1}"
 echo "my own hyprland.lua" > "$H/.config/hypr/hyprland.lua"            # in the way: moved aside
 ln -s /nowhere "$H/.config/kitty/kitty.conf"                          # a dangling link in the way
 : > "$T/enabled/hyprpolkitagent.service"                              # legacy agent: disabled by install, restored on remove

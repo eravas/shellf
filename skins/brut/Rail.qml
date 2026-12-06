@@ -6,6 +6,7 @@ import QtQuick
 // short of the dock's cargo strip, which hangs above the first dock row.
 Item {
     id: root
+    clip: true
     property var skin: null
     property bool compact: false
     property string edge: "left"

@@ -233,7 +233,26 @@ do_stow() {
             fi
         done < <(pkg_files "$dir" "$pkg")
         if [ $need = 0 ]; then inplace "$pkg: every file linked"; continue; fi
+        local mdir="" mf="" moved=()
+        while IFS= read -r mf; do
+            if managed_theme_file "$mf" "$HOME/$mf"; then
+                if [ -z "$mdir" ]; then
+                    if [ $APPLY = 1 ]; then
+                        mdir=$(mktemp -d "${TMPDIR:-/tmp}/shellf-managed.XXXXXX") || die "mktemp failed"
+                        TMP_CLEANUP+=("$mdir")
+                    else
+                        mdir="dry"
+                    fi
+                fi
+                act "preserve runtime-synced theme file ~/$mf across stow" sh -c 'mkdir -p "$(dirname "$2")" && mv -f -- "$1" "$2"' sh "$HOME/$mf" "$mdir/$mf" || die "mv failed"
+                moved+=("$mf")
+            fi
+        done < <(pkg_files "$dir" "$pkg")
         act "link $pkg: $(pkg_files "$dir" "$pkg" | sed 's|^|~/|' | tr '\n' ' ')" stow --no-folding -d "$dir" -t "$HOME" -S "$pkg" || die "stow $pkg failed"
+        for mf in "${moved[@]:-}"; do
+            [ -n "$mf" ] || continue
+            act "restore runtime-synced theme file ~/$mf" sh -c 'mkdir -p "$(dirname "$2")" && mv -f -- "$1" "$2"' sh "$mdir/$mf" "$HOME/$mf" || die "mv failed"
+        done
         record stow "$pkg"
     done < <(stow_pkgs "$dir"); done < <(stow_dirs)
     local missing_tools=() pair bin pkgname
@@ -276,6 +295,9 @@ do_units() {
         fi
     done
     for u in $(units); do
+        if [ "$u" = shellf.service ] && [ $DEV = 1 ] && [ ! -e /usr/lib/systemd/user/shellf.service ] && [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/shellf.service" ]; then
+            note "shellf.service is not installed (with --dev and no shellf package, copy dist/shellf.service to ~/.config/systemd/user/ if needed)"
+        fi
         if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then inplace "user unit $u enabled"; continue; fi
         [ $reload = 1 ] || { act "reload the user manager (new unit files)" systemctl --user daemon-reload; reload=1; }
         if act "enable user unit $u" systemctl --user enable "$u"; then record unit "$u"
@@ -309,7 +331,7 @@ do_remove() {
     local u remove_err=0
     for u in $( { logged unit | cut -f2; units; } | awk '!seen[$0]++'); do
         local ours=0; logged unit | cut -f2 | grep -qxF "$u" && ours=1
-        local file=$HOME/.config/systemd/user/$u
+        local file=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$u
         ours_link "$file" && ours=1
         if [ $ours = 0 ]; then say "      $u: not enabled by install.sh, left alone"; continue; fi
         if systemctl --user is-enabled --quiet "$u" 2>/dev/null; then act "disable user unit $u" systemctl --user disable "$u" || remove_err=1

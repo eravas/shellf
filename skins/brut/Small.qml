@@ -18,7 +18,9 @@ Item {
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property string name: contract.name
-    readonly property bool quiet: (name === "polkit" && contract.state === "off") || (name === "config" && contract.level === "normal")
+    readonly property bool quiet: (name === "polkit" && (contract.state === "off" || contract.state === "idle"))
+        || (name === "layout" && contract.state === "unavailable")
+        || (name === "config" && contract.level === "normal")
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty" || quiet
     readonly property real preferredLength: Math.ceil(plate.implicitHeight)   // whole pixels: crisp borders below
     implicitHeight: preferredLength
@@ -52,12 +54,14 @@ Item {
                 bottomOnly: !root.compact
             }
             Row {
+                readonly property real edgeW: root.contract.level !== "normal" && Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
                 anchors.centerIn: parent
+                anchors.horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
                 spacing: root.sp ? root.sp.padX : 0
                 Icon { anchors.verticalCenter: parent.verticalCenter; name: root.name; ink: root.c ? root.c.ink : "transparent" }
                 BText {
                     visible: !root.compact
-                    width: Math.min(implicitWidth, plate.width - (root.sp ? root.sp.padX * 4 : 0) - (Tokens.ok ? Tokens.t.space.row.icon : 0))   // token-lint: allow (icon, gap and both pads)
+                    width: Math.min(implicitWidth, Math.max(0, plate.width - parent.edgeW - (root.sp ? root.sp.padX * 4 : 0) - (Tokens.ok ? Tokens.t.space.row.icon : 0)))   // token-lint: allow (icon, gap and both pads)
                     elide: Text.ElideRight
                     role: "mono"; size: "rowState"
                     color: root.c ? root.c.ink : "transparent"

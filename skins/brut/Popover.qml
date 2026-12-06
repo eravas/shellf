@@ -8,7 +8,7 @@ import "popoverLines.mjs" as PL
 // brut's expanded modules (Stage 10e milestone 4): the look PopoverCore draws in the bar
 // (in-bar expansion) or on a popover surface. Behaviour stays in the host: keys, focus,
 // Esc, Tab order, actions, dismiss, idle close. This file only draws, from tokens:
-//   frame          the module's own colours (panels/panelKind), the plate border, 10 px
+//   frame          the module's own colours (panels/panelKind), the plate border and radius
 //   header         Germania One title and the strip code; none for the level rows, whose
 //                  expanded row is the control itself (DockRow declares expandedOverlay)
 //   body           per component: the level control (volume, microphone, brightness:
@@ -166,6 +166,14 @@ PopoverBehavior {
                     colors: body.p
                 }
             }
+            BText {
+                visible: body.isLevel && !!(body.d.error || body.d.lastError)
+                width: body.w
+                wrapMode: Text.Wrap
+                role: "ui"; size: "panelSub"; weight: "medium"
+                color: pop.tk ? pop.tk.color.critical : "transparent"
+                text: body.d.error || body.d.lastError || ""
+            }
             Repeater {   // detail lines: battery, network, Bluetooth, notifications, the rest
                 model: body.blankHost || body.n === "clock" || body.isLevel ? [] : PL.linesFor(body.c)
                 Row {
@@ -202,7 +210,7 @@ PopoverBehavior {
             readonly property var vol: c && c.name === "storage" && head ? (c.detail.volumes ?? []).find(v => v.key === head.key) ?? null : null
             readonly property bool striped: card || (vol !== null && vol.encrypted === true)
             width: ctx ? ctx.width : 0
-            height: col.implicitHeight + (pop.sp ? pop.sp.cardPadY * 2 : 0)   // token-lint: allow (both sides)
+            height: col.implicitHeight + (pop.sp ? pop.sp.cardPadY * 2 : 0) + (sec.ctx && sec.ctx.index > 0 && pop.sp ? pop.sp.rowSpacing : 0)   // token-lint: allow (both sides)
             Rectangle {
                 anchors.fill: parent
                 anchors.topMargin: sec.ctx && sec.ctx.index > 0 ? (pop.sp ? pop.sp.rowSpacing : 0) : 0
@@ -270,9 +278,11 @@ PopoverBehavior {
 
             Row {   // a list row: [glyph] label … tag
                 visible: btn.list
-                anchors { left: parent.left; leftMargin: pop.sp ? pop.sp.listPadX : 0; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; right: tag.visible ? tag.left : parent.right
+                    leftMargin: pop.sp ? pop.sp.listPadX : 0; rightMargin: pop.sp ? pop.sp.listPadX : 0; verticalCenter: parent.verticalCenter }
                 spacing: pop.sp ? pop.sp.listPadX : 0
                 Glyph5x5 {
+                    id: slotGlyph
                     visible: btn.ws !== null
                     anchors.verticalCenter: parent.verticalCenter
                     number: btn.slot
@@ -284,7 +294,7 @@ PopoverBehavior {
                     color: btn.ink
                     // A workspace row: its number, and its configured name when it has one.
                     text: !btn.ctx ? "" : btn.ws && (btn.ws.slotNames ?? [])[btn.slot - 1] ? `${btn.ctx.label}  ${btn.ws.slotNames[btn.slot - 1]}` : btn.ctx.label
-                    width: Math.min(implicitWidth, btn.width - (pop.sp ? pop.sp.listPadX * 4 : 0) - tag.implicitWidth)   // token-lint: allow (pads and gaps)
+                    width: Math.max(0, parent.width - (slotGlyph.visible ? slotGlyph.width + (pop.sp ? pop.sp.listPadX : 0) : 0))
                     elide: Text.ElideRight
                 }
             }
@@ -300,7 +310,7 @@ PopoverBehavior {
                 id: label
                 visible: !btn.list
                 anchors.centerIn: parent
-                width: Math.min(implicitWidth, btn.width)
+                width: Math.min(implicitWidth, Math.max(0, btn.width - (pop.sp ? pop.sp.buttonPadX : 0)))
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 role: "mono"; size: "button"

@@ -27,7 +27,7 @@ Item {
     readonly property string name: contract.name
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state
-    readonly property bool hidden: st === "absent"
+    readonly property bool hidden: st === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0)
     readonly property real preferredLength: Tokens.ok ? Tokens.pick(Tokens.t.space.row.height, compact) : 0
     implicitHeight: preferredLength
     visible: !hidden
@@ -60,13 +60,14 @@ Item {
         if (look === "unavailable") return w.unavailable;
         if (look === "muted") return w.muted;
         if (look === "off") return w.off;
-        if (name === "network") return wifi ? "" : d.kind === "ethernet" ? w.wired : contract.label;
+        if (name === "network") return wifi ? "" : d.kind === "wired" ? w.wired : contract.label;
         if (name === "bluetooth") return st === "connected" ? String((d.devices ?? []).filter(x => x.connected).length) : w.on;
+        if (name === "battery" && st === "absent") return d.profile ? String(d.profile).toUpperCase().slice(0, 4) : contract.label;   // token-lint: allow (short profile tag)
         return root.level >= 0 ? `${Math.round(root.level)}${w.percent}` : contract.label;
     }
     readonly property string icon: name === "volume" ? (look === "muted" ? "volumeMuted" : "volume")
         : name === "microphone" ? (look === "muted" ? "microphoneMuted" : "microphone")
-        : name === "network" && d.kind === "ethernet" ? "networkWired" : name
+        : name === "network" && d.kind === "wired" ? "networkWired" : name
     readonly property string tagLook: look === "error" ? "error" : look === "muted" ? "muted"
         : look === "on" && contract.level !== "normal" ? contract.level : ""
     readonly property color ink: !c ? "transparent" : look === "off" ? c.dockOffInk : look === "unavailable" ? c.rowUnavailableInk : c.dockInk

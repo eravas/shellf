@@ -7,10 +7,5 @@ Contract {
     name: "storage"
     required property var input // StorageModel.value
     out: C.derive(input)
-
-    function invoke(id, arg) {
-        const why = C.validate(out, id, arg) || (handler ? handler.act(id, arg ?? {}) : "storage has no handler");
-        if (why) console.warn(`shellf: storage ${id}: ${why}`);
-        return why === "";
-    }
+    validateFn: C.validate
 }

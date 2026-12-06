@@ -87,8 +87,9 @@ Scope {
             margins.top: marginTop
             margins.left: root.edge === "left" ? marginSide : 0
             margins.right: root.edge === "right" ? marginSide : 0
+            readonly property real maxH: screen && screen.height > 0 ? Math.max(120, screen.height - marginTop * 2) : 700
             implicitWidth: stackWidth
-            implicitHeight: Math.max(1, stack.implicitHeight)
+            implicitHeight: Math.max(1, Math.min(stack.implicitHeight, maxH))
             exclusionMode: ExclusionMode.Normal   // beside the bar's exclusive zone, not over it
             exclusiveZone: 0
             color: "transparent"
@@ -117,9 +118,17 @@ Scope {
                 return { marginTop: win.marginTop, marginSide: win.marginSide, width: win.stackWidth, cards };
             }
 
-            Column {
-                id: stack
-                width: win.stackWidth
+            Flickable {
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: stack.implicitHeight
+                clip: true
+                interactive: contentHeight > height
+                boundsBehavior: Flickable.StopAtBounds
+
+                Column {
+                    id: stack
+                    width: win.stackWidth
                 spacing: win.stackSpacing
                 Repeater {
                     model: win.cards
@@ -158,7 +167,9 @@ Scope {
                             onClicked: (m) => root.click(card.modelData, m.button, sv.view ? root.roleAt(sv.view, m.x, m.y) : "")
                         }
                     }
+                    }
                 }
+            }
             }
         }
     }

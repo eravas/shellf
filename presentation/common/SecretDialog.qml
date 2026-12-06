@@ -76,8 +76,9 @@ PanelWindow {
         else keys.forceActiveFocus();
     }
     function step(forward) {
-        const i = order.indexOf(ui.focus);
-        focusOn(order[(i + (forward ? 1 : order.length - 1)) % order.length]);
+        const list = win.canSubmit ? order : ["field", "cancel"];
+        const i = list.indexOf(ui.focus);
+        focusOn(list[(i < 0 ? 0 : i + (forward ? 1 : list.length - 1)) % list.length]);
     }
     property bool pendingReset: false
     onResetKeyChanged: {
@@ -120,7 +121,7 @@ PanelWindow {
         readOnly: !win.canSubmit
         onSubmitted: win.submit()
         onEscaped: win.cancel()
-        onTabbed: (forward) => win.focusOn(forward ? "cancel" : "submit")
+        onTabbed: (forward) => win.focusOn(forward ? "cancel" : (win.canSubmit ? "submit" : "cancel"))
         onActiveFocusChanged: if (activeFocus) ui.focus = "field"
     }
 }

@@ -53,7 +53,7 @@ Rectangle {
         id: body
         x: picture.x + (picture.visible && card.sp ? picture.width + card.sp.pad : 0)
         y: card.sp ? card.sp.pad : 0
-        width: card.width - x - (card.sp ? card.sp.pad + card.sp.close : 0)
+        width: card.width - x - (card.sp ? card.sp.gap + card.sp.gap + card.sp.close : 0)
         spacing: card.sp ? card.sp.gap : 0
         BText {
             width: body.width

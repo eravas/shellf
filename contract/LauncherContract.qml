@@ -6,10 +6,5 @@ Contract {
     name: "launcher"
     required property var input // LauncherModel.value
     out: C.derive(input)
-
-    function invoke(id, arg) {
-        const why = C.validate(out, id, arg) || (handler ? handler.act(id, arg ?? {}) : "launcher has no handler");
-        if (why) console.warn(`shellf: launcher ${id}: ${why}`);
-        return why === "";
-    }
+    validateFn: C.validate
 }

@@ -9,6 +9,8 @@ MouseArea {
     property var contract: null
     anchors.fill: parent
     enabled: host !== null
+    hoverEnabled: true
+    cursorShape: Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     onClicked: (m) => {
         const a = (root.contract.actions ?? []).find(x => x.role === "primary" && x.enabled);

@@ -59,8 +59,10 @@ Item {
             }
             Grid {   // the preview and the count; in compact one above the other
                 id: content
+                readonly property real edgeW: root.contract.level !== "normal" && Tokens.ok ? Tokens.pick(Tokens.t.edge, root.compact) : 0
                 visible: !root.failed
                 anchors.centerIn: parent
+                anchors.horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
                 columns: root.compact ? 1 : 2   // token-lint: allow (icons, then the count: side by side or stacked)
                 spacing: root.sp ? root.sp.gap : 0
                 horizontalItemAlignment: Grid.AlignHCenter

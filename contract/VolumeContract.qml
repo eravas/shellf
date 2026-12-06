@@ -10,9 +10,5 @@ Contract {
 
     // `set {percent}` is checked by level.mjs (an integer within setMin..setMax); the rest
     // exactly, as everywhere. IPC invoke comes through here too.
-    function invoke(id, arg) {
-        const why = V.validate(name, out, id, arg) || (handler ? handler.act(id, arg ?? {}) : `${name} has no handler`);
-        if (why) console.warn(`shellf: ${name} ${id}: ${why}`);
-        return why === "";
-    }
+    validateFn: (o, id, arg) => V.validate(name, o, id, arg)
 }

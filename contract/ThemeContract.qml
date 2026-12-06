@@ -1,3 +1,4 @@
+import QtQuick
 import "theme.mjs" as T
 
 Contract {

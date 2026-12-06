@@ -71,7 +71,8 @@ if command -v makepkg >/dev/null 2>&1; then
         else
             ok "build: HEAD predates install-tree.sh (layout compared after the commit)"
         fi
-        check "build: .INSTALL carries the messages, the version is r<count>.<hash>" 'tar -tf "$pkg" | grep -qx ".INSTALL" && tar -xOf "$pkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-1$"'
+        pkgrel=$(awk -F= '/^pkgrel=/{ v=$2; sub(/#.*/, "", v); gsub(/["'\''[:space:]]/, "", v); print v; exit }' "$SRC/dist/arch/PKGBUILD")
+        check "build: .INSTALL carries the messages, the version is r<count>.<hash>" 'tar -tf "$pkg" | grep -qx ".INSTALL" && tar -xOf "$pkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-${pkgrel:-1}$"'
         check "build: depends on quickshell, systemd, pam; udisks2 and swaylock only optional" 'tar -xOf "$pkg" .PKGINFO | grep -qx "depend = quickshell" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = systemd" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = pam" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = swaylock" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = udisks2" && ! tar -xOf "$pkg" .PKGINFO | grep -qxE "depend = (swaylock|udisks2)"'
     fi
     # The meta-package: a dependency list, no files.
@@ -79,7 +80,8 @@ if command -v makepkg >/dev/null 2>&1; then
     check "session: makepkg made shellf-session" '[ -f "$spkg" ] && case $(basename "$spkg") in shellf-session-r*) true ;; *) false ;; esac' || cat "$T/sbuild.err"
     if [ -f "$spkg" ]; then
         check "session: no files (only .PKGINFO, .BUILDINFO, .MTREE)" '[ -z "$(tar -tf "$spkg" | grep -vxE "\.(PKGINFO|BUILDINFO|MTREE)")" ]'
-        check "session: depends on shellf, the version is r<count>.<hash>" 'tar -xOf "$spkg" .PKGINFO | grep -qx "depend = shellf" && tar -xOf "$spkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-1$"'
+        spkgrel=$(awk -F= '/^pkgrel=/{ v=$2; sub(/#.*/, "", v); gsub(/["'\''[:space:]]/, "", v); print v; exit }' "$SRC/dist/arch/session/PKGBUILD")
+        check "session: depends on shellf, the version is r<count>.<hash>" 'tar -xOf "$spkg" .PKGINFO | grep -qx "depend = shellf" && tar -xOf "$spkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-${spkgrel:-1}$"'
         # AUR packages never in depends= (it must install with no AUR packages).
         aur=$(grep -vE "^\s*(#|$)" "$SRC/dist/arch/session/aur.txt" | awk '{print $1}')
         check "session: no AUR package (aur.txt) in depends" 'for a in $aur; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $a" && exit 1; done; true'

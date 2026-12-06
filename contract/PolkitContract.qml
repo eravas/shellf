@@ -7,10 +7,5 @@ Contract {
     name: "polkit"
     required property var input   // PolkitModel.value
     out: C.derive(input)
-
-    function invoke(id, arg) {
-        const why = C.validate(out, id, arg) || handler.act(id, arg ?? {});
-        if (why) console.warn(`shellf: polkit ${id}: ${why}`);
-        return why === "";
-    }
+    validateFn: C.validate
 }

@@ -39,7 +39,7 @@ Item {
         color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.power
         border.width: Tokens.ok ? Tokens.t.border.plate : 0
         border.color: root.c ? root.c.powerBorder : "transparent"
-        Icon { anchors.centerIn: parent; name: "power"; heavy: true; size: root.sp ? root.sp.icon : 0; ink: root.c ? root.c.powerInk : "transparent" }
+        Icon { anchors.centerIn: parent; name: "power"; heavy: true; size: root.sp ? root.sp.icon : 0; ink: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.powerInk }
         Press { host: root.host; contract: root.contract }
     }
 

@@ -8,10 +8,6 @@ Contract {
     required property var input   // TrayModel.value
     // handler: TrayModel, act(key, id, arg) → "" or an error (set in shell.qml)
     out: C.derive(input)
-
-    function invoke(id, arg) {
-        const why = C.validate(out, id, arg) || handler.act(arg.key, id, arg);
-        if (why) console.warn(`shellf: tray ${id}: ${why}`);
-        return why === "";
-    }
+    validateFn: C.validate
+    invokeHandler: (id, arg) => handler ? handler.act(arg.key, id, arg) : "tray has no handler"
 }

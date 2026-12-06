@@ -11,6 +11,6 @@ Contract {
     required property var target  // Compositor: activate(output, slot) → "" or an error
     out: C.derive(input, cfg, output)
     handler: QtObject {
-        function act(id, arg) { return root.target.activate(root.output, arg.slot); }
+        function act(id, arg) { return root.target ? root.target.activate(root.output, arg.slot) : "workspace has no target"; }
     }
 }

@@ -16,8 +16,8 @@ Scope {
     property bool open: false
     property string compositorKind: "auto"
     property var skinHost: null
-    property string scheme: "light"
     property var screen: null
+    property string cfgText: ""
 
     readonly property string cfgPath: {
         const base = Quickshell.env("XDG_CONFIG_HOME") || `${Quickshell.env("HOME") || ""}/.config`;
@@ -26,18 +26,15 @@ Scope {
         return "";
     }
 
-    Component {
-        id: cfgReader
-        FileView { blockLoading: true; printErrors: false }
+    FileView {
+        id: cfgFile
+        path: root.open ? root.cfgPath : ""
+        blockLoading: false
+        printErrors: false
+        onLoaded: root.cfgText = text()
+        onLoadFailed: root.cfgText = ""
     }
-
-    function readUserConfig() {
-        if (!open || cfgPath === "") return "";
-        const fv = cfgReader.createObject(root, { path: cfgPath }) as FileView;
-        const t = fv.text();
-        fv.destroy();
-        return t;
-    }
+    onOpenChanged: if (!open) cfgText = ""
 
     function snapshot() {
         return { open, compositor: compositorKind };
@@ -75,9 +72,10 @@ Scope {
             readonly property string monoFont: (bt && bt.type && bt.type.family ? bt.type.family.mono : null) ?? "monospace"
             readonly property string uiFont: (bt && bt.type && bt.type.family ? bt.type.family.ui : null) ?? "sans-serif"
 
-            readonly property var sections: KB.sectionsFor(root.compositorKind, root.readUserConfig())
+            readonly property var sections: KB.sectionsFor(root.compositorKind, root.cfgText)
+            readonly property int maxW: screen && screen.width > 0 ? Math.min(740, screen.width - 48) : 740
             readonly property int maxH: screen && screen.height > 0 ? screen.height - 64 : 700
-            implicitWidth: 740
+            implicitWidth: maxW
             implicitHeight: Math.min(36 + bindGrid.implicitHeight + 4, maxH)
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
@@ -90,11 +88,20 @@ Scope {
                 anchors.fill: parent
                 focus: true
                 Component.onCompleted: forceActiveFocus()
+                function scrollBy(dy) {
+                    const maxY = Math.max(0, flick.contentHeight - flick.height);
+                    flick.contentY = Math.max(0, Math.min(maxY, flick.contentY + dy));
+                }
                 Keys.onPressed: (e) => {
                     if (e.key === Qt.Key_Escape || e.key === Qt.Key_Q || e.key === Qt.Key_Slash || e.key === Qt.Key_Question) {
                         root.open = false;
                         e.accepted = true;
-                    }
+                    } else if (e.key === Qt.Key_Up) { scrollBy(-40); e.accepted = true; }
+                    else if (e.key === Qt.Key_Down) { scrollBy(40); e.accepted = true; }
+                    else if (e.key === Qt.Key_PageUp) { scrollBy(-Math.max(80, flick.height * 0.8)); e.accepted = true; }
+                    else if (e.key === Qt.Key_PageDown) { scrollBy(Math.max(80, flick.height * 0.8)); e.accepted = true; }
+                    else if (e.key === Qt.Key_Home) { flick.contentY = 0; e.accepted = true; }
+                    else if (e.key === Qt.Key_End) { flick.contentY = Math.max(0, flick.contentHeight - flick.height); e.accepted = true; }
                 }
             }
 
@@ -122,7 +129,8 @@ Scope {
                             font.weight: Font.Bold
                         }
                         Text {
-                            text: root.compositorKind === "ext-workspace" ? "MANGOWC" : root.compositorKind === "hyprland" ? "HYPRLAND" : "SHELLF"
+                            readonly property string desktop: (Quickshell.env("XDG_CURRENT_DESKTOP") || "").toUpperCase()
+                            text: root.compositorKind === "hyprland" ? "HYPRLAND" : root.compositorKind === "ext-workspace" ? (root.cfgText !== "" ? "MANGOWC" : desktop || "WAYLAND") : "SHELLF"
                             color: win.headerInk
                             font.family: win.monoFont
                             font.pixelSize: 12
@@ -138,6 +146,7 @@ Scope {
                 }
 
                 Flickable {
+                    id: flick
                     anchors { left: parent.left; right: parent.right; top: headerBar.bottom; bottom: parent.bottom; margins: 2 }
                     contentWidth: width
                     contentHeight: bindGrid.implicitHeight
@@ -148,10 +157,10 @@ Scope {
                         id: bindGrid
                         width: parent.width
                         padding: 14
-                        columns: 2
+                        columns: win.width >= 600 ? 2 : 1
                         columnSpacing: 20
                         rowSpacing: 16
-                        readonly property real colW: Math.floor((width - 28 - columnSpacing) / 2)
+                        readonly property real colW: columns === 1 ? width - 28 : Math.floor((width - 28 - columnSpacing) / 2)
 
                         Repeater {
                             model: win.sections
@@ -177,7 +186,8 @@ Scope {
                                         width: sec.width
                                         spacing: 8
                                         Rectangle {
-                                            width: 154
+                                            id: keyBadge
+                                            width: Math.min(180, Math.floor(row.width * 0.48))
                                             height: 22
                                             radius: win.smallRadius
                                             color: win.keyBg
@@ -195,7 +205,7 @@ Scope {
                                         }
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            width: row.width - 162
+                                            width: row.width - keyBadge.width - row.spacing
                                             elide: Text.ElideRight
                                             text: row.modelData[1]
                                             color: win.ink

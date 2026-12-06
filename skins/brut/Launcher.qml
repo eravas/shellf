@@ -32,7 +32,7 @@ Item {
     onSelChanged: list.positionViewAtIndex(sel, ListView.Contain)
     function iconFor(name) {
         if (!name) return "";
-        if (name.startsWith("/")) return "file://" + name;
+        if (name.startsWith("/")) return "file://" + name.split("/").map(encodeURIComponent).join("/");
         return Quickshell.iconPath(name, true);
     }
 
@@ -101,7 +101,7 @@ Item {
                         }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: list.width - parent.x - (win.sp ? win.sp.icon + win.sp.rowPadX + win.sp.rowPadX : 0)
+                            width: list.width - parent.x - (win.sp ? win.sp.rowPadX + (!row.action && row.iconSrc !== "" ? win.sp.icon + win.sp.rowPadX : 0) : 0)
                             BText {
                                 width: parent.width
                                 elide: Text.ElideRight

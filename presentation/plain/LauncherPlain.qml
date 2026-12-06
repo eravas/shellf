@@ -31,7 +31,7 @@ Item {
     onSelChanged: list.positionViewAtIndex(sel, ListView.Contain)
     function iconFor(name) {
         if (!name) return "";
-        if (name.startsWith("/")) return "file://" + name;
+        if (name.startsWith("/")) return `file://${name.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")}`;
         return Quickshell.iconPath(name, true);   // "" if the theme has no such icon
     }
 
@@ -113,7 +113,7 @@ Item {
                         }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: list.width - x - 3 * win.t.popover.rowIcon
+                            width: Math.max(0, list.width - parent.x - x - win.t.spacing.buttonGap)
                             Text {
                                 width: parent.width
                                 elide: Text.ElideRight

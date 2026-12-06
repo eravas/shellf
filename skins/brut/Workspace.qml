@@ -62,7 +62,7 @@ Item {
                 anchors.centerIn: parent
                 role: "mono"; size: "code"
                 color: Tokens.ok ? Tokens.t.color.noticeInk : "transparent"
-                text: root.contract.state === "error" ? Tokens.t.codes.words.error : root.contract.state === "unavailable" ? Tokens.t.codes.words.unavailable : root.contract.label
+                text: Tokens.ok ? (root.contract.state === "error" ? Tokens.t.codes.words.error : root.contract.state === "unavailable" ? Tokens.t.codes.words.unavailable : root.contract.label) : ""
             }
             Grid {
                 id: grid
@@ -82,6 +82,13 @@ Item {
                         onActivated: if (action && action.enabled) root.contract.invoke(action.id, action.arg)
                     }
                 }
+            }
+            BText {
+                visible: root.compact && root.count > root.shownCount
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0 }
+                role: "mono"; size: "code"
+                color: Tokens.ok ? Tokens.t.color.workspaceStripInk : "transparent"
+                text: `+${root.count - root.shownCount}`
             }
         }
     }

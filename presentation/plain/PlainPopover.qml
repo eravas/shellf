@@ -94,8 +94,52 @@ PopoverBehavior {
             readonly property real w: ctx ? ctx.width : 0
             spacing: pop.t.spacing.popoverGap
 
-            Rectangle {   // meter
-                readonly property var v: pop.snap ? S.meter(pop.entry, pop.snap) : null
+            readonly property bool hasSet: (pop.contract?.actions ?? []).some(a => a.id === "set" && a.role === "set")
+            Loader {
+                active: bodyCol.hasSet && pop.contract !== null
+                visible: active
+                width: bodyCol.w
+                height: active ? Math.max(18, pop.t.popover.meterHeight + 12) : 0
+                sourceComponent: Component {
+                    LevelSlider {
+                        id: slider
+                        contract: pop.contract
+                        inset: 4
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: pop.t.radii.button
+                            color: "transparent"
+                            border.width: slider.activeFocus ? 2 : 0
+                            border.color: pop.t.colors.focus
+                            opacity: slider.usable ? 1 : 0.4
+                        }
+                        Rectangle {
+                            x: 4
+                            y: (parent.height - pop.t.popover.meterHeight) / 2
+                            width: parent.width - 8
+                            height: pop.t.popover.meterHeight
+                            radius: pop.t.radii.meter
+                            color: pop.t.colors.meterTrack
+                            Rectangle {
+                                width: parent.width * slider.fraction
+                                height: parent.height
+                                radius: parent.radius
+                                color: pop.p ? (pop.t.colors[pop.p.color] ?? pop.t.colors.meterFill) : pop.t.colors.meterFill
+                            }
+                        }
+                        Rectangle {
+                            x: 4 + (parent.width - 8) * slider.fraction - 4
+                            y: 2
+                            width: 8
+                            height: parent.height - 4
+                            radius: pop.t.radii.meter
+                            color: slider.pressed ? pop.t.colors.focus : pop.t.colors.fg
+                        }
+                    }
+                }
+            }
+            Rectangle {   // read-only meter (e.g. battery)
+                readonly property var v: !bodyCol.hasSet && pop.snap ? S.meter(pop.entry, pop.snap) : null
                 visible: v !== null
                 width: bodyCol.w
                 height: pop.t.popover.meterHeight
