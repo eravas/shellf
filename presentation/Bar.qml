@@ -449,16 +449,32 @@ PanelWindow {
             }
         }
 
-        Rectangle {
+        Item {
+            id: focusOverlay
             visible: bar.barFocused && bar.expName === "" && bar.focusedItem !== null
-            x: bar.focusedItem ? bar.focusedItem.x : 0
-            y: bar.focusedItem ? bar.focusedItem.y : 0
-            width: bar.focusedItem ? bar.focusedItem.width : 0
-            height: bar.focusedItem ? bar.focusedItem.height : 0
-            radius: Tokens.ok ? Tokens.t.radius.plate : 4
-            color: "transparent"
-            border.width: Tokens.ok ? Tokens.t.space.panel.focusRing : 2
-            border.color: Tokens.ok ? Tokens.t.color.accent : "#FF5A1F"
+            readonly property var fi: bar.focusedItem
+            readonly property bool darkTile: fi !== null && (fi.name === "clock" || (fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "light"))
+            readonly property color tint: !Tokens.ok ? "#191715" : (darkTile ? Tokens.t.color.invertedInk : Tokens.t.color.ink)
+            readonly property real r: Tokens.ok ? (fi && fi.view === "DockRow.qml" ? Tokens.t.radius.small : Tokens.t.radius.plate) : 4
+            x: !fi ? 0 : (bar.horizontal ? fi.x : fi.x + bar.padding)
+            y: !fi ? 0 : (bar.horizontal ? fi.y + bar.padding : fi.y)
+            width: !fi ? 0 : (bar.horizontal ? fi.width : Math.max(0, fi.width - bar.padding - bar.padding))
+            height: !fi ? 0 : (bar.horizontal ? Math.max(0, fi.height - bar.padding - bar.padding) : fi.height)
+
+            Rectangle {
+                anchors.fill: parent
+                radius: focusOverlay.r
+                color: focusOverlay.tint
+                opacity: 0.22
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: focusOverlay.r
+                color: "transparent"
+                border.width: Tokens.ok ? Tokens.t.border.plate : 1.5
+                border.color: focusOverlay.tint
+                opacity: 0.65
+            }
         }
     }
 
