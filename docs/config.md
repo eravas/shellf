@@ -215,3 +215,94 @@ Example horizontal top bar with custom tiles:
   }
 }
 ```
+
+## Step-by-step setup & examples
+
+1. **Create `~/.config/shellf/config.json`:** copy the commented example (from the package or repo) or start with a minimal file containing only the keys you want to override:
+
+```sh
+mkdir -p ~/.config/shellf
+# Full commented defaults (packaged install):
+cp /usr/share/doc/shellf/config.example.json ~/.config/shellf/config.json
+# Or from a source checkout:
+cp dist/config.example.json ~/.config/shellf/config.json
+```
+
+2. **Edit & reload live:** save changes to `bar.edge`, `bar.thickness` (`0` = token auto-size), `bar.compact`, `bar.tiles`, or `appearance.scheme`. `shellf` watches `config.json` and applies valid keys immediately without a restart.
+3. **Verify configuration state:** unknown keys, type errors, or range errors trigger the bar's `config` tile and leave the remaining valid keys active. Inspect the active config and any warnings anytime with:
+
+```sh
+shellf ipc call shellf dump | jq .config
+```
+
+4. **Customize colours, patterns, and decor defaults (`tokens.json`):** copy `presentation/ui/tokens.json` (or `/usr/share/shellf/presentation/ui/tokens.json` if packaged) and point `$SHELLF_TOKENS_PATH` at your copy (for example in `~/.config/environment.d/10-shellf.conf`), then sync external app themes (`qt6ct`, `swaylock`, `rofi`, `waybar`):
+
+```sh
+cp presentation/ui/tokens.json ~/.config/shellf/tokens.json
+# In ~/.config/environment.d/10-shellf.conf:
+# SHELLF_TOKENS_PATH=$HOME/.config/shellf/tokens.json
+shellf ipc call shellf theme sync
+```
+
+### Vertical right-edge example (`~/.config/shellf/config.json`)
+
+Minimal override placing the bar on the right edge with two weighted `decor` buffers (one carrying `BRT/CRG-02` and `plusCorners`), a duplicate `clock` tile, and a focused 2-row `system` group:
+
+```jsonc
+{
+  "appearance": { "scheme": "dark" },
+  "bar": {
+    "edge": "right",
+    "thickness": 0,
+    "tiles": [
+      "clock",
+      "workspaces",
+      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "bar", "weight": 2, "minLength": 60 },
+      "notifications",
+      { "type": "decor", "weight": 1 },
+      { "type": "system", "items": ["battery", "volume"] },
+      "power",
+      "theme"
+    ]
+  }
+}
+```
+
+### Horizontal top-bar example (`~/.config/shellf/config.json`)
+
+Auto-sized `44` px top bar (`34` px when compact) with windows + workspaces on the left, collapsible spacer in the middle, and quick status controls on the right:
+
+```jsonc
+{
+  "bar": {
+    "edge": "top",
+    "thickness": 0,
+    "tiles": [
+      "clock",
+      "workspaces",
+      "windows",
+      { "type": "decor", "weight": 1 },
+      "tray",
+      "notifications",
+      { "type": "system", "items": ["battery", "volume", "microphone", "network", "bluetooth"] },
+      "power",
+      "theme"
+    ]
+  }
+}
+```
+
+### Enabling default patterns/decor globally (`~/.config/shellf/tokens.json` excerpt)
+
+```jsonc
+{
+  "decor": {
+    "platePattern": "dots",
+    "clockPattern": "corners",
+    "workspacePattern": "stripes",
+    "dockPattern": "plusCorners",
+    "decorTilePattern": "plusCorners",
+    "decorText": "BRT/CRG-02"
+  }
+}
+```

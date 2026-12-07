@@ -149,6 +149,7 @@ Configuration has two parts:
 2. **Visual styling & patterns (`presentation/ui/tokens.json`):** Semantic light/dark color roles,
    spacing, dynamic `Canvas` fill patterns (`SurfaceFill`), and `decor` defaults.
 
+- Step-by-step setup & copy-paste examples (vertical right-edge, horizontal top-bar, and custom `tokens.json` patterns): [`docs/config.md`](docs/config.md#step-by-step-setup--examples).
 - Every key with its default and meaning: [`docs/config.md`](docs/config.md).
 - A commented example: [`dist/config.example.json`](dist/config.example.json)
   (installed as `/usr/share/doc/shellf/config.example.json`).
