@@ -1,5 +1,5 @@
 //@ pragma UseQApplication
-//@ pragma IconTheme Adwaita
+//@ pragma IconTheme Papirus
 // ^ Desktop and notification icons are resolved through this theme (read at launch only).
 // ^ Quickshell needs QApplication to show platform menus (tray item menus).
 pragma ComponentBehavior: Bound

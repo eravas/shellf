@@ -34,7 +34,7 @@ PanelWindow {
     }
     implicitWidth: wideWidth
     implicitHeight: wideHeight
-    exclusiveZone: thickness
+    exclusiveZone: Math.max(0, thickness - padding)
     readonly property bool maskOpen: exp.phase !== "idle" && exp.phase !== "closing"
     property var peekWidths: ({})
     readonly property real peekThickness: {
