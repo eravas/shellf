@@ -9,8 +9,10 @@ Item {
     id: root
     required property var host
     required property string edge
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     required property int thickness
     required property real barWidth
+    required property real barHeight
     required property var motionTokens
     required property var expState      // ExpansionState
     required property var contract
@@ -44,8 +46,10 @@ Item {
         z: 2
         visible: root.expState.name !== "" && (root.expState.progress > 0 || (root.expState.phase !== "idle" && root.expState.phase !== "widening"))
         readonly property var lift: root.motionTokens && root.motionTokens.lift ? root.motionTokens.lift : [0, 0]
-        x: (root.edge === "left" ? root.panelRect.x : root.barWidth - root.panelRect.x - root.panelRect.width) + (root.edge === "left" ? lift[0] : -lift[0]) * root.expState.progress
-        y: root.panelRect.y + lift[1] * root.expState.progress
+        x: (root.edge === "right" ? root.barWidth - root.panelRect.x - root.panelRect.width : root.panelRect.x)
+           + (root.horizontal ? lift[1] : (root.edge === "left" ? lift[0] : -lift[0])) * root.expState.progress
+        y: (root.edge === "bottom" ? root.barHeight - root.panelRect.y - root.panelRect.height : root.panelRect.y)
+           + (root.horizontal ? (root.edge === "top" ? lift[0] : -lift[0]) : lift[1]) * root.expState.progress
         width: root.panelRect.width
         height: root.panelRect.height
         clip: true
@@ -55,9 +59,15 @@ Item {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
             onPressed: (m) => {
-                const headH = root.expansion && root.expansion.header ? root.expansion.header.height : 0;
-                const onBar = root.edge === "left" ? m.x < root.thickness : m.x >= width - root.thickness;
-                if (headH > 0 && m.y < headH && onBar) root.host.closePopover();
+                const hr = root.expansion ? root.expansion.header : null;
+                if (!hr) return;
+                if (root.horizontal) {
+                    const onBar = root.edge === "top" ? m.y < root.thickness : m.y >= height - root.thickness;
+                    if (hr.width > 0 && m.x < hr.width && onBar) root.host.closePopover();
+                } else {
+                    const onBar = root.edge === "left" ? m.x < root.thickness : m.x >= width - root.thickness;
+                    if (hr.height > 0 && m.y < hr.height && onBar) root.host.closePopover();
+                }
             }
             onWheel: (w) => { w.accepted = true; }
         }
@@ -76,10 +86,12 @@ Item {
         PopoverCore {
             id: expCore
             readonly property var hr: root.expansion ? root.expansion.header : null
-            x: root.edge === "left" ? 0 : expPanel.width - width
-            y: hr && !root.overlay ? hr.height : 0
+            x: root.edge === "right" ? expPanel.width - width : 0
+            y: root.edge === "bottom" ? expPanel.height - height : (hr && !root.overlay && !root.horizontal ? hr.height : 0)
             width: root.expWidth
-            height: root.expansion && root.expansion.panel ? root.expansion.panel.height - y : 0
+            height: root.expansion && root.expansion.panel
+                ? (!root.horizontal && hr && !root.overlay ? root.expansion.panel.height - hr.height : root.expansion.panel.height)
+                : 0
             host: root.host
             contract: root.contract
             active: root.expState.phase === "opening" || root.expState.phase === "open"

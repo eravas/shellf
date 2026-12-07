@@ -30,7 +30,7 @@ test("empty text and non-objects are parse errors", () => {
 });
 
 test("an invalid value falls back alone; valid neighbours are kept", () => {
-  const r = parseConfig(JSON.stringify({ bar: { edge: "top", thickness: 50 } }));
+  const r = parseConfig(JSON.stringify({ bar: { edge: "center", thickness: 50 } }));
   assert.equal(r.ok, true);
   assert.equal(r.config.bar.edge, "left");
   assert.equal(r.config.bar.thickness, 50);
@@ -80,6 +80,20 @@ test("Stage 3a keys: steps, dry run, confirm time", () => {
   const bad = parseConfig(JSON.stringify({ dryRun: "yes", power: { confirmMs: 10 }, volume: { step: 0 }, apps: { terminal: [] } }));
   assert.deepEqual(bad.errors.map((e) => e.key).sort(), ["apps.terminal", "dryRun", "power.confirmMs", "volume.step"]);
   assert.equal(bad.config.dryRun, false);
+});
+
+test("bar supports top/bottom edges and thickness 0 auto default", () => {
+  const r = parseConfig(JSON.stringify({ bar: { edge: "top", thickness: 0 } }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.config.bar.edge, "top");
+  assert.equal(r.config.bar.thickness, 0);
+
+  const b = parseConfig(JSON.stringify({ bar: { edge: "bottom", thickness: 40 } }));
+  assert.equal(b.ok, true);
+  assert.deepEqual(b.errors, []);
+  assert.equal(b.config.bar.edge, "bottom");
+  assert.equal(b.config.bar.thickness, 40);
 });
 
 test("prototype property names are reported as unknown keys and lock.allowEmpty parses", () => {

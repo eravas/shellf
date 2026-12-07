@@ -55,10 +55,15 @@ test("place: anchor top, clamped to the output; the look's gap", () => {
   assert.deepEqual(place(null, 300, 720, 0), { top: 0, side: 0 });
 });
 
-test("anchorRect: output coordinates on either edge; hidden items anchor at the column top", () => {
+test("anchorRect: output coordinates on all edges; hidden items anchor at the edge start", () => {
   const item = { x: 0, y: 120, width: 56, height: 30, visible: true };
   assert.deepEqual(anchorRect("left", 1280, 56, item, 4), { x: 0, y: 120, width: 56, height: 30 });
   assert.deepEqual(anchorRect("right", 1280, 56, item, 4), { x: 1224, y: 120, width: 56, height: 30 });
   assert.deepEqual(anchorRect("right", 1280, 56, Object.assign({}, item, { visible: false }), 4), { x: 1224, y: 4, width: 56, height: 0 });
   assert.deepEqual(anchorRect("left", 1280, 56, null, 6), { x: 0, y: 6, width: 56, height: 0 });
+
+  const hItem = { x: 140, y: 4, width: 80, height: 36, visible: true };
+  assert.deepEqual(anchorRect("top", 1280, 44, hItem, 4, 720), { x: 140, y: 4, width: 80, height: 36 });
+  assert.deepEqual(anchorRect("bottom", 1280, 44, hItem, 4, 720), { x: 140, y: 680, width: 80, height: 36 });
+  assert.deepEqual(anchorRect("bottom", 1280, 44, null, 6, 720), { x: 6, y: 676, width: 0, height: 44 });
 });

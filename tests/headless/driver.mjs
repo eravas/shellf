@@ -19,14 +19,14 @@ import {
   inBarExpansion, levelSet, popoverCoreHost, maskClickThrough, seeThrough,
 } from "./suites/popovers.mjs";
 import {
-  uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, uiTiles, themePersist,
+  uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, uiTiles, uiHorizontal, themePersist,
 } from "./suites/ui.mjs";
 import { lockScreen, greeter } from "./suites/lock-greeter.mjs";
 import { frameEqualUpdate, motionPolicy } from "./suites/motion.mjs";
 
 const SECTIONS = {
   seeThrough, stage3b, missingTools, notificationsProbe,
-  uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, uiTiles, greeter, themePersist,
+  uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, uiTiles, uiHorizontal, greeter, themePersist,
   tray, taskbar, main, controls, notificationsSaved, storage, lockScreen,
   notifications, polkit,
   maskClickThrough, compositorNone, activeSlots, motionPolicy,
@@ -55,7 +55,7 @@ const SUITE_ORDER = [
   "notifications", "notificationsProbe", "notificationsSaved", "polkit", "taskbar", "storage", "lockScreen",
   "frameEqualUpdate", "levelSet",
   "inBarExpansion", "seeThrough", "maskClickThrough", "activeSlots", "compositorNone",
-  "uiBar", "uiExpand", "uiSurfaces", "uiDefault", "uiTray", "uiTiles", "greeter", "themePersist",
+  "uiBar", "uiExpand", "uiSurfaces", "uiDefault", "uiTray", "uiTiles", "uiHorizontal", "greeter", "themePersist",
 ];
 
 let chain = Promise.resolve()

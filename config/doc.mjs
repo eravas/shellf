@@ -6,7 +6,7 @@
 //   KEYS: "section.key" (or a top-level leaf) → { allowed, text }.
 
 export const SECTIONS = {
-  bar: "The bar: one per screen, on the left or right edge.",
+  bar: "The bar: one per screen, on the left, right, top, or bottom edge.",
   appearance: "Colour scheme and how much moves.",
   compositor: "Which compositor back end reads workspaces.",
   workspaces: "The workspace indicator.",
@@ -27,8 +27,8 @@ export const SECTIONS = {
 };
 
 export const KEYS = {
-  "bar.edge": { allowed: '"left" or "right"', text: "The screen edge the bar sits on." },
-  "bar.thickness": { allowed: "8–400 (px)", text: "The bar's width." },
+  "bar.edge": { allowed: '"left", "right", "top", or "bottom"', text: "The screen edge the bar sits on." },
+  "bar.thickness": { allowed: "0 or 8–400 (px)", text: "The bar's width (left/right) or height (top/bottom); 0 uses the token default for the edge." },
   "bar.compact": { allowed: "true or false", text: "Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved." },
   "bar.tiles": { allowed: "list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects", text: "Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, system, battery, volume, microphone, brightness, network, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands." },
   "appearance.motion": { allowed: '"full", "reduced" or "none"', text: "How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json. reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none: it changes at once." },

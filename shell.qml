@@ -47,11 +47,16 @@ ShellRoot {
         property bool compact: false
         readonly property bool cfgCompact: shellRoot.cfg.bar.compact
         onCfgCompactChanged: if (cfgLoader.ready) compact = cfgCompact
-        readonly property int expandedThickness: shellRoot.cfg.bar.thickness
-        readonly property int compactThickness: Tokens.ok ? Math.min(expandedThickness, Tokens.t.bar.compact) : expandedThickness
+        readonly property string edge: shellRoot.cfg.bar.edge
+        readonly property bool horizontal: edge === "top" || edge === "bottom"
+        readonly property int expandedThickness: shellRoot.cfg.bar.thickness > 0
+            ? shellRoot.cfg.bar.thickness
+            : (Tokens.ok ? (horizontal ? Tokens.t.bar.horizontal : Tokens.t.bar.expanded) : (horizontal ? 44 : 96))
+        readonly property int compactThickness: Tokens.ok
+            ? Math.min(expandedThickness, horizontal ? Tokens.t.bar.horizontalCompact : Tokens.t.bar.compact)
+            : expandedThickness
         readonly property int thickness: compact ? compactThickness : expandedThickness
         readonly property string ground: Tokens.ok ? Tokens.t.color.barGround : "transparent"
-        readonly property string edge: shellRoot.cfg.bar.edge
         readonly property var motionTokens: Tokens.ok ? Tokens.t.motion : null
         readonly property int expansionWidth: Tokens.ok ? Tokens.t.bar.panelWidth : 268
         readonly property string motion: shellRoot.cfg.appearance.motion

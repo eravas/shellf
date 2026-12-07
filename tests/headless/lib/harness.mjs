@@ -145,6 +145,11 @@ export function barShare(img, x) {
   for (let y = 0; y < img.h; y += 4) { const [r, g, b] = img.px(x, y); if (r + g + b > 30) n++; }
   return n / Math.ceil(img.h / 4);
 }
+export function barRowShare(img, y) {
+  let n = 0;
+  for (let x = 0; x < img.w; x += 4) { const [r, g, b] = img.px(x, y); if (r + g + b > 30) n++; }
+  return n / Math.ceil(img.w / 4);
+}
 export function whiteShare(img, x) {
   let n = 0;
   for (let y = 0; y < img.h; y += 4) { const [r, g, b] = img.px(x, y); if (r > 240 && g > 240 && b > 240) n++; }
@@ -155,16 +160,25 @@ export async function geometry(sh1, edge, thickness, label) {
   const { d } = await sh1.until((x) => x.edge === edge && x.thickness === thickness, 3000);
   await sleep(500); // let sway apply the new exclusive zone
   const out = swaymsg("-t", "get_outputs").find((o) => o.name === "HEADLESS-1");
-  const W = out.rect.width;
+  const W = out.rect.width, H = out.rect.height;
   const r = usableRect("HEADLESS-1");
-  const wantX = edge === "left" ? thickness : 0;
-  check(`${label}: exclusive zone (${edge}, ${thickness}px)`, r && r.x === wantX && r.width === W - thickness,
-    `usable rect ${JSON.stringify(r)}`);
+  const horiz = edge === "top" || edge === "bottom";
+  const wantRectOk = horiz
+    ? (r && r.y === (edge === "top" ? thickness : 0) && r.height === H - thickness)
+    : (r && r.x === (edge === "left" ? thickness : 0) && r.width === W - thickness);
+  check(`${label}: exclusive zone (${edge}, ${thickness}px)`, wantRectOk, `usable rect ${JSON.stringify(r)}`);
   const img = shot(`bar-${label}`, "HEADLESS-1");
-  const inBar = edge === "left" ? Math.floor(thickness / 2) : W - Math.floor(thickness / 2);
-  const outside = edge === "left" ? thickness + 4 : W - thickness - 5;
-  const a = barShare(img, inBar), b = barShare(img, outside);
-  check(`${label}: bar pixels visible on ${edge}`, a > 0.25 && b < 0.05, `bar column ${a.toFixed(2)}, outside ${b.toFixed(2)}`);
+  if (horiz) {
+    const inBar = edge === "top" ? Math.floor(thickness / 2) : H - Math.floor(thickness / 2);
+    const outside = edge === "top" ? thickness + 4 : H - thickness - 5;
+    const a = barRowShare(img, inBar), b = barRowShare(img, outside);
+    check(`${label}: bar pixels visible on ${edge}`, a > 0.15 && b < 0.05, `bar row ${a.toFixed(2)}, outside ${b.toFixed(2)}`);
+  } else {
+    const inBar = edge === "left" ? Math.floor(thickness / 2) : W - Math.floor(thickness / 2);
+    const outside = edge === "left" ? thickness + 4 : W - thickness - 5;
+    const a = barShare(img, inBar), b = barShare(img, outside);
+    check(`${label}: bar pixels visible on ${edge}`, a > 0.25 && b < 0.05, `bar column ${a.toFixed(2)}, outside ${b.toFixed(2)}`);
+  }
   return d;
 }
 

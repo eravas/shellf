@@ -5,12 +5,13 @@
 // Generated from config/defaults.mjs and config/doc.mjs: node scripts/gen-config.mjs
 {
 
-  // The bar: one per screen, on the left or right edge.
+  // The bar: one per screen, on the left, right, top, or bottom edge.
   "bar": {
-    // The screen edge the bar sits on. Allowed: "left" or "right".
+    // The screen edge the bar sits on. Allowed: "left", "right", "top", or "bottom".
     "edge": "left",
-    // The bar's width. Allowed: 8–400 (px).
-    "thickness": 96,
+    // The bar's width (left/right) or height (top/bottom); 0 uses the token default for the
+    // edge. Allowed: 0 or 8–400 (px).
+    "thickness": 0,
     // Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle`
     // switches it while running; that isn't saved. Allowed: true or false.
     "compact": false,

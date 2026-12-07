@@ -10,8 +10,9 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     readonly property bool expandable: false
-    readonly property bool hidden: height <= 0
+    readonly property bool hidden: horizontal ? width <= 0 : height <= 0
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.rail : null
     readonly property var c: tk ? tk.color : null
@@ -25,24 +26,30 @@ Item {
         ? Tokens.fillColor(tile.fill, "transparent") : (c ? c.transparent : "transparent")
     readonly property color patCol: tile && tile.patternColor
         ? Tokens.fillColor(tile.patternColor, "decorMark") : (c ? c.decorMark : "transparent")
-    visible: height > 0
+    visible: !hidden
 
     SurfaceFill {
-        anchors { fill: parent; leftMargin: root.pad; rightMargin: root.pad }
+        anchors {
+            fill: parent
+            leftMargin: root.horizontal ? 0 : root.pad
+            rightMargin: root.horizontal ? 0 : root.pad
+            topMargin: root.horizontal ? root.pad : 0
+            bottomMargin: root.horizontal ? root.pad : 0
+        }
         radius: root.tk ? root.tk.radius.plate : 0
         fillColor: root.fillCol
         pattern: root.pat
         patternColor: root.patCol
     }
     Item {
-        visible: root.labelText !== "" && root.sp !== null && root.height >= root.sp.minLength
+        visible: root.labelText !== "" && root.sp !== null && (root.horizontal ? root.width >= root.sp.minLength : root.height >= root.sp.minLength)
         anchors.centerIn: parent
-        width: code.implicitHeight
-        height: code.implicitWidth
+        width: root.horizontal ? code.implicitWidth : code.implicitHeight
+        height: root.horizontal ? code.implicitHeight : code.implicitWidth
         BText {
             id: code
             anchors.centerIn: parent
-            rotation: root.sp ? root.sp.rotation : 0
+            rotation: root.horizontal ? 0 : (root.sp ? root.sp.rotation : 0)
             role: "mono"; size: "rail"; spacing: "rail"
             color: root.c ? root.c.decorInk : "transparent"
             text: root.labelText

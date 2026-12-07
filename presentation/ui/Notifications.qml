@@ -8,13 +8,15 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent" || contract.state === "off"
-    readonly property real preferredLength: Math.ceil(plate.implicitHeight)
-    implicitHeight: preferredLength
+    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.notifications : null
@@ -27,16 +29,31 @@ Item {
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        anchors {
+            left: root.horizontal ? undefined : parent.left
+            right: root.horizontal ? undefined : parent.right
+            top: root.horizontal ? parent.top : undefined
+            bottom: root.horizontal ? parent.bottom : undefined
+            leftMargin: root.horizontal ? 0 : root.pad
+            rightMargin: root.horizontal ? 0 : root.pad
+            topMargin: root.horizontal ? root.pad : 0
+            bottomMargin: root.horizontal ? root.pad : 0
+        }
+        horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
         clip: true
         Item {
-            width: parent.width
-            height: root.sp ? root.sp.height : 0
+            readonly property real edgeW: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
+            readonly property real hPad: root.sp ? root.sp.horizontalPadX : 0
+            width: root.horizontal ? implicitWidth : parent.width
+            implicitWidth: root.horizontal
+                ? Math.ceil((root.compact ? edgeW + countBox.width + hPad : (root.sp ? root.sp.padLeft : 0) + labelRow.implicitWidth + hPad + countBox.width) + hPad)
+                : parent.width
+            height: root.horizontal ? parent.height : (root.sp ? root.sp.height : 0)
             SurfaceFill {
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
+                width: parent.edgeW
                 topLeftRadius: plate.radius
                 bottomLeftRadius: plate.radius
                 fillColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.notice
@@ -44,6 +61,7 @@ Item {
                 patternColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.noticeInk
             }
             Row {
+                id: labelRow
                 visible: !root.compact
                 anchors { left: parent.left; leftMargin: root.sp ? root.sp.padLeft : 0; verticalCenter: parent.verticalCenter }
                 spacing: root.sp ? root.sp.iconGap : 0
@@ -51,13 +69,18 @@ Item {
                 BText { role: "ui"; size: "word"; color: root.c ? root.c.ink : "transparent"; text: root.w.notifications ?? "" }
             }
             Rectangle {
-                readonly property real edgeW: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
+                id: countBox
+                readonly property real edgeW: parent.edgeW
                 anchors {
                     verticalCenter: parent.verticalCenter
-                    right: root.compact ? undefined : parent.right; rightMargin: root.sp ? root.sp.padRight : 0
-                    horizontalCenter: root.compact ? parent.horizontalCenter : undefined; horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
+                    right: root.compact ? undefined : parent.right
+                    rightMargin: root.horizontal ? parent.hPad : (root.sp ? root.sp.padRight : 0)
+                    horizontalCenter: root.compact ? parent.horizontalCenter : undefined
+                    horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
                 }
-                width: Math.min(count.implicitWidth + (root.sp ? root.sp.countPadX + root.sp.countPadX : 0), parent.width - edgeW - edgeW)
+                width: root.horizontal
+                    ? (count.implicitWidth + (root.sp ? root.sp.countPadX + root.sp.countPadX : 0))
+                    : Math.min(count.implicitWidth + (root.sp ? root.sp.countPadX + root.sp.countPadX : 0), parent.width - edgeW - edgeW)
                 height: count.implicitHeight + (root.sp ? root.sp.countPadY + root.sp.countPadY : 0)
                 radius: root.tk ? root.tk.radius.small : 0
                 color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.fillRecess : root.c.secondaryAccent

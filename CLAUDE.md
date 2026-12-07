@@ -15,7 +15,7 @@ How each stage is checked is in `docs/validation.md`. Read all three before chan
   fallback in `presentation/ui/tokens.mjs`).
 - Back ends are standard services (NetworkManager, PipeWire, UPower, logind, UDisks2,
   compositor IPC). Wrap them; don't reimplement them.
-- One user config file drives behaviour. Bar edge is `left` or `right` only.
+- One user config file drives behaviour. Bar edge may be `left`, `right`, `top`, or `bottom`.
 - Nothing animates at rest. No per-frame timers. The clock ticks once a minute, aligned
   to the minute boundary.
 - Errors and unavailable services are explicit contract states (`unavailable`,

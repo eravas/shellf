@@ -6,7 +6,7 @@ import { encodePng } from "../../../scripts/lib/png.mjs";
 import {
   REPO, OUT, state, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot,
   waitFor, ipc, inv, key, stubText, near, jsonLines, virtualPointer, STORAGE, fake,
-  lockFixture, popInfo, regionsOf, notifyClient, TOKENS, rgb, UICFG,
+  lockFixture, popInfo, regionsOf, notifyClient, TOKENS, rgb, UICFG, geometry,
 } from "../lib/harness.mjs";
 
 const EXPECTED_VIEW = {
@@ -715,5 +715,122 @@ export async function uiTiles() {
   } finally {
     vp.kill();
     if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
+  }
+}
+
+export async function uiHorizontal() {
+  for (const edge of ["top", "bottom"]) {
+    const s = new Shell(`ui-h-${edge}`, UICFG({ bar: { edge, thickness: 0 }, appearance: { scheme: "light" } }),
+      { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    try {
+      let r = await s.until((d) => d.tokens?.ok && !d.tokens?.fallback && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+      if (!check(`uiHorizontal ${edge}: started with auto thickness ${TOKENS.bar.horizontal}`,
+        r.ms !== null && r.d.bar.thickness === TOKENS.bar.horizontal, JSON.stringify(r.d?.bar))) { await s.quit(); continue; }
+      await geometry(s, edge, TOKENS.bar.horizontal, `h-${edge}-expanded`);
+      const imgExp = shot(`ui-${edge}-${TOKENS.bar.horizontal}`, "HEADLESS-1");
+      savePngRect(imgExp, 0, edge === "top" ? 0 : imgExp.h - TOKENS.bar.horizontal, imgExp.w, TOKENS.bar.horizontal,
+        join(OUT, `ui-${edge}-${TOKENS.bar.horizontal}.png`));
+
+      if (edge === "top") {
+        // Compact horizontal bar
+        ipc(s, "bar", "compact");
+        r = await s.until((d) => d.bar.compact === true && d.bar.thickness === TOKENS.bar.horizontalCompact, 3000);
+        check(`uiHorizontal top: compact thickness ${TOKENS.bar.horizontalCompact}`,
+          r.ms !== null && r.d.bar.thickness === TOKENS.bar.horizontalCompact, JSON.stringify(r.d?.bar));
+        await geometry(s, "top", TOKENS.bar.horizontalCompact, "h-top-compact");
+        const imgCmp = shot(`ui-top-${TOKENS.bar.horizontalCompact}`, "HEADLESS-1");
+        savePngRect(imgCmp, 0, 0, imgCmp.w, TOKENS.bar.horizontalCompact, join(OUT, `ui-top-${TOKENS.bar.horizontalCompact}.png`));
+
+        // Back to expanded and test opening workspace popover downward + horizontal decor collapse
+        ipc(s, "bar", "expanded");
+        await s.until((d) => d.bar.compact === false && d.bar.thickness === TOKENS.bar.horizontal, 3000);
+        await sleep(300);
+        const before = s.dump().regions.find((x) => x.output === "HEADLESS-1").tiles;
+        const clk0 = before.find((t) => t.type === "clock");
+        const pow0 = before.find((t) => t.type === "power");
+        const dec0 = before.find((t) => t.decor);
+
+        ipc(s, "popover", "workspace", "HEADLESS-1");
+        r = await s.until((d) => popInfo(d).component === "workspace" && popInfo(d).phase === "open", 4000);
+        await sleep(200);
+        const pop = popInfo(s.dump());
+        const after = s.dump().regions.find((x) => x.output === "HEADLESS-1").tiles;
+        const clk1 = after.find((t) => t.id === clk0.id);
+        const pow1 = after.find((t) => t.id === pow0.id);
+        const dec1 = after.find((t) => t.id === dec0.id);
+        check("uiHorizontal top: workspace popover expands horizontally, collapses decor, keeps siblings stationary",
+          r.ms !== null && pop.panel?.width >= 200 && pop.panel?.height > TOKENS.bar.horizontal
+          && dec1.width < dec0.width && Math.abs(clk1.x - clk0.x) <= 1 && Math.abs(pow1.x - pow0.x) <= 1,
+          JSON.stringify({ pop: pop.panel, dec: [dec0.width, dec1.width], clk: [clk0.x, clk1.x], pow: [pow0.x, pow1.x] }));
+
+        const openImg = shot("ui-top-open-workspace", "HEADLESS-1");
+        savePngRect(openImg, 0, 0, openImg.w, Math.min(openImg.h, 320), join(OUT, "ui-top-open-workspace.png"));
+        ipc(s, "popover", "workspace", "HEADLESS-1");
+        await s.until((d) => popInfo(d).phase === undefined, 3000);
+      }
+
+      const bad = s.badLogLines([]);
+      check(`uiHorizontal ${edge}: no warnings`, bad.length === 0, bad.slice(0, 4).join(" | "));
+      await s.quit();
+    } finally {
+      if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
+    }
+  }
+
+  // Custom horizontal tiles + horizontal SystemTile expansion + live edge switching (left -> top -> bottom -> left)
+  const customH = [
+    "clock",
+    { type: "decor", text: "BRT/CRG-02", pattern: "plusCorners", fill: "bar", weight: 1 },
+    "workspaces",
+    { type: "decor", weight: 1 },
+    { type: "system", items: ["battery", "volume", "network"] },
+    "power",
+    "theme",
+  ];
+  const shSwitch = new Shell("ui-h-custom", UICFG({ bar: { edge: "top", thickness: 0, tiles: customH }, appearance: { scheme: "light" } }),
+    { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  const vp = virtualPointer();
+  try {
+    await waitFor(() => /ready/.test(vp.out), 5000);
+    let r = await shSwitch.until((d) => d.tokens?.ok && regionsOf(d).length > 0 && d.volume.state === "ok" && d.battery.state !== "loading", 8000);
+    await sleep(500);
+    const info0 = shSwitch.dump().regions.find((x) => x.output === "HEADLESS-1");
+    const bat0 = info0.regions.find((x) => x.name === "battery");
+    const sys0 = info0.tiles.find((x) => x.type === "system");
+    const pow0 = info0.tiles.find((x) => x.type === "power");
+    check("uiHorizontal custom: renders horizontal clock, decor text, workspaces, system, power, theme",
+      Boolean(r.ms !== null && bat0 && sys0 && pow0 && bat0.x >= sys0.x && sys0.width > sys0.height),
+      JSON.stringify({ bat0, sys0 }));
+
+    const custImg = shot("ui-top-custom-tiles", "HEADLESS-1");
+    savePngRect(custImg, 0, 0, custImg.w, TOKENS.bar.horizontal, join(OUT, "ui-top-custom-tiles.png"));
+
+    await vp.click(Math.round(bat0.x + bat0.width / 2), Math.round(bat0.y + bat0.height / 2));
+    r = await shSwitch.until((d) => popInfo(d).component === "battery" && popInfo(d).phase === "open", 4000);
+    await sleep(200);
+    const infoExp = shSwitch.dump().regions.find((x) => x.output === "HEADLESS-1");
+    const sys1 = infoExp.tiles.find((x) => x.type === "system");
+    const pow1 = infoExp.tiles.find((x) => x.type === "power");
+    check("uiHorizontal custom: expanding battery inside horizontal SystemTile widens system and keeps power anchored",
+      r.ms !== null && sys1.width > sys0.width && Math.abs(pow1.x - pow0.x) <= 1,
+      JSON.stringify({ sys: [sys0.x, sys0.width, sys1.x, sys1.width], pow: [pow0.x, pow1.x] }));
+
+    key("Escape");
+    await shSwitch.until((d) => popInfo(d).phase === undefined, 3000);
+
+    // Live edge cycling: top -> bottom -> left -> top
+    shSwitch.writeConfig(UICFG({ bar: { edge: "bottom", thickness: 0, tiles: customH }, appearance: { scheme: "light" } }));
+    await geometry(shSwitch, "bottom", TOKENS.bar.horizontal, "switch-bottom");
+    shSwitch.writeConfig(UICFG({ bar: { edge: "left", thickness: 0, tiles: customH }, appearance: { scheme: "light" } }));
+    await geometry(shSwitch, "left", TOKENS.bar.expanded, "switch-left");
+    shSwitch.writeConfig(UICFG({ bar: { edge: "top", thickness: 0, tiles: customH }, appearance: { scheme: "light" } }));
+    await geometry(shSwitch, "top", TOKENS.bar.horizontal, "switch-top");
+
+    const bad = shSwitch.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+    check("uiHorizontal live edge switch: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+    await shSwitch.quit();
+  } finally {
+    vp.kill();
+    if (shSwitch.proc.exitCode === null && shSwitch.proc.signalCode === null) await shSwitch.quit();
   }
 }

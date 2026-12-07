@@ -10,14 +10,16 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var vols: contract.detail.volumes ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && vols.length === 0
-    readonly property real preferredLength: Math.ceil(plate.implicitHeight)
-    implicitHeight: preferredLength
+    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.storage : null
@@ -27,13 +29,24 @@ Item {
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        anchors {
+            left: root.horizontal ? undefined : parent.left
+            right: root.horizontal ? undefined : parent.right
+            top: root.horizontal ? parent.top : undefined
+            bottom: root.horizontal ? parent.bottom : undefined
+            leftMargin: root.horizontal ? 0 : root.pad
+            rightMargin: root.horizontal ? 0 : root.pad
+            topMargin: root.horizontal ? root.pad : 0
+            bottomMargin: root.horizontal ? root.pad : 0
+        }
+        horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
-        Column {
+        Grid {
             id: list
-            width: parent.width
-            height: implicitHeight
+            columns: root.horizontal ? Math.max(1, root.failed ? 1 : root.vols.length) : 1
+            width: root.horizontal ? implicitWidth : parent.width
+            height: root.horizontal ? parent.height : implicitHeight
             topPadding: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0
             bottomPadding: topPadding
             leftPadding: topPadding
@@ -41,8 +54,10 @@ Item {
             spacing: root.sp ? Tokens.pick(root.sp.gap, root.compact) : 0
             BText {
                 visible: root.failed
-                width: parent.width - parent.leftPadding - parent.rightPadding
+                width: root.horizontal ? implicitWidth : (parent.width - parent.leftPadding - parent.rightPadding)
+                height: root.horizontal ? (list.height - list.topPadding - list.bottomPadding) : implicitHeight
                 horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 role: "mono"; size: "storage"
                 color: root.c ? root.c.critical : "transparent"
                 text: root.tk ? (root.contract.state === "error" ? root.tk.codes.words.error : root.tk.codes.words.unavailable) : ""
@@ -53,8 +68,13 @@ Item {
                     id: row
                     required property var modelData
                     readonly property bool enc: modelData.encrypted === true
-                    width: list.width - list.leftPadding - list.rightPadding
-                    height: root.sp ? Tokens.pick(root.sp.rowHeight, root.compact) : 0
+                    readonly property real hPadX: root.sp ? root.sp.horizontalPadX : 0
+                    width: root.horizontal
+                        ? Math.ceil(rowLabel.x + rowLabel.width + (root.sp ? root.sp.iconGap : 0) + sizeText.implicitWidth + hPadX)
+                        : (list.width - list.leftPadding - list.rightPadding)
+                    height: root.horizontal
+                        ? Math.max(0, list.height - list.topPadding - list.bottomPadding)
+                        : (root.sp ? Tokens.pick(root.sp.rowHeight, root.compact) : 0)
                     radius: root.tk ? root.tk.radius.small : 0
                     fillColor: root.c ? (enc ? root.c.encrypted : root.c.fill) : "transparent"
                     borderWidth: root.tk ? root.tk.border.row : 0
@@ -91,8 +111,9 @@ Item {
                         }
                     }
                     BText {
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: root.sp ? Tokens.pick(root.sp.padX, root.compact) : 0 }
-                        width: Math.max(0, row.width - rowLabel.x - rowLabel.width - (root.sp ? root.sp.iconGap + Tokens.pick(root.sp.padX, root.compact) : 0))
+                        id: sizeText
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: root.horizontal ? row.hPadX : (root.sp ? Tokens.pick(root.sp.padX, root.compact) : 0) }
+                        width: root.horizontal ? implicitWidth : Math.max(0, row.width - rowLabel.x - rowLabel.width - (root.sp ? root.sp.iconGap + Tokens.pick(root.sp.padX, root.compact) : 0))
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
                         role: "mono"; size: "storage"

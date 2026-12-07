@@ -61,7 +61,12 @@ export function place(anchor, popH, outH, gap) {
 // the skin hides would.
 //   edge: "left" | "right"; outW: output width; thickness: the bar's; item: {x, y, width,
 //   height, visible} in bar-window coordinates or null; top: the item column's top.
-export function anchorRect(edge, outW, thickness, item, top) {
+export function anchorRect(edge, outW, thickness, item, top, outH = 0) {
+  if (edge === "top" || edge === "bottom") {
+    const y0 = edge === "bottom" ? outH - thickness : 0;
+    if (!item || !item.visible) return { x: top, y: y0, width: 0, height: thickness };
+    return { x: item.x, y: y0 + item.y, width: item.width, height: item.height };
+  }
   const x0 = edge === "right" ? outW - thickness : 0;
   if (!item || !item.visible) return { x: x0, y: top, width: thickness, height: 0 };
   return { x: x0 + item.x, y: item.y, width: item.width, height: item.height };

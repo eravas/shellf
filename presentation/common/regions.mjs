@@ -6,7 +6,8 @@ export const COMPONENTS = [
   "polkit", "config", "wallpaper",
 ];
 
-// Allocate vertical (or length-axis) rects for `tiles`: non-decor tiles take their reported
+// Allocate length-axis rects for `tiles`: vertical (`x:0, y:pos, width:thickness, height:len`)
+// or horizontal (`x:pos, y:0, width:len, height:thickness`). Non-decor tiles take their reported
 // length, hidden ones take 0, and `decor` tiles share remaining space by weight before
 // collapsing cleanly without leaving double gaps.
 export function layoutTiles(tiles, reported, o) {
@@ -14,7 +15,20 @@ export function layoutTiles(tiles, reported, o) {
   const list = Array.isArray(tiles) ? tiles : [];
   const gap = typeof o.gap === "number" ? o.gap : 0;
   const padding = typeof o.padding === "number" ? o.padding : 0;
+  const horizontal = !!o.horizontal;
   const avail = Math.max(0, (o.length || 0) - 2 * padding);
+
+  const makeRect = (id, pos, len, extra) => ({
+    id,
+    x: horizontal ? pos : 0,
+    y: horizontal ? 0 : pos,
+    width: horizontal ? len : o.thickness,
+    height: horizontal ? o.thickness : len,
+    alloc: extra.alloc || 0,
+    padGap: extra.padGap || 0,
+    decor: !!extra.decor,
+    hidden: !!extra.hidden,
+  });
 
   const isVisMod = (t) => {
     if (!t || t.decor) return false;
@@ -62,38 +76,29 @@ export function layoutTiles(tiles, reported, o) {
     }
   }
 
-  let y = padding;
+  let pos = padding;
   for (let i = 0; i < list.length; i++) {
     const t = list[i];
     if (t.decor) {
       const alloc = decorAlloc[t.id] ?? 0;
       const padGap = visModCount > 0 ? gap : (list.slice(i + 1).some((x) => x.decor) ? gap : 0);
-      const height = Math.max(0, alloc - padGap);
-      out[t.id] = {
-        id: t.id, x: 0, y, width: o.thickness, height,
-        alloc, padGap, decor: true, hidden: height <= 0,
-      };
-      y += alloc;
+      const len = Math.max(0, alloc - padGap);
+      out[t.id] = makeRect(t.id, pos, len, { alloc, padGap, decor: true, hidden: len <= 0 });
+      pos += alloc;
     } else if (isVisMod(t)) {
-      const h = reported[t.id].length;
-      out[t.id] = {
-        id: t.id, x: 0, y, width: o.thickness, height: h,
-        alloc: 0, padGap: 0, decor: false, hidden: false,
-      };
-      y += h + gap;
+      const len = reported[t.id].length;
+      out[t.id] = makeRect(t.id, pos, len, { decor: false, hidden: false });
+      pos += len + gap;
     } else {
-      out[t.id] = {
-        id: t.id, x: 0, y, width: o.thickness, height: 0,
-        alloc: 0, padGap: 0, decor: false, hidden: true,
-      };
+      out[t.id] = makeRect(t.id, pos, 0, { decor: false, hidden: true });
     }
   }
   return out;
 }
 
-// Expand `targetId` (or a sub-item within it via `want.subY`/`want.subHeight`) inside the bar.
-// Collapses reachable `decor` tiles on primary side first, then opposite side, and shifts
-// non-decor tiles only once all usable decor space is exhausted.
+// Expand `targetId` (or a sub-item within it via `want.subY`/`want.subHeight` or `want.subX`/`want.subWidth`)
+// along the bar axis. Collapses reachable `decor` tiles on primary side first, then opposite side,
+// and shifts non-decor tiles only once all usable decor space is exhausted.
 export function expandTiles(tiles, base, targetId, want, o) {
   const list = Array.isArray(tiles) ? tiles : [];
   const out = {};
@@ -101,130 +106,157 @@ export function expandTiles(tiles, base, targetId, want, o) {
   const padding = typeof o.padding === "number" ? o.padding : 0;
   const length = o.length || 0;
   const avail = Math.max(0, length - 2 * padding);
+  const horizontal = !!o.horizontal;
+  const posK = horizontal ? "x" : "y";
+  const lenK = horizontal ? "width" : "height";
+  const crossPosK = horizontal ? "y" : "x";
+  const crossLenK = horizontal ? "height" : "width";
+
+  const makeBox = (pos, crossPos, len, crossLen) => ({
+    x: horizontal ? pos : crossPos,
+    y: horizontal ? crossPos : pos,
+    width: horizontal ? len : crossLen,
+    height: horizontal ? crossLen : len,
+  });
+
+  const wantMainLen = horizontal ? want.width : want.height;
+  const wantCrossPos = horizontal ? want.y : want.x;
+  const wantCrossLen = horizontal ? want.height : want.width;
 
   const idx = list.findIndex((t) => t.id === targetId);
   const tr = idx >= 0 ? base[targetId] : null;
   if (!tr) {
-    const h = Math.max(0, Math.min(want.height || 0, avail));
-    const x = typeof want.x === "number" ? want.x : 0;
+    const mainLen = Math.max(0, Math.min(wantMainLen || 0, avail));
+    const crossP = typeof wantCrossPos === "number" ? wantCrossPos : 0;
+    const crossL = Math.max(0, wantCrossLen || 0);
     return {
       rects: out,
-      panel: { x, y: padding, width: Math.max(0, want.width || 0), height: h },
+      panel: makeBox(padding, crossP, mainLen, crossL),
       header: null, delta: 0, growUp: 0, growDown: 0,
     };
   }
 
-  const hasSub = typeof want.subY === "number" && typeof want.subHeight === "number";
-  const anchorY = hasSub ? tr.y + want.subY : tr.y;
-  const anchorH = hasSub ? want.subHeight : tr.height;
-  const panelH = Math.max(anchorH, Math.min(want.height || anchorH, avail));
-  const delta = Math.max(0, panelH - anchorH);
+  const subPos = horizontal ? want.subX : want.subY;
+  const subLen = horizontal ? want.subWidth : want.subHeight;
+  const hasSub = typeof subPos === "number" && typeof subLen === "number";
+  const anchorPos = hasSub ? tr[posK] + subPos : tr[posK];
+  const anchorLen = hasSub ? subLen : tr[lenK];
+  const panelMainLen = Math.max(anchorLen, Math.min(wantMainLen || anchorLen, avail));
+  const delta = Math.max(0, panelMainLen - anchorLen);
 
-  let capAbove = 0;
-  let capBelow = 0;
+  let capBefore = 0;
+  let capAfter = 0;
   for (let i = 0; i < list.length; i++) {
     const r = base[list[i].id];
     if (!list[i].decor || !r) continue;
-    if (i < idx) capAbove += r.alloc || 0;
-    else if (i > idx) capBelow += r.alloc || 0;
+    if (i < idx) capBefore += r.alloc || 0;
+    else if (i > idx) capAfter += r.alloc || 0;
   }
 
-  const growUp = capAbove > 0 && capBelow === 0 ? true
-    : capBelow > 0 && capAbove === 0 ? false
-    : (anchorY + anchorH / 2) > (length / 2);
+  const growBefore = capBefore > 0 && capAfter === 0 ? true
+    : capAfter > 0 && capBefore === 0 ? false
+    : (anchorPos + anchorLen / 2) > (length / 2);
 
-  const maxPanelUp = Math.max(0, anchorY - padding);
-  const maxPanelDown = Math.max(0, (length - padding) - (anchorY + anchorH));
-  let growUpAmt = 0;
-  let growDownAmt = 0;
+  const maxPanelBefore = Math.max(0, anchorPos - padding);
+  const maxPanelAfter = Math.max(0, (length - padding) - (anchorPos + anchorLen));
+  let growBeforeAmt = 0;
+  let growAfterAmt = 0;
   let rem = delta;
-  const remUp = () => Math.max(0, maxPanelUp - growUpAmt);
-  const remDown = () => Math.max(0, maxPanelDown - growDownAmt);
+  const remBefore = () => Math.max(0, maxPanelBefore - growBeforeAmt);
+  const remAfter = () => Math.max(0, maxPanelAfter - growAfterAmt);
 
   if (rem > 0) {
-    const take = growUp ? Math.min(rem, capAbove, remUp()) : Math.min(rem, capBelow, remDown());
-    if (growUp) growUpAmt += take; else growDownAmt += take;
+    const take = growBefore ? Math.min(rem, capBefore, remBefore()) : Math.min(rem, capAfter, remAfter());
+    if (growBefore) growBeforeAmt += take; else growAfterAmt += take;
     rem -= take;
   }
   if (rem > 0) {
-    const take = growUp ? Math.min(rem, capBelow, remDown()) : Math.min(rem, capAbove, remUp());
-    if (growUp) growDownAmt += take; else growUpAmt += take;
+    const take = growBefore ? Math.min(rem, capAfter, remAfter()) : Math.min(rem, capBefore, remBefore());
+    if (growBefore) growAfterAmt += take; else growBeforeAmt += take;
     rem -= take;
   }
   if (rem > 0) {
-    const take = growUp ? Math.min(rem, remUp()) : Math.min(rem, remDown());
-    if (growUp) growUpAmt += take; else growDownAmt += take;
+    const take = growBefore ? Math.min(rem, remBefore()) : Math.min(rem, remAfter());
+    if (growBefore) growBeforeAmt += take; else growAfterAmt += take;
     rem -= take;
   }
   if (rem > 0) {
-    const take = growUp ? Math.min(rem, remDown()) : Math.min(rem, remUp());
-    if (growUp) growDownAmt += take; else growUpAmt += take;
+    const take = growBefore ? Math.min(rem, remAfter()) : Math.min(rem, remBefore());
+    if (growBefore) growAfterAmt += take; else growBeforeAmt += take;
     rem -= take;
   }
 
-  const panelY = anchorY - growUpAmt;
+  const panelPos = anchorPos - growBeforeAmt;
 
-  let shiftUp = growUpAmt;
+  let shiftBefore = growBeforeAmt;
   for (let i = idx - 1; i >= 0; i--) {
     const t = list[i];
     const r = base[t.id];
     if (!r) continue;
     if (t.decor) {
-      const absorb = Math.min(shiftUp, r.alloc || 0);
+      const absorb = Math.min(shiftBefore, r.alloc || 0);
       const newAlloc = (r.alloc || 0) - absorb;
-      const newH = Math.max(0, newAlloc - (r.padGap || 0));
-      out[t.id] = Object.assign({}, r, {
-        y: r.y - (shiftUp - absorb),
-        height: newH,
-        alloc: newAlloc,
-        hidden: newH <= 0,
-      });
-      shiftUp -= absorb;
+      const newL = Math.max(0, newAlloc - (r.padGap || 0));
+      const upd = { alloc: newAlloc, hidden: newL <= 0 };
+      upd[posK] = r[posK] - (shiftBefore - absorb);
+      upd[lenK] = newL;
+      out[t.id] = Object.assign({}, r, upd);
+      shiftBefore -= absorb;
     } else {
-      out[t.id] = Object.assign({}, r, { y: r.y - shiftUp });
+      const upd = {};
+      upd[posK] = r[posK] - shiftBefore;
+      out[t.id] = Object.assign({}, r, upd);
     }
   }
 
-  let shiftDown = growDownAmt;
+  let shiftAfter = growAfterAmt;
   for (let i = idx + 1; i < list.length; i++) {
     const t = list[i];
     const r = base[t.id];
     if (!r) continue;
     if (t.decor) {
-      const absorb = Math.min(shiftDown, r.alloc || 0);
+      const absorb = Math.min(shiftAfter, r.alloc || 0);
       const newAlloc = (r.alloc || 0) - absorb;
-      const newH = Math.max(0, newAlloc - (r.padGap || 0));
-      out[t.id] = Object.assign({}, r, {
-        y: r.y + shiftDown,
-        height: newH,
-        alloc: newAlloc,
-        hidden: newH <= 0,
-      });
-      shiftDown -= absorb;
+      const newL = Math.max(0, newAlloc - (r.padGap || 0));
+      const upd = { alloc: newAlloc, hidden: newL <= 0 };
+      upd[posK] = r[posK] + shiftAfter;
+      upd[lenK] = newL;
+      out[t.id] = Object.assign({}, r, upd);
+      shiftAfter -= absorb;
     } else {
-      out[t.id] = Object.assign({}, r, { y: r.y + shiftDown });
+      const upd = {};
+      upd[posK] = r[posK] + shiftAfter;
+      out[t.id] = Object.assign({}, r, upd);
     }
   }
 
-  out[targetId] = hasSub
-    ? Object.assign({}, tr, { y: tr.y - growUpAmt, height: tr.height + delta })
-    : Object.assign({}, tr, { y: panelY });
+  const targetUpd = {};
+  if (hasSub) {
+    targetUpd[posK] = tr[posK] - growBeforeAmt;
+    targetUpd[lenK] = tr[lenK] + delta;
+  } else {
+    targetUpd[posK] = panelPos;
+  }
+  out[targetId] = Object.assign({}, tr, targetUpd);
 
-  const px = Math.max(tr.x, typeof want.x === "number" ? want.x : tr.x);
+  const pCrossPos = Math.max(tr[crossPosK], typeof wantCrossPos === "number" ? wantCrossPos : tr[crossPosK]);
+  const pCrossLen = Math.max(tr[crossLenK], wantCrossLen || 0);
   return {
     rects: out,
-    panel: { x: px, y: panelY, width: Math.max(tr.width, want.width || 0), height: panelH },
-    header: { x: tr.x, y: panelY, width: tr.width, height: anchorH },
+    panel: makeBox(panelPos, pCrossPos, panelMainLen, pCrossLen),
+    header: makeBox(panelPos, tr[crossPosK], anchorLen, tr[crossLenK]),
     delta,
-    growUp: growUpAmt,
-    growDown: growDownAmt,
+    growUp: growBeforeAmt,
+    growDown: growAfterAmt,
   };
 }
 
-// An edge-relative rect placed in a window `windowWidth` wide on the given edge (left: as
-// is; right: mirrored, so x counts from the window's right side).
-export function onEdge(r, edge, windowWidth) {
-  return Object.assign({}, r, { x: edge === "left" ? r.x : windowWidth - r.x - r.width });
+// An edge-relative rect placed in a window (windowWidth x windowHeight) on the given edge
+// (left/top: as is; right mirrors x; bottom mirrors y).
+export function onEdge(r, edge, windowWidth, windowHeight = 0) {
+  if (edge === "right") return Object.assign({}, r, { x: windowWidth - r.x - r.width });
+  if (edge === "bottom") return Object.assign({}, r, { y: windowHeight - r.y - r.height });
+  return Object.assign({}, r);
 }
 
 // Between two rects (t 0..1), rounded to whole pixels.

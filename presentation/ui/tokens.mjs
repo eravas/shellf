@@ -95,6 +95,11 @@ export function check(raw) {
       for (const [ik, iv] of Object.entries(raw.decor.indicator)) checkPatName(`decor.indicator.${ik}`, iv);
     }
   }
+  if (isObj(raw.bar)) {
+    for (const bk of ["expanded", "compact", "horizontal", "horizontalCompact", "panelWidth"]) {
+      if (!isNum(raw.bar[bk]) || raw.bar[bk] <= 0) p.push(`bar.${bk}: must be positive number`);
+    }
+  }
   if (isObj(raw.panels)) {
     for (const [k, pal] of Object.entries(raw.panels)) {
       if (k === "about") continue;
@@ -236,15 +241,15 @@ export const DEFAULT_TOKENS = {
   border: { plate: 1.5, slot: 1.5, row: 1, divider: 1, bar: 2, tag: 1 },
   space: {
     barPad: { expanded: 4, compact: 3 },
-    clock: { padTop: { expanded: 6, compact: 5 }, padX: { expanded: 6, compact: 3 }, padBottom: { expanded: 6, compact: 4 }, dateGap: { expanded: 5, compact: 3 }, datePad: { expanded: 3, compact: 2 } },
-    workspace: { pad: { expanded: 5, compact: 3 }, gap: { expanded: 3, compact: 2 }, columns: { expanded: 3, compact: 2 }, compactMax: 4, slotHeight: { expanded: 24, compact: 20 }, glyph: 12, panelColumns: 3, panelGap: 6, panelTileHeight: 64, panelGlyph: 22, panelPad: 5 },
-    storage: { pad: { expanded: 4, compact: 3 }, gap: { expanded: 3, compact: 2 }, rowHeight: { expanded: 20, compact: 19 }, padX: { expanded: 5, compact: 3 }, encPad: { expanded: 10, compact: 7 }, icon: 11, iconGap: 4 },
-    taskbar: { pad: 4, gap: 3, columns: { expanded: 2, compact: 1 }, preview: { expanded: 4, compact: 2 }, cell: { expanded: 36, compact: 34 }, icon: { expanded: 18, compact: 16 }, indicator: 3, dimOpacity: 0.45, panelGap: 6, cardWidth: 220, scrollStep: 120, thumbHeight: 108, thumbIcon: 32, cardFoot: 26, cardIcon: 14, cardPadX: 6, closeBox: 22, closeIcon: 10 },
+    clock: { padTop: { expanded: 6, compact: 5 }, padX: { expanded: 6, compact: 3 }, padBottom: { expanded: 6, compact: 4 }, dateGap: { expanded: 5, compact: 3 }, datePad: { expanded: 3, compact: 2 }, horizontalGap: 8, horizontalPadX: { expanded: 10, compact: 8 } },
+    workspace: { pad: { expanded: 5, compact: 3 }, gap: { expanded: 3, compact: 2 }, columns: { expanded: 3, compact: 2 }, compactMax: 4, slotHeight: { expanded: 24, compact: 20 }, horizontalSlotWidth: { expanded: 26, compact: 22 }, glyph: 12, panelColumns: 3, panelGap: 6, panelTileHeight: 64, panelGlyph: 22, panelPad: 5 },
+    storage: { pad: { expanded: 4, compact: 3 }, gap: { expanded: 3, compact: 2 }, rowHeight: { expanded: 20, compact: 19 }, padX: { expanded: 5, compact: 3 }, horizontalPadX: 6, encPad: { expanded: 10, compact: 7 }, icon: 11, iconGap: 4 },
+    taskbar: { pad: 4, gap: 3, columns: { expanded: 2, compact: 1 }, preview: { expanded: 4, compact: 2 }, cell: { expanded: 36, compact: 34 }, horizontalCell: { expanded: 28, compact: 22 }, icon: { expanded: 18, compact: 16 }, indicator: 3, dimOpacity: 0.45, panelGap: 6, cardWidth: 220, scrollStep: 120, thumbHeight: 108, thumbIcon: 32, cardFoot: 26, cardIcon: 14, cardPadX: 6, closeBox: 22, closeIcon: 10 },
     tray: { pad: 5, gap: 3, preview: { expanded: 3, compact: 1 }, cell: 16, icon: 13, panelColumns: 7, panelCell: 28, panelIcon: 20, panelGap: 6 },
-    notifications: { height: 28, padLeft: 11, padRight: 5, icon: 12, iconGap: 4, countPadX: 5, countPadY: 1 },
+    notifications: { height: 28, padLeft: 11, padRight: 5, horizontalPadX: 8, icon: 12, iconGap: 4, countPadX: 5, countPadY: 1 },
     plateSmall: { height: 26, padX: 6 },
-    row: { height: { expanded: 28, compact: 42 }, padLeft: { expanded: 10, compact: 7 }, padRight: { expanded: 6, compact: 2 }, gap: 2, icon: 14, tagPadX: 4, tagPadY: 1, signalSteps: 4, signalMargin: 5, dot: 5, dotGap: 3 },
-    power: { height: 26, gapTop: 3, gap: 3, icon: 13 },
+    row: { height: { expanded: 28, compact: 42 }, horizontalWidth: { expanded: 68, compact: 52 }, padLeft: { expanded: 10, compact: 7 }, padRight: { expanded: 6, compact: 2 }, gap: 2, icon: 14, tagPadX: 4, tagPadY: 1, signalSteps: 4, signalMargin: 5, dot: 5, dotGap: 3 },
+    power: { height: 26, horizontalWidth: { expanded: 36, compact: 28 }, gapTop: 3, gap: 3, icon: 13 },
     panel: { pad: 8, rowSpacing: 6, buttonSpacing: 4, buttonHeight: 24, buttonPadX: 8, listRow: 28, listPadX: 8, marker: 2, focusRing: 2, titleGap: 2, calRow: 22, lineGap: 2, cardPadLeft: 12, cardPadY: 6, disabledOpacity: 0.55, bodyLines: 3 },
     dialog: { width: 360, pad: 14, gap: 8, fieldHeight: 34, buttonHeight: 28, buttonPadX: 14, fieldPadX: 10 },
     lock: { plateWidth: 420, gap: 14, pad: 18, capsPadX: 6 },
@@ -267,7 +272,7 @@ export const DEFAULT_TOKENS = {
     logout: ["fill", "ink"], reboot: ["fill", "ink"],
     poweroff: ["critical", "criticalInk"], cancel: ["fill", "ink"], confirm: ["critical", "criticalInk"],
   },
-  bar: { expanded: 96, compact: 56, panelWidth: 268 },
+  bar: { expanded: 96, compact: 56, horizontal: 44, horizontalCompact: 34, panelWidth: 268 },
   edge: { expanded: 6, compact: 5 },
   fill: { subtle: 0.09 },
   shadow: { contact: { y: 2, blur: 6, alpha: 0.18 }, ambient: { y: 12, blur: 28, alpha: 0.26 } },

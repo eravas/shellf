@@ -13,6 +13,7 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property string name: contract.name
     readonly property bool isLevel: name === "volume" || name === "microphone" || name === "brightness"
@@ -22,16 +23,17 @@ Item {
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state
     readonly property bool hidden: st === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0)
-    readonly property real preferredLength: Tokens.ok ? Tokens.pick(Tokens.t.space.row.height, compact) : 0
-    implicitHeight: preferredLength
+    readonly property real preferredLength: Tokens.ok ? Tokens.pick(horizontal ? Tokens.t.space.row.horizontalWidth : Tokens.t.space.row.height, compact) : 0
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
 
     property bool peekActive: false
     property real peekProgress: 0
-    readonly property bool peeking: isLevel && compact && (peekActive || peekProgress > 0)
+    readonly property bool peeking: !horizontal && isLevel && compact && (peekActive || peekProgress > 0)
     readonly property real expandedBarW: Tokens.ok ? Tokens.t.bar.expanded : root.width
     readonly property real peekWidth: peeking ? root.width + (expandedBarW - root.width) * peekProgress : 0
-    readonly property bool rowCompact: root.compact && !root.peeking
+    readonly property bool rowCompact: !horizontal && root.compact && !root.peeking
 
     onPeekWidthChanged: if (host && host.setPeek) host.setPeek(root.name, peekWidth)
     onCompactChanged: if (!compact) endPeek(true)
@@ -118,18 +120,20 @@ Item {
         : look === "on" && contract.level !== "normal" ? contract.level : ""
     readonly property color ink: !c ? "transparent" : look === "off" ? c.invertedInkMuted : look === "unavailable" ? c.rowUnavailableInk : c.invertedInk
 
-    readonly property var expandFrom: ({ x: root.pad, y: 0, width: root.width - root.pad - root.pad, height: bg.height })
+    readonly property var expandFrom: root.horizontal
+        ? ({ x: 0, y: root.pad, width: bg.width, height: Math.max(0, root.height - root.pad - root.pad) })
+        : ({ x: root.pad, y: 0, width: root.width - root.pad - root.pad, height: bg.height })
     Press { visible: !root.isLevel; enabled: !root.isLevel && root.host !== null; host: root.host; contract: root.contract; tileId: root.tileId }
 
     SurfaceFill {
         id: bg
-        readonly property real baseW: Math.max(0, root.width - root.inset - root.inset)
+        readonly property real baseW: Math.max(0, root.width - (root.horizontal ? 0 : root.inset + root.inset))
         readonly property real targetW: Math.max(baseW, root.expandedBarW - root.inset - root.inset)
         readonly property real curW: root.peeking ? baseW + (targetW - baseW) * root.peekProgress : baseW
-        x: root.edge === "right" ? root.width - root.inset - curW : root.inset
-        y: 0
+        x: root.horizontal ? 0 : (root.edge === "right" ? root.width - root.inset - curW : root.inset)
+        y: root.horizontal ? root.inset : 0
         width: curW
-        height: root.height
+        height: root.horizontal ? Math.max(0, root.height - root.inset - root.inset) : root.height
         borderWidth: root.peeking && root.tk ? root.tk.border.plate : 0
         borderColor: root.peeking ? fillColor : "transparent"
         radius: root.tk ? root.tk.radius.small : 0
@@ -185,7 +189,7 @@ Item {
             name: root.icon
             fill: root.name === "battery" ? "batteryFill" : ""
             ink: root.ink
-            x: root.rowCompact ? (parent.width - width) / 2 : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
+            x: root.rowCompact ? (parent.width - width) / 2 : root.horizontal && root.compact ? (root.sp ? Tokens.pick(root.sp.padRight, true) : 0) : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
             y: root.rowCompact ? (parent.height - height - val.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
         }
         Rectangle {
@@ -195,7 +199,7 @@ Item {
             readonly property real py: tagged && root.sp ? root.sp.tagPadY : 0
             width: (root.dots ? dotRow.implicitWidth : txt.implicitWidth) + px + px
             height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
-            x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? Tokens.pick(root.sp.padRight, root.rowCompact) : 0)   // token-lint: allow (centred)
+            x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? Tokens.pick(root.sp.padRight, root.horizontal && root.compact ? true : root.rowCompact) : 0)   // token-lint: allow (centred)
             y: root.rowCompact ? ic.y + ic.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
             radius: root.tk ? root.tk.radius.small : 0
             color: !root.c || !tagged ? (root.c ? root.c.transparent : "transparent")
@@ -225,7 +229,7 @@ Item {
                 anchors.centerIn: parent
                 readonly property bool word: root.look !== "on"
                 role: word ? "mono" : "ui"
-                size: word ? "rowState" : root.rowCompact ? "rowValueCompact" : "rowValue"
+                size: word ? "rowState" : (root.rowCompact || (root.horizontal && root.compact)) ? "rowValueCompact" : "rowValue"
                 spacing: word ? "" : "rowValue"
                 color: !root.c ? "transparent" : root.tagLook === "notice" ? root.c.noticeInk : root.tagLook === "warning" ? root.c.warningInk
                     : root.tagLook === "critical" ? root.c.criticalInk : root.tagLook === "error" ? root.c.errorInk
@@ -256,7 +260,7 @@ Item {
             }
             onWheel: (w) => {
                 w.accepted = true;
-                if (root.compact) root.startPeek();
+                if (!root.horizontal && root.compact) root.startPeek();
                 notches += w.angleDelta.y;
                 while (Math.abs(notches) >= 120) {   // token-lint: allow (Qt wheel notch units)
                     const dir = notches > 0 ? "up" : "down";

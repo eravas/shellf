@@ -5,6 +5,7 @@ import QtQuick
 SurfaceFill {
     id: root
     property bool compact: false
+    property bool horizontal: false
     property var tile: null
     property string fill: "default"
     property string fallbackRole: "fill"
@@ -22,14 +23,16 @@ SurfaceFill {
     radius: Tokens.ok ? Tokens.t.radius.plate : 0
     borderWidth: bw
     borderColor: hasOverrideBorder ? overrideBorderColor : fillColor
+    implicitWidth: bodyItem.x + bodyItem.implicitWidth + inset
     implicitHeight: bodyItem.y + bodyItem.implicitHeight + inset
 
     Item {
         id: bodyItem
         x: root.inset
         y: root.inset
-        width: root.width - root.inset - root.inset
+        implicitWidth: childrenRect.width
         implicitHeight: childrenRect.height
-        height: implicitHeight
+        width: root.horizontal ? implicitWidth : Math.max(0, root.width - root.inset - root.inset)
+        height: root.horizontal ? Math.max(0, root.height - root.inset - root.inset) : implicitHeight
     }
 }

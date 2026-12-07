@@ -44,7 +44,12 @@ Grid {
                     const wantMenu = m.button === Qt.RightButton || (m.button === Qt.LeftButton && cellItem.modelData.onlyMenu);
                     if (wantMenu && cellItem.modelData.hasMenu) {
                         const p = cellItem.mapToItem(null, 0, 0);
-                        root.contract.invoke("menu", { key, window: root.window, x: root.edge === "right" ? p.x : p.x + cellItem.width, y: p.y });
+                        root.contract.invoke("menu", {
+                            key,
+                            window: root.window,
+                            x: root.edge === "right" ? p.x : (root.edge === "top" || root.edge === "bottom") ? p.x : p.x + cellItem.width,
+                            y: root.edge === "top" ? p.y + cellItem.height : p.y,
+                        });
                     } else if (m.button === Qt.MiddleButton) root.contract.invoke("secondaryActivate", { key });
                     else if (m.button === Qt.LeftButton) root.contract.invoke("activate", { key });
                 }

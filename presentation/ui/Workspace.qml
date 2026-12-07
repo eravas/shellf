@@ -11,13 +11,15 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
-    readonly property real preferredLength: Math.ceil(plate.implicitHeight)
-    implicitHeight: preferredLength
+    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
 
     readonly property var sp: Tokens.ok ? Tokens.t.space.workspace : null
@@ -25,7 +27,7 @@ Item {
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property int count: d.slotCount ?? 0
     readonly property int shownCount: compact && sp ? Math.min(count, sp.compactMax) : count
-    readonly property int columns: sp ? Tokens.pick(sp.columns, compact) : 1
+    readonly property int columns: horizontal ? Math.max(1, shownCount) : (sp ? Tokens.pick(sp.columns, compact) : 1)
     readonly property var active: d.activeSlots ?? []
     readonly property var urgent: d.urgentSlots ?? []
     readonly property var existing: d.existingSlots ?? []
@@ -39,7 +41,17 @@ Item {
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        anchors {
+            left: root.horizontal ? undefined : parent.left
+            right: root.horizontal ? undefined : parent.right
+            top: root.horizontal ? parent.top : undefined
+            bottom: root.horizontal ? parent.bottom : undefined
+            leftMargin: root.horizontal ? 0 : root.pad
+            rightMargin: root.horizontal ? 0 : root.pad
+            topMargin: root.horizontal ? root.pad : 0
+            bottomMargin: root.horizontal ? root.pad : 0
+        }
+        horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
         fill: "alt"
@@ -47,9 +59,15 @@ Item {
         basePatternColor: root.c ? root.c.altFillInk : "transparent"
 
         Item {
-            width: parent.width
-            height: implicitHeight
-            implicitHeight: (root.count > 0 ? grid.implicitHeight : stateText.implicitHeight) + (root.sp ? Tokens.pick(root.sp.pad, root.compact) + Tokens.pick(root.sp.pad, root.compact) : 0)
+            readonly property real wsPad: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0
+            readonly property real wsGap: root.sp ? Tokens.pick(root.sp.gap, root.compact) : 0
+            readonly property bool hasMore: root.compact && root.count > root.shownCount
+            width: root.horizontal ? implicitWidth : parent.width
+            implicitWidth: root.horizontal
+                ? ((root.count > 0 ? grid.implicitWidth + (hasMore ? moreText.implicitWidth + wsGap : 0) : stateText.implicitWidth) + wsPad + wsPad)
+                : parent.width
+            height: root.horizontal ? parent.height : implicitHeight
+            implicitHeight: root.horizontal ? parent.height : ((root.count > 0 ? grid.implicitHeight : stateText.implicitHeight) + wsPad + wsPad)
 
             BText {
                 id: stateText
@@ -62,15 +80,23 @@ Item {
             Grid {
                 id: grid
                 visible: root.count > 0
-                anchors { fill: parent; margins: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0 }
+                anchors {
+                    left: parent.left; top: parent.top; bottom: parent.bottom
+                    right: root.horizontal ? undefined : parent.right
+                    margins: parent.wsPad
+                }
                 columns: root.columns
-                spacing: root.sp ? Tokens.pick(root.sp.gap, root.compact) : 0
+                spacing: parent.wsGap
                 Repeater {
                     model: root.shownCount
                     Slot {
                         required property int index
-                        width: Math.floor((grid.width - grid.spacing * (root.columns - 1)) / root.columns)
-                        height: root.sp ? Tokens.pick(root.sp.slotHeight, root.compact) : 0
+                        width: root.horizontal
+                            ? (root.sp ? Tokens.pick(root.sp.horizontalSlotWidth, root.compact) : 0)
+                            : Math.floor((grid.width - grid.spacing * (root.columns - 1)) / root.columns)
+                        height: root.horizontal
+                            ? grid.height
+                            : (root.sp ? Tokens.pick(root.sp.slotHeight, root.compact) : 0)
                         number: index + 1
                         slotState: root.stateOf(index + 1)
                         action: root.act(index + 1)
@@ -79,8 +105,14 @@ Item {
                 }
             }
             BText {
-                visible: root.compact && root.count > root.shownCount
-                anchors { right: parent.right; bottom: parent.bottom; rightMargin: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0 }
+                id: moreText
+                visible: parent.hasMore
+                anchors {
+                    right: parent.right
+                    bottom: root.horizontal ? undefined : parent.bottom
+                    verticalCenter: root.horizontal ? parent.verticalCenter : undefined
+                    rightMargin: parent.wsPad
+                }
                 role: "mono"; size: "code"
                 color: root.c ? root.c.altFillInk : "transparent"
                 text: `+${root.count - root.shownCount}`

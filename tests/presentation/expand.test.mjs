@@ -115,11 +115,39 @@ test("duplicate tiles expand independently by tile id", () => {
   assert.equal(eSecond.panel.y + eSecond.panel.height, base.t2.y + base.t2.height);
 });
 
-test("lerpRect and onEdge mirror horizontally and round pixels", () => {
-  const WIN = 1280;
+test("lerpRect and onEdge mirror horizontally/vertically and round pixels", () => {
+  const WIN_W = 1280;
+  const WIN_H = 720;
   assert.deepEqual(lerpRect({ x: 0, y: 10, width: 56, height: 30 }, { x: 4, y: 10, width: 268, height: 200 }, 0.5),
     { x: 2, y: 10, width: 162, height: 115 });
   const r = { x: 4, y: 20, width: 268, height: 100 };
-  assert.equal(onEdge(r, "left", WIN).x, 4);
-  assert.equal(onEdge(r, "right", WIN).x, WIN - 4 - 268);
+  assert.equal(onEdge(r, "left", WIN_W, WIN_H).x, 4);
+  assert.equal(onEdge(r, "right", WIN_W, WIN_H).x, WIN_W - 4 - 268);
+  assert.equal(onEdge(r, "top", WIN_W, WIN_H).y, 20);
+  assert.equal(onEdge(r, "bottom", WIN_W, WIN_H).y, WIN_H - 20 - 100);
+});
+
+test("horizontal layoutTiles and expandTiles collapse decor horizontally without moving siblings", () => {
+  const oh = { length: 1280, thickness: 44, padding: 4, gap: 4, horizontal: true };
+  const tiles = normalizeTiles(["clock", "decor", "workspaces", "system", "power"]);
+  const base = layoutTiles(tiles, repFor(tiles, { clock: 120, workspaces: 90, system: 180, power: 36 }), oh);
+  assert.equal(base.t0.x, 4);
+  assert.equal(base.t0.y, 0);
+  assert.equal(base.t0.width, 120);
+  assert.equal(base.t0.height, 44);
+  assert.equal(base.t4.x + base.t4.width, 1280 - 4);
+  assert.ok(base.t1.alloc > 500);
+
+  const e = expandTiles(tiles, base, "t2", { y: 4, width: 280, height: 220 }, oh);
+  assert.equal(e.rects.t0.x, base.t0.x);
+  assert.equal(e.rects.t3.x, base.t3.x);
+  assert.equal(e.rects.t1.alloc, base.t1.alloc - (280 - 90));
+  assert.equal(e.panel.x + e.panel.width, base.t2.x + base.t2.width);
+  assert.equal(e.panel.width, 280);
+  assert.equal(e.panel.height, 220);
+
+  const eSub = expandTiles(tiles, base, "t3", { y: 4, width: 268, height: 200, subX: 40, subWidth: 50 }, oh);
+  assert.equal(eSub.delta, 218);
+  assert.equal(eSub.rects.t3.width, 180 + 218);
+  assert.equal(eSub.panel.x, base.t3.x + 40 - 218);
 });

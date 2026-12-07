@@ -13,8 +13,9 @@ import "common/regions.mjs" as R
 PanelWindow {
     FrameProbe { name: "bar" }
     id: bar
-    required property string edge      // "left" | "right"
-    required property var barState     // shell.qml: thickness, compact, ground, motionTokens, expansionWidth, motion, tiles
+    required property string edge      // "left" | "right" | "top" | "bottom"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
+    required property var barState     // shell.qml: thickness, compact, horizontal, ground, motionTokens, expansionWidth, motion, tiles
     required property var contracts    // Contract objects this bar may show
     required property var transitions  // common/Transitions.qml
 
@@ -26,12 +27,13 @@ PanelWindow {
     }
 
     anchors {
-        left: bar.edge === "left"
-        right: bar.edge === "right"
-        top: true
-        bottom: true
+        left: bar.edge !== "right"
+        right: bar.edge !== "left"
+        top: bar.edge !== "bottom"
+        bottom: bar.edge !== "top"
     }
     implicitWidth: wideWidth
+    implicitHeight: wideHeight
     exclusiveZone: thickness
     readonly property bool maskOpen: exp.phase !== "idle" && exp.phase !== "closing"
     property var peekWidths: ({})
@@ -52,10 +54,10 @@ PanelWindow {
     }
     readonly property real stripMaskWidth: Math.max(thickness, peekThickness)
     mask: Region {
-        x: !bar.maskOpen ? (bar.edge === "left" ? 0 : bar.width - bar.stripMaskWidth) : 0
-        y: 0
-        width: !bar.maskOpen ? bar.stripMaskWidth : bar.width
-        height: bar.height
+        x: !bar.maskOpen && !bar.horizontal ? (bar.edge === "left" ? 0 : bar.width - bar.stripMaskWidth) : 0
+        y: !bar.maskOpen && bar.horizontal ? (bar.edge === "top" ? 0 : bar.height - bar.stripMaskWidth) : 0
+        width: !bar.maskOpen && !bar.horizontal ? bar.stripMaskWidth : bar.width
+        height: !bar.maskOpen && bar.horizontal ? bar.stripMaskWidth : bar.height
     }
 
     readonly property color groundColor: barState.ground
@@ -63,9 +65,10 @@ PanelWindow {
     surfaceFormat.opaque: false
     color: "transparent"
     Rectangle {
-        x: bar.edge === "left" ? 0 : bar.width - bar.thickness
-        width: bar.thickness
-        height: bar.height
+        x: bar.horizontal ? 0 : (bar.edge === "left" ? 0 : bar.width - bar.thickness)
+        y: bar.horizontal ? (bar.edge === "top" ? 0 : bar.height - bar.thickness) : 0
+        width: bar.horizontal ? bar.width : bar.thickness
+        height: bar.horizontal ? bar.thickness : bar.height
         color: bar.groundColor
     }
 
@@ -80,6 +83,9 @@ PanelWindow {
         reported = {};
         if (exp.name !== "") closePopover();
     }
+    onHorizontalChanged: {
+        if (exp.name !== "") closePopover();
+    }
 
     property var reported: ({})
     function report(tileId, hidden, length) {
@@ -90,18 +96,24 @@ PanelWindow {
         reported = m;
     }
     readonly property var defaultRects: R.layoutTiles(
-        tiles, reported, { length: height, thickness, padding, gap }
+        tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal }
     )
 
     function baseRect(tileId) {
-        return defaultRects[tileId] ?? { id: tileId, x: 0, y: 0, width: thickness, height: 0, alloc: 0, padGap: 0, decor: false, hidden: true };
+        return defaultRects[tileId] ?? {
+            id: tileId, x: 0, y: 0,
+            width: horizontal ? 0 : thickness,
+            height: horizontal ? thickness : 0,
+            alloc: 0, padGap: 0, decor: false, hidden: true,
+        };
     }
     function rectFor(tileId) {
         const b = baseRect(tileId);
         if (!expansion || exp.progress <= 0) return b;
         return R.lerpRect(b, expansion.rects[tileId] ?? b, exp.progress);
     }
-    function edgeX(r) { return R.onEdge(r, edge, width).x; }
+    function edgeX(r) { return R.onEdge(r, edge, width, height).x; }
+    function edgeY(r) { return R.onEdge(r, edge, width, height).y; }
 
     Popover {
         id: barPopover
@@ -114,6 +126,7 @@ PanelWindow {
     readonly property var popoverContract: byName[popoverName] ?? null
 
     readonly property int wideWidth: screen ? screen.width : thickness
+    readonly property int wideHeight: screen ? screen.height : thickness
     readonly property alias wide: exp.wide
     readonly property alias expNotice: exp.notice
     readonly property alias expName: exp.name
@@ -121,8 +134,11 @@ PanelWindow {
     readonly property alias expProgress: exp.progress
     readonly property var expContract: byName[exp.name] ?? null
     readonly property var expLook: exp.name === "" ? null : barPopover
-    readonly property real expNearX: expFrom ? expFrom.x : 0
-    readonly property real maxExpWidth: Math.max(thickness, wideWidth - expNearX - Math.max(padding, expNearX))
+    readonly property real expEdgeMargin: expFrom ? (horizontal ? expFrom.y : expFrom.x) : 0
+    readonly property real maxExpWidth: horizontal
+        ? Math.max(thickness, wideWidth - 2 * padding)
+        : Math.max(thickness, wideWidth - expEdgeMargin - Math.max(padding, expEdgeMargin))
+    readonly property real maxExpHeight: Math.max(thickness, wideHeight - expEdgeMargin - Math.max(padding, expEdgeMargin))
     readonly property real expWidth: {
         const base = Math.min(barState.expansionWidth, maxExpWidth);
         if (!expLook || !expContract || typeof expLook.panelWidth !== "function") return base;
@@ -164,21 +180,25 @@ PanelWindow {
 
     readonly property var expFrom: {
         if (exp.name === "" || expTileId === "") return null;
-        const b = Object.assign({}, baseRect(expTileId), { x: 0 });
+        const b = baseRect(expTileId);
         const s = regionFor(exp.name, expTileId);
         const f = expSubRect ? expSubRect : (s && s.item ? s.item["expandFrom"] : undefined);
         if (!f || !(f.width > 0) || !(f.height > 0)) return b;
-        const fx = edge === "left" ? f.x : b.width - f.x - f.width;
-        return { x: fx, y: b.y + f.y, width: f.width, height: f.height };
+        const fx = edge === "right" ? b.width - f.x - f.width : f.x;
+        const fy = edge === "bottom" ? b.height - f.y - f.height : f.y;
+        return { x: b.x + fx, y: b.y + fy, width: f.width, height: f.height };
     }
     readonly property var expansion: exp.name === "" || expTileId === "" ? null : R.expandTiles(
         tiles, defaultRects, expTileId,
         Object.assign({
-            x: expNearX,
+            x: horizontal ? undefined : expEdgeMargin,
+            y: horizontal ? expEdgeMargin : undefined,
             width: expWidth,
-            height: expOverlay ? expandedPanel.coreImplicitHeight : (expSubRect ? expSubRect.height : baseRect(expTileId).height) + expandedPanel.coreImplicitHeight,
-        }, expSubRect ? { subY: expSubRect.y, subHeight: expSubRect.height } : {}),
-        { length: height, padding, gap }
+            height: horizontal
+                ? Math.min(maxExpHeight, Math.max(thickness, expandedPanel.coreImplicitHeight + (expOverlay ? 0 : (expSubRect ? expSubRect.height : baseRect(expTileId).height))))
+                : (expOverlay ? expandedPanel.coreImplicitHeight : (expSubRect ? expSubRect.height : baseRect(expTileId).height) + expandedPanel.coreImplicitHeight),
+        }, expSubRect ? { subX: expSubRect.x, subY: expSubRect.y, subWidth: expSubRect.width, subHeight: expSubRect.height } : {}),
+        { length: horizontal ? width : height, padding, gap, horizontal }
     )
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
 
@@ -202,8 +222,10 @@ PanelWindow {
             : null;
         const p = s ? (a ? s.item.mapToItem(null, a.x, a.y) : s.mapToItem(null, 0, 0)) : null;
         const stripX = edge === "right" ? width - thickness : 0;
+        const stripY = edge === "bottom" ? height - thickness : 0;
         popoverAnchor = P.anchorRect(edge, screen ? screen.width : 0, thickness,
-            s ? { x: p.x - stripX, y: p.y, width: a ? a.width : s.width, height: a ? a.height : s.height, visible: s.visible } : null, padding);
+            s ? { x: p.x - stripX, y: p.y - stripY, width: a ? a.width : s.width, height: a ? a.height : s.height, visible: s.visible } : null,
+            padding, screen ? screen.height : 0);
         expTileId = s ? s.tileId : "";
         popoverName = name;
         exp.expandIn(name);
@@ -294,6 +316,7 @@ PanelWindow {
             edge: bar.edge
             thickness: bar.thickness
             barWidth: bar.width
+            barHeight: bar.height
             motionTokens: bar.barState.motionTokens
             expState: exp
             contract: bar.expContract

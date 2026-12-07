@@ -56,7 +56,7 @@ export async function main() {
   s.writeConfig({ bar: { edge: "right", thickness: 40 } });
   r = await s.until((d) => d.config.state === "ok", 3000);
   check("config: valid JSON clears the error", r.ms !== null);
-  s.writeConfig({ bar: { edge: "top", thickness: 40 } }, { atomic: true });
+  s.writeConfig({ bar: { edge: "center", thickness: 40 } }, { atomic: true });
   r = await s.until((d) => d.config.state === "error" && d.edge === "left", 3000);
   check("config: invalid edge falls back to left, error names the key (atomic rename write)",
     r.ms !== null && /bar\.edge/.test(r.d.config.detail.error), r.d?.config.detail.error);

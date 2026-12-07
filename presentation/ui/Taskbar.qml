@@ -10,6 +10,7 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
@@ -17,14 +18,15 @@ Item {
     readonly property var items: contract.detail.items ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && items.length === 0
-    readonly property real preferredLength: Math.ceil(plate.implicitHeight)
-    implicitHeight: preferredLength
+    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
 
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property var sp: Tokens.ok ? Tokens.t.space.taskbar : null
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
-    readonly property int cellSize: sp ? Tokens.pick(sp.cell, compact) : 0
+    readonly property int cellSize: sp ? Tokens.pick(horizontal ? sp.horizontalCell : sp.cell, compact) : 0
     readonly property int iconSize: sp ? Tokens.pick(sp.icon, compact) : 0
     readonly property int previewCount: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : items.length
     readonly property var previewItems: items.slice(0, previewCount)
@@ -33,21 +35,34 @@ Item {
     Press { host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        anchors {
+            left: root.horizontal ? undefined : parent.left
+            right: root.horizontal ? undefined : parent.right
+            top: root.horizontal ? parent.top : undefined
+            bottom: root.horizontal ? parent.bottom : undefined
+            leftMargin: root.horizontal ? 0 : root.pad
+            rightMargin: root.horizontal ? 0 : root.pad
+            topMargin: root.horizontal ? root.pad : 0
+            bottomMargin: root.horizontal ? root.pad : 0
+        }
+        horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
         Item {
-            width: parent.width
-            height: implicitHeight
-            implicitHeight: Math.ceil(col.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0))
-            Column {
-                id: col
+            width: root.horizontal ? implicitWidth : parent.width
+            implicitWidth: root.horizontal ? Math.ceil(layoutBox.implicitWidth + (root.sp ? root.sp.pad + root.sp.pad : 0)) : parent.width
+            height: root.horizontal ? parent.height : implicitHeight
+            implicitHeight: root.horizontal ? parent.height : Math.ceil(layoutBox.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0))
+            Grid {
+                id: layoutBox
                 anchors.centerIn: parent
+                columns: root.horizontal ? 2 : 1   // token-lint: allow (icons then count)
                 spacing: root.sp ? root.sp.gap : 0
+                horizontalItemAlignment: Grid.AlignHCenter
+                verticalItemAlignment: Grid.AlignVCenter
                 Grid {
                     id: grid
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    columns: root.sp ? Tokens.pick(root.sp.columns, root.compact) : 1
+                    columns: root.horizontal ? Math.max(1, root.previewItems.length) : (root.sp ? Tokens.pick(root.sp.columns, root.compact) : 1)
                     spacing: root.sp ? root.sp.gap : 0
                     Repeater {
                         model: root.previewItems
@@ -64,8 +79,14 @@ Item {
 
                             Rectangle {
                                 visible: cell.modelData.activated
-                                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                                width: root.sp ? root.sp.indicator : 0
+                                anchors {
+                                    left: parent.left
+                                    right: root.horizontal ? parent.right : undefined
+                                    top: root.horizontal ? undefined : parent.top
+                                    bottom: parent.bottom
+                                }
+                                width: root.horizontal ? parent.width : (root.sp ? root.sp.indicator : 0)
+                                height: root.horizontal ? (root.sp ? root.sp.indicator : 0) : parent.height
                                 color: root.c ? root.c.accent : "transparent"
                             }
                             Image {
@@ -102,7 +123,6 @@ Item {
                 }
                 BText {
                     visible: root.more > 0
-                    anchors.horizontalCenter: parent.horizontalCenter
                     role: "mono"; size: "code"; weight: "bold"
                     color: root.c ? root.c.ink : "transparent"
                     text: `+${root.more}`

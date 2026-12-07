@@ -1362,9 +1362,11 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
   "deadlines":  { "serviceReadyMs": 8000, "processMs": 3000 }
 }
 ```
-- **Edge:** `Bar.qml` sets `anchors { left: edge === "left"; right: edge === "right"; top: true; bottom: true }`
-  and `exclusiveZone: thickness`. Any value other than `left` or `right` is a config error,
-  and the bar falls back to `left`.
+- **Edge:** `Bar.qml` anchors three screen edges (`left: edge !== "right"`,
+  `right: edge !== "left"`, `top: edge !== "bottom"`, `bottom: edge !== "top"`) with
+  `exclusiveZone: thickness` (`44`/`34` px default on `top`/`bottom`, `96`/`56` px default
+  on `left`/`right` when `bar.thickness: 0`). Any value outside `left`, `right`, `top`, or
+  `bottom` is a config error and falls back to `left`.
 - **Presentation:** each bar region is a `Loader` (Skins, above). Mode `debug` loads the
   generic `debug/DebugItem.qml`; `skin` loads the active skin's view by URL (plain:
   `PlainItem.qml`). A component may have its own file per mode (`tray`: `TrayDebug`,

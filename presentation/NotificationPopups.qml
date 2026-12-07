@@ -58,12 +58,14 @@ Scope {
 
             anchors {
                 left: root.edge === "left"
-                right: root.edge === "right"
-                top: true
+                right: root.edge !== "left"
+                top: root.edge !== "bottom"
+                bottom: root.edge === "bottom"
             }
-            margins.top: marginTop
+            margins.top: root.edge !== "bottom" ? marginTop : 0
+            margins.bottom: root.edge === "bottom" ? marginTop : 0
             margins.left: root.edge === "left" ? marginSide : 0
-            margins.right: root.edge === "right" ? marginSide : 0
+            margins.right: root.edge !== "left" ? marginSide : 0
             readonly property real maxH: screen && screen.height > 0 ? Math.max(120, screen.height - marginTop * 2) : 700
             implicitWidth: stackWidth
             implicitHeight: Math.max(1, Math.min(stack.implicitHeight, maxH))

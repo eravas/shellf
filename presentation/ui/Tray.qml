@@ -10,14 +10,16 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var items: contract.detail.items ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && items.length === 0
-    readonly property real preferredLength: Math.ceil(plate.implicitHeight)
-    implicitHeight: preferredLength
+    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.tray : null
@@ -29,13 +31,24 @@ Item {
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        anchors {
+            left: root.horizontal ? undefined : parent.left
+            right: root.horizontal ? undefined : parent.right
+            top: root.horizontal ? parent.top : undefined
+            bottom: root.horizontal ? parent.bottom : undefined
+            leftMargin: root.horizontal ? 0 : root.pad
+            rightMargin: root.horizontal ? 0 : root.pad
+            topMargin: root.horizontal ? root.pad : 0
+            bottomMargin: root.horizontal ? root.pad : 0
+        }
+        horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
         Item {
-            width: parent.width
-            height: implicitHeight
-            implicitHeight: Math.ceil((root.failed ? why.implicitHeight : content.implicitHeight) + (root.sp ? root.sp.pad + root.sp.pad : 0))
+            width: root.horizontal ? implicitWidth : parent.width
+            implicitWidth: root.horizontal ? Math.ceil((root.failed ? why.implicitWidth : content.implicitWidth) + (root.sp ? root.sp.pad + root.sp.pad : 0)) : parent.width
+            height: root.horizontal ? parent.height : implicitHeight
+            implicitHeight: root.horizontal ? parent.height : Math.ceil((root.failed ? why.implicitHeight : content.implicitHeight) + (root.sp ? root.sp.pad + root.sp.pad : 0))
             SurfaceFill {
                 visible: !root.failed && root.contract.level !== "normal"
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
@@ -60,7 +73,7 @@ Item {
                 visible: !root.failed
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
-                columns: root.compact ? 1 : 2   // token-lint: allow (icons then count)
+                columns: root.horizontal || !root.compact ? 2 : 1   // token-lint: allow (icons then count)
                 spacing: root.sp ? root.sp.gap : 0
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter

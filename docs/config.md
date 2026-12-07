@@ -13,12 +13,12 @@ every key: `dist/config.example.json` (packaged as
 
 ## `bar`
 
-The bar: one per screen, on the left or right edge.
+The bar: one per screen, on the left, right, top, or bottom edge.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `bar.edge` | `"left"` | "left" or "right" | The screen edge the bar sits on. |
-| `bar.thickness` | `96` | 8–400 (px) | The bar's width. |
+| `bar.edge` | `"left"` | "left", "right", "top", or "bottom" | The screen edge the bar sits on. |
+| `bar.thickness` | `0` | 0 or 8–400 (px) | The bar's width (left/right) or height (top/bottom); 0 uses the token default for the edge. |
 | `bar.compact` | `false` | true or false | Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
 | `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","system","power","theme"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, system, battery, volume, microphone, brightness, network, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |
 

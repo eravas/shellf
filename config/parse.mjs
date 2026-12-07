@@ -16,8 +16,11 @@ const argv = (v) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s 
 
 // Leaf keys and their validators. A validator returns null when the value is fine.
 export const SCHEMA = {
-  "bar.edge": oneOf("left", "right"),
-  "bar.thickness": intIn(8, 400),
+  "bar.edge": oneOf("left", "right", "top", "bottom"),
+  "bar.thickness": (v, path, warnings) => {
+    if (v === 0) return 0;
+    return intIn(8, 400)(v, path, warnings);
+  },
   "bar.compact": bool,
   "bar.tiles": validateTiles,
   "compositor": oneOf("auto", "hyprland", "ext-workspace", "none"),

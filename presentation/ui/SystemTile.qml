@@ -12,6 +12,7 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     property string expandedItem: ""
     property real expandDelta: 0
@@ -24,7 +25,7 @@ Item {
     readonly property real bw: tk ? tk.border.plate : 0
     readonly property int inset: Math.ceil(bw)
     readonly property real divH: tk ? tk.border.divider : 0
-    readonly property real rowH: sp ? Tokens.pick(sp.height, compact) : 0
+    readonly property real itemLen: sp ? Tokens.pick(horizontal ? sp.horizontalWidth : sp.height, compact) : 0
 
     readonly property var itemList: {
         if (tile && tile.items && tile.items.length > 0) {
@@ -49,29 +50,30 @@ Item {
     readonly property var layoutData: {
         const rows = [];
         const dividers = [];
-        let y = root.inset;
+        let pos = root.inset;
         let vis = 0;
         let expVis = -1;
         for (let i = 0; i < itemList.length; i++) {
             const nm = itemList[i];
             if (!isRowVisible(nm)) {
-                rows.push({ name: nm, y, visible: false, afterExp: false, visIdx: -1 });
+                rows.push({ name: nm, pos, visible: false, afterExp: false, visIdx: -1 });
                 continue;
             }
-            if (vis > 0) dividers.push({ y, afterExp: expVis >= 0, beforeVis: vis });
-            y = vis > 0 ? y + root.divH : y;
+            if (vis > 0) dividers.push({ pos, afterExp: expVis >= 0, beforeVis: vis });
+            pos = vis > 0 ? pos + root.divH : pos;
             if (nm === expandedItem) expVis = vis;
             const afterExp = expVis >= 0 && nm !== expandedItem;
-            rows.push({ name: nm, y, visible: true, afterExp, visIdx: vis });
-            y += root.rowH;
+            rows.push({ name: nm, pos, visible: true, afterExp, visIdx: vis });
+            pos += root.itemLen;
             vis++;
         }
-        return { rows, dividers, expVis, count: vis, height: vis > 0 ? Math.ceil(y + root.inset) : 0 };
+        return { rows, dividers, expVis, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0 };
     }
 
     readonly property bool hidden: layoutData.count === 0
-    readonly property real preferredLength: layoutData.height
-    implicitHeight: preferredLength
+    readonly property real preferredLength: layoutData.length
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
 
     readonly property bool peeking: {
@@ -84,7 +86,10 @@ Item {
 
     function rowRect(itemName) {
         const r = layoutData.rows.find(x => x.name === itemName);
-        return r ? { x: plate.x, y: r.y, width: plate.width, height: root.rowH } : null;
+        if (!r) return null;
+        return root.horizontal
+            ? { x: r.pos, y: plate.y, width: root.itemLen, height: plate.height }
+            : { x: plate.x, y: r.pos, width: plate.width, height: root.itemLen };
     }
 
     function subRegions(tileX, tileY) {
@@ -92,15 +97,15 @@ Item {
         for (let i = 0; i < layoutData.rows.length; i++) {
             const row = layoutData.rows[i];
             const it = rowRep.itemAt(i);
-            const ry = tileY + row.y + (row.afterExp ? root.expandDelta : 0);
+            const rpos = row.pos + (row.afterExp ? root.expandDelta : 0);
             const isExp = row.name === root.expandedItem;
             out.push({
                 name: row.name,
                 tileId: root.tile ? root.tile.id : "",
-                x: tileX,
-                y: row.visible ? ry : tileY,
-                width: root.width,
-                height: row.visible ? root.rowH : 0,
+                x: row.visible ? (root.horizontal ? tileX + rpos : tileX) : tileX,
+                y: row.visible ? (root.horizontal ? tileY : tileY + rpos) : tileY,
+                width: row.visible ? (root.horizontal ? root.itemLen : root.width) : 0,
+                height: row.visible ? (root.horizontal ? root.height : root.itemLen) : 0,
                 hidden: !row.visible,
                 opacity: isExp ? root.expandedRowOpacity : 1,
                 view: "DockRow.qml",
@@ -112,10 +117,10 @@ Item {
 
     SurfaceFill {
         id: plate
-        x: root.pad
-        y: 0
-        width: Math.max(0, root.width - root.pad - root.pad)
-        height: root.height
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? root.width : Math.max(0, root.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, root.height - root.pad - root.pad) : root.height
         radius: root.tk ? root.tk.radius.plate : 0
         fillColor: Tokens.fillColor(root.tile && root.tile.fill ? root.tile.fill : "invertedFill", "invertedFill")
         pattern: root.tile && root.tile.pattern !== null && root.tile.pattern !== undefined
@@ -130,10 +135,10 @@ Item {
         model: root.layoutData.dividers
         Rectangle {
             required property var modelData
-            x: root.pad + root.bw
-            width: Math.max(0, root.width - x - x)
-            y: modelData.y + (modelData.afterExp ? root.expandDelta : 0)
-            height: root.divH
+            x: root.horizontal ? (modelData.pos + (modelData.afterExp ? root.expandDelta : 0)) : (root.pad + root.bw)
+            y: root.horizontal ? (root.pad + root.bw) : (modelData.pos + (modelData.afterExp ? root.expandDelta : 0))
+            width: root.horizontal ? root.divH : Math.max(0, root.width - x - x)
+            height: root.horizontal ? Math.max(0, root.height - y - y) : root.divH
             color: root.c ? root.c.invertedDivider : "transparent"
         }
     }
@@ -151,10 +156,10 @@ Item {
             readonly property bool peeking: !!(item && item.peeking === true)
             active: rowContract !== null
             visible: !!(rowMeta && rowMeta.visible)
-            x: 0
-            y: rowMeta ? rowMeta.y + (rowMeta.afterExp ? root.expandDelta : 0) : 0
-            width: root.width
-            height: root.rowH
+            x: root.horizontal ? (rowMeta ? rowMeta.pos + (rowMeta.afterExp ? root.expandDelta : 0) : 0) : 0
+            y: root.horizontal ? 0 : (rowMeta ? rowMeta.pos + (rowMeta.afterExp ? root.expandDelta : 0) : 0)
+            width: root.horizontal ? root.itemLen : root.width
+            height: root.horizontal ? root.height : root.itemLen
             opacity: itemName === root.expandedItem ? root.expandedRowOpacity : 1
             z: peeking ? 1 : 0
 
@@ -166,8 +171,8 @@ Item {
                 compact: root.compact
                 edge: root.edge
                 expanded: root.expanded && root.expandedItem === rowLoader.itemName
-                width: root.width
-                height: root.rowH
+                width: root.horizontal ? root.itemLen : root.width
+                height: root.horizontal ? root.height : root.itemLen
             }
         }
     }

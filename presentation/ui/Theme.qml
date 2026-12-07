@@ -8,12 +8,14 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     readonly property bool expandable: false
     readonly property bool hidden: contract.state === "absent"
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.power : null
-    readonly property real preferredLength: sp ? sp.height : 0
-    implicitHeight: preferredLength
+    readonly property real preferredLength: sp ? (horizontal ? Tokens.pick(sp.horizontalWidth, compact) : sp.height) : 0
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
     readonly property var c: tk ? tk.color : null
     readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0
@@ -21,10 +23,10 @@ Item {
 
     SurfaceFill {
         id: face
-        x: root.pad
-        y: 0
-        width: Math.max(0, root.width - root.pad - root.pad)
-        height: root.sp ? root.sp.height : 0
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? root.preferredLength : Math.max(0, root.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, root.height - root.pad - root.pad) : (root.sp ? root.sp.height : 0)
         radius: root.tk ? root.tk.radius.plate : 0
         fillColor: root.tile && root.tile.fill
             ? Tokens.fillColor(root.tile.fill, "invertedFill")

@@ -9,6 +9,7 @@ Item {
     property var bar: null
     property bool compact: false
     property string edge: "left"
+    readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
@@ -17,8 +18,9 @@ Item {
         || (name === "layout" && contract.state === "unavailable")
         || (name === "config" && contract.level === "normal")
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty" || quiet
-    readonly property real preferredLength: Math.ceil(plate.implicitHeight)
-    implicitHeight: preferredLength
+    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
+    implicitWidth: horizontal ? preferredLength : width
+    implicitHeight: horizontal ? height : preferredLength
     visible: !hidden
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var c: tk ? tk.color : null
@@ -46,7 +48,17 @@ Item {
     }
     Plate {
         id: plate
-        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        anchors {
+            left: root.horizontal ? undefined : parent.left
+            right: root.horizontal ? undefined : parent.right
+            top: root.horizontal ? parent.top : undefined
+            bottom: root.horizontal ? parent.bottom : undefined
+            leftMargin: root.horizontal ? 0 : root.pad
+            rightMargin: root.horizontal ? 0 : root.pad
+            topMargin: root.horizontal ? root.pad : 0
+            bottomMargin: root.horizontal ? root.pad : 0
+        }
+        horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
         fill: root.unavailable ? "fillRecess" : "default"
@@ -56,8 +68,10 @@ Item {
         basePatternColor: root.c ? (root.unavailable ? root.c.inkMuted : root.c.ink) : "transparent"
         clip: true
         Item {
-            width: parent.width
-            height: root.sp ? root.sp.height : 0
+            readonly property real padX: root.sp ? root.sp.padX : 0
+            width: root.horizontal ? implicitWidth : parent.width
+            implicitWidth: root.horizontal ? Math.ceil(smallRow.edgeW + smallRow.implicitWidth + padX + padX) : parent.width
+            height: root.horizontal ? parent.height : (root.sp ? root.sp.height : 0)
             SurfaceFill {
                 visible: root.contract.level !== "normal"
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
@@ -72,6 +86,7 @@ Item {
                 patternColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.criticalInk : root.contract.level === "warning" ? root.c.warningInk : root.c.noticeInk
             }
             Row {
+                id: smallRow
                 readonly property real edgeW: root.contract.level !== "normal" && root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
@@ -79,7 +94,7 @@ Item {
                 Icon { anchors.verticalCenter: parent.verticalCenter; name: root.name; ink: root.c ? root.c.ink : "transparent" }
                 BText {
                     visible: !root.compact
-                    width: Math.min(implicitWidth, Math.max(0, plate.width - parent.edgeW - (root.sp ? root.sp.padX * 4 : 0) - (root.tk ? root.tk.space.row.icon : 0)))   // token-lint: allow (icon, gap and both pads)
+                    width: root.horizontal ? implicitWidth : Math.min(implicitWidth, Math.max(0, plate.width - parent.edgeW - (root.sp ? root.sp.padX * 4 : 0) - (root.tk ? root.tk.space.row.icon : 0)))   // token-lint: allow (icon, gap and both pads)
                     elide: Text.ElideRight
                     role: "mono"; size: "rowState"
                     color: root.c ? root.c.ink : "transparent"
