@@ -702,16 +702,16 @@ export const DEFAULT_TOKENS = {
       "border": "altFill"
     },
     "power": {
-      "bg": "accent",
-      "ink": "accentInk",
-      "sub": "accentInk",
-      "item": "fill",
-      "itemBorder": "fillBorder",
-      "itemInk": "ink",
-      "current": "invertedFill",
-      "currentInk": "invertedInk",
-      "focus": "accentInk",
-      "border": "accent"
+      "bg": "panel",
+      "ink": "panelInk",
+      "sub": "panelSub",
+      "item": "panelItem",
+      "itemBorder": "panelItemBorder",
+      "itemInk": "panelInk",
+      "current": "notice",
+      "currentInk": "noticeInk",
+      "focus": "accent",
+      "border": "panel"
     }
   },
   "panelKind": {
@@ -727,28 +727,28 @@ export const DEFAULT_TOKENS = {
   },
   "powerButtons": {
     "lock": [
-      "invertedFill",
-      "invertedInk"
+      "panelItem",
+      "panelInk"
     ],
     "suspend": [
-      "invertedFill",
-      "invertedInk"
+      "panelItem",
+      "panelInk"
     ],
     "logout": [
-      "fill",
-      "ink"
+      "panelItem",
+      "panelInk"
     ],
     "reboot": [
-      "fill",
-      "ink"
+      "panelItem",
+      "panelInk"
     ],
     "poweroff": [
       "critical",
       "criticalInk"
     ],
     "cancel": [
-      "fill",
-      "ink"
+      "panelItem",
+      "panelInk"
     ],
     "confirm": [
       "critical",

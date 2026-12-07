@@ -454,7 +454,8 @@ PanelWindow {
             visible: bar.barFocused && bar.expName === "" && bar.focusedItem !== null
             readonly property var fi: bar.focusedItem
             readonly property bool darkTile: fi !== null && (fi.name === "clock" || (fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "light"))
-            readonly property color tint: !Tokens.ok ? "#191715" : (darkTile ? Tokens.t.color.invertedInk : Tokens.t.color.ink)
+            readonly property bool lightTileInDark: fi !== null && fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "dark"
+            readonly property color tint: !Tokens.ok ? "#191715" : (darkTile ? Tokens.t.color.invertedInk : lightTileInDark ? Tokens.t.color.slotOccupiedInk : Tokens.t.color.ink)
             readonly property real r: Tokens.ok ? (fi && fi.view === "DockRow.qml" ? Tokens.t.radius.small : Tokens.t.radius.plate) : 4
             x: !fi ? 0 : (bar.horizontal ? fi.x : fi.x + bar.padding)
             y: !fi ? 0 : (bar.horizontal ? fi.y + bar.padding : fi.y)

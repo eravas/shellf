@@ -2,8 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Greetd login screen: shares tokens, ClockMonolith, and pass plate with Lock.qml,
-// layered over GreeterScene. Password entry stays in the host's SecretField.
+// Editorial split greetd login screen (designed to match hyprlock 1:1):
+// vertically centered floating clock (left) + minimal auth plate (right),
+// with standard neutral session, theme, and power pills tucked in the bottom-left.
 Item {
     id: root
     required property var greeter
@@ -12,11 +13,13 @@ Item {
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.lock : null
     readonly property var dlg: tk ? tk.space.dialog : null
+    readonly property var pnl: tk ? tk.space.panel : null
     readonly property var c: tk ? tk.color : null
     readonly property string phase: greeter.phase
     readonly property bool wrong: phase === "wrong"
     readonly property bool failed: phase === "error"
     readonly property bool busy: phase === "authenticating" || phase === "launching"
+    readonly property real edgePad: sp ? sp.pad + sp.pad : 0
     readonly property Item secretSlot: passField.secretSlot
     readonly property var secretStyle: ({
         color: c ? c.panelInk : "transparent",
@@ -39,7 +42,7 @@ Item {
             }
         } else {
             exitAnim.stop();
-            contentCol.opacity = 1;
+            mainLayer.opacity = 1;
         }
     }
     onPhaseChanged: syncPhase()
@@ -53,11 +56,9 @@ Item {
         backgroundImage: root.greeter.backgroundImage
     }
 
-    Column {
-        id: contentCol
-        anchors.centerIn: parent
-        width: root.sp ? root.sp.plateWidth : 0
-        spacing: root.sp ? root.sp.gap : 0
+    Item {
+        id: mainLayer
+        anchors.fill: parent
 
         NumberAnimation on opacity {
             id: exitAnim
@@ -70,281 +71,303 @@ Item {
             onFinished: root.greeter.transitionDone()
         }
 
-        ClockMonolith {
-            width: parent.width
-            timeText: `${root.two(root.greeter.hours)}:${root.two(root.greeter.minutes)}`
-            dateText: root.greeter.dateText
-        }
+        // Vertically centered horizontal split: floating clock on the left, auth plate on the right.
+        Item {
+            anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                leftMargin: root.edgePad + root.edgePad
+                rightMargin: root.edgePad + root.edgePad
+            }
+            height: Math.max(clockCol.implicitHeight, loginPlate.implicitHeight)
 
-        Plate {
-            id: loginPlate
-            width: parent.width
-            fill: "panel"
-            stripIndex: "02"
-            stripTag: "AUTH"
-            hasOverrideBorder: true
-            overrideBorderColor: !root.c ? "transparent" : root.failed ? root.c.critical : root.wrong ? root.c.warning : fillColor
-            clip: true
-            Item {
-                width: parent.width
-                height: passCol.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0)
-                SurfaceFill {
-                    visible: root.wrong || root.failed
-                    anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                    width: root.tk ? root.tk.edge.expanded : 0
-                    topLeftRadius: loginPlate.radius
-                    bottomLeftRadius: loginPlate.radius
-                    fillColor: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.critical
-                    pattern: !root.tk ? "none" : root.wrong ? root.tk.decor.indicator.warning : root.tk.decor.indicator.error
-                    patternColor: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.c.criticalInk
+            Column {
+                id: clockCol
+                anchors {
+                    left: parent.left
+                    verticalCenter: parent.verticalCenter
                 }
-                Column {
-                    id: passCol
-                    x: root.sp ? root.sp.pad : 0
-                    y: x
-                    width: parent.width - x - x
-                    spacing: root.dlg ? root.dlg.gap : 0
+                spacing: root.dlg ? root.dlg.gap : 0
 
-                    Row {
-                        width: passCol.width
-                        spacing: root.tk ? root.tk.space.panel.buttonSpacing : 0
-                        Rectangle {
-                            height: root.tk ? root.tk.space.panel.buttonHeight : 0
-                            width: sessTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
-                            radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? (sessArea.containsMouse ? root.c.accent : root.c.secondaryAccent) : "transparent"
-                            border.width: 0
-                            BText {
-                                id: sessTxt
-                                anchors.centerIn: parent
-                                role: "mono"; size: "code"; weight: "bold"
-                                color: root.c ? (sessArea.containsMouse ? root.c.accentInk : root.c.secondaryAccentInk) : "transparent"
-                                text: root.currentSession ? `SESSION · ${root.currentSession.name.toUpperCase()} [F2]` : "NO SESSION"
-                            }
-                            MouseArea {
-                                id: sessArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                enabled: root.greeter.canSubmit
-                                onClicked: root.greeter.cycleSession()
-                            }
-                        }
-                        Rectangle {
-                            height: root.tk ? root.tk.space.panel.buttonHeight : 0
-                            width: schemeTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
-                            radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? (schemeArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
-                            border.width: root.tk ? root.tk.border.row : 0
-                            border.color: root.c ? root.c.panelItemBorder : "transparent"
-                            BText {
-                                id: schemeTxt
-                                anchors.centerIn: parent
-                                role: "mono"; size: "code"; weight: "bold"
-                                color: root.c ? root.c.panelSub : "transparent"
-                                text: root.greeter.scheme.toUpperCase()
-                            }
-                            MouseArea {
-                                id: schemeArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.greeter.toggleScheme()
-                            }
-                        }
-                        Rectangle {
-                            visible: !root.greeter.available
-                            height: root.tk ? root.tk.space.panel.buttonHeight : 0
-                            width: prevTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
-                            radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? root.c.notice : "transparent"
-                            BText {
-                                id: prevTxt
-                                anchors.centerIn: parent
-                                role: "mono"; size: "code"; weight: "bold"
-                                color: root.c ? root.c.noticeInk : "transparent"
-                                text: "PREVIEW"
-                            }
-                        }
+                BText {
+                    role: "ui"; size: "lockTime"; weight: "bold"
+                    lineHeightToken: "clockTime"
+                    spacing: "clockTime"
+                    color: root.c ? root.c.ink : "transparent"
+                    text: `${root.two(root.greeter.hours)}:${root.two(root.greeter.minutes)}`
+                }
+                Rectangle {
+                    width: root.sp ? root.sp.pad + root.sp.pad : 0
+                    height: root.tk ? root.tk.border.bar : 0
+                    color: root.c ? root.c.accent : "transparent"
+                }
+                BText {
+                    role: "mono"; size: "lockDate"; weight: "bold"; spacing: "clockDate"
+                    color: root.c ? root.c.ink : "transparent"
+                    text: root.greeter.dateText
+                }
+            }
+
+            Plate {
+                id: loginPlate
+                anchors {
+                    right: parent.right
+                    verticalCenter: parent.verticalCenter
+                }
+                width: root.dlg ? root.dlg.width : 0
+                fill: "panel"
+                hasOverrideBorder: true
+                overrideBorderColor: !root.c ? "transparent" : root.failed ? root.c.critical : root.wrong ? root.c.warning : root.c.panelItemBorder
+                clip: true
+
+                Item {
+                    width: parent.width
+                    height: passCol.implicitHeight + (root.dlg ? root.dlg.pad + root.dlg.pad : 0)
+
+                    SurfaceFill {
+                        visible: root.wrong || root.failed
+                        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                        width: root.tk ? root.tk.edge.expanded : 0
+                        topLeftRadius: loginPlate.radius
+                        bottomLeftRadius: loginPlate.radius
+                        fillColor: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.critical
+                        pattern: !root.tk ? "none" : root.wrong ? root.tk.decor.indicator.warning : root.tk.decor.indicator.error
+                        patternColor: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.c.criticalInk
                     }
 
-                    Row {
-                        width: passCol.width
-                        spacing: root.tk ? root.tk.space.panel.buttonSpacing : 0
-                        readonly property real nextWidth: nextUserBtn.visible ? nextUserBtn.width + spacing : 0
-                        Rectangle {
-                            width: passCol.width - parent.nextWidth
-                            height: root.dlg ? root.dlg.fieldHeight : 0
-                            radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? root.c.fillRecess : "transparent"
-                            opacity: root.greeter.canSubmit ? 1 : (root.tk ? root.tk.space.panel.disabledOpacity : 1)
-                            border.width: !root.tk ? 0 : userInput.activeFocus ? root.tk.space.panel.focusRing : root.tk.border.row
-                            border.color: !root.c ? "transparent" : userInput.activeFocus ? root.c.accent : root.c.panelItemBorder
+                    Column {
+                        id: passCol
+                        x: root.dlg ? root.dlg.pad : 0
+                        y: x
+                        width: parent.width - x - x
+                        spacing: root.dlg ? root.dlg.gap : 0
 
-                            TextInput {
-                                id: userInput
-                                anchors { fill: parent; leftMargin: root.dlg ? root.dlg.fieldPadX : 0; rightMargin: root.dlg ? root.dlg.fieldPadX : 0 }
-                                verticalAlignment: TextInput.AlignVCenter
-                                clip: true
-                                readOnly: !root.greeter.canSubmit
-                                color: root.c ? root.c.panelInk : "transparent"
-                                selectionColor: root.c ? root.c.notice : "transparent"
-                                font.family: Tokens.family("ui")
-                                font.pixelSize: root.tk ? root.tk.type.size.panelBody : 0
-                                Component.onCompleted: text = root.greeter.username
-                                Connections {
-                                    target: root.greeter
-                                    function onUsernameChanged() { if (userInput.text !== root.greeter.username) userInput.text = root.greeter.username; }
-                                }
-                                onTextEdited: root.greeter.setUsername(text)
-                                Keys.onPressed: (e) => {
-                                    if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {
-                                        root.greeter.focusSecret();
-                                        e.accepted = true;
+                        Row {
+                            width: passCol.width
+                            spacing: root.pnl ? root.pnl.buttonSpacing : 0
+                            readonly property real nextWidth: nextUserBtn.visible ? nextUserBtn.width + spacing : 0
+                            Rectangle {
+                                width: passCol.width - parent.nextWidth
+                                height: root.dlg ? root.dlg.fieldHeight : 0
+                                radius: root.tk ? root.tk.radius.small : 0
+                                color: root.c ? root.c.fillRecess : "transparent"
+                                opacity: root.greeter.canSubmit ? 1 : (root.pnl ? root.pnl.disabledOpacity : 1)
+                                border.width: !root.tk ? 0 : userInput.activeFocus ? root.pnl.focusRing : root.tk.border.row
+                                border.color: !root.c ? "transparent" : userInput.activeFocus ? root.c.accent : root.c.panelItemBorder
+
+                                TextInput {
+                                    id: userInput
+                                    anchors { fill: parent; leftMargin: root.dlg ? root.dlg.fieldPadX : 0; rightMargin: root.dlg ? root.dlg.fieldPadX : 0 }
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    clip: true
+                                    readOnly: !root.greeter.canSubmit
+                                    color: root.c ? root.c.panelInk : "transparent"
+                                    selectionColor: root.c ? root.c.notice : "transparent"
+                                    font.family: Tokens.family("ui")
+                                    font.pixelSize: root.tk ? root.tk.type.size.panelBody : 0
+                                    Component.onCompleted: text = root.greeter.username
+                                    Connections {
+                                        target: root.greeter
+                                        function onUsernameChanged() { if (userInput.text !== root.greeter.username) userInput.text = root.greeter.username; }
+                                    }
+                                    onTextEdited: root.greeter.setUsername(text)
+                                    Keys.onPressed: (e) => {
+                                        if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {
+                                            root.greeter.focusSecret();
+                                            e.accepted = true;
+                                        }
                                     }
                                 }
+                                BText {
+                                    visible: userInput.length === 0
+                                    anchors { left: parent.left; leftMargin: root.dlg ? root.dlg.fieldPadX : 0; verticalCenter: parent.verticalCenter }
+                                    role: "mono"; size: "code"
+                                    color: root.c ? root.c.panelSub : "transparent"
+                                    text: "USERNAME"
+                                }
                             }
-                            BText {
-                                visible: userInput.length === 0
-                                anchors { left: parent.left; leftMargin: root.dlg ? root.dlg.fieldPadX : 0; verticalCenter: parent.verticalCenter }
-                                role: "mono"; size: "code"
-                                color: root.c ? root.c.panelSub : "transparent"
-                                text: "USERNAME"
+                            Rectangle {
+                                id: nextUserBtn
+                                visible: root.greeter.users && root.greeter.users.length > 1
+                                height: root.dlg ? root.dlg.fieldHeight : 0
+                                width: nextTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
+                                radius: root.tk ? root.tk.radius.small : 0
+                                color: root.c ? (nextArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
+                                border.width: root.tk ? root.tk.border.row : 0
+                                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                                BText {
+                                    id: nextTxt
+                                    anchors.centerIn: parent
+                                    role: "mono"; size: "code"; weight: "bold"
+                                    color: root.c ? root.c.panelInk : "transparent"
+                                    text: "USER ›"
+                                }
+                                MouseArea {
+                                    id: nextArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    enabled: root.greeter.canSubmit
+                                    onClicked: root.greeter.cycleUser()
+                                }
                             }
                         }
-                        Rectangle {
-                            id: nextUserBtn
-                            visible: root.greeter.users && root.greeter.users.length > 1
-                            height: root.dlg ? root.dlg.fieldHeight : 0
-                            width: nextTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
-                            radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? (nextArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
-                            border.width: root.tk ? root.tk.border.row : 0
-                            border.color: root.c ? root.c.panelItemBorder : "transparent"
-                            BText {
-                                id: nextTxt
-                                anchors.centerIn: parent
-                                role: "mono"; size: "code"; weight: "bold"
-                                color: root.c ? root.c.panelInk : "transparent"
-                                text: "USER ›"
-                            }
-                            MouseArea {
-                                id: nextArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                enabled: root.greeter.canSubmit
-                                onClicked: root.greeter.cycleUser()
-                            }
-                        }
-                    }
 
-                    SecretFieldBox {
-                        id: passField
-                        width: passCol.width
-                        canSubmit: root.greeter.canSubmit
-                        fieldFocused: root.ui.fieldFocused
-                        empty: root.ui.empty
-                        warningState: root.wrong
-                        errorState: root.failed
-                        capsOn: root.greeter.capsOn
-                        placeholder: root.phase === "authenticating" ? "CHECKING…"
-                            : root.phase === "launching" ? "LAUNCHING…"
-                            : (root.greeter.prompt || "PASSWORD").toUpperCase()
-                    }
-
-                    Rectangle {
-                        visible: stateText.text !== ""
-                        width: passCol.width
-                        height: stateText.implicitHeight + (root.sp ? root.sp.capsPadX : 0)
-                        radius: root.tk ? root.tk.radius.small : 0
-                        color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.transparent
-                        BText {
-                            id: stateText
-                            anchors {
-                                left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
-                                leftMargin: root.wrong && root.sp ? root.sp.capsPadX : 0
-                                rightMargin: root.wrong && root.sp ? root.sp.capsPadX : 0
-                            }
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                            role: "mono"; size: "code"; weight: "bold"
-                            color: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.failed ? root.c.critical : root.c.panelSub
-                            text: root.phase === "authenticating" ? "CHECKING…"
+                        SecretFieldBox {
+                            id: passField
+                            width: passCol.width
+                            canSubmit: root.greeter.canSubmit
+                            fieldFocused: root.ui.fieldFocused
+                            empty: root.ui.empty
+                            warningState: root.wrong
+                            errorState: root.failed
+                            capsOn: root.greeter.capsOn
+                            placeholder: root.phase === "authenticating" ? "CHECKING…"
                                 : root.phase === "launching" ? "LAUNCHING…"
-                                : root.wrong ? "AUTHENTICATION FAILED."
-                                : root.failed ? "GREETD ERROR." : ""
+                                : (root.greeter.prompt || "PASSWORD").toUpperCase()
+                        }
+
+                        Rectangle {
+                            visible: stateText.text !== ""
+                            width: passCol.width
+                            height: stateText.implicitHeight + (root.sp ? root.sp.capsPadX : 0)
+                            radius: root.tk ? root.tk.radius.small : 0
+                            color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.transparent
+                            BText {
+                                id: stateText
+                                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: root.sp ? root.sp.capsPadX : 0; rightMargin: root.sp ? root.sp.capsPadX : 0 }
+                                wrapMode: Text.Wrap
+                                role: "mono"; size: "panelSub"; weight: root.wrong ? "bold" : "regular"
+                                color: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.failed ? root.c.critical : root.c.panelSub
+                                text: root.greeter.message || ""
+                            }
                         }
                     }
+                }
+            }
+        }
 
+        // Bottom-left corner: standard neutral pills for session, theme, preview, and power actions.
+        Row {
+            anchors {
+                left: parent.left
+                bottom: parent.bottom
+                leftMargin: root.edgePad + root.edgePad
+                bottomMargin: root.edgePad
+            }
+            spacing: root.pnl ? root.pnl.buttonSpacing : 0
+
+            Rectangle {
+                height: root.pnl ? root.pnl.buttonHeight : 0
+                width: sessTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
+                radius: root.tk ? root.tk.radius.small : 0
+                color: root.c ? (sessArea.containsMouse ? root.c.fillHover : root.c.panel) : "transparent"
+                border.width: root.tk ? root.tk.border.row : 0
+                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                BText {
+                    id: sessTxt
+                    anchors.centerIn: parent
+                    role: "mono"; size: "code"; weight: "bold"
+                    color: root.c ? root.c.panelInk : "transparent"
+                    text: root.currentSession ? `SESSION · ${root.currentSession.name.toUpperCase()} [F2]` : "NO SESSION"
+                }
+                MouseArea {
+                    id: sessArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    enabled: root.greeter.canSubmit
+                    onClicked: root.greeter.cycleSession()
+                }
+            }
+
+            Rectangle {
+                height: root.pnl ? root.pnl.buttonHeight : 0
+                width: schemeTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
+                radius: root.tk ? root.tk.radius.small : 0
+                color: root.c ? (schemeArea.containsMouse ? root.c.fillHover : root.c.panel) : "transparent"
+                border.width: root.tk ? root.tk.border.row : 0
+                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                BText {
+                    id: schemeTxt
+                    anchors.centerIn: parent
+                    role: "mono"; size: "code"; weight: "bold"
+                    color: root.c ? root.c.panelSub : "transparent"
+                    text: `${root.greeter.scheme.toUpperCase()} [F3]`
+                }
+                MouseArea {
+                    id: schemeArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.greeter.toggleScheme()
+                }
+            }
+
+            Repeater {
+                model: root.greeter.powerConfirm === ""
+                    ? [
+                        { id: "suspend", label: "SUSPEND", crit: false },
+                        { id: "reboot", label: "REBOOT", crit: false },
+                        { id: "poweroff", label: "POWER", crit: true },
+                    ]
+                    : [
+                        { id: "cancel", label: "CANCEL", crit: false },
+                        { id: root.greeter.powerConfirm, label: `CONFIRM ${root.greeter.powerConfirm.toUpperCase()}`, crit: true },
+                    ]
+                Rectangle {
+                    id: pwrBtn
+                    required property var modelData
+                    height: root.pnl ? root.pnl.buttonHeight : 0
+                    width: pwrTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
+                    radius: root.tk ? root.tk.radius.small : 0
+                    color: !root.c ? "transparent"
+                        : pwrBtn.modelData.crit && root.greeter.powerConfirm !== "" ? root.c.critical
+                        : pwrArea.containsMouse ? root.c.fillHover : root.c.panel
+                    border.width: root.tk ? root.tk.border.row : 0
+                    border.color: !root.c ? "transparent"
+                        : pwrBtn.modelData.crit && root.greeter.powerConfirm !== "" ? root.c.critical : root.c.panelItemBorder
                     BText {
-                        visible: text !== ""
-                        width: passCol.width
-                        wrapMode: Text.Wrap
-                        textFormat: Text.PlainText
-                        role: "ui"; size: "panelSub"; weight: "regular"
-                        color: !root.c ? "transparent" : root.greeter.messageIsError ? root.c.critical : root.c.panelSub
-                        text: root.greeter.message
+                        id: pwrTxt
+                        anchors.centerIn: parent
+                        role: "mono"; size: "code"; weight: "bold"
+                        color: !root.c ? "transparent"
+                            : pwrBtn.modelData.crit && root.greeter.powerConfirm !== "" ? root.c.criticalInk
+                            : pwrBtn.modelData.crit ? root.c.critical : root.c.panelSub
+                        text: pwrBtn.modelData.label
                     }
+                    MouseArea {
+                        id: pwrArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.greeter.powerAction(pwrBtn.modelData.id)
+                    }
+                }
+            }
 
-                    Item {
-                        width: passCol.width
-                        height: Math.max(hintTxt.implicitHeight, actRow.implicitHeight)
-                        BText {
-                            id: hintTxt
-                            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                            role: "mono"; size: "code"
-                            color: root.c ? root.c.panelSub : "transparent"
-                            text: "ENTER · TAB USER · ESC"
-                        }
-                        Row {
-                            id: actRow
-                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            spacing: root.tk ? root.tk.space.panel.buttonSpacing : 0
-                            Rectangle {
-                                height: root.tk ? root.tk.space.panel.buttonHeight : 0
-                                width: rebTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
-                                radius: root.tk ? root.tk.radius.small : 0
-                                color: root.c ? (root.greeter.powerConfirm === "reboot" ? root.c.warning : rebArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
-                                border.width: root.tk ? root.tk.border.row : 0
-                                border.color: root.c ? root.c.panelItemBorder : "transparent"
-                                BText {
-                                    id: rebTxt
-                                    anchors.centerIn: parent
-                                    role: "mono"; size: "code"; weight: "bold"
-                                    color: root.c ? (root.greeter.powerConfirm === "reboot" ? root.c.warningInk : root.c.panelSub) : "transparent"
-                                    text: root.greeter.powerConfirm === "reboot" ? "CONFIRM?" : "REBOOT"
-                                }
-                                MouseArea { id: rebArea; anchors.fill: parent; hoverEnabled: true; enabled: root.greeter.canSubmit; onClicked: root.greeter.powerAction("reboot") }
-                            }
-                            Rectangle {
-                                height: root.tk ? root.tk.space.panel.buttonHeight : 0
-                                width: pwrTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
-                                radius: root.tk ? root.tk.radius.small : 0
-                                color: root.c ? (root.greeter.powerConfirm === "poweroff" ? root.c.critical : pwrArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
-                                border.width: root.tk ? root.tk.border.row : 0
-                                border.color: root.c ? root.c.panelItemBorder : "transparent"
-                                BText {
-                                    id: pwrTxt
-                                    anchors.centerIn: parent
-                                    role: "mono"; size: "code"; weight: "bold"
-                                    color: root.c ? (root.greeter.powerConfirm === "poweroff" ? root.c.criticalInk : root.c.panelSub) : "transparent"
-                                    text: root.greeter.powerConfirm === "poweroff" ? "CONFIRM?" : "POWEROFF"
-                                }
-                                MouseArea { id: pwrArea; anchors.fill: parent; hoverEnabled: true; enabled: root.greeter.canSubmit; onClicked: root.greeter.powerAction("poweroff") }
-                            }
-                            Rectangle {
-                                visible: !root.greeter.available
-                                height: root.tk ? root.tk.space.panel.buttonHeight : 0
-                                width: quitTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
-                                radius: root.tk ? root.tk.radius.small : 0
-                                color: root.c ? (quitArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
-                                border.width: root.tk ? root.tk.border.row : 0
-                                border.color: root.c ? root.c.panelItemBorder : "transparent"
-                                BText { id: quitTxt; anchors.centerIn: parent; role: "mono"; size: "code"; weight: "bold"; color: root.c ? root.c.panelInk : "transparent"; text: "QUIT" }
-                                MouseArea { id: quitArea; anchors.fill: parent; hoverEnabled: true; onClicked: root.greeter.quitPreview() }
-                            }
-                        }
-                    }
+            Rectangle {
+                visible: !root.greeter.available
+                height: root.pnl ? root.pnl.buttonHeight : 0
+                width: quitTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
+                radius: root.tk ? root.tk.radius.small : 0
+                color: root.c ? (quitArea.containsMouse ? root.c.fillHover : root.c.panel) : "transparent"
+                border.width: root.tk ? root.tk.border.row : 0
+                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                BText {
+                    id: quitTxt
+                    anchors.centerIn: parent
+                    role: "mono"; size: "code"; weight: "bold"
+                    color: root.c ? root.c.panelSub : "transparent"
+                    text: "PREVIEW · QUIT"
+                }
+                MouseArea {
+                    id: quitArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.greeter.quitPreview()
                 }
             }
         }

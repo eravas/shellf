@@ -30,11 +30,11 @@ Item {
         radius: root.tk ? root.tk.radius.plate : 0
         fillColor: root.tile && root.tile.fill
             ? Tokens.fillColor(root.tile.fill, "invertedFill")
-            : (!root.c ? "transparent" : root.isDark ? root.c.fill : root.c.invertedFill)
+            : (!root.c ? "transparent" : root.isDark ? root.c.slotOccupied : root.c.invertedFill)
         pattern: root.tile && root.tile.pattern !== null && root.tile.pattern !== undefined ? root.tile.pattern : "none"
         patternColor: root.tile && root.tile.patternColor
             ? Tokens.fillColor(root.tile.patternColor, "invertedInk")
-            : (!root.c ? "transparent" : root.isDark ? root.c.ink : root.c.invertedInk)
+            : (!root.c ? "transparent" : root.isDark ? root.c.slotOccupiedInk : root.c.invertedInk)
         borderWidth: root.tk ? root.tk.border.plate : 0
         borderColor: fillColor
         Icon {
@@ -42,7 +42,7 @@ Item {
             name: root.isDark ? "themeLight" : "themeDark"
             heavy: true
             size: root.sp ? root.sp.icon : 0
-            ink: !root.c ? "transparent" : root.isDark ? root.c.ink : root.c.invertedInk
+            ink: !root.c ? "transparent" : root.isDark ? root.c.slotOccupiedInk : root.c.invertedInk
         }
         MouseArea {
             anchors.fill: parent
