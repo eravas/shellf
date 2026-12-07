@@ -14,7 +14,7 @@ const EXPECTED_VIEW = {
   storage: "Storage.qml", tray: "Tray.qml", notifications: "Notifications.qml",
   battery: "DockRow.qml", volume: "DockRow.qml", microphone: "DockRow.qml",
   brightness: "DockRow.qml", network: "DockRow.qml", bluetooth: "DockRow.qml",
-  power: "Power.qml", layout: "Small.qml", wallpaper: "Small.qml",
+  power: "Power.qml", theme: "Theme.qml", layout: "Small.qml", wallpaper: "Small.qml",
   polkit: "Small.qml", config: "Small.qml",
 };
 
@@ -53,22 +53,21 @@ export async function uiBar() {
           JSON.stringify(regs.map((x) => [x.name, x.view])));
 
         const info = d.regions.find((x) => x.output === "HEADLESS-1");
-        const topFrame = info.frames.find((f) => f.group === "top");
-        const botFrame = info.frames.find((f) => f.group === "bottom");
-        const vis = (gName) => regs.filter((x) => x.group === gName && !x.hidden && x.height > 0);
-        const topEnd = Math.max(...vis("top").map((x) => x.y + x.height));
-        const botStart = Math.min(...vis("bottom").map((x) => x.y));
-        check(`${tag}: dock group frame shown, top group unframed, and spacer fills between them`,
-          !topFrame?.shown && botFrame?.shown === true && info.spacer.shown === true && info.spacer.height > 0
-          && info.spacer.y >= topEnd && info.spacer.y + info.spacer.height <= botStart,
-          JSON.stringify({ frames: info.frames, spacer: info.spacer, topEnd, botStart }));
+        const decTile = (info.tiles ?? []).find((t) => t.decor);
+        const sysTile = (info.tiles ?? []).find((t) => t.type === "system");
+        const powTile = (info.tiles ?? []).find((t) => t.type === "power");
+        const thmTile = (info.tiles ?? []).find((t) => t.type === "theme");
+        check(`${tag}: system, standalone power/theme, and collapsible decor tile rendered between regions`,
+          Boolean(sysTile && sysTile.view === "SystemTile.qml" && powTile?.view === "Power.qml" && thmTile?.view === "Theme.qml"
+            && decTile && !decTile.hidden && decTile.height > 0 && sysTile.y >= decTile.y + decTile.height),
+          JSON.stringify({ tiles: (info.tiles ?? []).map((t) => [t.id, t.type, t.view, t.y, t.height, t.hidden]) }));
 
         const img = shot(`ui-${scheme}-${T}-${edge}`, "HEADLESS-1");
         const x0 = edge === "left" ? 0 : img.w - T;
         savePng(img, x0, T, join(OUT, `ui-${scheme}-${T}-${edge}.png`));
         const C = TOKENS.schemes[scheme].color;
         const wantGround = /^#00/i.test(C.barGround) ? [0, 0, 0] : rgb(C.barGround);
-        const ground = img.px(x0 + Math.round(T / 2) - 12, Math.round(info.spacer.y + info.spacer.height / 3));
+        const ground = img.px(x0 + Math.round(T / 2) - 12, Math.round(decTile.y + decTile.height / 3));
         const scanBox = (box, want, tol) => {
           let n = 0;
           const bx0 = Math.max(0, Math.floor(box.x)), bx1 = Math.min(img.w, Math.ceil(box.x + box.width));
@@ -180,26 +179,26 @@ export async function uiExpand() {
         const pi = popInfo(o.d);
         await sleep(150);
         const info = s.dump().regions.find((x) => x.output === "HEADLESS-1");
-        const frame = info.frames.find((f) => f.group === "bottom");
+        const sysTile = (info.tiles ?? []).find((t) => t.type === "system");
         const lift = TOKENS.motion.lift;
         const barPad = compact ? TOKENS.space.barPad.compact : TOKENS.space.barPad.expanded;
         const fx = pi.from ? Math.round(pi.from.x) : 0;
         const wantX = edge === "left" ? fx + lift[0] : pi.barWidth - fx - PW - lift[0];
         const batReg = info.regions.find((x) => x.name === "battery");
         const noBatClip = m !== "volume" || !batReg || Math.round(pi.panel.y) >= Math.round(batReg.y + batReg.height);
-        const noTopOverlap = m !== "battery" || info.regions.filter((x) => x.group === "top" && !x.hidden && x.height > 0).every((x) => Math.round(x.y + x.height) <= Math.round(pi.panel.y));
+        const noTopOverlap = m !== "battery" || info.regions.filter((x) => x.y < before.y && !["battery", "volume", "microphone", "brightness", "network", "bluetooth"].includes(x.name) && !x.hidden && x.height > 0).every((x) => Math.round(x.y + x.height) <= Math.round(pi.panel.y));
         const hidden = before && before.hidden;
         const okOpen = o.ms !== null && pi.mode === "inBar" && Math.round(pi.panel.width) === PW && !pi.notice
           && (hidden || fx === barPad) && Math.round(pi.panel.x) === wantX && Math.round(pi.panel.y) === Math.round(pi.target.y + lift[1])
           && noBatClip && noTopOverlap && pi.shadow.ready && pi.shadow.visible && pi.shadow.border === shadowBorder
           && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= 720;
         if (m === "power") powerOn.push({ T, y: pi.panel.y, bottom: pi.panel.y + pi.panel.height, height: pi.panel.height });
-        const okLevel = !levels.includes(m) || (pi.bodyFocus === true && Math.abs(pi.body.y - (pi.panel.y + pad)) <= 1 && frame && frame.width === T);
+        const okLevel = !levels.includes(m) || (pi.bodyFocus === true && Math.abs(pi.body.y - (pi.panel.y + pad)) <= 1 && sysTile && sysTile.width === T);
         const reg = regionsOf(s.dump()).find((x) => x.name === m);
         const f = pi.from, tg = pi.target;
         const okForm = pi.overlay === true && pi.content === 1 && pi.row === 0 && reg && reg.opacity === 0
           && (hidden || (f && f.width < T && f.x > 0 && f.y >= before.y && f.y + f.height <= before.y + before.height + 0.5
-            && (before.group === "bottom" ? Math.abs(tg.y + tg.height - (before.y + before.height)) <= 1 || tg.y <= TOKENS.space.barPad.expanded + 1 : Math.abs(tg.y - before.y) <= 1 || tg.y + tg.height >= 720 - TOKENS.space.barPad.expanded - 1)));
+            && (Math.abs(tg.y - before.y) <= 1 || Math.abs((tg.y + tg.height) - (before.y + before.height)) <= 1 || tg.y <= TOKENS.space.barPad.expanded + 1 || tg.y + tg.height >= 720 - TOKENS.space.barPad.expanded - 1)));
         const c = await closeOne(s, m, T);
         const afterRegs = regionsOf(s.dump());
         const back = afterRegs.find((x) => x.name === m);
@@ -447,8 +446,8 @@ export async function uiDefault() {
   let r = await s.until((d) => d.tokens?.ok && !d.tokens?.fallback && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
   const wantGround = /^#00/i.test(TOKENS.schemes.light.color.barGround) ? [0, 0, 0] : rgb(TOKENS.schemes.light.color.barGround);
   await sleep(600);
-  const sp = r.d.regions.find((x) => x.output === "HEADLESS-1").spacer;
-  const ground = shot("ui-default", "HEADLESS-1").px(20, Math.round(sp.y + sp.height / 3));
+  const dec = r.d.regions.find((x) => x.output === "HEADLESS-1").tiles.find((t) => t.decor);
+  const ground = shot("ui-default", "HEADLESS-1").px(20, Math.round(dec.y + dec.height / 3));
   check("default (no config): light scheme, expanded thickness, tokens loaded with no fallback",
     r.d?.tokens.scheme === "light" && r.d.bar.thickness === TOKENS.bar.expanded && near(ground, wantGround, 10),
     JSON.stringify({ tokens: r.d?.tokens, thickness: r.d?.bar.thickness, ground, wantGround }));
@@ -627,5 +626,94 @@ export async function themePersist() {
       JSON.stringify({ ready: r.ms !== null, scheme: r.d?.theme?.detail?.scheme, ex, warn: bad.slice(0, 3) }));
   } finally {
     try { t2.proc.kill("SIGKILL"); } catch { /* gone */ }
+  }
+}
+
+export async function uiTiles() {
+  const customTiles = [
+    "clock",
+    { type: "decor", text: "BRT/CRG-02", pattern: "plusCorners", fill: "bar", weight: 2 },
+    { type: "clock", fill: "altFill", pattern: "stripes" },
+    { type: "decor", weight: 1 },
+    { type: "system", items: ["battery", "volume"] },
+    "power",
+    "theme",
+  ];
+  const cfg = UICFG({ bar: { edge: "left", thickness: 96, tiles: customTiles }, appearance: { scheme: "light" } });
+  const s = new Shell("ui-tiles", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+  const vp = virtualPointer();
+  try {
+    await waitFor(() => /ready/.test(vp.out), 5000);
+    let r = await s.until((d) => d.tokens?.ok && regionsOf(d).length > 0 && d.volume.state === "ok" && d.battery.state !== "loading", 8000);
+    if (!check("uiTiles: starts cleanly with custom bar.tiles", r.ms !== null, JSON.stringify(r.d?.tokens))) { await s.quit(); return; }
+    await sleep(600);
+
+    const info0 = s.dump().regions.find((x) => x.output === "HEADLESS-1");
+    const t0 = info0.tiles;
+    const regNames = info0.regions.map((x) => x.name);
+    check("uiTiles: renders 7 tiles with duplicate clock, 2 weighted decor tiles, subset system, and split power/theme",
+      t0.length === 7
+      && t0[0].view === "Clock.qml" && t0[1].view === "Decor.qml" && t0[2].view === "Clock.qml"
+      && t0[3].view === "Decor.qml" && t0[4].view === "SystemTile.qml"
+      && t0[5].view === "Power.qml" && t0[6].view === "Theme.qml"
+      && t0[1].height > t0[3].height * 1.5
+      && regNames.includes("battery") && regNames.includes("volume")
+      && !regNames.includes("microphone") && !regNames.includes("bluetooth"),
+      JSON.stringify({ tiles: t0.map((x) => [x.id, x.view, Math.round(x.y), Math.round(x.height)]), regNames }));
+
+    const img = shot("ui-custom-tiles-left", "HEADLESS-1");
+    savePng(img, 0, TOKENS.bar.expanded, join(OUT, "ui-custom-tiles-left.png"));
+
+    // Standalone theme tile click toggles light <-> dark
+    await vp.click(Math.round(t0[6].x + t0[6].width / 2), Math.round(t0[6].y + t0[6].height / 2));
+    r = await s.until((d) => d.tokens?.scheme === "dark", 3000);
+    await vp.click(Math.round(t0[6].x + t0[6].width / 2), Math.round(t0[6].y + t0[6].height / 2));
+    const rLight = await s.until((d) => d.tokens?.scheme === "light", 3000);
+    check("uiTiles: clicking standalone theme tile toggles light <-> dark", r.ms !== null && rLight.ms !== null);
+
+    // Click second clock tile (t2) between the two decor tiles: decor absorbs expansion, outer non-decor stay put.
+    await vp.click(Math.round(t0[2].x + t0[2].width / 2), Math.round(t0[2].y + t0[2].height / 2));
+    r = await s.until((d) => popInfo(d).component === "clock" && popInfo(d).phase === "open", 4000);
+    await sleep(200);
+    const infoExp = s.dump().regions.find((x) => x.output === "HEADLESS-1");
+    const tExp = infoExp.tiles;
+    check("uiTiles: expanding duplicate tile between two decor tiles collapses decor while keeping outer non-decor stationary",
+      r.ms !== null && (tExp[1].height < t0[1].height || tExp[3].height < t0[3].height)
+      && Math.abs(tExp[0].y - t0[0].y) <= 1 && Math.abs(tExp[4].y - t0[4].y) <= 1 && Math.abs(tExp[6].y - t0[6].y) <= 1,
+      JSON.stringify({ before: t0.map((x) => [x.id, Math.round(x.y), Math.round(x.height)]), after: tExp.map((x) => [x.id, Math.round(x.y), Math.round(x.height)]) }));
+
+    key("Escape");
+    await s.until((d) => popInfo(d).phase === undefined, 3000);
+    await sleep(300);
+
+    // Expand battery inside custom 2-item system tile: decor absorbs upward growth, power/theme stay put.
+    const bat0 = info0.regions.find((x) => x.name === "battery");
+    await vp.click(Math.round(bat0.x + bat0.width / 2), Math.round(bat0.y + bat0.height / 2));
+    r = await s.until((d) => popInfo(d).component === "battery" && popInfo(d).phase === "open", 4000);
+    await sleep(200);
+    const infoBat = s.dump().regions.find((x) => x.output === "HEADLESS-1");
+    const tBat = infoBat.tiles;
+    check("uiTiles: expanding battery inside custom system tile collapses decor above and keeps power/theme anchored",
+      r.ms !== null && tBat[4].height > t0[4].height && (tBat[1].height + tBat[3].height) < (t0[1].height + t0[3].height)
+      && Math.abs(tBat[5].y - t0[5].y) <= 1 && Math.abs(tBat[6].y - t0[6].y) <= 1,
+      JSON.stringify({ before: t0.map((x) => [x.id, Math.round(x.y), Math.round(x.height)]), after: tBat.map((x) => [x.id, Math.round(x.y), Math.round(x.height)]) }));
+
+    key("Escape");
+    await s.until((d) => popInfo(d).phase === undefined, 3000);
+
+    // Live bar.tiles config reload
+    s.writeConfig(UICFG({ bar: { edge: "left", thickness: 96, tiles: ["workspaces", "decor", "power"] }, appearance: { scheme: "light" } }));
+    r = await s.until((d) => (d.regions.find((x) => x.output === "HEADLESS-1")?.tiles ?? []).length === 3, 5000);
+    const tRel = r.d?.regions.find((x) => x.output === "HEADLESS-1")?.tiles ?? [];
+    check("uiTiles: live bar.tiles reload updates bar to 3 configured tiles cleanly",
+      r.ms !== null && tRel.length === 3 && tRel[0].view === "Workspace.qml" && tRel[1].view === "Decor.qml" && tRel[2].view === "Power.qml",
+      JSON.stringify(tRel));
+
+    const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+    check("uiTiles: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+    await s.quit();
+  } finally {
+    vp.kill();
+    if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
   }
 }

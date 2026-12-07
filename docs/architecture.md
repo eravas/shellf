@@ -44,6 +44,7 @@ config/
   Config.qml                  FileView (text) → parse.mjs, last-good, `values` + `status`
   parse.mjs                   pure: JSON text → {config, errors}, per-key defaults
   defaults.mjs                every key with its default (one source for QML and node)
+  tiles.mjs                   pure: bar.tiles registry, aliases, validation, normalizeTiles()
 model/
   Services.qml                all shared service models instantiated in one Scope
   ClockModel.qml              SystemClock (minute precision)
@@ -108,7 +109,7 @@ presentation/
   GreeterFallback.qml         minimal fallback greeter view when `SHELLF_GREETER_FALLBACK=1`
   ExpansionState.qml          in-bar expansion state machine, animations, and 500 ms widen deadline
   ExpandedPanel.qml           in-bar expanded shadow, growing panel, chrome, and PopoverCore
-  common/regions.mjs          pure: `COMPONENTS`, `DEFAULT_LAYOUT`, `stack()`, `order()`, `expand()`
+  common/regions.mjs          pure: `layoutTiles()`, `expandTiles()`, `lerpRect()`, `onEdge()`
   common/Transitions.qml      the transition hooks (workspaceChanged, compactChanged, popover…, lock…)
   common/transitions.mjs      pure: `DEFAULT_MOTION`, `motionPlan()`, workspace change direction
   common/PopoverCore.qml      the popover's behaviour, an Item for any window, contract and view (Stage 10c)
@@ -124,8 +125,9 @@ presentation/
   ui/                         built-in UI: `tokens.json`, `tokens.mjs` (`DEFAULT_TOKENS`), `TokenLoader.qml`,
                               `Tokens.qml`, `patterns.mjs`, `SurfaceFill.qml`, `fonts/` (Germania One),
                               bar tiles (`Clock`, `Workspace`, `Taskbar`, `Storage`, `Tray`, `Notifications`,
-                              `DockRow`, `Power`, `Small`, `GroupFrame`, `Rail`), panels (`WorkspacePanel`,
-                              `TaskbarPanel`, `Calendar`, `Popover`), `Lock`, `Greeter`, `Dialog`, `NotificationCard`
+                              `Decor`, `SystemTile`, `DockRow`, `Power`, `Theme`, `Small`), panels
+                              (`WorkspacePanel`, `TaskbarPanel`, `Calendar`, `Popover`), `Lock`, `Greeter`,
+                              `Dialog`, `NotificationCard`
   PolkitDialog.qml            the polkit dialog's host while a request is open (`ui/Dialog.qml`)
   StorageUnlock.qml           the storage unlock's host while a prompt is open (`ui/Dialog.qml`)
   LockScreen.qml              WlSessionLock (always there) bound to the lock contract (`ui/Lock.qml`)

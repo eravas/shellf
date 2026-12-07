@@ -276,9 +276,9 @@ export async function seeThrough() {
       const far = edge === "left" ? [1100, 600] : [180, 600];
       const restImg = shot(`see-through-${edge}-rest`, "HEADLESS-1");
       const rest = restImg.px(far[0], far[1]);
-      const spacerInfo = s.dump().regions.find((x) => x.output === "HEADLESS-1")?.spacer;
-      const barSpacerPx = spacerInfo && spacerInfo.shown
-        ? restImg.px(edge === "left" ? 18 : restImg.w - 18, Math.round(spacerInfo.y + spacerInfo.height / 3))
+      const decInfo = s.dump().regions.find((x) => x.output === "HEADLESS-1")?.tiles?.find((t) => t.decor && !t.hidden && t.height > 0);
+      const barSpacerPx = decInfo
+        ? restImg.px(edge === "left" ? 18 : restImg.w - 18, Math.round(decInfo.y + decInfo.height / 3))
         : null;
       const seen = [];
       ipc(s, "popover", "workspace", "HEADLESS-1");
