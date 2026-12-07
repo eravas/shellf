@@ -72,8 +72,8 @@ Item {
 
     readonly property bool hidden: layoutData.count === 0
     readonly property real preferredLength: layoutData.length
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
     readonly property bool peeking: {

@@ -15,8 +15,8 @@ Item {
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent" || contract.state === "off"
     readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.notifications : null
@@ -46,10 +46,11 @@ Item {
         Item {
             readonly property real edgeW: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
             readonly property real hPad: root.sp ? root.sp.horizontalPadX : 0
-            width: root.horizontal ? implicitWidth : parent.width
             implicitWidth: root.horizontal
                 ? Math.ceil((root.compact ? edgeW + countBox.width + hPad : (root.sp ? root.sp.padLeft : 0) + labelRow.implicitWidth + hPad + countBox.width) + hPad)
-                : parent.width
+                : 0
+            implicitHeight: root.horizontal ? 0 : (root.sp ? root.sp.height : 0)
+            width: root.horizontal ? implicitWidth : parent.width
             height: root.horizontal ? parent.height : (root.sp ? root.sp.height : 0)
             SurfaceFill {
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom }

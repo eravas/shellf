@@ -19,8 +19,8 @@ Item {
         || (name === "config" && contract.level === "normal")
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty" || quiet
     readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var c: tk ? tk.color : null
@@ -69,8 +69,9 @@ Item {
         clip: true
         Item {
             readonly property real padX: root.sp ? root.sp.padX : 0
+            implicitWidth: root.horizontal ? Math.ceil(smallRow.edgeW + smallRow.implicitWidth + padX + padX) : 0
+            implicitHeight: root.horizontal ? 0 : (root.sp ? root.sp.height : 0)
             width: root.horizontal ? implicitWidth : parent.width
-            implicitWidth: root.horizontal ? Math.ceil(smallRow.edgeW + smallRow.implicitWidth + padX + padX) : parent.width
             height: root.horizontal ? parent.height : (root.sp ? root.sp.height : 0)
             SurfaceFill {
                 visible: root.contract.level !== "normal"

@@ -19,8 +19,8 @@ Item {
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && items.length === 0
     readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
     readonly property var c: Tokens.ok ? Tokens.t.color : null
@@ -49,10 +49,10 @@ Item {
         compact: root.compact
         tile: root.tile
         Item {
+            implicitWidth: root.horizontal ? Math.ceil(layoutBox.implicitWidth + (root.sp ? root.sp.pad + root.sp.pad : 0)) : 0
+            implicitHeight: root.horizontal ? 0 : Math.ceil(layoutBox.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0))
             width: root.horizontal ? implicitWidth : parent.width
-            implicitWidth: root.horizontal ? Math.ceil(layoutBox.implicitWidth + (root.sp ? root.sp.pad + root.sp.pad : 0)) : parent.width
             height: root.horizontal ? parent.height : implicitHeight
-            implicitHeight: root.horizontal ? parent.height : Math.ceil(layoutBox.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0))
             Grid {
                 id: layoutBox
                 anchors.centerIn: parent

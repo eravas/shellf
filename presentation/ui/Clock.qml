@@ -17,8 +17,8 @@ Item {
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
     readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
     function two(n) { return n === undefined || n === null ? "--" : String(n).padStart(2, "0"); }   // token-lint: allow (two digits)
@@ -53,10 +53,10 @@ Item {
 
         Item {
             readonly property real hPadX: root.sp ? Tokens.pick(root.sp.horizontalPadX, root.compact) : 0
-            width: root.horizontal ? hRow.implicitWidth + hPadX + hPadX : parent.width
-            implicitWidth: root.horizontal ? width : parent.width
+            implicitWidth: root.horizontal ? (hRow.implicitWidth + hPadX + hPadX) : 0
+            implicitHeight: root.horizontal ? 0 : (col.implicitHeight + (root.sp ? Tokens.pick(root.sp.padTop, root.compact) + Tokens.pick(root.sp.padBottom, root.compact) : 0))
+            width: root.horizontal ? implicitWidth : parent.width
             height: root.horizontal ? parent.height : implicitHeight
-            implicitHeight: root.horizontal ? parent.height : (col.implicitHeight + (root.sp ? Tokens.pick(root.sp.padTop, root.compact) + Tokens.pick(root.sp.padBottom, root.compact) : 0))
 
             Row {
                 id: hRow

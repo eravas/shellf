@@ -742,7 +742,7 @@ export async function uiHorizontal() {
         savePngRect(imgCmp, 0, 0, imgCmp.w, TOKENS.bar.horizontalCompact, join(OUT, `ui-top-${TOKENS.bar.horizontalCompact}.png`));
 
         // Back to expanded and test opening workspace popover downward + horizontal decor collapse
-        ipc(s, "bar", "expanded");
+        ipc(s, "bar", "expand");
         await s.until((d) => d.bar.compact === false && d.bar.thickness === TOKENS.bar.horizontal, 3000);
         await sleep(300);
         const before = s.dump().regions.find((x) => x.output === "HEADLESS-1").tiles;

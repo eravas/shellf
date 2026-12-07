@@ -18,8 +18,8 @@ Item {
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
     readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
     readonly property var sp: Tokens.ok ? Tokens.t.space.workspace : null
@@ -62,12 +62,12 @@ Item {
             readonly property real wsPad: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0
             readonly property real wsGap: root.sp ? Tokens.pick(root.sp.gap, root.compact) : 0
             readonly property bool hasMore: root.compact && root.count > root.shownCount
-            width: root.horizontal ? implicitWidth : parent.width
             implicitWidth: root.horizontal
                 ? ((root.count > 0 ? grid.implicitWidth + (hasMore ? moreText.implicitWidth + wsGap : 0) : stateText.implicitWidth) + wsPad + wsPad)
-                : parent.width
+                : 0
+            implicitHeight: root.horizontal ? 0 : ((root.count > 0 ? grid.implicitHeight : stateText.implicitHeight) + wsPad + wsPad)
+            width: root.horizontal ? implicitWidth : parent.width
             height: root.horizontal ? parent.height : implicitHeight
-            implicitHeight: root.horizontal ? parent.height : ((root.count > 0 ? grid.implicitHeight : stateText.implicitHeight) + wsPad + wsPad)
 
             BText {
                 id: stateText

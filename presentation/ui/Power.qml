@@ -16,8 +16,8 @@ Item {
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.power : null
     readonly property real preferredLength: sp ? (horizontal ? Tokens.pick(sp.horizontalWidth, compact) : sp.height) : 0
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
     readonly property var c: tk ? tk.color : null
     readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0

@@ -24,8 +24,8 @@ Item {
     readonly property string st: contract.state
     readonly property bool hidden: st === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0)
     readonly property real preferredLength: Tokens.ok ? Tokens.pick(horizontal ? Tokens.t.space.row.horizontalWidth : Tokens.t.space.row.height, compact) : 0
-    implicitWidth: horizontal ? preferredLength : width
-    implicitHeight: horizontal ? height : preferredLength
+    implicitWidth: horizontal ? preferredLength : 0
+    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
     property bool peekActive: false
