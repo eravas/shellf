@@ -1,7 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { sectionsFor, parseHyprland, parseMango } from "../../presentation/keybinds.mjs";
+
+const SAMPLE_HYPR = `
+local mod = "SUPER"
+local fileManager = "pcmanfm-qt"
+hl.bind({ mod }, "slash", "exec", "shellf ipc call shellf cheatsheet")
+hl.bind({ mod }, "space", "exec", "rofi -show combi")
+hl.bind({ mod }, "R", "exec", "rofi -show drun")
+hl.bind({ mod, "SHIFT" }, "V", "exec", "cliphist list | rofi -dmenu | cliphist decode | wl-copy")
+hl.bind({ mod }, "N", "exec", "shellf ipc call shellf popover notifications")
+hl.bind({ mod }, "E", "exec", fileManager)
+hl.bind({ mod, "SHIFT" }, "R", "exec", "flameshot gui")
+for i = 1, 10 do
+  hl.bind({ mod }, tostring(i % 10), "workspace", tostring(i))
+end
+hl.bind({ mod }, "Q", "killactive", "")
+`;
+
+const SAMPLE_MANGO = `
+bind=SUPER,slash,spawn,shellf ipc call shellf cheatsheet
+bind=SUPER,space,spawn,rofi -show combi
+bind=SUPER,r,spawn,rofi -show drun
+bind=SUPER+SHIFT,v,spawn,sh -c 'cliphist list | rofi -dmenu | cliphist decode | wl-copy'
+bind=SUPER,n,spawn,shellf ipc call shellf popover notifications
+bind=SUPER,e,spawn,pcmanfm-qt
+bind=SUPER+SHIFT,r,spawn,flameshot gui
+bind=SUPER+SHIFT,q,spawn,shellf ipc call shellf powerMenu
+bind=SUPER,1,view,1,0
+bind=SUPER,9,view,9,0
+bind=SUPER+SHIFT,s,toggle_scratchpad
+bind=SUPER,q,killclient
+`;
 
 test("keybinds fallback lists sections for both Hyprland and MangoWC", () => {
   const hypr = sectionsFor("hyprland");
@@ -13,11 +43,9 @@ test("keybinds fallback lists sections for both Hyprland and MangoWC", () => {
   assert.match(flat(mango), /SUPER \+ \/:Keybind cheat sheet/);
 });
 
-test("parseHyprland and parseMango parse the shipped session configs dynamically", () => {
-  const hyprLua = readFileSync(new URL("../../session/config/hypr/.config/hypr/hyprland.lua", import.meta.url), "utf8");
-  const mangoConf = readFileSync(new URL("../../session/config/mango/.config/mango/config.conf", import.meta.url), "utf8");
-  const h = parseHyprland(hyprLua);
-  const m = parseMango(mangoConf);
+test("parseHyprland and parseMango parse compositor configs dynamically", () => {
+  const h = parseHyprland(SAMPLE_HYPR);
+  const m = parseMango(SAMPLE_MANGO);
   assert.ok(h && h.length === 4);
   assert.ok(m && m.length === 4);
   const flat = (s) => s.flatMap((g) => g.items.map(([k, v]) => `${k}:${v}`)).join("\n");

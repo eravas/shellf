@@ -132,7 +132,8 @@ pkgarr() {
         while read -r p; do echo "$p"; LC_ALL=C pacman -Qi "$p" 2>/dev/null | sed -n 's/^Name *: //p'; done | sort -u
 }
 S_DEP=$(pkgarr dist/arch/PKGBUILD depends); S_OPT=$(pkgarr dist/arch/PKGBUILD optdepends); S_MAKE=$(pkgarr dist/arch/PKGBUILD makedepends)
-M_DEP=$(pkgarr dist/arch/session/PKGBUILD depends); M_OPT=$(pkgarr dist/arch/session/PKGBUILD optdepends)
+M_DEP=""; M_OPT=""
+if [ -f dist/arch/session/PKGBUILD ]; then M_DEP=$(pkgarr dist/arch/session/PKGBUILD depends); M_OPT=$(pkgarr dist/arch/session/PKGBUILD optdepends); fi
 [ -n "$S_DEP" ] || { echo "deps: can't read dist/arch/PKGBUILD's depends" >&2; exit 2; }
 inlist() { grep -qxF "$1" <<<"$2"; }
 

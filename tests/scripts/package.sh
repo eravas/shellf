@@ -75,8 +75,9 @@ if command -v makepkg >/dev/null 2>&1; then
         check "build: .INSTALL carries the messages, the version is r<count>.<hash>" 'tar -tf "$pkg" | grep -qx ".INSTALL" && tar -xOf "$pkg" .PKGINFO | grep -qE "^pkgver = r[0-9]+\.[0-9a-f]{7}-${pkgrel:-1}$"'
         check "build: depends on quickshell, systemd, pam; udisks2 and swaylock only optional" 'tar -xOf "$pkg" .PKGINFO | grep -qx "depend = quickshell" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = systemd" && tar -xOf "$pkg" .PKGINFO | grep -qx "depend = pam" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = swaylock" && tar -xOf "$pkg" .PKGINFO | grep -q "^optdepend = udisks2" && ! tar -xOf "$pkg" .PKGINFO | grep -qxE "depend = (swaylock|udisks2)"'
     fi
-    # The meta-package: a dependency list, no files.
-    spkg=$(TMPDIR=$T sh "$SRC/scripts/build-package" --session "$T/out" 2>"$T/sbuild.err")
+    # The meta-package: only checked if dist/arch/session/PKGBUILD lives in this tree.
+    if [ -f "$SRC/dist/arch/session/PKGBUILD" ]; then
+    spkg=$(TMPDIR=$T sh "$SRC/scripts/build-package" --pkgbuild "$SRC/dist/arch/session" "$T/out" 2>"$T/sbuild.err")
     check "session: makepkg made shellf-session" '[ -f "$spkg" ] && case $(basename "$spkg") in shellf-session-r*) true ;; *) false ;; esac' || cat "$T/sbuild.err"
     if [ -f "$spkg" ]; then
         check "session: no files (only .PKGINFO, .BUILDINFO, .MTREE)" '[ -z "$(tar -tf "$spkg" | grep -vxE "\.(PKGINFO|BUILDINFO|MTREE)")" ]'
@@ -87,6 +88,7 @@ if command -v makepkg >/dev/null 2>&1; then
         check "session: no AUR package (aur.txt) in depends" 'for a in $aur; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $a" && exit 1; done; true'
         check "session: nothing shellf already depends on" 'for d in $(tar -xOf "$pkg" .PKGINFO | sed -n "s/^depend = //p"); do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $d" && exit 1; done; true'
         check "session: depends on Qt6/Wayland + Settings portal + rofi/cliphist/waybar/greetd packages and drops hyprpolkitagent/thunar/swaync/pavucontrol/satty/fuzzel/ly" 'for p in lxqt-policykit mako pcmanfm-qt qt6ct gvfs xdg-desktop-portal-lxqt xdg-desktop-portal-wlr xdg-desktop-portal-gtk gsettings-desktop-schemas pavucontrol-qt flameshot rofi cliphist wl-clipboard waybar greetd cage; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" || exit 1; done; for p in hyprpolkitagent thunar swaync pavucontrol satty fuzzel ly; do tar -xOf "$spkg" .PKGINFO | grep -qx "depend = $p" && exit 1; done; true'
+    fi
     fi
     check "build: the repository is still untouched" '[ "$(git -C "$SRC" status --porcelain)" = "$before" ]'
 else

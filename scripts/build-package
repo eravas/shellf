@@ -9,8 +9,8 @@
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 name=shellf; dir=$REPO/dist/arch; files="PKGBUILD shellf.install"
-if [ "${1:-}" = --session ]; then
-    shift; name=shellf-session; dir=$REPO/dist/arch/session; files=PKGBUILD
+if [ "${1:-}" = --pkgbuild ]; then
+    shift; dir=$(cd "$1" && pwd); shift; name=$(awk -F= '/^pkgname=/{ gsub(/["'"'"'[:space:]]/, "", $2); print $2; exit }' "$dir/PKGBUILD"); files=PKGBUILD
 fi
 OUTDIR=$(mkdir -p "${1:-.}" && cd "${1:-.}" && pwd)
 T=$(mktemp -d "${TMPDIR:-/tmp}/shellf-build.XXXXXX")

@@ -10,7 +10,8 @@ import { renderAll, THEME_TARGETS } from "../model/externalThemes.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOKENS_PATH = join(ROOT, "presentation/ui/tokens.json");
-const SESSION_CFG = join(ROOT, "session/config");
+const posArgs = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+const SESSION_CFG = posArgs[0] ? posArgs[0] : join(ROOT, "session/config");
 
 export function all(tokensPath = TOKENS_PATH) {
   const raw = JSON.parse(readFileSync(tokensPath, "utf8"));
