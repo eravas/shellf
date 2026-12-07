@@ -1,0 +1,104 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+
+// Removable storage: one row per volume; an encrypted volume gets the notice/encrypted indicator.
+Item {
+    id: root
+    required property var contract
+    property var bar: null
+    property bool compact: false
+    property string edge: "left"
+    property bool expanded: false
+    readonly property bool expandedOverlay: true
+    readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
+    readonly property var vols: contract.detail.volumes ?? []
+    readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
+    readonly property bool hidden: !failed && vols.length === 0
+    readonly property real preferredLength: Math.ceil(plate.implicitHeight)
+    implicitHeight: preferredLength
+    visible: !hidden
+    readonly property var tk: Tokens.ok ? Tokens.t : null
+    readonly property var sp: tk ? tk.space.storage : null
+    readonly property var c: tk ? tk.color : null
+    readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0
+
+    Press { host: root.bar; contract: root.contract }
+    Plate {
+        id: plate
+        anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
+        compact: root.compact
+        Column {
+            id: list
+            width: parent.width
+            height: implicitHeight
+            topPadding: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0
+            bottomPadding: topPadding
+            leftPadding: topPadding
+            rightPadding: topPadding
+            spacing: root.sp ? Tokens.pick(root.sp.gap, root.compact) : 0
+            BText {
+                visible: root.failed
+                width: parent.width - parent.leftPadding - parent.rightPadding
+                horizontalAlignment: Text.AlignHCenter
+                role: "mono"; size: "storage"
+                color: root.c ? root.c.critical : "transparent"
+                text: root.tk ? (root.contract.state === "error" ? root.tk.codes.words.error : root.tk.codes.words.unavailable) : ""
+            }
+            Repeater {
+                model: root.failed ? [] : root.vols
+                SurfaceFill {
+                    id: row
+                    required property var modelData
+                    readonly property bool enc: modelData.encrypted === true
+                    width: list.width - list.leftPadding - list.rightPadding
+                    height: root.sp ? Tokens.pick(root.sp.rowHeight, root.compact) : 0
+                    radius: root.tk ? root.tk.radius.small : 0
+                    fillColor: root.c ? (enc ? root.c.encrypted : root.c.fill) : "transparent"
+                    borderWidth: root.tk ? root.tk.border.row : 0
+                    borderColor: root.c ? (modelData.error ? root.c.critical : fillColor) : "transparent"
+                    clip: true
+                    SurfaceFill {
+                        visible: row.enc
+                        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: row.borderWidth }
+                        width: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
+                        topLeftRadius: row.radius
+                        bottomLeftRadius: row.radius
+                        fillColor: root.c ? root.c.encryptedEdge : "transparent"
+                        pattern: root.tk ? root.tk.decor.indicator.encrypted : "none"
+                        patternColor: root.c ? root.c.noticeInk : "transparent"
+                    }
+                    Row {
+                        id: rowLabel
+                        anchors {
+                            left: parent.left; verticalCenter: parent.verticalCenter
+                            leftMargin: root.sp ? (row.enc ? Tokens.pick(root.sp.encPad, root.compact) : Tokens.pick(root.sp.padX, root.compact)) : 0
+                        }
+                        spacing: root.sp ? root.sp.iconGap : 0
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: row.enc ? "encrypted" : "storage"
+                            size: root.sp ? root.sp.icon : 0
+                            ink: root.c ? root.c.ink : "transparent"
+                        }
+                        BText {
+                            visible: !root.compact
+                            role: "mono"; size: "storage"
+                            color: root.c ? root.c.ink : "transparent"
+                            text: root.tk ? (row.enc ? root.tk.codes.words.encrypted : root.tk.codes.words.storage) : ""
+                        }
+                    }
+                    BText {
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: root.sp ? Tokens.pick(root.sp.padX, root.compact) : 0 }
+                        width: Math.max(0, row.width - rowLabel.x - rowLabel.width - (root.sp ? root.sp.iconGap + Tokens.pick(root.sp.padX, root.compact) : 0))
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
+                        role: "mono"; size: "storage"
+                        color: root.c ? root.c.inkMuted : "transparent"
+                        text: row.modelData.busy ? "…" : (row.modelData.sizeText ?? "")
+                    }
+                }
+            }
+        }
+    }
+}
