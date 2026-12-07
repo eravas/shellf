@@ -13,6 +13,8 @@ Plate {
     readonly property var c: tk ? tk.color : null
 
     fill: "inverted"
+    stripIndex: tk && tk.codes.strip && tk.codes.strip.clock ? tk.codes.strip.clock[0] : ""
+    stripTag: tk && tk.codes.strip && tk.codes.strip.clock ? tk.codes.strip.clock[1] : ""
     pattern: tk ? tk.decor.clockPattern : "none"
     patternColor: c ? c.accent : "transparent"
 

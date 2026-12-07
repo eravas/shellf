@@ -50,6 +50,11 @@ if wait "$bg_pid"; then
     bg_pid=""
     mv -f -- "$bg_tmp" "$bg_out"
     bg_tmp=""
+    if [ -d /var/cache/shellf-greeter ] && [ -w /var/cache/shellf-greeter ]; then
+        cp -f -- "$bg_out" /var/cache/shellf-greeter/wallpaper.png.tmp &&
+            chmod 644 /var/cache/shellf-greeter/wallpaper.png.tmp &&
+            mv -f -- /var/cache/shellf-greeter/wallpaper.png.tmp /var/cache/shellf-greeter/wallpaper.png || true
+    fi
     bg_metatmp=$(mktemp "$bg_dir/lock-wallpaper.meta.XXXXXX") || { rm -f -- "$bg_out"; exit 1; }
     if printf '%s\n' "$bg_stamp" > "$bg_metatmp"; then
         mv -f -- "$bg_metatmp" "$bg_meta"

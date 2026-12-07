@@ -80,6 +80,8 @@ Item {
             id: loginPlate
             width: parent.width
             fill: "panel"
+            stripIndex: "02"
+            stripTag: "AUTH"
             hasOverrideBorder: true
             overrideBorderColor: !root.c ? "transparent" : root.failed ? root.c.critical : root.wrong ? root.c.warning : fillColor
             clip: true
@@ -110,14 +112,13 @@ Item {
                             height: root.tk ? root.tk.space.panel.buttonHeight : 0
                             width: sessTxt.implicitWidth + (root.tk ? root.tk.space.panel.buttonPadX + root.tk.space.panel.buttonPadX : 0)
                             radius: root.tk ? root.tk.radius.small : 0
-                            color: root.c ? (sessArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
-                            border.width: root.tk ? root.tk.border.row : 0
-                            border.color: root.c ? root.c.panelItemBorder : "transparent"
+                            color: root.c ? (sessArea.containsMouse ? root.c.accent : root.c.secondaryAccent) : "transparent"
+                            border.width: 0
                             BText {
                                 id: sessTxt
                                 anchors.centerIn: parent
                                 role: "mono"; size: "code"; weight: "bold"
-                                color: root.c ? root.c.panelInk : "transparent"
+                                color: root.c ? (sessArea.containsMouse ? root.c.accentInk : root.c.secondaryAccentInk) : "transparent"
                                 text: root.currentSession ? `SESSION · ${root.currentSession.name.toUpperCase()} [F2]` : "NO SESSION"
                             }
                             MouseArea {

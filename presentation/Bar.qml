@@ -35,7 +35,8 @@ PanelWindow {
     implicitWidth: wideWidth
     implicitHeight: wideHeight
     exclusiveZone: Math.max(0, thickness - padding)
-    readonly property bool maskOpen: exp.phase !== "idle" && exp.phase !== "closing"
+    readonly property bool maskOpen: bar.barFocused || (exp.phase !== "idle" && exp.phase !== "closing")
+    onActiveChanged: if (!active && barFocused && expName === "") barFocused = false
     property var peekWidths: ({})
     readonly property real peekThickness: {
         let m = 0;
@@ -480,7 +481,7 @@ PanelWindow {
 
     MouseArea {
         anchors.fill: parent
-        visible: exp.phase !== "idle" && exp.phase !== "closing"
+        visible: bar.maskOpen
         acceptedButtons: Qt.AllButtons
         onPressed: bar.exitBarFocus()
         onWheel: (w) => { w.accepted = true; }
