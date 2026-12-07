@@ -22,7 +22,10 @@
     // share remaining bar space and collapse first when a module expands. Allowed: list of
     // tile type strings or { type, fill, pattern, patternColor, text, weight, minLength,
     // items } objects.
-    "tiles": ["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","system","power","theme"]
+    "tiles": ["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","system","power","theme"],
+    // Order in which tiles condense when the bar overflows after all decor tiles collapse
+    // to 0 (before falling back to compact mode). Allowed: list of tile type names.
+    "condenseOrder": ["wallpaper","notifications","tray","workspaces","clock","windows"]
   },
 
   // Colour scheme and how much moves.

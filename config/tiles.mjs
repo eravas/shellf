@@ -33,6 +33,8 @@ export const DEFAULT_TILES = [
   "layout", "wallpaper", "polkit", "config", "decor", "system", "power", "theme",
 ];
 
+export const DEFAULT_CONDENSE_ORDER = ["wallpaper", "notifications", "tray", "workspaces", "clock", "windows"];
+
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const ALLOWED_KEYS = ["type", "fill", "pattern", "patternColor", "text", "weight", "minLength", "items"];
@@ -128,6 +130,25 @@ export function normalizeTiles(rawTiles) {
       weight: isDecor && typeof obj.weight === "number" && obj.weight > 0 ? obj.weight : 1,
       minLength: isDecor && Number.isInteger(obj.minLength) && obj.minLength >= 0 ? obj.minLength : 0,
     });
+  }
+  return out;
+}
+
+export function validateCondenseOrder(v) {
+  if (!Array.isArray(v)) return "must be a list of tile type names";
+  for (let i = 0; i < v.length; i++) {
+    const ct = canonicalType(v[i]);
+    if (ct === "" || ct === "decor") return `bar.condenseOrder[${i}]: must be a non-decor tile type`;
+  }
+  return null;
+}
+
+export function normalizeCondenseOrder(raw) {
+  const list = isList(raw) ? toList(raw) : DEFAULT_CONDENSE_ORDER;
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const ct = canonicalType(list[i]);
+    if (ct !== "" && ct !== "decor" && !out.includes(ct)) out.push(ct);
   }
   return out;
 }

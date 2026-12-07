@@ -52,7 +52,7 @@ export function layoutTiles(tiles, reported, o) {
       const len = it.length;
       const minLen = typeof it.minLength === "number" && it.minLength >= 0 ? Math.min(it.minLength, len) : len;
       sumModLen += len;
-      if (minLen < len) shrinkable.push({ id: t.id, len, minLen, slack: len - minLen });
+      if (minLen < len) shrinkable.push({ id: t.id, type: t.type, len, minLen, slack: len - minLen });
     }
   }
 
@@ -84,23 +84,39 @@ export function layoutTiles(tiles, reported, o) {
     }
   }
 
-  // If non-decor tiles overflow even with all decor collapsed to 0, shrink shrinkable tiles
-  // proportionally down to their minLength so end tiles (system, power, theme) stay onscreen.
+  // If non-decor tiles overflow even with all decor collapsed to 0, condense shrinkable tiles
+  // sequentially in condenseOrder (falling back to remaining shrinkable tiles in bar order)
+  // down to each tile's minLength so trailing tiles (system, power, theme) stay onscreen.
   const modBudget = {};
   if (avail > 0 && fixedModules > avail && shrinkable.length > 0) {
-    const excess = fixedModules - avail;
-    let totalSlack = 0;
-    for (const s of shrinkable) totalSlack += s.slack;
-    const toCut = Math.min(excess, totalSlack);
-    let cutUsed = 0;
+    const order = Array.isArray(o.condenseOrder) ? o.condenseOrder : [];
+    const ordered = [];
+    const seen = {};
+    for (let oi = 0; oi < order.length; oi++) {
+      const wantType = order[oi];
+      for (let k = 0; k < shrinkable.length; k++) {
+        const s = shrinkable[k];
+        if (!seen[s.id] && s.type === wantType) {
+          seen[s.id] = true;
+          ordered.push(s);
+        }
+      }
+    }
     for (let k = 0; k < shrinkable.length; k++) {
       const s = shrinkable[k];
-      const rawCut = k === shrinkable.length - 1
-        ? toCut - cutUsed
-        : Math.round(toCut * (s.slack / totalSlack));
-      const cut = Math.max(0, Math.min(s.slack, rawCut));
-      cutUsed += cut;
-      modBudget[s.id] = Math.max(s.minLen, s.len - cut);
+      if (!seen[s.id]) {
+        seen[s.id] = true;
+        ordered.push(s);
+      }
+    }
+    let rem = fixedModules - avail;
+    for (let k = 0; k < ordered.length && rem > 0; k++) {
+      const s = ordered[k];
+      const cut = Math.min(rem, s.slack);
+      if (cut > 0) {
+        modBudget[s.id] = Math.max(s.minLen, s.len - cut);
+        rem -= cut;
+      }
     }
   }
 

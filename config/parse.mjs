@@ -2,7 +2,7 @@
 // JSON plus `//` line comments (outside strings; the example config uses them). Invalid
 // values fall back to their default, one key at a time.
 import { DEFAULTS } from "./defaults.mjs";
-import { validateTiles } from "./tiles.mjs";
+import { validateTiles, validateCondenseOrder } from "./tiles.mjs";
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -23,6 +23,7 @@ export const SCHEMA = {
   },
   "bar.compact": bool,
   "bar.tiles": validateTiles,
+  "bar.condenseOrder": validateCondenseOrder,
   "compositor": oneOf("auto", "hyprland", "ext-workspace", "none"),
   "workspaces.count": intIn(1, 20),
   "workspaces.names": (v) => Array.isArray(v) && v.every((s) => typeof s === "string")

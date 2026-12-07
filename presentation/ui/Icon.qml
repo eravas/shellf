@@ -15,6 +15,8 @@ Item {
     readonly property real box: Tokens.ok ? Tokens.t.icon.viewBox : 1
     implicitWidth: size
     implicitHeight: size
+    width: size
+    height: size
 
     Shape {
         width: root.box

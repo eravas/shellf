@@ -1,12 +1,12 @@
 // Every config key with its default. The single source for QML and the node tests.
 // What each key means is in doc.mjs; docs/config.md and dist/config.example.json are
 // generated from both (node scripts/gen-config.mjs). Comments here are for code readers.
-import { DEFAULT_TILES } from "./tiles.mjs";
+import { DEFAULT_TILES, DEFAULT_CONDENSE_ORDER } from "./tiles.mjs";
 
 export const DEFAULTS = {
   // compact: start with the bar compact (IPC `bar compact|expand|toggle` changes it while
   // running; not saved). thickness: bar width in expanded mode (compact uses tokens.bar.compact).
-  bar: { edge: "left", thickness: 0, compact: false, tiles: DEFAULT_TILES },
+  bar: { edge: "left", thickness: 0, compact: false, tiles: DEFAULT_TILES, condenseOrder: DEFAULT_CONDENSE_ORDER },
   // scheme: light or dark (presentation/ui/tokens.json). motion: full | reduced | none.
   appearance: { scheme: "light", motion: "full" },
   compositor: "auto",

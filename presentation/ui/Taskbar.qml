@@ -55,7 +55,22 @@ Item {
         return 1;
     }
 
-    readonly property var previewItems: items.slice(0, previewCount)
+    readonly property var previewItems: {
+        if (previewCount <= 0 || items.length === 0) return [];
+        if (items.length <= previewCount) return items;
+        const pickedIdx = [];
+        const has = {};
+        const addIdx = (i) => {
+            if (!has[i] && pickedIdx.length < previewCount) {
+                has[i] = true;
+                pickedIdx.push(i);
+            }
+        };
+        for (let i = 0; i < items.length; i++) if (items[i].activated === true) addIdx(i);
+        for (let i = 0; i < items.length; i++) addIdx(i);
+        pickedIdx.sort((a, b) => a - b);
+        return pickedIdx.map(i => items[i]);
+    }
     readonly property int more: items.length - previewItems.length
     implicitWidth: horizontal ? Math.ceil(plate.implicitWidth) : 0
     implicitHeight: horizontal ? 0 : Math.ceil(plate.implicitHeight)

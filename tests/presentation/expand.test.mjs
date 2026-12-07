@@ -167,12 +167,42 @@ test("layoutTiles collapses decor first, then budgets shrinkable tiles down to m
   const r = layoutTiles(tiles, rep, o);
   assert.equal(r.t3.hidden, true);
   assert.equal(r.t3.height, 0);
-  assert.ok(r.t1.budget >= 60 && r.t1.budget < 200);
-  assert.ok(r.t2.budget >= 60 && r.t2.budget < 200);
+  assert.equal(r.t1.budget, 100);
+  assert.equal(r.t2.budget, 0);
   assert.equal(r.t6.y + r.t6.height, 716);
   assert.equal(barNeedsCompact(tiles, rep, o), false);
 
   // When even minLengths exceed avail, barNeedsCompact flips true.
   const huge = Object.assign({}, rep, { t4: { hidden: false, length: 500, minLength: 500 } });
   assert.equal(barNeedsCompact(tiles, huge, o), true);
+});
+
+test("layoutTiles condenses tiles strictly in condenseOrder after decor collapses", () => {
+  const tiles = normalizeTiles(["clock", "workspaces", "windows", "notifications", "wallpaper", "decor", "power"]);
+  // avail = 712; 6 visible non-decor -> 5 gaps = 20 -> 692 for modules.
+  // total desired = 120 + 180 + 180 + 100 + 100 + 62 = 742 (excess = 50).
+  // wallpaper slack = 50 -> only wallpaper shrinks; notifications/workspaces/windows stay untouched!
+  const rep = {
+    t0: { hidden: false, length: 120, minLength: 80 },
+    t1: { hidden: false, length: 180, minLength: 60 },
+    t2: { hidden: false, length: 180, minLength: 60 },
+    t3: { hidden: false, length: 100, minLength: 40 },
+    t4: { hidden: false, length: 100, minLength: 50 },
+    t6: { hidden: false, length: 62, minLength: 62 },
+  };
+  const order = ["wallpaper", "notifications", "tray", "workspaces", "clock", "windows"];
+  const r1 = layoutTiles(tiles, rep, Object.assign({}, o, { condenseOrder: order }));
+  assert.equal(r1.t5.hidden, true);
+  assert.equal(r1.t4.budget, 50); // wallpaper condensed first
+  assert.equal(r1.t3.budget, 0);  // notifications untouched
+  assert.equal(r1.t1.budget, 0);  // workspaces untouched
+  assert.equal(r1.t2.budget, 0);  // windows untouched
+
+  // Increase excess to 90 (power = 102): wallpaper hits min 50 (saves 50), notifications cuts 40 -> 60; workspaces still untouched!
+  const rep2 = Object.assign({}, rep, { t6: { hidden: false, length: 102, minLength: 102 } });
+  const r2 = layoutTiles(tiles, rep2, Object.assign({}, o, { condenseOrder: order }));
+  assert.equal(r2.t4.budget, 50);
+  assert.equal(r2.t3.budget, 60);
+  assert.equal(r2.t1.budget, 0);
+  assert.equal(r2.t2.budget, 0);
 });
