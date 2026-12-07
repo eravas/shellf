@@ -15,9 +15,10 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
   compositors.
 
 ## Structure (settled)
-- One bar plus a keyboard launcher you summon. There is no taskbar and no Alt+Tab
-  switcher: tiling shows the windows, and workspaces switch between fullscreen windows.
-- The bar sits on the **left or right** edge only.
+- One bar plus a keyboard launcher you summon. Windows can be surfaced via the optional
+  `windows` (`Taskbar`) tile in `bar.tiles` alongside tiling/workspace switching.
+- The bar supports any screen edge: **`left`**, **`right`**, **`top`**, or **`bottom`**
+  (`bar.edge`), with `bar.tiles` composition and collapsible `decor` tiles.
 - Usage is mostly tiled, sometimes scrolling, with a few Electron apps floating by
   default. Keyboard comes first and the mouse second.
 - At a glance, without interaction: time (minutes take priority over the date), battery,
@@ -40,8 +41,9 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
 - Multiple monitors: one bar per output, each showing that output's workspace. The shell
   has no mirroring mode; mirroring is the compositor's job.
 - Layers: **model** (services and state machines, no visual types) → **contract**
-  (`level`, `state`, `label`, `detail`, `actions` per component) → **presentation**.
-  Every component keeps a plain debug presentation alongside the real one.
+  (`level`, `state`, `label`, `detail`, `actions` per component) → **presentation**
+  (`presentation/` hosts + built-in `presentation/ui/` driven by `tokens.json` with built-in
+  `DEFAULT_TOKENS` fallback).
 
 ## Behaviour constraints
 - Nothing animates at rest. No per-frame timers or noise. Prefer static or precomputed
@@ -50,7 +52,7 @@ afterward. This rebuild puts structure and behaviour first and keeps aesthetics 
   once a minute, and only in the environment view.
 - An unavailable service or an error is an explicit state with detail, never a blank.
   Every wait (IPC, D-Bus, process) is bounded.
-- Each stage is useful on its own and runs with the debug presentation only.
+- Each stage preserves strict `model → contract → presentation` layer isolation.
 
 ## Hardware
 - **Primary target:** the owner's main machine, Intel iGPU, 1440p at 60 Hz. This drives
@@ -88,11 +90,12 @@ hour and minute hands. Every view is a camera position on this scene:
   the compositor's workspace animation so the background owns the rotation.
 - Several active MangoWC tags: settled in Stage 10e. The model exposes the set; debug and
   plain show every active slot in the label (`1+3`), brut marks each slot as current.
-- Skin mechanism: settled in Stage 10 (architecture, "Skins"): the boundary is the contract;
-  a skin is a manifest, a layout, its data and its QML, with a fallback chain to plain and
-  debug. The polkit dialog, storage unlock, launcher and notification popups became skin
-  surfaces in Stage 10d. brut is the default skin since Stage 10e (`docs/design/brut/`);
-  plain stays as the first fallback.
+- Built-in UI & tokens (settled in Stage 11): the skin/plain/debug host abstractions were
+  removed in favour of `presentation/ui/` driven by `presentation/ui/tokens.json` (with
+  `DEFAULT_TOKENS` fallback), composable `bar.tiles`, standalone `power`/`theme` tiles,
+  grouped `system` tile, collapsible `decor` reflow, and 4-edge (`left`/`right`/`top`/`bottom`)
+  bar placement.
+- Taskbar (`windows` tile) integrated cleanly as a configurable bar tile with in-bar panel.
 - Notification, OSD, tray menu and launcher designs in this direction.
 - Storage mount policy: our own (Stage 7), not udiskie. udiskie (extra, Python/GTK3) would
   open its own LUKS dialog on plug-in, send its own notifications, and launch the file
@@ -107,10 +110,9 @@ hour and minute hands. Every view is a camera position on this scene:
   drag-to-float and resize.
 
 ## Not doing
-- Top and bottom bar edges, and four-edge placement.
-- Taskbar, window list, Alt+Tab switcher.
 - Rust/Iced/Rune (shelved).
 - Loading 3D models in the shell.
+- Multiple separate skin systems (superseded by single built-in `presentation/ui/` + `tokens.json` + `bar.tiles`).
 - Superseded visual directions: the ice bar and stone slab; the outdoor fjord and forest
   setting; the high-angle meadow as workspace ground; life-size devices; vellum
   surfaces, playing-card controls, the Herbarium palette, blackletter, and the

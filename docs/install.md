@@ -96,8 +96,8 @@ directory.
   ones, so the one-script install gets everything while shellf alone stays installable on a
   leaner system. Nothing shellf already depends on is repeated.
 - **`makedepends`**: what building needs (`git`). The generated files (`docs/config.md`,
-  `dist/config.example.json`, `presentation/common/shadow.png`, `skins/brut/patterns/`, and
-  `session/config/` external themes) are committed, so the build doesn't run node.
+  `dist/config.example.json`, `presentation/common/shadow.png`, and `session/config/`
+  external themes) are committed, so the build doesn't run node.
 - Test-only tools go in no list: docs/validation.md names them.
 
 `tests/scripts/deps.sh` (run by `tests/static.sh`) extracts every program shellf runs, every
@@ -140,15 +140,18 @@ What a session must provide for it:
 - The services for whichever items you want (the optdepends above). The rest show as
   unavailable.
 
-The default look is brut (light scheme; `"appearance": {"scheme": "dark"}` for dark, or toggle
-at runtime from the bottom dock button, which also syncs `gsettings` system color-scheme plus
-`qt6ct`, `swaylock`, `swaync`, and `fuzzel` configs; on startup, reload, or
+The default scheme is `light` (`"appearance": {"scheme": "dark"}` for dark, or toggle at
+runtime via the standalone `theme` bar tile, which also syncs `gsettings` system color-scheme
+plus `qt6ct`, `swaylock`, `swaync`, and `fuzzel` configs; on startup, reload, or
 `shellf ipc call shellf theme sync`, `shellf` also regenerates changed external theme files
-under `$XDG_CONFIG_HOME` directly from `skins/brut/tokens.json`; already-open Qt6 apps like
-`pcmanfm-qt` may need reopening to pick up palette changes). Its fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and
-Germania One, shipped with shellf.
-`"appearance": {"skin": "plain"}` keeps the earlier look. Neither draws the desktop
-background: that stays with `awww` (`awww.service`, controlled by shellf's wallpaper switcher
-reading `~/.config/shellf/wallpapers`, falling back to a plain black background when empty; when an
-image is active and `ffmpeg` is installed, `WallpaperModel` pre-caches a slightly blurred copy at
-`~/.cache/shellf/lock-wallpaper.png` for `swaylock`).
+under `$XDG_CONFIG_HOME` directly from `presentation/ui/tokens.json` — or
+`$SHELLF_TOKENS_PATH`; already-open Qt6 apps like `pcmanfm-qt` may need reopening to pick up
+palette changes). Its fonts are IBM Plex (`ttf-ibm-plex`, a dependency) and Germania One,
+bundled under [`presentation/ui/fonts/`](file:///home/harsh/src/shellf/presentation/ui/fonts).
+Bar orientation (`"bar.edge": "left" | "right" | "top" | "bottom"`), auto-thickness
+(`"bar.thickness": 0`), and tile order/variants (`"bar.tiles"`) are configured in
+`config.json`; `shellf` does not draw the desktop background — that stays with `awww`
+(`awww.service`, controlled by `shellf`'s wallpaper switcher reading
+`~/.config/shellf/wallpapers`, falling back to a plain black background when empty; when an
+image is active and `ffmpeg` is installed, `WallpaperModel` pre-caches a slightly blurred
+copy at `~/.cache/shellf/lock-wallpaper.png` for `swaylock`).

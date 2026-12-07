@@ -484,7 +484,30 @@ Stage 10d specifics (the four windows behind the skin API; `tests/skins` as for 
   working tree, in its own headless Sway with isolated inputs. Compare USS; PSS is reported
   but moves between sessions.
 
-Stage 10e specifics (brut's foundation, milestone 3):
+Stage 11 specifics (built-in `presentation/ui/`, `bar.tiles`, `SystemTile`/`Decor`, and 4-edge horizontal bar):
+- **Static (`tests/static.sh`):**
+  - `node tests/scripts/ui-tokens.mjs` lints `presentation/ui/*.qml` (no colour literals,
+    non-0/1 numeric literals, curves, or font families outside `tokens.json`).
+  - `node --test`: covers `config/tiles.mjs` (`tests/config/tiles.test.mjs`), 4-edge
+    `bar.edge`/`bar.thickness` parsing (`tests/config/parse.test.mjs`), 4-edge `layoutTiles()`,
+    `expandTiles()`, `onEdge()`, `anchorRect()` (`tests/presentation/expand.test.mjs`,
+    `popover.test.mjs`), dynamic `Canvas` pattern drawing (`patterns.test.mjs`), and token
+    schema/fallback (`tokens.test.mjs`).
+  - `qmllint` validates QML imports with `presentation/ui/qmldir` at 0 errors.
+- **Headless suites (`tests/headless/run.sh`, 528/528 checks):**
+  - `uiBar` / `uiExpand` / `uiSurfaces` / `uiDefault` / `uiTray`: built-in UI views in light &
+    dark schemes, token fallback to `DEFAULT_TOKENS`, malformed glyph recovery, dynamic Canvas
+    patterns, 0 warnings, and keyboard/pointer interaction.
+  - `uiTiles`: duplicate `clock` tiles, weighted `decor` tiles, subset `system` tile
+    (`["battery", "volume"]`), standalone `power`/`theme` toggle, collapsible `decor` reflow,
+    and live `bar.tiles` hot-reload.
+  - `uiHorizontal`: `top` (`44`/`34` px) and `bottom` (`44` px) exclusive zones & pixels,
+    downward workspace panel expansion with horizontal `decor` collapse, horizontal `SystemTile`
+    sub-item expansion, custom `bar.tiles`, and live `top -> bottom -> left -> top` edge
+    switching with zero QML binding-loop warnings.
+  - `motionPolicy`: verifies `idle 0` frames at rest and return to idle after transitions.
+
+Stage 10e specifics (historical UI checks folded into Stage 11 above):
 - **Static** (`static.sh`): `node tests/scripts/brut-tokens.mjs`, the token lint (colour,
   number other than 0/1, curve and font-family literals in `skins/brut/**/*.qml`; a line is
   exempt only with `// token-lint: allow (reason)`; its own node tests in
@@ -998,18 +1021,18 @@ and `config/defaults.js` merged with `~/.config/illuminated/config.toml`.
 - **brut as the default:** with no `appearance` in the config the bar is brut, light. A
   config naming `"skin": "plain"` keeps plain. On the Inspiron, `"bar": {"compact": true}`
   keeps the compact width (the defaults don't set it).
-- **brut on real hardware** (the Inspiron, and the primary target at 1440p/60):
-  - each module expands in place and back at both edges, smoothly at 60 Hz, pushing the
-    others out of the way; the level rows' sliders against real PipeWire and backlight;
-  - the lock with brut on Hyprland and MangoWC: idle lock, lid close, wrong then right
-    password, Caps Lock, crash takeover;
-  - the patterns (edges, stipple, dashed outlines) at a fractional scale (1.25, 1.5): even,
-    following the corners;
-  - a skin switch while running (edit `appearance.skin` between brut and plain): the bar
-    changes without a restart, and `journalctl --user -u shellf` shows no warnings.
-- **brut tray:** with real tray apps (e.g. nm-applet, blueman-applet), the collapsed preview
-  and "+N"; click to expand; left click activates, right click opens the app's menu next
-  to the icon (the menu opens relative to the bar's window), middle and wheel reach it.
+- **Built-in UI & tiles on real hardware** (the Inspiron, and the primary target at 1440p/60):
+  - each module expands in place and back across all four edges (`left`, `right`, `top`,
+    `bottom`), smoothly at 60 Hz, collapsing `decor` tiles before shifting sibling tiles; the
+    level rows' sliders against real PipeWire and backlight;
+  - the lock on Hyprland and MangoWC: idle lock, lid close, wrong then right password, Caps
+    Lock, crash takeover;
+  - dynamic Canvas patterns (edges, stipple, dashed outlines) at fractional scale (`1.25`, `1.5`);
+  - live config changes (`bar.edge`, `bar.thickness: 0`, `bar.tiles`) and token customization
+    (`presentation/ui/tokens.json` / `$SHELLF_TOKENS_PATH`) with clean `journalctl --user -u shellf`.
+- **Tray:** with real tray apps (e.g. `nm-applet`, `blueman-applet`), the collapsed preview
+  and `+N`; click to expand; left click activates, right click opens the app's menu next
+  to the icon (on left/right/top/bottom edges), middle and wheel reach it.
 - **Lock:** idle lock; lid close (stop Remote Control first: its inhibitor blocks lid
   suspend): the screen is locked before the machine sleeps (`shellf lock` waits for the
   confirmed lock). Crash takeover while locked: kill -9 shellf's PID while locked; systemd restarts shellf and it restores the session lock from `$XDG_RUNTIME_DIR/shellf/locked`.
@@ -1061,7 +1084,7 @@ swaylock installed.
     - Idle / `SUPER+L` / lid-close suspend locks immediately with `swaylock` styled to match the active scheme and inheriting the slightly blurred active `awww` wallpaper (`~/.cache/shellf/lock-wallpaper.png`) when set.
     - `notify-send` pops up on the left edge via `swaync` (brut stipple/critical markers) and `SUPER+N` toggles the `swaync` control center (`swaync-client -t -sw`).
     - Removable drive / LUKS unlock opens and mounts cleanly in `pcmanfm-qt` (`SUPER+E`) via `gvfs`/`udisks2`.
-    - Toggling dark/light in `shellf` updates `shellf`, `swaylock` (next lock), `swaync` immediately (`swaync-client -rs`), `fuzzel`, and `qt6ct` (`pcmanfm-qt` / `lxqt-policykit` when newly opened; already-open Qt6 apps may need reopening); editing `skins/brut/tokens.json` and restarting/reloading (`shellf ipc call shellf theme sync`) regenerates the external configs automatically.
+    - Toggling dark/light via the `theme` bar tile updates `shellf`, `swaylock` (next lock), `swaync` immediately (`swaync-client -rs`), `fuzzel`, and `qt6ct` (`pcmanfm-qt` / `lxqt-policykit` when newly opened; already-open Qt6 apps may need reopening); editing `presentation/ui/tokens.json` and restarting/reloading (`shellf ipc call shellf theme sync`) regenerates the external configs automatically.
 14. Exit MangoWC: shellf stops with the session (the unit is PartOf graphical-session.target),
     or, if it ran from autostart, exits with the compositor; nothing is left running
     (`pgrep -a qs`).

@@ -592,297 +592,74 @@ read-only here.
   (via inactive `Loader`) only when the active `pattern` is not `"none"`, painting once on shape
   or token changes with zero timers and zero idle frames.
 
-### Skins (Stage 10)
-The boundary stays at the contract (what Stage 4's plain skin showed: no contract or model
-changed for it). A skin is presentation only: it reads contracts, the transition hooks and
-its own files, and drives everything through `actions` and their roles.
-- **Manifest** `skins/<name>/skin.json`, checked by `presentation/common/skinmanifest.mjs`
-  (pure, node-tested): `name` (= its directory), `version: 1`, `provides` (`bar`, `lock`,
-  `background`, `switcher`; since 10d the four windows `polkit`, `storageUnlock`,
-  `launcher`, `notificationPopups`), `requires.qmlModules`, `fallback`, `qml` (the
-  directory of its QML, relative: plain's is `../../presentation/plain`, so its files didn't
-  move), `files` (`item`, `items: {component: file}`, `popover`, `lock`, `background`,
-  `regions`, `data`; since 10d `groupFrame` and one per window, named as in `provides`), `bar` (`thickness: {expanded, compact}`, `ground: self | background`; since 10c
-  `expansion: popover | inBar`, `expansionWidth` 120–1200 (default 360), `motion: {expandMs,
-  collapseMs, fadeMs, easing}`), and free
-  `options` for its own QML. Unknown keys are errors. `switcher` is accepted with a warning
-  (no host yet).
-- **Selection and fallback** (`presentation/SkinHost.qml`): `appearance.skin` (default
-  `brut` since Stage 10e, with `appearance.scheme` `light`; was `plain`). A config that names
-  a skin keeps it. A skin is usable if its manifest (and `layout.json`, if any) is valid, every
-  required QML module imports (API notes, "QML module presence"), every file it declares
-  (except the four windows' views, below) compiles (`Qt.createComponent`, nothing instantiated), and its data object, if any, says
-  `ok` (plain: its token files). Otherwise its `fallback` is tried, then `plain`, then
-  `debug` (`resolveChain()`; a fallback already tried is skipped, so cycles end). Every step
-  is logged, listed in the dump (`skin.chain`), and each failed step is a config notice
-  (`config` state `degraded`, level notice; named apart from the level since 10c). Skins are searched in the shipped `skins/`, then
-  in `SHELLF_SKIN_DIRS` (colon-separated; the tests' `tests/skins`, never installed). Skin
-  QML is loaded by URL from its directory (no import of a skin anywhere in the shell).
-- **Modes:** `presentation.default`/`overrides` are `skin` or `debug`; `plain` is accepted as
-  the old name of `skin`, turned into it with a config notice. `real` is gone (it never had
-  files). The four windows follow their component's mode (`polkit`, `storage`, `launcher`,
-  `notifications`).
-- **Layout** `skins/<name>/layout.json`: `groups` (`top`, `middle`, `bottom`, each at most
-  once) with ordered components; `padding`, `gap` (else the skin data's `bar`, else debug's
-  4/8). An unknown or repeated component is an error; one left out isn't on the bar.
-  Plain's layout is the old bar: one `top` group, all sixteen in the old order.
-- **Regions** (`Bar.qml`): one per component in the layout, a Loader with the skin's view
-  (its own file, else `files.item`) or debug (debug mode, or the view failed to load). The
-  default rects are `regions.mjs` `stack()`, the old Column's rules (hidden or empty takes no
-  room and no gap; `top` down from the padding, `bottom` up from the far end, `middle`
-  centred). A skin's regions object (`files.regions`, one per bar, given `host` and
-  `transitions`) may set `rects` (name → rect in bar coordinates) at any time; a scene skin
-  would project them. The protocol, replacing `hiddenBySkin`:
-  - view → host: `hidden` (takes no room), `preferredLength` (along the bar, else its
-    height), `popoverAnchor` (a rect in the view's coordinates, else the region's rect;
-    used by the popover's placement, Stage 10a)
-  - host → view: `compact`, `edge`; every bar view declares both.
-- **Bar geometry:** `bar.thickness: {expanded, compact}` from the skin wins over the config's
-  `bar.thickness` (the default); without a compact value compact equals expanded (plain
-  declares none, so compact changes nothing there). The dump's `bar` gives the effective
-  values and who set each. `ground: background` leaves the bar transparent over the skin's
-  background surface. **Compact** is presentation state: IPC `bar compact|expand|toggle` (all
-  bars), `bar.compact` (config) sets it at start; it changes the exclusive zone.
-- **Surfaces:** `bar` (above); `lock`: `LockScreen.qml` loads the lock skin's view by URL
-  (the active skin if it provides `lock`, else plain's), else LockDebug; a view that fails
-  to load leaves LockDebug in its place. Plain's lock view is LockPlain, as before.
-  `background`: `BackgroundHost.qml`, one PanelWindow per screen on the Background layer,
-  anchored to every edge, ignoring exclusive zones; created **only** if the active skin
-  provides `background` (none shipped does), so an external wallpaper is untouched.
-- **The four windows** (Stage 10d): the polkit dialog, the storage unlock, the launcher and
-  the notification popups are skin surfaces, split like the lock: **behaviour, keyboard,
-  secrets and deadlines stay in the host; the view only draws.** Plain and debug are views
-  on the same hosts and look as before (compared pixel by pixel with 10c, validation).
-  - **Which view:** `SkinHost.windows[w]` = `{skin, url, data, reason}`: the active skin's
-    file if it provides the window and the file compiles, else plain's (with the reason),
-    else debug. A window's file that doesn't compile costs only that window, not the skin
-    (the probe skips the four). At run time `common/SurfaceView.qml` loads it and falls back
-    the same way (skin → plain → debug) if creating it fails, e.g. a required property no
-    host gives; `windows` in the dump says which view each window shows and why.
-  - **Hosts:** `PolkitDialog.qml` and `StorageUnlock.qml` (both on `common/SecretDialog.qml`),
-    `LauncherWindow.qml`, `NotificationPopups.qml`. Each keeps the window (layer, keyboard
-    mode, placement, namespace), the keys, timeouts, every `invoke`, and the one-keyboard-
-    owner rules (`shell.qml`): a polkit request or a storage prompt closes a popover or
-    collapses an expanded module and closes the launcher; the launcher closes popovers and
-    collapses modules; `shellf launcher` is refused while either dialog is up.
-  - **What a view gets** (each host's header has the full API): `contract`, a facade with
-    state, level, label and detail, no actions and no `invoke`; `skin` (its data object, null
-    for debug); `ui`, the host's state (dialogs: `focus` field/cancel/submit, `canSubmit`,
-    `empty`, `fieldFocused`; launcher: `selected`, `empty`, `fieldFocused`; a card:
-    `hovered`, `hoverRole`, `pressed`); and a `handle` with named operations: polkit and
-    storage `cancel()`, `submit()` (sends the host's field; the brief named only cancel, but
-    plain's Authenticate/Unlock buttons are clickable); launcher `launch(index)`; cards get
-    none. A view sets `secretSlot`/`secretStyle` (dialogs, lock) or `querySlot`/
-    `queryStyle` and `pageRows` (launcher), and card metrics (`stackWidth`,
-    `stackSpacing`, `marginTop`, `marginSide`, read from the first card).
-  - **`SecretField`** (`common/`): the host's TextInput, drawn over the slot
-    the view places and sizes (it follows the slot through every ancestor's move, resize,
-    visibility and opacity). The host owns the echo mode, clearing (a state change of the
-    prompt), Enter and Esc; style comes from the view (`color`, `font`, `padX`,
-    `selectionColor`, `top`). No view API carries the text; a view knows only `ui.empty`.
-    The lock views use it too since 10d. **Threat model** as for the lock: skins are trusted
-    code in the same process; this keeps a view from getting a secret by mistake. A view that
-    walks the item tree can find the field. `tests/skins/lock-escape` and `secret-escape` log
-    everything their API reaches while a secret is typed; the tests assert no secret is in it.
-  - **Notification cards:** the host keeps the window (Overlay, top of the bar's edge, no
-    keyboard), the stack (`detail.popups`, capped by the model at `popupsMax`), hiding
-    while the history is open (the popover, or the notifications module expanded in the
-    bar), and the mouse: an input wrapper over each card takes every click. Left: the
-    default action, else dismiss; right: hide to history; a left click on an item the view
-    marks `hitRole: "dismiss"` dismisses, on one marked `hitRole: "action:<id>"` runs that
-    action if the notification has it. A view says where its parts are, never what a click
-    does.
-- **Group frames** (Stage 10d, `files.groupFrame`): one instance per layout group, behind the
-  group's regions (z −1), laid out around the union of the group's visible regions as they
-  are now (`rectFor`, so it follows a push or an expansion), reaching `margin` beyond them
-  (the view's). An expanded region and its panel draw above it. View API: `group`, `skin`,
-  `expanded` (a region of this group is expanded). scene-stub-inbar frames its bottom group.
-  Since 10e a frame view that declares `rects` gets its group's shown regions relative to
-  itself, and one that declares `compact` the bar's compact state (brut's dock monolith ends
-  above the power button and drops its strip in compact).
-- **Frame mode** (Stage 10e, a `layout.json` group's `frame`: `wrap`, the default, or
-  `overflow`): `wrap` fits the frame round the group's regions, an expanded panel included.
-  `overflow` keeps the frame the bar's width and grows it only along the bar, while an
-  expanded panel overflows it sideways; a bottom-anchored group grows upward. The host
-  computes the rect (`regions.mjs` `frameRect`, `onEdge`); a skin only declares the mode.
-- **Group gap** (Stage 10e): a `layout.json` group may set `gap`, used between that group's
-  regions instead of the layout's (brut's dock rows touch: 0).
-- **Spacer** (Stage 10e, `files.spacer`): one view per bar in the free span after the top
-  group (`regions.mjs` `freeSpan`: to the next group's first shown region, else the far
-  padding), the bar's width, behind the regions, no input; it follows a push or an expansion.
-  View API: `skin`, `compact`, `edge`. brut's decal rail.
-- **brut** (Stage 10e, `skins/brut`; the design is `docs/design/brut/`, `changes.md` first):
-  - **Tokens:** every visual value is in `tokens.json` (`schemes.light|dark.color` by role;
-    type, radius, border, space, bar, edge, fill, shadow, motion, glyphs, codes, icons,
-    patterns). `tokens.mjs` checks and resolves it (node-tested); `Brut.qml`, the skin's data
-    object, reads it synchronously, watches it, and fills the `Tokens` singleton (the skin's
-    `qmldir`) that every view reads. `appearance.scheme` picks light or dark at once; an
-    unknown scheme is light, with a note.
-  - **Token lint** (`tests/scripts/brut-tokens.mjs`, in static.sh): no colour, number other
-    than 0/1, curve or font family in brut's QML; a line is exempt only by a comment that
-    gives its reason.
-  - **Patterns:** small tiles generated from the tokens per scheme by
-    `scripts/gen-patterns.mjs` (committed; static.sh fails if stale), drawn with
-    `Image.Tile`. A pattern inside a rounded element (edge markers, the muted and urgent
-    fills, dashed outlines) follows its corners: the generator bakes them into 9-slice
-    images (tokens `rounded`: each element's corner radius; a marker under a cargo strip
-    rounds only its bottom corner), which `RoundTile` draws with `BorderImage`. Icons are
-    token path data drawn by Qt Quick Shapes. No shaders, no masks.
-  - **Whole pixels:** views report whole-pixel lengths and plates place their content at
-    whole-pixel offsets, so the 1.5 px plate border doesn't put the borders inside it on
-    half pixels (they render uneven).
-  - **Network row:** Wi-Fi shows four dots and a fill in quarters, never a percentage (that
-    is in the expanded panel). The shown step moves only once the signal is
-    `row.signalMargin` (5) past an edge (`signal.mjs`, node-tested), so a signal hovering
-    on an edge repaints nothing.
-  - **Fonts:** IBM Plex Sans Condensed and Mono from `ttf-ibm-plex` (a hard dependency);
-    Germania One vendored unmodified in `skins/brut/fonts/` with its OFL, loaded by
-    `FontLoader`. Tabular figures from `font.features`.
-  - **Bar:** per component a view of its own (`Clock`, `Workspace`, `Storage`, `Tray`,
-    `Notifications`, `DockRow` for the six levels, `Power`; `Small` for the rest), the dock
-    monolith as the bottom group's frame (`overflow`, gap 0), the decal rail as the spacer.
-    Workspace slots come from `activeSlots`/`urgentSlots`/`existingSlots` (names from
-    `slotNames`), never the label;
-    each draws its 5×5 glyph (`Glyph5x5`), or its number if the glyph is malformed.
-  - **Expanded modules** (milestone 4, `Popover.qml` as the look, every module transforming
-    in place): each panel keeps its module's colours (`panels`, `panelKind`), a Germania One
-    title and the strip code; the level rows become their control (`LevelControl`: the
-    cobalt fill, the 2 px marker, the value large, the icon as mute toggle, the host's
-    LevelSlider for every input; mute, the steps and `set` get no buttons); battery,
-    network, Bluetooth details and lists; the month calendar (`calendar.mjs`, the locale's
-    first day); workspace rows (glyph, number, `slotNames`, state tag); power's two-column
-    buttons with the contract's confirm; storage rows (encrypted: the striped edge) and
-    notification cards as section heads. Motion from tokens: the grow and close curves, the
-    crossfade, the lift; the two-layer shadow generated from `shadow` (`shadow.png`).
-  - **Other surfaces** (milestone 5; all views only, the hosts unchanged): the lock screen
-    (`Lock.qml`: the concrete ground with the decal marks, the clock monolith with the time
-    in Germania One, the pass plate on the primary screen stating checking, wrong + attempts
-    left, Caps Lock, locked out, error and PAM's text; it never holds an unlock), the polkit
-    and storage-unlock dialogs (`Dialog.qml`, one view for both: strip, title, what is asked,
-    the host's field, CANCEL and AUTHENTICATE/UNLOCK, the hazard edge on a retry), the
-    launcher (`Launcher.qml`), the notification cards (`NotificationCard.qml`: stipple edge,
-    critical stripe, actions and × marked by hitRole). No background: the owner keeps the
-    compositor's wallpaper (hyprpaper); brut drew one until `b33cd21`. No switcher: it has no host,
-    and declaring it would warn on every start; deferred by the owner (Stage 10e).
-    The tray (`Tray.qml`) takes any number of items: collapsed, a preview (`tray.preview`: 3
-    icons, 1 in compact) and "+N"; a click expands it in place into every icon
-    (`TrayGrid.qml` in the panel body, 7 columns), each with the item's input. The menu opens
-    relative to the bar's window (`pop.host`): brut always expands in the bar. The contract's
-    tray actions need an item, so the panel draws no buttons for them (`omit`). qmllint warns once for Background's
-    `transitions` (the host's property name shadows `Item.transitions`).
-- **Transition hooks** (`presentation/common/Transitions.qml`, presentation state, not a
-  model or contract): `workspaceChanged(output, fromSlot, toSlot, direction)` per output
-  from its workspace contract (direction: `transitions.mjs`, the shortest way round the
-  slots, ties clockwise, clockwise = increasing slot); `compactChanged`; `popoverOpened(
-  component, anchor)` / `popoverClosed`; `lockShown` / `unlockRequested`. The last 32 events
-  are in the dump (`transitions`).
-- **Unlock hold** (`lock.transitionMaxMs`, 0–3000, default 0): after PAM's success a lock
-  view that called `hold.hold()` may keep the screen locked to play a transition, until it
-  calls `hold.release()` or the deadline passes (a single-shot timer in LockScreen, wall
-  time, whatever the view does). `WlSessionLock.locked` is `lockWanted = want || armedHold`;
-  `armedHold` doesn't read `want`, so `locked` depends on it along one path (API notes,
-  binding order) and can only add to the contract's `wantLocked`. It is armed when a lock
-  begins, so it is already true when `want` turns false (no frame in between). A new lock
-  request during the hold keeps it locked. When `lockWanted` turns false the presentation
-  reports `released` (the marker goes then).
-- **What a lock view is given** (Stage 10c): `contract` (a facade: state, level, label,
-  detail, the enabled actions; its `invoke` takes only `submit`, `caps`, `capsCheck`),
-  `clock`, `skin`, `primary`, and `hold` (`hold()`, `release()`, `lockShown`/
-  `unlockRequested`, read-only `options` and `maxMs`). `tests/skins/lock-escape` tries every
-  one of them to end the lock early; all refuse. **The limit, stated plainly:** a skin is the
-  owner's own QML in the shell's process, and any QML can walk the item tree; this guards
-  against mistakes, not against a skin written to attack the shell. A skin can also hang the
-  shell outright (an infinite loop), which no interface prevents. **The presentation may delay an unlock, never cause one**; static.sh
-  fails if any skin file (shipped, test, plain or debug; not the lock-escape fixture, which
-  misuses it on purpose) mentions the session lock, assigns `locked`, `armed` or `held`, or
-  names the unlock action. A crash during a hold leaves the compositor's lock up without a
-  client (Hyprland's lockdead screen) and the marker in place: still locked, and the next
-  start locks again.
-- **Motion policy:** a skin may animate a transition, never at rest. The headless test runs
-  every transition once per skin and compares voluntary context switches over 30 s with
-  the same instance's idle 30 s before (validation, Stage 10b). Since 10c it also counts
-  repaints: `common/FrameMeter.qml` (a singleton, on only with `SHELLF_FRAME_METER=1`) and a
-  `FrameProbe` in every shell window count `frameSwapped`; allowed per 30 s, one repaint per
-  visible window per minute boundary plus 2. A 1 s timer bound to something visible passes
-  the context-switch bound and fails this one. **Known exemption:** a UDisks2 change that
-  leaves the storage contract identical still repaints the bar once (cause not found: the
-  contract's output was unchanged on every re-derive, and making outputs stable on equal
-  content didn't change it); exempted as exactly that case, the idle allowance unchanged.
-- **In-bar expansion** (Stage 10c; `bar.expansion: "inBar"`, components in skin mode): an
-  opened component expands inside the bar's own window instead of a popover surface.
-  - **Surface:** for an `inBar` skin the bar window stays at the output's width (`wideWidth`)
-    from creation so expanding, contracting, and compact toggles never resize the Wayland
-    layer surface (zero swapchain reallocation or flash). Anchors stay one edge plus top
-    and bottom, and the width is set explicitly (`implicitWidth`); anchoring both left and
-    right instead would make the compositor size it, but the exclusive zone would then
-    apply to a full-width surface (inference, not tried). `exclusiveZone` stays the
-    thickness: windows never reflow (tested). The window stays transparent (`opaque: false`)
-    and draws its ground as a `thickness`-wide strip along the bar edge.
-  - **Input:** while collapsed (`exp.name === ""`), `PanelWindow.mask` (`Region`) covers
-    only the `thickness`-wide bar strip so pointer clicks, hover, and scroll outside the
-    strip pass straight through to windows underneath; while open, the mask covers the full
-    window so the click-outside catcher closes the panel. `keyboardFocus` changes at runtime,
-    None → Exclusive while open (API notes), and drops back to None while an external overlay
-    (`swaync`) holds its panel open on top of the blank host panel. Keys as in the popover.
-  - **Layout** (`regions.mjs` `expand()`): the module's region keeps its size and is the
-    panel's header row; `top`/`middle` hang down and push later regions; `bottom` grows
-    upward and pushes earlier ones up; then the panel is clamped to [padding, length −
-    padding], so the header never leaves the output, and taller content scrolls. Any
-    colliding other group is pushed out of the way as a block (offscreen if needed, honoring
-    `GroupFrame.topOverflow` headroom such as `brut`'s dock cargo strip) and glides back on
-    collapse; `ExpandedPanel` sits at `z: 2` above collapsed regions (`z: 0`).
-  - **Content:** `PopoverCore` with the delegates of the look that would have drawn the
-    popover (the skin's popover file, else debug's), laid out once at its final size and
-    revealed by the panel's clip; nothing re-lays out per frame.
-  - **Motion:** `appearance.motion` × the skin's tokens (`motionPlan()`): `full` animates the
-    geometry (`expandMs`/`collapseMs`, `easing`), `reduced` doesn't move and fades the
-    panel (`fadeMs`), `none` is instant. The transition hooks carry `motion` too.
-  - **Widening timeout** (Stage 10d): if the compositor hasn't applied the wide size within
-    500 ms, the module doesn't open: no half-drawn panel clipped to the narrow bar. The bar
-    goes back to its own width as it was, and `expNotice` ("the compositor did not apply the
-    wide bar within 500 ms; X was not opened") is logged and in the dump (`popovers[].notice`)
-    until the next open that succeeds. A configure arriving later is ignored. Tested by
-    stopping the harness's Sway (SIGSTOP) for a second: a really stalled compositor.
-  - **Right edge** (fixed in 10d): regions and frames are placed from the bar's edge
-    (`edgeX`), so a right-edge bar's regions stay at the screen's right while the window is
-    wide. Before, they jumped to the left side during an expansion (never tested headless:
-    every in-bar test used the left edge).
-  - **Shadow:** `common/shadow.png`, a 9-slice `BorderImage` (border 16) around the panel,
-    generated by `scripts/gen-shadow.mjs` (black, gaussian falloff; 34×34, 516 bytes, 4.6 KB
-    decoded; static.sh fails if it is stale). One small texture; no shader, no per-frame
-    blur. Since 10e a skin may ship its own (`files.shadow`, a PNG in its directory, square,
-    2·border + 2 px, offsets baked in); one that fails to load falls back to common's.
-  - **Transforming modules** (Stage 10e; the owner's rule: a module grows into its expanded
-    form, never opens a panel beneath itself). A view that declares `expandedOverlay`:
-    - the panel starts at the rect the view declares as `expandFrom` (its plate, in its own
-      coordinates; else its region) and grows to the expanded size, pushing the group's other
-      regions as before; there is no header row, the content starts at the panel's top and
-      the panel is as tall as the content;
-    - the look's frame fills the panel as it is at each moment (not the content's final
-      size), so the plate keeps its border and corners while it grows;
-    - the hand-over: the collapsed view stays in place and fades out while the expanded
-      content (PopoverCore's `contentOpacity`, not its frame) fades in, with the skin's
-      `bar.motion.crossfade` timings (rowOutMs, contentInDelayMs, contentInMs; on close
-      contentOutMs, rowInDelayMs, rowInMs). `reduced`: the row fades over fadeMs while the
-      panel fades in; `none`: at once. A view that declares `expanded` is told it is open.
-  - **Motion extras** (Stage 10e, `bar.motion`): `expandCurve`/`collapseCurve` (a CSS
-    cubic-bezier, replacing `easing` for that direction), `lift: [dx, dy]` (the open panel
-    sits dx px out from the bar and dy along it, by progress).
-  - **PopoverCore for looks** (Stage 10e): a look may `omit` actions it draws in its body
-    (they keep their roles), ask focus to start in the body (`bodyFirst`, on the body's
-    `focusTarget`), ask for per-component panel width (`panelWidth(contract, maxWidth)` on
-    `PopoverBehavior`, used by `brut`'s horizontal `taskbar` row to widen across the output up
-    to `wideWidth` less bar padding on both edges while keeping `ScreencopyView` static once
-    captured), and every delegate's `ctx` carries the contract (the frame's too).
-- **Cost** (10b's method, superseded by "Memory" below: dev instances with defaults and the
-  real UDisks2, settled 45 s, alternating, two rounds; RSS/PSS in MB): main 273.8/272.4,
-  158.7/157.4; Stage 10b with plain 275.3/277.7, 159.8/162.1; with scene-stub 280.4/280.9,
-  165.5/165.9: about +7 MB, its background surface (a full-screen window).
-- **What Stage 4 taught, and where it went:** rules as data carried most of plain's look and
-  the rule language stays plain's own (`skin.mjs`; another skin brings its own data and
-  QML). The icon theme is still a launch-time pragma (a skin can't choose it). Behaviour
-  stays out of skins (the popover since 10a, the four windows since 10d). Debug is the
-  fallback per region and needs its own ground.
+### Built-in UI, Tiles & Tokens (Stage 11)
+The presentation boundary stays at the contract (`level`, `state`, `label`, `detail`,
+`actions` plus `captureSource` on taskbar and `window` on tray): `presentation/` hosts own
+layer-shell windows, input focus, deadlines, `SecretField`, and expansion motion, while
+[`presentation/ui/`](file:///home/harsh/src/shellf/presentation/ui) renders all built-in views directly with no skin loader or debug/plain
+fallback tiers.
+
+- **Tokens (`presentation/ui/tokens.json` & `tokens.mjs`):**
+  - Every colour role (`schemes.light|dark.color`), typography token, radius, border,
+    spacing (vertical and horizontal bar dimensions), bar auto-thickness defaults
+    (`bar.expanded`: 96, `bar.compact`: 56, `bar.horizontal`: 44, `bar.horizontalCompact`:
+    34, `bar.panelWidth`: 268), motion curves, 5×5 workspace glyphs, SVG icon paths, dynamic
+    pattern presets (`pattern`), and `decor` defaults lives in `presentation/ui/tokens.json`
+    (overridable via `$SHELLF_TOKENS_PATH`).
+  - `TokenLoader.qml` loads, checks (`tokens.mjs` `check()`, `resolve()`), and populates the
+    `Tokens` singleton (`presentation/ui/qmldir`), falling back seamlessly to built-in JS
+    `DEFAULT_TOKENS` (`tokens.mjs`) if the external JSON is missing or invalid. `tokens.json`
+    ships stripped `decor` defaults (`"none"` patterns, empty `decorText`).
+  - `tests/scripts/ui-tokens.mjs` (in `static.sh`) enforces zero hardcoded colours, non-0/1
+    numbers, curves, or font families in `presentation/ui/*.qml`.
+- **Dynamic patterns (`SurfaceFill.qml` & `patterns.mjs`):** patterns (`none`, `dots`,
+  `stripes`, `checker`, `dashed`, `corners`, `plusCorners`) are painted dynamically via Qt
+  Quick `Canvas` into rounded/bordered surfaces rather than pre-baked PNG tile sheets.
+- **Configurable tiles (`bar.tiles`, `config/tiles.mjs` → `Bar.qml` → `BarRegionSlot.qml`):**
+  - `DEFAULT_TILES` renders `clock`, `workspaces`, `windows`, `storage`, `tray`,
+    `notifications`, `layout`, `wallpaper`, `polkit`, `config`, collapsible `decor`, grouped
+    `system`, `power`, and `theme`.
+  - Users can reorder, duplicate, or omit tiles via `bar.tiles` (strings, aliases
+    `workspace`/`taskbar`/`buffer`, or objects with per-tile `fill`, `pattern`, `patternColor`,
+    `text`, `weight`, `minLength`, and `system.items`).
+  - `SystemTile.qml` renders any subset of `battery`, `volume`, `microphone`, `brightness`,
+    `network`, and `bluetooth` (`DockRow.qml` inside one shared `invertedFill` plate with
+    crisp 1 px dividers), reporting both flat `regions` (`DockRow.qml` sub-rects) and `tiles`
+    in the IPC dump. `Power.qml` and `Theme.qml` are standalone button tiles (`Theme` toggles
+    light/dark via `theme` contract without a popover). `Decor.qml` renders optional pattern
+    fills and rotated vertical / inline horizontal labels when sized above `space.rail.minLength`.
+- **Four-edge bar geometry & collapsible reflow (`presentation/common/regions.mjs`, `Bar.qml`,
+  `BarRegionSlot.qml`, `ExpandedPanel.qml`, `NotificationPopups.qml`):**
+  - `bar.edge` selects `"left"`, `"right"`, `"top"`, or `"bottom"`. `bar.thickness: 0`
+    automatically uses `Tokens.t.bar.expanded`/`compact` on vertical edges and
+    `bar.horizontal`/`horizontalCompact` on horizontal edges (`bar.compact` and
+    `shellf ipc call shellf bar compact|expand|toggle` switch compact mode).
+  - `Bar.qml` anchors three screen edges (`left: edge !== "right"`, `right: edge !== "left"`,
+    `top: edge !== "bottom"`, `bottom: edge !== "top"`) with `exclusiveZone: thickness` and
+    `implicitWidth: wideWidth; implicitHeight: wideHeight` (full screen size on all edges so
+    expanding panels or hot-reloading edges never reallocates layer surfaces), masking input
+    via `PanelWindow.mask` (`Region`) to the `thickness`-wide strip at rest and full surface
+    when expanded (`seeThrough`, `maskClickThrough` verified).
+  - `layoutTiles()` allocates non-decor lengths along the bar axis (vertical `y`/`height` or
+    horizontal `x`/`width`) and divides remaining free space across `decor` tiles by
+    `weight` and `minLength` with no double gaps.
+  - `expandTiles()` expands the target tile or `SystemTile` sub-item along the bar axis:
+    reachable `decor` tiles on the primary side collapse first, then opposite `decor` tiles,
+    and sibling non-decor tiles shift only after usable `decor` space reaches 0.
+  - `ExpandedPanel.qml` mirrors placement via `onEdge()`/`expPanel` (`right` mirrors `x`;
+    `bottom` mirrors `y`), draws `common/shadow.png` (82×82 9-slice drop shadow,
+    `scripts/gen-shadow.mjs`), crossfades `row`/`content` (`motion.crossfade`), and closes on
+    header click or outside click. `NotificationPopups.qml` anchors popups to top/bottom right
+    or left-edge top with zero exclusive zone.
+- **Built-in surfaces (`Lock.qml`, `Dialog.qml`, `NotificationCard.qml`, `Greeter.qml`):**
+  - `PolkitDialog.qml` and `StorageUnlock.qml` (`common/SecretDialog.qml`) drive
+    `ui/Dialog.qml`; `LockScreen.qml` drives `ui/Lock.qml` (failing locked on reload/crash,
+    PAM `login`, optional `lock.transitionMaxMs` hold with strict single-path `locked`
+    binding verified by `static.sh`); `greeter.qml` drives `ui/Greeter.qml` (with
+    `GreeterFallback.qml` if `SHELLF_GREETER_FALLBACK=1`).
+- **Motion policy & hooks (`Transitions.qml`, `FrameMeter.qml`, `FrameProbe.qml`):** nothing
+  animates at rest (`idle 0` frames verified in `motionPolicy`); `Transitions.qml` logs
+  workspace direction, compact switches, popover open/close anchors, and lock events to the dump.
 
 ### Launching programs (Stage 6)
 - **Why:** shellf runs as `shellf.service`, and the unit sets no `KillMode`, so systemd's
@@ -1344,34 +1121,38 @@ One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 - Nothing fails silently; the debug bar shows the `config` contract.
 ```json
 {
-  "bar":        { "edge": "left", "thickness": 56 },
-  "presentation": { "default": "skin", "overrides": { "clock": "debug" } },
-  "appearance": { "skin": "plain", "scheme": "dark" },
+  "bar": {
+    "edge": "left",
+    "thickness": 0,
+    "compact": false,
+    "tiles": ["clock", "workspaces", "windows", "storage", "tray", "notifications", "layout", "wallpaper", "polkit", "config", "decor", "system", "power", "theme"]
+  },
+  "appearance": { "scheme": "light", "motion": "full" },
   "compositor": "auto",
   "workspaces": { "count": 6, "names": [] },
-  "clock":      { "format": "HH:mm", "dateFormat": "ddd d MMM" },
-  "battery":    { "warnPercent": 20, "criticalPercent": 10 },
-  "volume":     { "step": 5 },
+  "clock": { "format": "HH:mm", "dateFormat": "ddd d MMM" },
+  "battery": { "warnPercent": 20, "criticalPercent": 10 },
+  "volume": { "step": 5 },
   "brightness": { "step": 5 },
-  "power":      { "confirmMs": 10000 },
-  "dryRun":     false,
-  "apps":       { "terminal": ["kitty"], "launcher": ["fuzzel"] },
-  "layout":     { "cycle": ["dwindle", "scrolling"] },
-  "notifications": { "enabled": true, "dnd": false, "timeoutMs": 5000, "historyMax": 50, "popupsMax": 4 },
-  "polkit":     { "enabled": false, "timeoutMs": 120000 },
-  "deadlines":  { "serviceReadyMs": 8000, "processMs": 3000 }
+  "power": { "confirmMs": 10000 },
+  "dryRun": false,
+  "apps": { "terminal": ["kitty"] },
+  "layout": { "cycle": ["dwindle", "scrolling"], "mangoCycle": ["tile", "scroller"] },
+  "notifications": { "enabled": true, "dnd": false, "timeoutMs": 5000, "historyMax": 50, "popupsMax": 4, "savedMax": 50, "savedDays": 7 },
+  "polkit": { "enabled": false, "timeoutMs": 120000 }
 }
 ```
 - **Edge:** `Bar.qml` anchors three screen edges (`left: edge !== "right"`,
   `right: edge !== "left"`, `top: edge !== "bottom"`, `bottom: edge !== "top"`) with
-  `exclusiveZone: thickness` (`44`/`34` px default on `top`/`bottom`, `96`/`56` px default
-  on `left`/`right` when `bar.thickness: 0`). Any value outside `left`, `right`, `top`, or
+  `exclusiveZone: thickness` (`96`/`56` px default on `left`/`right`, `44`/`34` px default
+  on `top`/`bottom` when `bar.thickness: 0`). Any value outside `left`, `right`, `top`, or
   `bottom` is a config error and falls back to `left`.
-- **Presentation:** each bar region is a `Loader` (Skins, above). Mode `debug` loads the
-  generic `debug/DebugItem.qml`; `skin` loads the active skin's view by URL (plain:
-  `PlainItem.qml`). A component may have its own file per mode (`tray`: `TrayDebug`,
-  `TrayPlain`). If the file fails, the region logs it and loads debug; `skin` without a
-  usable skin is debug outright.
+- **Tiles & visuals:** `bar.tiles` (`config/tiles.mjs`) is normalized into per-slot
+  descriptors and loaded by `BarRegionSlot.qml` from `presentation/ui/` (`Clock.qml`,
+  `Workspace.qml`, `Taskbar.qml`, `Storage.qml`, `Tray.qml`, `Notifications.qml`, `Decor.qml`,
+  `SystemTile.qml`, `Power.qml`, `Theme.qml`, `Small.qml`). Visual styling and `decor`
+  defaults are read by `TokenLoader.qml` from `presentation/ui/tokens.json` with built-in
+  `DEFAULT_TOKENS` fallback.
 - **Deadlines:** `serviceReadyMs` defaults to 8 s because the Inspiron's HDD makes cold
   starts slow. Tune it on the primary target.
 
@@ -1600,17 +1381,14 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `as` cast on `LazyLoader.item` (Stage 10a) | **verified** (runtime, qmllint) | `plainPopover.item as PlainPopover` works at runtime and gives qmllint the type (`info()`), instead of a `QObject` warning. |
 | Layer surface with exclusive zone 0 next to the bar (Stage 10a) | **verified on Sway 1.12** (pixels); Hyprland: Tier B | Anchored left (or right) and top, `ExclusionMode.Normal`, margin 0: its near edge is exactly the bar's inner edge (x 56; 1223 on a right bar at 1280). (`expandFromAnchor` relied on it; removed in 10c.) |
 | QML module presence at runtime (Stage 10b) | **verified** (probe under headless Sway, Quickshell 0.3.2 / Qt 6.12.1) | `Qt.createQmlObject("import <M>\nimport QtQml\nQtObject {}", parent)` in try/catch, the object destroyed at once. Throws with `qmlErrors[0].message`. Seen: `QtQuick`, `QtQuick.Effects`, `QtQuick.Controls`, `QtMultimedia`, `"QtQuick 2.15"` → importable; `No.Such.Module` and `QtQuick3D` → "module … is not installed" (only `QtQuick3D/SpatialAudio`, from another package, is on disk); `QtQuick3D.SpatialAudio`, whose qmldir and plugin exist but whose `libQt6Quick3D` doesn't → "Cannot load library …". So it tests what an import would do, not whether a directory exists. No log lines. The name is validated (dotted identifiers, optional version) before it reaches the source. |
-| Loading skin QML by URL from outside the scanned tree (Stage 10b) | **verified** (probe) | A file under `tests/skins/` (not reached by Quickshell's scan) loads through `Loader.setSource(url)`, imports a relative directory of the shell (`import "../shell/common"`) and uses a sibling file as a type. `LazyLoader { source: url }` builds a `PanelWindow` from such a file. `Qt.createComponent(url)` gives `Component.Error` with the message for a file that doesn't parse or doesn't exist (the skin check). A live reload kept a changed `IpcHandler` function's old body until restart. Files outside the scan aren't watched for live reload. |
-| Two bindings on one change (Stage 10b) | **observed** (headless Sway) | When one property feeds two bindings, either may run first. A `Variants` whose model and a `url` property both followed `wanted` built its window before `url` had updated (the background loaded nothing), so loaders follow their URL (`onUrlChanged`). In LockScreen, `locked` read `want` along two paths and was evaluated `false` for one step: Quickshell unlocked and locked again (new surfaces). `locked` now depends on `want` along one path only; `lockView.surfacesBuilt` in the dump checks it. |
-| QML `Timer` accuracy (Stage 10b) | **measured** (headless Sway) | A 500 ms single-shot Timer started from a signal fired after 469 ms of wall time: it runs on the animation clock, which can lag. The unlock-hold deadline and scene-stub's hold check `Date.now()` and wait out the remainder. |
-| Singleton and sibling types in `skins/brut` (Stage 10e) | **observed** (0.3.2, headless Sway) | A skin directory inside the scanned tree with its own `qmldir` (`singleton Tokens 1.0 Tokens.qml`): every view loaded by `Loader.setSource(url)` from it reads `Tokens` and uses sibling files (`Plate`, `BText`, …) as types, without an import. Contrast `presentation/debug/TrayDebug.qml`, whose sibling wasn't a type (that directory has no `qmldir`; *inference:* the qmldir is what makes the difference). qmllint needs `-i skins/brut/qmldir`. |
-| `surfaceFormat.opaque` (Stage 10e) | **verified** (0.3.2, `Quickshell/_Window/quickshell-window.qmltypes`: `QsSurfaceFormat { opaque }` on every window), **observed** headless | The bar's window was created opaque (its colour was the solid ground): when it widened for an in-bar expansion, "transparent" came out black over the whole output. *Inference:* Quickshell picks an opaque surface when the colour at creation is opaque. The bar now sets `opaque: false`, keeps its colour transparent and draws the ground as a strip; `seeThrough` reads a window under it through the whole open and close. |
-| `PanelWindow.mask` (`Region`) | **verified** (0.3.2, `Quickshell/quickshell-core.qmltypes`: `PendingRegion`), **observed** headless Sway | Bound dynamically to the `thickness`-wide strip while collapsed (`exp.name === ""`) and full `bar.width` while expanded, at both edges and both thicknesses (`96`/`56`). `maskClickThrough` and `inBarExpansion` verify pointer clicks beside the collapsed strip pass through to a window beneath before opening and after closing. |
-| `font.features` (Stage 10e) | **verified** (Qt 6.12.1, `/usr/lib/qt6/qml/QtQuick/plugins.qmltypes`) | `QQuickFontValueType` has `features: QVariantMap` (read `features`, write `setFeatures`). brut sets `{ "tnum": 1 }` from tokens for tabular figures. Not checked: that Plex's `tnum` changes the rendered advance widths (a screenshot comparison would). |
-| `FontLoader` (Stage 10e) | **verified** (same file: `QtQuick/FontLoader 6.0`, `source`, `name`, `status`) | brut loads its vendored Germania One by URL; `name` read "Germania One" once `Ready` (headless). |
-| Qt Quick Shapes (Stage 10e) | **verified** (`QtQuick/Shapes/plugins.qmltypes`: `preferredRendererType`, `CurveRenderer`; `QtQuick/PathSvg 6.0`) | brut's icons: SVG path data from tokens in a `ShapePath`, stroked in a token colour, scaled from a 16-unit box. The curve renderer antialiases without multisampling; no shader of the skin's. |
-| `Rectangle` per-corner radii (Stage 10e) | **verified** (`topLeftRadius` … `bottomRightRadius` in `QtQuick/plugins.qmltypes`) | A cargo strip follows only its plate's top corners. |
-| `Image.Tile` (Stage 10e) | **verified** (the `FillMode` enum's `Tile`), **observed** headless | brut's patterns (scripts/gen-patterns.mjs, a few px each) tile seamlessly at 1×; not checked at a fractional scale. |
+| Singleton and sibling types in `presentation/ui/` | **observed** (0.3.2, headless Sway) | `presentation/ui/` holds its own `qmldir` (`singleton Tokens 1.0 Tokens.qml` and all sibling QML types): every view loaded by `Loader.setSource(url)` reads `Tokens` and uses sibling files (`Plate`, `BText`, `SurfaceFill`, …) as types without manual relative imports. `qmllint` takes `-i presentation/ui/qmldir`. |
+| `surfaceFormat.opaque` (Stage 10e) | **verified** (0.3.2, `Quickshell/_Window/quickshell-window.qmltypes`: `QsSurfaceFormat { opaque }` on every window), **observed** headless | The bar's window was created opaque (its colour was the solid ground): when it widened for an in-bar expansion, "transparent" came out black over the whole output. *Inference:* Quickshell picks an opaque surface when the colour at creation is opaque. The bar now sets `opaque: false`, keeps its colour transparent and draws the ground as a strip along `bar.edge`; `seeThrough` reads a window under it through the whole open and close. |
+| `PanelWindow.mask` (`Region`) | **verified** (0.3.2, `Quickshell/quickshell-core.qmltypes`: `PendingRegion`), **observed** headless Sway | Bound dynamically to the `thickness`-wide strip along `left`/`right`/`top`/`bottom` while collapsed (`exp.name === ""`) and the full screen surface (`wideWidth × wideHeight`) while expanded. `maskClickThrough`, `inBarExpansion`, and `uiHorizontal` verify pointer clicks beside the collapsed strip pass through cleanly on both vertical and horizontal edges. |
+| `font.features` (Stage 10e) | **verified** (Qt 6.12.1, `/usr/lib/qt6/qml/QtQuick/plugins.qmltypes`) | `QQuickFontValueType` has `features: QVariantMap` (read `features`, write `setFeatures`). UI sets `{ "tnum": 1 }` from tokens for tabular figures. |
+| `FontLoader` (Stage 10e) | **verified** (same file: `QtQuick/FontLoader 6.0`, `source`, `name`, `status`) | Loads vendored Germania One (`presentation/ui/fonts/GermaniaOne-Regular.ttf`) by URL; `name` read "Germania One" once `Ready` (headless). |
+| Qt Quick Shapes (Stage 10e) | **verified** (`QtQuick/Shapes/plugins.qmltypes`: `preferredRendererType`, `CurveRenderer`; `QtQuick/PathSvg 6.0`) | SVG path data from tokens in a `ShapePath`, stroked in a token colour, scaled from a 16-unit box. |
+| `Rectangle` per-corner radii (Stage 10e) | **verified** (`topLeftRadius` … `bottomRightRadius` in `QtQuick/plugins.qmltypes`) | Edge markers follow their plate's corners dynamically. |
+| Dynamic Canvas patterns (Stage 11) | **verified** (`patterns.mjs` node-tested, `SurfaceFill.qml` observed headless) | `SurfaceFill` paints `dots`, `stripes`, `checker`, `dashed`, `corners`, and `plusCorners` directly via Qt Quick `Canvas`, replacing pre-generated pattern PNG sheets (`scripts/gen-patterns.mjs` removed). |
 | `ScreencopyView` toplevel capture (0.3.2) | **verified** (`quickshell-wayland-screencopy.qmltypes`, `strings /usr/bin/qs` & `/usr/bin/mango`) | Quickshell 0.3.2 supports `ext_output_image_capture_source_manager_v1` (screens) and `hyprland_toplevel_export_manager_v1` (toplevels on Hyprland), not `ext_foreign_toplevel_image_capture_source_manager_v1` (which MangoWC 0.19.9 advertises). `TaskbarModel.captureSourceFor()` passes `Toplevel` on Hyprland and `null` elsewhere so `TaskbarPanel` falls back cleanly to app icon / monogram. **Layer exception:** `TaskbarContract.captureSource(key)` passes this opaque `Toplevel` handle through to `ScreencopyView.captureSource` (analogous to `TrayContract`'s `window` handle); `TaskbarPanel` never invokes methods or reads service properties on it. |
 | Hyprland 0.57.2 per-workspace `tiledLayout` & `hl.workspace_rule` | **verified** (`/usr/share/hypr/stubs/hl.meta.lua`, `strings /usr/bin/Hyprland`) | `HL.Workspace` exposes `tiled_layout` / `addressable_name`, `activeworkspace` JSON prints `"tiledLayout"`, and `HL.WorkspaceRuleSpec` accepts `workspace`, `layout`, `default_name`. |
 | MangoWC 0.19.9 `mmsg` IPC | **verified** (run live against running MangoWC `0.19.9.r6.g7941520-1`) | `mmsg get layouts` returns `{"layouts":[{"symbol":"T","name":"tile"},...]}`; `mmsg get all-monitors` and `mmsg watch all-monitors` return `{"monitors":[{"name":...,"active":true,"layout_symbol":"T",...}]}`; `mmsg dispatch setlayout,<name>` switches active layout; `toggleview`/`toggletag`/`comboview` handle multi-tag viewing. |

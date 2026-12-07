@@ -176,3 +176,42 @@ Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine
 |---|---|---|---|
 | `deadlines.serviceReadyMs` | `8000` | 100–120000 (ms) | How long a service may take to answer at start before it is shown as unavailable. |
 | `deadlines.processMs` | `3000` | 100–120000 (ms) | The default bound on one helper process (busctl, gdbus, hyprctl …). |
+
+## Configuration flow (two layers)
+
+`shellf` splits behaviour and bar composition (`~/.config/shellf/config.json`) from visual styling (`presentation/ui/tokens.json`):
+
+- **Behaviour & tiles (`config.json`):** Read via `Config.qml` → `config/parse.mjs` (supports JSON + `//` line comments) and reloaded live on save. A parse error keeps the last good config; an invalid key falls back alone to `config/defaults.mjs` and reports its key on the bar's `config` tile.
+- **Visual tokens (`presentation/ui/tokens.json`, or `$SHELLF_TOKENS_PATH`):** Loaded by `presentation/ui/TokenLoader.qml` → `Tokens` singleton, checked by `presentation/ui/tokens.mjs` (falling back to built-in `DEFAULT_TOKENS` on error). Holds semantic light/dark color roles (`schemes.light|dark.color`), typography, spacing, auto-thickness defaults (`bar.expanded`: `96`, `bar.compact`: `56`, `bar.horizontal`: `44`, `bar.horizontalCompact`: `34`, `bar.panelWidth`: `268`), dynamic `Canvas` patterns (`none`, `dots`, `stripes`, `stripesReverse`, `horizontal`, `checker`, `dashed`, `corners`, `plusCorners`), and `decor` defaults (stripped by default: `"none"` patterns and empty `decorText`).
+- **Runtime theme sync:** Clicking the `theme` tile (or `shellf ipc call shellf theme toggle|light|dark|sync`) persists the scheme to `$XDG_STATE_HOME/shellf/theme.json` and regenerates external app theme files (`qt6ct`, `swaylock`, `rofi`, `waybar`) directly from the active `tokens.json`.
+
+## Bar tiles (`bar.tiles`) & 4-edge layout
+
+Each entry in `bar.tiles` is either a tile type string or an object (`{ "type": ... }`), rendered in order along `bar.edge` (`"left"`, `"right"`, `"top"`, or `"bottom"`). Set `bar.thickness: 0` (the default) to use the orientation-appropriate token thickness automatically (`96`/`56` vertical, `44`/`34` horizontal).
+
+- **Tile types:** `clock`, `workspaces` (alias `workspace`), `windows` (alias `taskbar`), `storage`, `tray`, `notifications`, `layout`, `wallpaper`, `polkit`, `config`, `system`, `battery`, `volume`, `microphone`, `brightness`, `network`, `bluetooth`, `power`, `theme`, and `decor` (alias `buffer`). Duplicate tiles are supported.
+- **Per-tile options:**
+  - Any tile: `fill` (`"default"`, `"alt"`, `"inverted"`, semantic role, or `#RRGGBB`/`#AARRGGBB`), `pattern` (pattern name or inline spec), `patternColor` (role or hex).
+  - `system` tile: `items` list choosing any ordered subset of `["battery", "volume", "microphone", "brightness", "network", "bluetooth"]` (all six by default).
+  - `decor` tile: `text` (label shown when large enough), `weight` (share of free bar space, default `1`), `minLength` (minimum px before extra space distribution, default `0`).
+- **Collapsible decor reflow:** `decor` tiles expand to fill free space along the bar and collapse first when a module expands in-bar (`layoutTiles()` / `expandTiles()` in `presentation/common/regions.mjs`). Non-decor tiles shift only after reachable `decor` tiles have collapsed cleanly.
+
+Example horizontal top bar with custom tiles:
+
+```jsonc
+{
+  "bar": {
+    "edge": "top",
+    "thickness": 0,
+    "tiles": [
+      "clock",
+      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "bar", "weight": 1 },
+      "workspaces",
+      { "type": "decor", "weight": 1 },
+      { "type": "system", "items": ["battery", "volume", "network"] },
+      "power",
+      "theme"
+    ]
+  }
+}
+```

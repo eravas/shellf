@@ -1,16 +1,17 @@
 # shellf
 
 A desktop shell for Wayland, built on [Quickshell](https://quickshell.org) (QML), paired with a
-MangoWC-first desktop session (with Hyprland support). One bar on the left or right screen
-edge, quick controls (clock/calendar, battery/profiles, network,
+MangoWC-first desktop session (with Hyprland support). One configurable bar on any screen
+edge (`left`, `right`, `top`, `bottom`), composable `bar.tiles` with collapsible `decor`
+buffers, quick controls (clock/calendar, battery/profiles, network,
 Bluetooth, volume, microphone, brightness, workspaces/tags, tray, wallpaper switcher, light/dark
 theme toggle), and a keybind cheat sheet.
 
 Peripheral subsystems on the MangoWC session are externalized into focused standard tools
-with unified `brut` theming:
+synced to `shellf`'s active token palette:
 
 - **Greeter:** `greetd` + `cage` running `shellf`'s standalone [`greeter.qml`](greeter.qml)
-  in `brut`'s lock aesthetic (with a built-in fallback login view; see [`session/system.md`](session/system.md)).
+  styled from [`presentation/ui/tokens.json`](presentation/ui/tokens.json) (with [`GreeterFallback.qml`](presentation/GreeterFallback.qml); see [`session/system.md`](session/system.md)).
 - **Lock screen:** `swaylock` (via `swayidle` + `~/.config/swaylock/lock.sh`), inheriting a
   pre-cached slightly blurred copy of the active `awww` wallpaper (`ffmpeg`), falling back to
   the active `lockGround` color.
@@ -22,10 +23,10 @@ with unified `brut` theming:
   `session/config/shellf/.config/shellf/config.json`; in-shell storage remains available
   for standalone configs).
 - **External unified launcher & clipboard:** `rofi` (`SUPER+SPACE` combi apps + files,
-  `SUPER+R` apps), synced to the active light/dark `brut` palette, plus `cliphist` +
+  `SUPER+R` apps), synced to the active light/dark token palette, plus `cliphist` +
   `wl-clipboard` (`SUPER+SHIFT+V`).
-- **Taskbar:** compact vertical window strip inside `shellf` via `wlr-foreign-toplevel-management`
-  (left-click activate, middle-click close).
+- **Taskbar:** compact window strip (`windows` tile) inside `shellf` via `wlr-foreign-toplevel-management`
+  supporting both vertical and horizontal bars (left-click activate, middle-click close, right-click panel).
 - **Crash-fallback bar:** `waybar` wired via `OnFailure=waybar.service` and `Conflicts=` on
   `shellf.service` (not enabled at login; stops automatically when `shellf` recovers).
 
@@ -123,10 +124,12 @@ and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
   `shellf ipc call shellf theme toggle`). This switches `shellf` live, updates `gsettings`
   freedesktop `color-scheme`, and updates the active scheme configs for `swaylock`, `rofi`,
   `waybar`, and `qt6ct` (already-open Qt6 apps like `pcmanfm-qt` pick up palette changes when reopened).
-- **Customizing tokens:** Edit [`skins/brut/tokens.json`](skins/brut/tokens.json). On startup,
-  restart, `config.json` reload, or `shellf ipc call shellf theme sync`, `shellf` automatically
-  regenerates changed external theme files under `$XDG_CONFIG_HOME` without touching git-tracked
-  stow targets (for repository checks/commits, run `node scripts/gen-themes.mjs`).
+- **Customizing tokens:** Edit [`presentation/ui/tokens.json`](presentation/ui/tokens.json)
+  (or point `$SHELLF_TOKENS_PATH` at an external file; [`presentation/ui/tokens.mjs`](presentation/ui/tokens.mjs)
+  keeps a built-in `DEFAULT_TOKENS` fallback). On startup, restart, `config.json` reload,
+  or `shellf ipc call shellf theme sync`, `shellf` regenerates changed external theme files
+  under `$XDG_CONFIG_HOME` without touching git-tracked stow targets (for repository checks/commits,
+  run `node scripts/gen-themes.mjs`).
 - **Wallpapers:** Drop images into `~/.config/shellf/wallpapers` and switch from the bar's
   wallpaper module (`awww`). When an image is active and `ffmpeg` is installed, `shellf`
   pre-caches a slightly blurred copy at `~/.cache/shellf/lock-wallpaper.png` so `swaylock`
@@ -136,8 +139,15 @@ and `lock_cmd` invokes `shellf lock` with `~/.config/swaylock/lock.sh` fallback.
 
 ## Configuration
 
-`~/.config/shellf/config.json`: JSON plus `//` comments, every key optional, reloaded on
-change. Invalid values fall back to their defaults and are reported in the bar's config item.
+Configuration has two parts:
+
+1. **Behaviour, edge & tiles (`~/.config/shellf/config.json`):** JSON plus `//` comments,
+   every key optional, reloaded live on change. Set `bar.edge` (`"left"`, `"right"`, `"top"`,
+   or `"bottom"`), `bar.thickness` (`0` uses token defaults: `96`/`56` vertical, `44`/`34`
+   horizontal), and `bar.tiles` (ordered tile strings or `{ type, fill, pattern, patternColor, text, weight, minLength, items }` objects, including duplicates and collapsible `decor` tiles).
+   Invalid values fall back per key to their defaults and are reported in the bar's `config` tile.
+2. **Visual styling & patterns (`presentation/ui/tokens.json`):** Semantic light/dark color roles,
+   spacing, dynamic `Canvas` fill patterns (`SurfaceFill`), and `decor` defaults.
 
 - Every key with its default and meaning: [`docs/config.md`](docs/config.md).
 - A commented example: [`dist/config.example.json`](dist/config.example.json)
@@ -203,12 +213,12 @@ Full description: [`docs/validation.md`](docs/validation.md) ("Dogfooding").
 - Run a copy: `qs -p .` (or `SHELLF_ROOT=$PWD shellf`). Talk to it by PID:
   `qs ipc --pid <pid> call shellf dump`.
 - Layers: model (services, state machines, pure ES renderers) → contract (per component: level,
-  state, label, detail, actions) → presentation (`debug`, `plain`, `brut`). See [`docs/architecture.md`](docs/architecture.md).
+  state, label, detail, actions) → presentation ([`presentation/`](presentation/) hosts + built-in [`presentation/ui/`](presentation/ui/) views). See [`docs/architecture.md`](docs/architecture.md).
 - Tests: `tests/static.sh` (unit tests, layer/rest/token lints, script sandboxes, generated config
   and external theme `--check`, package & `deps.sh` checks, `shellcheck`) and
   `tests/headless/run.sh` (headless Sway on a private D-Bus bus, fake services; never touches the running session).
 - Generators: `node scripts/gen-config.mjs`, `node scripts/gen-shadow.mjs`,
-  `node scripts/gen-patterns.mjs`, `node scripts/gen-themes.mjs`.
+  `node scripts/gen-themes.mjs`.
 
 ## Compositors
 
@@ -221,4 +231,4 @@ Full description: [`docs/validation.md`](docs/validation.md) ("Dogfooding").
 ## Licence
 
 GNU LGPL 3.0 only, as Quickshell: [`LICENSE`](LICENSE), with the GNU GPL 3.0 text it builds on
-in [`LICENSE-GPL`](LICENSE-GPL) (and [`skins/brut/fonts/OFL.txt`](skins/brut/fonts/OFL.txt) for vendored Germania One).
+in [`LICENSE-GPL`](LICENSE-GPL) (and [`presentation/ui/fonts/OFL.txt`](presentation/ui/fonts/OFL.txt) for vendored Germania One).
