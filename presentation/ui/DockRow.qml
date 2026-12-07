@@ -118,7 +118,7 @@ Item {
         : name === "network" && d.kind === "wired" ? "networkWired" : name
     readonly property string tagLook: look === "error" ? "error" : look === "muted" ? "muted"
         : look === "on" && contract.level !== "normal" ? contract.level : ""
-    readonly property color ink: !c ? "transparent" : look === "off" ? c.invertedInkMuted : look === "unavailable" ? c.rowUnavailableInk : c.invertedInk
+    readonly property color ink: !c ? "transparent" : look === "off" ? c.inkMuted : look === "unavailable" ? c.rowUnavailableInk : c.ink
 
     readonly property var expandFrom: root.horizontal
         ? ({ x: 0, y: root.pad, width: bg.width, height: Math.max(0, root.height - root.pad - root.pad) })
@@ -139,9 +139,9 @@ Item {
         radius: root.tk ? root.tk.radius.small : 0
         clip: true
         fillColor: !root.c ? "transparent" : root.look === "error" ? root.c.rowError : root.look === "unavailable" ? root.c.rowUnavailable
-            : root.look === "muted" ? root.c.rowMuted : root.look === "off" ? root.c.invertedFillRecess
+            : root.look === "muted" ? root.c.rowMuted : root.look === "off" ? root.c.fillRecess
             : root.contract.level === "critical" ? root.c.rowCritical : root.contract.level === "warning" ? root.c.rowWarning
-            : root.peeking ? (root.parentFillColor.a > 0 ? root.parentFillColor : root.c.invertedFill) : root.c.transparent
+            : root.peeking ? (root.parentFillColor.a > 0 ? root.parentFillColor : root.c.fill) : root.c.transparent
         pattern: !root.tk ? "none" : root.look === "muted" ? root.tk.decor.indicator.muted
             : root.look === "unavailable" ? root.tk.decor.indicator.unavailable : "none"
         patternColor: !root.c ? "transparent" : root.look === "unavailable" ? root.c.rowUnavailableInk : root.c.levelFill
@@ -189,7 +189,7 @@ Item {
             name: root.icon
             fill: root.name === "battery" ? "batteryFill" : ""
             ink: root.ink
-            x: root.rowCompact ? (parent.width - width) / 2 : root.horizontal && root.compact ? (root.sp ? Tokens.pick(root.sp.padRight, true) : 0) : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
+            x: root.rowCompact ? (parent.width - width) / 2 : root.horizontal ? (root.sp ? Tokens.pick(root.sp.horizontalPadX, root.compact) : 0) : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
             y: root.rowCompact ? (parent.height - height - val.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
         }
         Rectangle {
@@ -199,7 +199,7 @@ Item {
             readonly property real py: tagged && root.sp ? root.sp.tagPadY : 0
             width: (root.dots ? dotRow.implicitWidth : txt.implicitWidth) + px + px
             height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
-            x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? Tokens.pick(root.sp.padRight, root.horizontal && root.compact ? true : root.rowCompact) : 0)   // token-lint: allow (centred)
+            x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? (root.horizontal ? Tokens.pick(root.sp.horizontalPadX, root.compact) : Tokens.pick(root.sp.padRight, root.rowCompact)) : 0)   // token-lint: allow (centred)
             y: root.rowCompact ? ic.y + ic.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
             radius: root.tk ? root.tk.radius.small : 0
             color: !root.c || !tagged ? (root.c ? root.c.transparent : "transparent")
@@ -219,7 +219,7 @@ Item {
                         width: root.sp ? root.sp.dot : 0
                         height: width
                         radius: root.tk ? root.tk.radius.small : 0
-                        color: !root.c ? "transparent" : index < root.signal ? root.ink : root.c.invertedInkMuted
+                        color: !root.c ? "transparent" : index < root.signal ? root.ink : root.c.inkMuted
                     }
                 }
             }

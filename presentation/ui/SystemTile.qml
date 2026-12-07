@@ -2,8 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Grouped or single-item system tile: renders a plate behind configurable DockRow items
-// with crisp horizontal dividers. Does not clip children so compact level peeks extend out.
+// Grouped or single-item system tile: renders a theme-aware plate with an optional CARGO
+// header strip behind configurable DockRow items with crisp dividers. Does not clip children
+// so compact level peeks extend out.
 Item {
     id: root
     property var contract: null
@@ -21,11 +22,27 @@ Item {
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var c: tk ? tk.color : null
     readonly property var sp: tk ? tk.space.row : null
+    readonly property var spStrip: tk ? tk.space.strip : null
     readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0
     readonly property real bw: tk ? tk.border.plate : 0
     readonly property int inset: Math.ceil(bw)
     readonly property real divH: tk ? tk.border.divider : 0
     readonly property real itemLen: sp ? Tokens.pick(horizontal ? sp.horizontalWidth : sp.height, compact) : 0
+    readonly property real hGap: horizontal && sp ? (sp.horizontalGap ?? 0) : 0
+    readonly property real halfGap: hGap / 2   // token-lint: allow (half of horizontal divider gap)
+
+    readonly property var stripCode: {
+        if (!tk || !tk.codes.strip) return null;
+        const key = tile && tile.type ? tile.type : (contract ? contract.name : "system");
+        return tk.codes.strip[key] ?? tk.codes.strip.system ?? null;
+    }
+    readonly property string stripIndex: stripCode ? stripCode[0] : ""
+    readonly property string stripTag: stripCode ? stripCode[1] : ""
+    readonly property bool showStrip: !compact && stripTag !== ""
+    readonly property real stripH: showStrip && !horizontal && spStrip ? spStrip.height : 0
+    readonly property real stripW: showStrip && horizontal && spStrip ? spStrip.horizontalWidth : 0
+    readonly property real stripLead: showStrip ? ((horizontal ? stripW : stripH) + divH) : 0
+    readonly property real innerRadius: Math.max(0, (tk ? tk.radius.plate : 0) - inset)
 
     readonly property var itemList: {
         if (tile && tile.items && tile.items.length > 0) {
@@ -50,7 +67,7 @@ Item {
     readonly property var layoutData: {
         const rows = [];
         const dividers = [];
-        let pos = root.inset;
+        let pos = root.inset + root.stripLead;
         let vis = 0;
         let expVis = -1;
         for (let i = 0; i < itemList.length; i++) {
@@ -59,8 +76,11 @@ Item {
                 rows.push({ name: nm, pos, visible: false, afterExp: false, visIdx: -1 });
                 continue;
             }
-            if (vis > 0) dividers.push({ pos, afterExp: expVis >= 0, beforeVis: vis });
-            pos = vis > 0 ? pos + root.divH : pos;
+            if (vis > 0) {
+                pos += root.halfGap;
+                dividers.push({ pos, afterExp: expVis >= 0, beforeVis: vis });
+                pos += root.divH + root.halfGap;
+            }
             if (nm === expandedItem) expVis = vis;
             const afterExp = expVis >= 0 && nm !== expandedItem;
             rows.push({ name: nm, pos, visible: true, afterExp, visIdx: vis });
@@ -122,13 +142,82 @@ Item {
         width: root.horizontal ? root.width : Math.max(0, root.width - root.pad - root.pad)
         height: root.horizontal ? Math.max(0, root.height - root.pad - root.pad) : root.height
         radius: root.tk ? root.tk.radius.plate : 0
-        fillColor: Tokens.fillColor(root.tile && root.tile.fill ? root.tile.fill : "invertedFill", "invertedFill")
+        fillColor: Tokens.fillColor(root.tile && root.tile.fill ? root.tile.fill : "default", "fill")
         pattern: root.tile && root.tile.pattern !== null && root.tile.pattern !== undefined
             ? root.tile.pattern : (root.tk ? root.tk.decor.dockPattern : "none")
         patternColor: root.tile && root.tile.patternColor
-            ? Tokens.fillColor(root.tile.patternColor, "invertedInk") : (root.c ? root.c.invertedInk : "transparent")
+            ? Tokens.fillColor(root.tile.patternColor, "ink") : (root.c ? root.c.ink : "transparent")
         borderWidth: root.bw
         borderColor: fillColor
+
+        Rectangle {
+            visible: root.showStrip
+            x: root.inset
+            y: root.inset
+            width: root.horizontal ? root.stripW : Math.max(0, plate.width - root.inset - root.inset)
+            height: root.horizontal ? Math.max(0, plate.height - root.inset - root.inset) : root.stripH
+            topLeftRadius: root.innerRadius
+            topRightRadius: root.horizontal ? 0 : root.innerRadius
+            bottomLeftRadius: root.horizontal ? root.innerRadius : 0
+            color: root.c ? root.c.fillRecess : "transparent"
+            clip: true
+
+            Row {
+                visible: !root.horizontal
+                anchors {
+                    left: parent.left
+                    leftMargin: root.spStrip ? root.spStrip.padX : 0
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: root.spStrip ? root.spStrip.gap : 0
+                BText {
+                    visible: root.stripIndex !== ""
+                    role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
+                    color: root.c ? root.c.accent : "transparent"
+                    text: root.stripIndex
+                }
+                BText {
+                    role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
+                    color: root.c ? root.c.ink : "transparent"
+                    text: root.stripTag
+                }
+            }
+            Row {
+                visible: !root.horizontal
+                anchors {
+                    right: parent.right
+                    rightMargin: root.spStrip ? root.spStrip.padX : 0
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: root.spStrip ? root.spStrip.barGap : 0
+                Repeater {
+                    model: 3   // token-lint: allow (3-bar stencil mark)
+                    Rectangle {
+                        required property int index
+                        width: root.spStrip ? (index === 1 ? root.spStrip.barW : Math.max(1, root.spStrip.barW - 1)) : 0
+                        height: root.spStrip ? root.spStrip.barH : 0
+                        color: root.c ? root.c.ink : "transparent"
+                    }
+                }
+            }
+            BText {
+                visible: root.horizontal
+                anchors.centerIn: parent
+                rotation: root.tk ? root.tk.space.rail.rotation : 0
+                role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
+                color: root.c ? root.c.ink : "transparent"
+                text: root.stripTag
+            }
+        }
+
+        Rectangle {
+            visible: root.showStrip
+            x: root.horizontal ? (root.inset + root.stripW) : root.inset
+            y: root.horizontal ? root.inset : (root.inset + root.stripH)
+            width: root.horizontal ? root.divH : Math.max(0, plate.width - root.inset - root.inset)
+            height: root.horizontal ? Math.max(0, plate.height - root.inset - root.inset) : root.divH
+            color: root.c ? root.c.divider : "transparent"
+        }
     }
 
     Repeater {
@@ -139,7 +228,7 @@ Item {
             y: root.horizontal ? (root.pad + root.bw) : (modelData.pos + (modelData.afterExp ? root.expandDelta : 0))
             width: root.horizontal ? root.divH : Math.max(0, root.width - x - x)
             height: root.horizontal ? Math.max(0, root.height - y - y) : root.divH
-            color: root.c ? root.c.invertedDivider : "transparent"
+            color: root.c ? root.c.divider : "transparent"
         }
     }
 

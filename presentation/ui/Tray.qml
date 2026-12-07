@@ -25,25 +25,22 @@ Item {
     readonly property var sp: tk ? tk.space.tray : null
     readonly property var c: tk ? tk.color : null
     readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0
+    readonly property var stripCode: tk && tk.codes.strip ? (tk.codes.strip.tray ?? null) : null
     readonly property int shown: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : 0
     readonly property int more: items.length - shown
 
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors {
-            left: root.horizontal ? undefined : parent.left
-            right: root.horizontal ? undefined : parent.right
-            top: root.horizontal ? parent.top : undefined
-            bottom: root.horizontal ? parent.bottom : undefined
-            leftMargin: root.horizontal ? 0 : root.pad
-            rightMargin: root.horizontal ? 0 : root.pad
-            topMargin: root.horizontal ? root.pad : 0
-            bottomMargin: root.horizontal ? root.pad : 0
-        }
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? implicitWidth : Math.max(0, parent.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
+        stripIndex: root.stripCode ? root.stripCode[0] : ""
+        stripTag: root.stripCode ? root.stripCode[1] : ""
         Item {
             implicitWidth: root.horizontal ? Math.ceil((root.failed ? why.implicitWidth : content.implicitWidth) + (root.sp ? root.sp.pad + root.sp.pad : 0)) : 0
             implicitHeight: root.horizontal ? 0 : Math.ceil((root.failed ? why.implicitHeight : content.implicitHeight) + (root.sp ? root.sp.pad + root.sp.pad : 0))

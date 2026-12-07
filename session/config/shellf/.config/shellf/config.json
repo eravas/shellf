@@ -5,11 +5,199 @@
 // MangoWM-first session defaults: notifications render natively in shellf (mako is
 // installed as a D-Bus-activated fallback only), and removable drive mounting / LUKS
 // unlock is handled by pcmanfm-qt + udisksctl.
+// shellf configuration: ~/.config/shellf/config.json (or $SHELLF_CONFIG).
+// Every key is optional: delete what you don't change. Values here are the defaults.
+// JSON plus // comments. An invalid value falls back to its default and is reported in
+// the bar's config item; shellf reloads the file when it changes.
+// Generated from config/defaults.mjs and config/doc.mjs: node scripts/gen-config.mjs
 {
-  "notifications": {
-    "enabled": true
+
+  // The bar: one per screen, on the left, right, top, or bottom edge.
+  "bar": {
+    // The screen edge the bar sits on. Allowed: "left", "right", "top", or "bottom".
+    "edge": "top",
+    // The bar's width (left/right) or height (top/bottom); 0 uses the token default for the
+    // edge. Allowed: 0 or 8–400 (px).
+    "thickness": 0,
+    // Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle`
+    // switches it while running; that isn't saved. Allowed: true or false.
+    "compact": false,
+    // Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace),
+    // windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit,
+    // config, system, battery, volume, microphone, brightness, network, bluetooth, power,
+    // theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles
+    // share remaining bar space and collapse first when a module expands. Allowed: list of
+    // tile type strings or { type, fill, pattern, patternColor, text, weight, minLength,
+    // items } objects.
+    "tiles": ["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","system","theme","power"]
   },
+
+  // Colour scheme and how much moves.
+  "appearance": {
+    // The colour scheme in presentation/ui/tokens.json (anything else uses light, with a
+    // notice). Allowed: "light" (the default) or "dark".
+    "scheme": "light",
+    // How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json.
+    // reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none:
+    // it changes at once. Allowed: "full", "reduced" or "none".
+    "motion": "full"
+  },
+
+  // Which compositor back end reads workspaces.
+  // auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace
+  // protocol (MangoWC, Sway). none: no workspace back end (dwl and the like): the workspace
+  // item says unavailable, everything else works. Allowed: "auto", "hyprland",
+  // "ext-workspace" or "none".
+  "compositor": "auto",
+
+  // The workspace indicator.
+  "workspaces": {
+    // How many workspace slots the indicator shows. Allowed: 1–20.
+    "count": 6,
+    // Names for the slots, in order; empty uses the numbers. Allowed: a list of strings.
+    "names": []
+  },
+
+  // The clock (ticks once a minute, on the minute).
+  "clock": {
+    // The time on the bar, in the format of Qt's formatDateTime (e.g. HH:mm). Allowed: a Qt
+    // time format.
+    "format": "HH:mm",
+    // The date under it. Allowed: a Qt date format.
+    "dateFormat": "ddd d MMM"
+  },
+
+  // Battery thresholds (the item's level).
+  "battery": {
+    // At or below this, the battery item warns. Allowed: 0–100.
+    "warnPercent": 20,
+    // At or below this, it is critical. Allowed: 0–100, not above warnPercent.
+    "criticalPercent": 10
+  },
+
+  // Volume buttons and scroll.
+  "volume": {
+    // One scroll notch or button press. Allowed: 1–50 (%).
+    "step": 5
+  },
+
+  // Brightness buttons and scroll.
+  "brightness": {
+    // One scroll notch or button press. Allowed: 1–50 (%).
+    "step": 5
+  },
+
+  // Window layout switcher (Hyprland per-workspace and MangoWC active layout).
+  "layout": {
+    // The Hyprland window layouts the button switches between on the active workspace, in
+    // order. Allowed: a list of Hyprland window layout names.
+    "cycle": ["dwindle","scrolling"],
+    // The MangoWC layouts the button switches between, in order (e.g. tile, scroller).
+    // Allowed: a list of MangoWC layout names.
+    "mangoCycle": ["tile","scroller"]
+  },
+
+  // The power menu (logout, reboot, power off).
+  "power": {
+    // How long a logout, reboot or power-off confirm waits. Allowed: 1000–120000 (ms).
+    "confirmMs": 10000
+  },
+
+  // Development switch.
+  // Actions on system services (session, power profile, Wi-Fi, Bluetooth, layout) are
+  // logged, not done. The test harness forces it on (SHELLF_DRY_RUN=1). Allowed: true or
+  // false.
+  "dryRun": false,
+
+  // Programs shellf hands off to. Each is a command and its arguments, as a list.
+  "apps": {
+    // An argv prefix that runs the rest as a command: ["kitty"], ["foot"], ["alacritty",
+    // "-e"]. nmtui and bluetoothctl run in it. Allowed: a command (list of strings).
+    "terminal": ["kitty"]
+  },
+
+  // The notification server (org.freedesktop.Notifications).
+  "notifications": {
+    // Run the server. SHELLF_NOTIFICATIONS=off in the environment turns it off whatever
+    // this says. Allowed: true or false.
+    "enabled": true,
+    // Start in do-not-disturb (the bar toggles it at runtime; critical notifications still
+    // pop up). Allowed: true or false.
+    "dnd": false,
+    // How long a popup shows when the sender leaves it to the server. Allowed: 1000–600000
+    // (ms).
+    "timeoutMs": 5000,
+    // The history keeps at most this many; older ones expire. Allowed: 1–500.
+    "historyMax": 50,
+    // At most this many popups at once; the oldest go to history. Allowed: 1–10.
+    "popupsMax": 4,
+    // The history kept across restarts ($XDG_STATE_HOME/shellf/notifications.json); 0 =
+    // don't save. Allowed: 0–500.
+    "savedMax": 50,
+    // Saved notifications older than this are dropped. Allowed: 1–365.
+    "savedDays": 7
+  },
+
+  // The polkit authentication agent.
+  "polkit": {
+    // shellf's own polkit agent. Off by default: an external agent (lxqt-policykit) keeps
+    // working through a shell crash or reload. Allowed: true or false.
+    "enabled": false,
+    // One password prompt waits this long, then the request is cancelled. Allowed:
+    // 2000–600000 (ms).
+    "timeoutMs": 120000
+  },
+
+  // The wallpaper switcher: every image in one folder is an option, shown by awww
+  // (awww-daemon, the session's awww.service).
+  "wallpaper": {
+    // The folder whose images are the wallpapers. Default:
+    // $XDG_CONFIG_HOME/shellf/wallpapers (~/.config/shellf/wallpapers). A leading ~ is your
+    // home. Changes are picked up as they happen; the first image by name is the default.
+    // Allowed: a folder ("" = the default).
+    "dir": "",
+    // awww's transition when switching (its --transition-type). Allowed: "none", "simple",
+    // "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any",
+    // "outer" or "random".
+    "transition": "fade",
+    // How long the transition takes, in milliseconds. Allowed: 0 to 10000.
+    "durationMs": 1000,
+    // How awww fits the image to the screen: crop fills it, fit keeps the whole image,
+    // stretch ignores the aspect ratio, no leaves it as it is. Allowed: "crop", "fit",
+    // "stretch" or "no".
+    "resize": "crop"
+  },
+
+  // Removable storage (UDisks2).
   "storage": {
+    // Run the in-shell UDisks2 storage monitor and mount/unlock UI. Set false when
+    // offloading removable mounts and LUKS unlock to pcmanfm-qt + udisksctl. Allowed: true
+    // or false.
     "enabled": false
+  },
+
+  // The session lock.
+  "lock": {
+    // The locker started when shellf can't take or keep the lock (refused, not confirmed
+    // within 3 s, no PAM service). Allowed: a command (list of strings).
+    "fallback": ["swaylock"],
+    // How long the lock view may hold an unlock that PAM has already granted, to play a
+    // transition. 0: never held. The lock screen can delay an unlock, never cause one.
+    // Allowed: 0–3000 (ms; outside values are clamped, with a notice).
+    "transitionMaxMs": 0,
+    // Allow submitting an empty password on the lock screen (for pam_fprintd, pam_u2f or
+    // passwordless PAM stacks). Off by default so an accidental Enter never counts as a
+    // failed login. Allowed: true or false.
+    "allowEmpty": false
+  },
+
+  // Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine.
+  "deadlines": {
+    // How long a service may take to answer at start before it is shown as unavailable.
+    // Allowed: 100–120000 (ms).
+    "serviceReadyMs": 8000,
+    // The default bound on one helper process (busctl, gdbus, hyprctl …). Allowed:
+    // 100–120000 (ms).
+    "processMs": 3000
   }
 }

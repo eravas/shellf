@@ -45,7 +45,8 @@
 
   // The workspace indicator.
   "workspaces": {
-    // How many workspace slots the indicator shows. Allowed: 1–20.
+    // Maximum active/occupied workspace slots shown in the collapsed tile; the expanded
+    // panel grows automatically up to 20. Allowed: 1–20.
     "count": 6,
     // Names for the slots, in order; empty uses the numbers. Allowed: a list of strings.
     "names": []

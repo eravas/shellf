@@ -25,6 +25,7 @@ Item {
 
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property var sp: Tokens.ok ? Tokens.t.space.taskbar : null
+    readonly property var stripCode: Tokens.ok && Tokens.t.codes.strip ? (Tokens.t.codes.strip.windows ?? null) : null
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property int cellSize: sp ? Tokens.pick(horizontal ? sp.horizontalCell : sp.cell, compact) : 0
     readonly property int iconSize: sp ? Tokens.pick(sp.icon, compact) : 0
@@ -35,19 +36,15 @@ Item {
     Press { host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors {
-            left: root.horizontal ? undefined : parent.left
-            right: root.horizontal ? undefined : parent.right
-            top: root.horizontal ? parent.top : undefined
-            bottom: root.horizontal ? parent.bottom : undefined
-            leftMargin: root.horizontal ? 0 : root.pad
-            rightMargin: root.horizontal ? 0 : root.pad
-            topMargin: root.horizontal ? root.pad : 0
-            bottomMargin: root.horizontal ? root.pad : 0
-        }
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? implicitWidth : Math.max(0, parent.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
+        stripIndex: root.stripCode ? root.stripCode[0] : ""
+        stripTag: root.stripCode ? root.stripCode[1] : ""
         Item {
             implicitWidth: root.horizontal ? Math.ceil(layoutBox.implicitWidth + (root.sp ? root.sp.pad + root.sp.pad : 0)) : 0
             implicitHeight: root.horizontal ? 0 : Math.ceil(layoutBox.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0))
@@ -72,23 +69,11 @@ Item {
                             width: root.cellSize
                             height: root.cellSize
                             radius: Tokens.ok ? Tokens.t.radius.small : 0
-                            borderWidth: Tokens.ok ? Tokens.t.border.row : 0
+                            borderWidth: !Tokens.ok ? 0 : modelData.activated ? Tokens.t.border.slot : Tokens.t.border.row
                             borderColor: !root.c ? "transparent" : modelData.activated ? root.c.accent : fillColor
                             fillColor: !root.c ? "transparent" : modelData.activated ? root.c.slotCurrent : area.containsMouse ? root.c.fillHover : root.c.fillRecess
                             opacity: modelData.minimized ? (root.sp ? root.sp.dimOpacity : 1) : 1
 
-                            Rectangle {
-                                visible: cell.modelData.activated
-                                anchors {
-                                    left: parent.left
-                                    right: root.horizontal ? parent.right : undefined
-                                    top: root.horizontal ? undefined : parent.top
-                                    bottom: parent.bottom
-                                }
-                                width: root.horizontal ? parent.width : (root.sp ? root.sp.indicator : 0)
-                                height: root.horizontal ? (root.sp ? root.sp.indicator : 0) : parent.height
-                                color: root.c ? root.c.accent : "transparent"
-                            }
                             Image {
                                 id: iconImg
                                 anchors.centerIn: parent

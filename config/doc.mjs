@@ -34,7 +34,7 @@ export const KEYS = {
   "appearance.motion": { allowed: '"full", "reduced" or "none"', text: "How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json. reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none: it changes at once." },
   "appearance.scheme": { allowed: '"light" (the default) or "dark"', text: "The colour scheme in presentation/ui/tokens.json (anything else uses light, with a notice)." },
   "compositor": { allowed: '"auto", "hyprland", "ext-workspace" or "none"', text: "auto: Hyprland's IPC when HYPRLAND_INSTANCE_SIGNATURE is set, else the ext-workspace protocol (MangoWC, Sway). none: no workspace back end (dwl and the like): the workspace item says unavailable, everything else works." },
-  "workspaces.count": { allowed: "1–20", text: "How many workspace slots the indicator shows." },
+  "workspaces.count": { allowed: "1–20", text: "Maximum active/occupied workspace slots shown in the collapsed tile; the expanded panel grows automatically up to 20." },
   "workspaces.names": { allowed: "a list of strings", text: "Names for the slots, in order; empty uses the numbers." },
   "clock.format": { allowed: "a Qt time format", text: "The time on the bar, in the format of Qt's formatDateTime (e.g. HH:mm)." },
   "clock.dateFormat": { allowed: "a Qt date format", text: "The date under it." },

@@ -14,7 +14,9 @@ test("the shipped tokens.json and DEFAULT_TOKENS are valid: both schemes, every 
   assert.deepEqual(check(raw), []);
   assert.deepEqual(check(DEFAULT_TOKENS), []);
   for (const s of SCHEMES) assert.equal(Object.keys(raw.schemes[s].color).length, ROLES.length);
-  assert.ok(raw.glyphs.length >= 6);
+  assert.ok(raw.glyphs.length >= 20);
+  assert.equal(new Set(raw.glyphs).size, raw.glyphs.length);
+  for (const g of raw.glyphs) assert.equal(parseGlyph(g).ok, true);
   assert.ok(raw.bar.expanded > raw.bar.compact && raw.bar.compact > 0 && raw.bar.panelWidth > raw.bar.expanded);
   assert.ok(raw.radius.plate >= 0 && raw.radius.small >= 0);
   assert.ok(raw.edge.expanded > 0 && raw.edge.compact > 0 && raw.fill.subtle > 0 && raw.fill.subtle < 1);
@@ -117,9 +119,9 @@ test("glyphFor / glyphNote / pick", () => {
   const cells = resolve(t, "light").glyphCells;
   assert.equal(glyphFor(cells, 1).length, 25);
   assert.equal(glyphFor(cells, 2), null);
-  assert.equal(glyphFor(cells, 9), null);
+  assert.equal(glyphFor(cells, 21), null);
   assert.match(glyphNote(t, 2), /malformed/);
-  assert.match(glyphNote(t, 9), /no glyph for workspace 9/);
+  assert.match(glyphNote(t, 21), /no glyph for workspace 21/);
   assert.equal(glyphNote(t, 1), "");
   assert.equal(pick({ expanded: 24, compact: 20 }, true), 20);
   assert.equal(pick({ expanded: 24, compact: 20 }, false), 24);

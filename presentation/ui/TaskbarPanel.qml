@@ -207,12 +207,6 @@ FocusScope {
                             }
                         }
                         Rectangle {
-                            visible: card.act
-                            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                            width: root.sp ? root.sp.indicator : 0
-                            color: root.c ? root.c.accent : "transparent"
-                        }
-                        Rectangle {
                             visible: card.tagText !== ""
                             anchors { right: parent.right; top: parent.top; margins: root.sp ? root.sp.cardPadX : 0 }
                             width: tagLbl.implicitWidth + (root.sp ? root.sp.cardPadX + root.sp.cardPadX : 0)

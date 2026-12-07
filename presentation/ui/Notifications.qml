@@ -23,25 +23,22 @@ Item {
     readonly property var c: tk ? tk.color : null
     readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0
     readonly property var w: tk ? tk.codes.words : ({})
+    readonly property var stripCode: tk && tk.codes.strip ? (tk.codes.strip.notifications ?? null) : null
     readonly property string tag: contract.state === "error" ? w.error : contract.state === "unavailable" ? w.unavailable : contract.state === "off" ? w.off
         : d.dnd ? w.dnd : String(d.count ?? 0).padStart(2, "0")   // token-lint: allow (two digits)
 
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors {
-            left: root.horizontal ? undefined : parent.left
-            right: root.horizontal ? undefined : parent.right
-            top: root.horizontal ? parent.top : undefined
-            bottom: root.horizontal ? parent.bottom : undefined
-            leftMargin: root.horizontal ? 0 : root.pad
-            rightMargin: root.horizontal ? 0 : root.pad
-            topMargin: root.horizontal ? root.pad : 0
-            bottomMargin: root.horizontal ? root.pad : 0
-        }
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? implicitWidth : Math.max(0, parent.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
+        stripIndex: root.stripCode ? root.stripCode[0] : ""
+        stripTag: root.stripCode ? root.stripCode[1] : ""
         clip: true
         Item {
             readonly property real edgeW: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0

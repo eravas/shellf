@@ -27,6 +27,7 @@ Item {
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
     readonly property var sp: Tokens.ok ? Tokens.t.space.clock : null
     readonly property var c: Tokens.ok ? Tokens.t.color : null
+    readonly property var stripCode: Tokens.ok && Tokens.t.codes.strip ? (Tokens.t.codes.strip.clock ?? null) : null
     readonly property string timeString: contract.state === "ok" || d.hours !== undefined
         ? (!horizontal && compact ? `${two(d.hours)}\n${two(d.minutes)}` : (d.timeText || `${two(d.hours)}:${two(d.minutes)}`))
         : contract.label
@@ -34,20 +35,16 @@ Item {
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors {
-            left: root.horizontal ? undefined : parent.left
-            right: root.horizontal ? undefined : parent.right
-            top: root.horizontal ? parent.top : undefined
-            bottom: root.horizontal ? parent.bottom : undefined
-            leftMargin: root.horizontal ? 0 : root.pad
-            rightMargin: root.horizontal ? 0 : root.pad
-            topMargin: root.horizontal ? root.pad : 0
-            bottomMargin: root.horizontal ? root.pad : 0
-        }
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? implicitWidth : Math.max(0, parent.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
         fill: "inverted"
+        stripIndex: root.stripCode ? root.stripCode[0] : ""
+        stripTag: root.stripCode ? root.stripCode[1] : ""
         basePattern: Tokens.ok ? Tokens.t.decor.clockPattern : "none"
         basePatternColor: root.c ? root.c.accent : "transparent"
 
@@ -107,24 +104,17 @@ Item {
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.dateGap, root.compact) : 0 }
                 Rectangle { width: parent.width; height: Tokens.ok ? Tokens.t.border.divider : 0; color: root.c ? root.c.invertedDivider : "transparent" }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.datePad, root.compact) : 0 }
-                Item {
+                BText {
+                    id: date
                     width: parent.width
-                    height: date.implicitHeight
-                    BText {
-                        visible: !root.compact
-                        anchors.left: parent.left
-                        role: "mono"; size: "clockDate"; weight: "semibold"; spacing: "clockDate"
-                        color: root.c ? root.c.accent : "transparent"
-                        text: root.dayOk ? Qt.formatDate(root.day, "ddd").toUpperCase() : ""
-                    }
-                    BText {
-                        id: date
-                        anchors.right: root.compact ? undefined : parent.right
-                        anchors.horizontalCenter: root.compact ? parent.horizontalCenter : undefined
-                        role: "mono"; size: "clockDate"; weight: "semibold"; spacing: "clockDate"
-                        color: root.c ? root.c.accent : "transparent"
-                        text: root.dayOk ? Qt.formatDate(root.day, "dd MMM").toUpperCase() : (root.d.error || "")
-                    }
+                    horizontalAlignment: Text.AlignHCenter
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: Tokens.ok ? Tokens.t.type.size.rail : 1
+                    role: "mono"; size: "clockDate"; weight: "semibold"; spacing: "clockDate"
+                    color: root.c ? root.c.accent : "transparent"
+                    text: root.dayOk
+                        ? Qt.formatDate(root.day, root.compact ? "dd MMM" : "ddd dd MMM").toUpperCase()
+                        : (root.d.error || "")
                 }
             }
         }

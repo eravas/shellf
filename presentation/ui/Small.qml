@@ -48,16 +48,10 @@ Item {
     }
     Plate {
         id: plate
-        anchors {
-            left: root.horizontal ? undefined : parent.left
-            right: root.horizontal ? undefined : parent.right
-            top: root.horizontal ? parent.top : undefined
-            bottom: root.horizontal ? parent.bottom : undefined
-            leftMargin: root.horizontal ? 0 : root.pad
-            rightMargin: root.horizontal ? 0 : root.pad
-            topMargin: root.horizontal ? root.pad : 0
-            bottomMargin: root.horizontal ? root.pad : 0
-        }
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? implicitWidth : Math.max(0, parent.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.compact
         tile: root.tile

@@ -192,7 +192,7 @@ test("workspace: two and three active tags on one output (MangoWC): label and sl
   assert.deepEqual(three.detail.activeSlots, [1, 2, 3]);
   // An active tag outside the slots isn't listed; one in-range active tag → its number only.
   const outside = workspace.derive(adapter([
-    ws({ index: 2, output: "A", active: true, focused: true }), ws({ index: 9, output: "A", active: true }),
+    ws({ index: 2, output: "A", active: true, focused: true }), ws({ index: 21, output: "A", active: true }),
   ], { kind: "ext-workspace", focusedOutput: null }), wcfg, "A");
   assert.equal(outside.label, "2");
 });
@@ -201,7 +201,7 @@ test("workspace: named/special or out-of-range is unmapped", () => {
   const named = shape(workspace.derive(adapter([ws({ index: null, name: "mail", active: true })]), wcfg, "A"));
   assert.equal(named.state, "unmapped");
   assert.equal(named.label, "mail");
-  assert.equal(workspace.derive(adapter([ws({ index: 7, active: true })]), wcfg, "A").state, "unmapped");
+  assert.equal(workspace.derive(adapter([ws({ index: 21, active: true })]), wcfg, "A").state, "unmapped");
   assert.equal(shape(workspace.derive(adapter([]), wcfg, "A")).state, "unmapped");
 });
 
@@ -212,6 +212,28 @@ test("workspace: notice when another slot is urgent, on any output", () => {
   assert.deepEqual(c.detail.urgentSlots, [4]);
   const self = workspace.derive(adapter([ws({ index: 1, active: true, urgent: true })]), wcfg, "A");
   assert.equal(self.level, "normal");
+});
+
+
+test("workspace: expanded slotCount grows up to 20 while collapsedMax stays cfg.count", () => {
+  const high = workspace.derive(adapter([
+    ws({ index: 1, output: "A", active: true, focused: true }),
+    ws({ index: 15, output: "A" }),
+  ]), wcfg, "A");
+  assert.equal(high.state, "ok");
+  assert.equal(high.detail.collapsedMax, 6);
+  assert.equal(high.detail.slotCount, 15);
+  assert.deepEqual(high.detail.existingSlots, [1, 15]);
+  assert.equal(high.actions.length, 15);
+
+  const max20 = workspace.derive(adapter([
+    ws({ index: 20, output: "A", active: true, focused: true }),
+  ]), wcfg, "A");
+  assert.equal(max20.state, "ok");
+  assert.equal(max20.detail.slot, 20);
+  assert.equal(max20.detail.collapsedMax, 6);
+  assert.equal(max20.detail.slotCount, 20);
+  assert.equal(max20.actions.length, 20);
 });
 
 // ---- config

@@ -25,23 +25,20 @@ Item {
     readonly property var sp: tk ? tk.space.storage : null
     readonly property var c: tk ? tk.color : null
     readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0
+    readonly property var stripCode: tk && tk.codes.strip ? (tk.codes.strip.storage ?? null) : null
 
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
-        anchors {
-            left: root.horizontal ? undefined : parent.left
-            right: root.horizontal ? undefined : parent.right
-            top: root.horizontal ? parent.top : undefined
-            bottom: root.horizontal ? parent.bottom : undefined
-            leftMargin: root.horizontal ? 0 : root.pad
-            rightMargin: root.horizontal ? 0 : root.pad
-            topMargin: root.horizontal ? root.pad : 0
-            bottomMargin: root.horizontal ? root.pad : 0
-        }
+        x: root.horizontal ? 0 : root.pad
+        y: root.horizontal ? root.pad : 0
+        width: root.horizontal ? implicitWidth : Math.max(0, parent.width - root.pad - root.pad)
+        height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.compact
         tile: root.tile
+        stripIndex: root.stripCode ? root.stripCode[0] : ""
+        stripTag: root.stripCode ? root.stripCode[1] : ""
         Grid {
             id: list
             columns: root.horizontal ? Math.max(1, root.failed ? 1 : root.vols.length) : 1
