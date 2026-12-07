@@ -1,14 +1,12 @@
 #!/usr/bin/env node
-// Token lint for brut (Stage 10e): every visual value lives in skins/brut/tokens.json, so
-// brut's QML may not write one. Fails on, in skins/brut/**/*.qml:
-//   - colour literals: "#…" strings, CSS colour names, Qt.rgba/hsla/hsva/color/lighter/darker/tint
+// Token lint for presentation/ui: every visual value lives in presentation/ui/tokens.json, so
+// QML under presentation/ui may not write one. Fails on, in presentation/ui/**/*.qml:
+//   - colour literals: "#..." strings, CSS colour names, Qt.rgba/hsla/hsva/color/lighter/darker/tint/alpha
 //   - numbers other than 0 and 1 (sizes, durations, opacities, layout arithmetic with literals)
 //   - curve literals: Easing.*
 //   - font family strings: font.family set to a string, or a string naming a font
-// "transparent" is allowed (no colour). A line is exempt only with a comment that says why:
+// "transparent" is allowed (no colour). A line is exempt only with:
 //   // token-lint: allow (reason)
-// Import and pragma lines are skipped. Usage:
-//   node tests/scripts/brut-tokens.mjs [dir]    exit 0 clean, 1 findings (listed), 2 setup error
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,8 +16,6 @@ const NAMES = ["black", "white", "red", "green", "blue", "yellow", "orange", "ma
   "lightgray", "lightgrey", "darkgray", "darkgrey", "darkred", "darkblue", "darkgreen", "firebrick", "steelblue", "darkslategray", "tomato", "aqua", "fuchsia", "ivory"];
 const ALLOW = /\/\/\s*token-lint:\s*allow\s*\(([^)]*\S[^)]*)\)/;
 
-// Splits a line into code, string literals (", ', `), and trailing // comment.
-// Template strings' ${…} parts count as code. Multi-line strings aren't used in QML here.
 export function split(line) {
   const code = [], strings = [];
   let i = 0, cur = "", comment = "";
@@ -48,7 +44,6 @@ export function split(line) {
   return { code: code.join(" "), strings, comment };
 }
 
-// One file's text → [{ line, rule, text }].
 export function lint(text) {
   const out = [];
   text.split("\n").forEach((line, n) => {
@@ -87,16 +82,16 @@ function qmlFiles(dir) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = join(fileURLToPath(import.meta.url), "../../..");
-  const dir = process.argv[2] ?? join(root, "skins/brut");
+  const dir = process.argv[2] ?? join(root, "presentation/ui");
   let files;
-  try { files = qmlFiles(dir); } catch (e) { console.log(`brut token lint: ${e.message}`); process.exit(2); }
-  if (files.length === 0) { console.log(`brut token lint: no QML under ${dir}`); process.exit(2); }
+  try { files = qmlFiles(dir); } catch (e) { console.log(`ui token lint: ${e.message}`); process.exit(2); }
+  if (files.length === 0) { console.log(`ui token lint: no QML under ${dir}`); process.exit(2); }
   let n = 0, allowed = 0;
   for (const f of files) {
     const text = readFileSync(f, "utf8");
     allowed += text.split("\n").filter((l) => ALLOW.test(l)).length;
     for (const h of lint(text)) { n++; console.log(`${relative(root, f)}:${h.line}: ${h.rule}: ${h.text}`); }
   }
-  if (n > 0) { console.log(`brut token lint: ${n} finding(s) in ${files.length} files`); process.exit(1); }
-  console.log(`brut token lint: ${files.length} files clean (${allowed} lines allowed by comment)`);
+  if (n > 0) { console.log(`ui token lint: ${n} finding(s) in ${files.length} files`); process.exit(1); }
+  console.log(`ui token lint: ${files.length} files clean (${allowed} lines allowed by comment)`);
 }

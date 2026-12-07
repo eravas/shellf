@@ -83,9 +83,9 @@ check "install after runtime dark sync: idempotent, no backups, keeps dark selec
 node --input-type=module -e '
 import { readFileSync } from "node:fs";
 import { serializeBundle } from "'"$SRC"'/model/externalThemes.mjs";
-const t = JSON.parse(readFileSync("'"$SRC"'/skins/brut/tokens.json", "utf8"));
+const t = JSON.parse(readFileSync("'"$SRC"'/presentation/ui/tokens.json", "utf8"));
 t.schemes.dark.color.notice = "#00AA88";
-t.schemes.dark.color.focusAccent = "#22CC99";
+t.schemes.dark.color.accent = "#22CC99";
 process.stdout.write(serializeBundle(t).bundle);
 ' | env -u MANGO_INSTANCE_SIGNATURE -u HYPRLAND_INSTANCE_SIGNATURE PATH="$B:$PATH" XDG_CONFIG_HOME="$H/.config" sh "$SRC/model/lib/sync-theme.sh" dark --regen
 : > "$T/calls"

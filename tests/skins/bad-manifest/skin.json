@@ -1,1 +1,0 @@
-{ "name": "bad-manifest", "version": 2, "provides": ["bar", "dock"] }

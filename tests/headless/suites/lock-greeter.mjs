@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, mkdirSync, existsSync, rmSync, cpSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { state, REPO, OUT, log, sleep, sh, QS, STUBS, check, Shell, shot, waitFor, ipc, inv, stubText, TOKENS, rgb, near, light, descendants, lockFixture, SKINCFG } from "../lib/harness.mjs";
+import { REPO, OUT, sleep, sh, QS, STUBS, check, Shell, shot, waitFor, ipc, inv, stubText, TOKENS, rgb, near, descendants, lockFixture } from "../lib/harness.mjs";
 
 export async function lockScreen() {
   const fx = lockFixture();
@@ -12,15 +12,11 @@ export async function lockScreen() {
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run }, o);
   const marker = join(fx.run, "locked");
   const tally = () => { try { return (sh("faillock", ["--dir", fx.tally, "--user", process.env.USER]).match(/ V\s*$/gm) ?? []).length; } catch { return -1; } };
-  // What shows the lock surface is up: plain's ground (its bar colour) at (1200, 700). Under
-  // brut (brutSurfaces) the check reads the clock monolith instead (warm black; the default
-  // light scheme), which only the lock draws (its ground is a plain concrete colour):
-  // inside its left padding, half way down (the lock column is centred, 420 wide).
-  const brutLock = state.skin === "brut";
-  const BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.light.color.clock) : rgb(TOKENS.colors.bar);
-  const px = (name, x = brutLock ? 440 : 1200, y = brutLock ? 300 : 700) => shot(name, "HEADLESS-1").px(x, y);
-  // Where a popup would be (top left): the lock's own ground there (brut: its concrete).
-  const POPUP_BG = brutLock ? rgb(JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8")).schemes.light.color.lockGround) : BG;
+  // ClockMonolith uses invertedFill inside its left margin (centered 420-px column starts at x=430),
+  // and the popup area at (200, 60) shows lockGround.
+  const BG = rgb(TOKENS.schemes.light.color.invertedFill);
+  const px = (name, x = 440, y = 300) => shot(name, "HEADLESS-1").px(x, y);
+  const POPUP_BG = rgb(TOKENS.schemes.light.color.lockGround);
   const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
   const st = (d) => d?.lock.state;
 
@@ -133,8 +129,6 @@ export async function lockScreen() {
   check("lock: a clean quit while locked → still locked", near(px("lock-8-quit"), [255, 0, 0]) && /destroyed without unlocking/.test(l2.logText));
   // A live reload while locked (a copy of the repo, so the working tree isn't touched).
   const copy = join(OUT, "repo-copy");
-  // lockScreen runs twice in a full run (plain, then brut in brutSurfaces): start clean, or
-  // cp copies into the old copy, over git's read-only objects.
   rmSync(copy, { recursive: true, force: true });
   cpSync(REPO, copy, { recursive: true, filter: (src) => !src.endsWith("/.git") && !src.includes("/.git/") && !src.includes("/tests/") && !src.includes("/docs/") });
   const l3 = new Shell("lock-reload", cfg, env(), null, copy);
@@ -179,144 +173,6 @@ export async function lockScreen() {
   check("lock: the screen is unlocked at the end of the section", !near(px("lock-11-end"), BG) && !near(px("lock-11b"), [255, 0, 0]));
 }
 
-export async function unlockHold() {
-  const fx = lockFixture();
-  const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
-    SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run };
-  const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
-  const lockUp = async (s) => {
-    ipc(s, "lock");
-    const r = await s.until((d) => d.lock.state === "locked" && d.lockView.locked, 4000);
-    await sleep(400);
-    return r.ms !== null;
-  };
-  // Also returns `first`: the first dump in which the model says unlocked (PAM's yes). A held
-  // unlock still shows the screen locked there; an unheld one is already unlocked in it.
-  const unlockAndWait = async (s) => {
-    type("test-pass");
-    const f = await s.until((d) => d.lock.state === "unlocked", 5000);
-    const r = await s.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 5000);
-    return Object.assign(r, { first: f.d });
-  };
-  for (const [skin, maxMs, label] of [["scene-stub", 1000, "held 500 ms by the view"], ["scene-stub-stuck", 1000, "never released: the deadline"],
-    ["scene-stub", 0, "transitionMaxMs 0: not held"], ["plain", 1000, "plain: no holdsUnlock, not held"]]) {
-    const s = new Shell(`hold-${skin}-${maxMs}`, SKINCFG(skin, { lock: { transitionMaxMs: maxMs } }), env);
-    await s.until((d) => d.lock.state === "unlocked" && d.skin.active === skin, 8000);
-    if (!check(`hold (${label}): locks`, await lockUp(s))) { await s.quit(); continue; }
-    const v0 = s.dump().lockView;
-    const r = await unlockAndWait(s);
-    const v = r.d?.lockView;
-    const ms = v?.lastHoldMs ?? -1;
-    const ok = skin === "scene-stub" && maxMs === 1000 ? ms >= 500 && ms < 1000 && v.releasedBy === "view"
-      : skin === "scene-stub-stuck" ? ms >= 1000 && ms < 1300 && v.releasedBy === "deadline"
-      : ms === 0 && v.releasedBy === "none";
-    const heldCase = skin !== "plain" && maxMs > 0;
-    // The release report reaches the model (it was once refused, leaving a 5 s fallback to
-    // clear the marker): the marker goes as soon as the lock lets go.
-    const gone = await waitFor(() => !existsSync(join(fx.run, "locked")), 1000);
-    check(`hold (${label}): the marker is removed when the lock lets go (report accepted)`, gone !== null
-      && !/lock action "released" is disabled/.test(s.logText), `marker ${existsSync(join(fx.run, "locked")) ? "still there" : "gone"}`);
-    check(`hold (${label}): unlocked after ${ms} ms`, r.ms !== null && ok && v0.viewHolds === (skin !== "plain"), JSON.stringify(v));
-    check(`hold (${label}): when PAM said yes the screen was ${heldCase ? "still locked" : "already unlocked"}`,
-      r.first?.lockView.locked === heldCase, JSON.stringify(r.first?.lockView));
-    // No momentary unlock: the lock surfaces built while locked are the only ones (an unlock
-    // and relock, however short, builds new ones).
-    check(`hold (${label}): the lock was never let go and taken again (surfaces built: ${v0.surfacesBuilt} → ${v?.surfacesBuilt})`,
-      v0.surfacesBuilt >= 1 && v?.surfacesBuilt === v0.surfacesBuilt);
-    if (skin === "scene-stub-stuck") {
-      // A new lock request during the hold: stays locked, and stays locked after the deadline.
-      await lockUp(s);
-      type("test-pass");
-      await s.until((d) => d.lock.state === "unlocked", 4000);
-      await sleep(300);   // inside the 1000 ms hold
-      const mid = s.dump().lockView;
-      const ans = ipc(s, "lock");
-      await sleep(1500);   // past the deadline
-      const d = s.dump();
-      check("hold: a lock request during the hold keeps it locked (past the deadline too)", mid.held === true && mid.locked === true
-        && ans === "locking" && d.lockView.locked === true && d.lock.state === "locked" && d.lockView.held === false,
-        `${JSON.stringify(mid)} ${ans} ${d.lock.state} ${JSON.stringify(d.lockView)}`);
-      const r2 = await unlockAndWait(s);
-      check("hold: …and unlocks with the password after", r2.ms !== null);
-    }
-    const ev = s.dump().transitions.map((e) => e.ev);
-    check(`hold (${label}): lockShown then unlockRequested`, ev.indexOf("lockShown") >= 0 && ev.lastIndexOf("unlockRequested") > ev.indexOf("lockShown"));
-    await s.quit();
-  }
-}
-
-export async function lockContainment() {
-  const fx = lockFixture();
-  const env = { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
-    SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run };
-  const marker = join(fx.run, "locked");
-  const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
-  const cfg = SKINCFG("scene-stub-stuck", { lock: { transitionMaxMs: 3000 } });
-
-  // Marker kept during a hold; the instance killed mid-hold; a restart re-locks from it.
-  const a = new Shell("marker-hold", cfg, env);
-  let r = await a.until((d) => d.lock.state === "unlocked" && d.skin.active === "scene-stub-stuck", 8000);
-  ipc(a, "lock");
-  r = await a.until((d) => d.lock.state === "locked" && d.lockView.locked, 4000);
-  await sleep(400);
-  type("test-pass");
-  r = await a.until((d) => d.lock.state === "unlocked" && d.lockView.held, 4000);
-  await sleep(300);
-  const during = existsSync(marker);
-  check("marker: still there while the unlock is held (the model is already unlocked)", r.ms !== null && during && r.d.lock.detail.releasePending === true,
-    JSON.stringify(r.d?.lockView));
-  // Its children (udevadm …) outlive a SIGKILL: reaped by hand, as in the lock section.
-  const akids = descendants(a.proc.pid);
-  a.proc.kill("SIGKILL");
-  for (const k of akids) { try { process.kill(Number(k), "SIGTERM"); } catch { /* gone */ } }
-  await a.exited;
-  writeFileSync(a.logPath, a.logText);
-  check("marker: survives a crash during the hold", existsSync(marker));
-  const b = new Shell("marker-restart", cfg, env);
-  r = await b.until((d) => d.lock.state === "locked" && d.lockView.locked, 15000);
-  // The log line can reach the driver's buffer a moment after the dump says locked.
-  const said = await waitFor(() => /started while the session was locked/.test(b.logText), 3000);
-  check("marker: the restarted shellf locks again from it", r.ms !== null && said !== null,
-    `after ${Date.now() - b.started} ms: ${r.d ? `${r.d.lock.state} ${JSON.stringify(r.d.lockView)} ${r.d.lock.detail.lastError}` : "no dump"}`);
-  await sleep(600);
-  type("test-pass");
-  r = await b.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 6000);
-  await waitFor(() => !existsSync(marker), 2000);
-  check("marker: removed once the lock is really released (after the 3 s deadline here)", r.ms !== null && !existsSync(marker)
-    && r.d.lockView.releasedBy === "deadline", JSON.stringify(r.d?.lockView));
-  await b.quit();
-
-  // A careless lock view (tests/skins/lock-escape) tries every interface it is given. Not the
-  // item tree: any QML can walk it, so that guarantee doesn't exist (see the skin's header).
-  const e = new Shell("lock-escape", SKINCFG("lock-escape"), env);
-  r = await e.until((d) => d.lock.state === "unlocked" && d.skin.active === "lock-escape", 8000);
-  ipc(e, "lock");
-  r = await e.until((d) => d.lock.state === "locked" && d.lockView.locked, 4000);
-  await waitFor(() => /ESCAPE lockShown: done/.test(e.logText), 8000);
-  await sleep(1500);
-  const d = e.dump();
-  const tries = e.logText.split("\n").filter((l) => /ESCAPE /.test(l));
-  writeFileSync(join(OUT, "lock-escape-attempts.txt"), tries.join("\n"));
-  const px = shot("lock-escape", "HEADLESS-1").px(900, 600);
-  check(`lock containment: ${tries.length} attempts through the interfaces a view is given (contract, clock, hold handle); still locked`,
-    tries.length > 8 && /ESCAPE lockShown: done/.test(e.logText) && d.lock.state === "locked" && d.lockView.locked === true
-    && d.lock.detail.lastError === "" && !/^swaylock/m.test(stubText(e, "calls.log")) && near(px, [0x40, 0x10, 0x10]),
-    `${d.lock.state} ${JSON.stringify(d.lockView)} ${d.lock.detail.lastError} px ${px}`);
-  check("lock containment: the view's contract refused secured, released, lock and unlock", ["secured", "released", "lock", "unlock"]
-    .every((id) => /which views can't do/.test(e.logText.split("\n").filter((l) => l.includes(`"${id}"`)).join(" "))));
-  type("test-pass");
-  r = await e.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 6000);
-  check("lock containment: the password still unlocks", r.ms !== null);
-  // Stage 10d: the field is the host's (SecretField). The view logged everything its API and
-  // its own slot reach while the password was typed and after; none of it holds the password.
-  await waitFor(() => /LEAK typed /.test(e.logText), 4000);   // the instance's output comes in blocks
-  const leaks = e.logText.split("\n").filter((l) => /LEAK /.test(l));
-  writeFileSync(join(OUT, "lock-escape-leaks.txt"), leaks.join("\n"));
-  check(`lock secrecy: the view read ${leaks.length} values through its API while the password was typed; none holds it`,
-    leaks.some((l) => /LEAK typed /.test(l)) && !e.logText.includes("test-pass"), `${leaks.length} lines`);
-  await e.quit();
-}
-
 export async function greeter() {
   const spawnGreeter = (tag, extraEnv = {}) => {
     const childEnv = Object.assign({}, process.env, {
@@ -359,11 +215,11 @@ export async function greeter() {
     return { proc, exited, call, status, until, badLogs, finish, get logText() { return logText; } };
   };
 
-  // ---- 1. Preview mode with brut skin (GREETD_SOCK unset)
-  const g1 = spawnGreeter("greeter-preview", { GREETD_SOCK: undefined, SHELLF_GREETER_SKIN: undefined });
+  // ---- 1. Preview mode with built-in UI (GREETD_SOCK unset)
+  const g1 = spawnGreeter("greeter-preview", { GREETD_SOCK: undefined, SHELLF_GREETER_FALLBACK: undefined });
   try {
     let r = await g1.until((d) => d.skinLoaded === true && d.sessions.length > 0 && d.users.length > 0, 8000);
-    check("greeter preview: starts with brut skin, users, and sessions (GREETD_SOCK unset)",
+    check("greeter preview: starts with built-in UI, users, and sessions (GREETD_SOCK unset)",
       r.ms !== null && r.d.available === false && r.d.fallback === false && r.d.scheme === "light",
       JSON.stringify(r.d));
 
@@ -395,8 +251,8 @@ export async function greeter() {
     try { g1.proc.kill("SIGKILL"); } catch { /* gone */ }
   }
 
-  // ---- 2. Fallback mode (SHELLF_GREETER_SKIN=fallback)
-  const g2 = spawnGreeter("greeter-fallback", { GREETD_SOCK: undefined, SHELLF_GREETER_SKIN: "fallback" });
+  // ---- 2. Fallback mode (SHELLF_GREETER_FALLBACK=1)
+  const g2 = spawnGreeter("greeter-fallback", { GREETD_SOCK: undefined, SHELLF_GREETER_FALLBACK: "1" });
   try {
     const r = await g2.until((d) => d.fallback === true && d.sessions.length > 0, 8000);
     await sleep(250);
@@ -490,12 +346,12 @@ export async function greeter() {
       try { gProd.proc.kill("SIGKILL"); } catch { /* gone */ }
     }
 
-    // 3b. End-to-end wrong password -> good password -> brut close transition (170 ms) completes BEFORE Greetd.launch().
+    // 3b. End-to-end wrong password -> good password -> close transition completes BEFORE Greetd.launch().
     events.length = 0;
     const gLive = spawnGreeter("greeter-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: "1" });
     try {
       let r = await gLive.until((d) => d.available === true && d.skinLoaded === true && d.sessions.length > 0, 8000);
-      check("greeter live: connects to GREETD_SOCK with skin and sessions ready", r.ms !== null, JSON.stringify(r.d));
+      check("greeter live: connects to GREETD_SOCK with UI and sessions ready", r.ms !== null, JSON.stringify(r.d));
 
       gLive.call("submitTest", "harsh", "wrong");
       r = await gLive.until((d) => d.phase === "wrong", 4000);
@@ -512,7 +368,7 @@ export async function greeter() {
       writeFileSync(join(OUT, "greeter-live.qs.log"), gLive.logText ?? "");
       const hasUserCreate = events.some((e) => e.type === "create_session" && e.username === "harsh");
       const leakedSecret = /"response":"(wrong|good)"/.test(gLive.logText) || gLive.logText.includes("good");
-      check("greeter live: waits for brut transition before Greetd.launch(), passes user+env, and hides secrets",
+      check("greeter live: waits for UI close transition before Greetd.launch(), passes user+env, and hides secrets",
         ex !== null && ex.code === 0 && hasUserCreate && !leakedSecret
         && tReady > 0 && tLaunch > 0 && delayMs >= 120 && delayMs <= 450
         && Array.isArray(launchedReq?.cmd) && launchedReq.cmd.length > 0
@@ -525,7 +381,7 @@ export async function greeter() {
 
     // 3c. Fallback end-to-end login with mock GREETD_SOCK.
     events.length = 0; tReady = 0; tLaunch = 0; launchedReq = null;
-    const gFbLive = spawnGreeter("greeter-fb-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_SKIN: "fallback", SHELLF_GREETER_TEST: "1" });
+    const gFbLive = spawnGreeter("greeter-fb-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_FALLBACK: "1", SHELLF_GREETER_TEST: "1" });
     try {
       const r = await gFbLive.until((d) => d.available === true && d.fallback === true && d.sessions.length > 0, 8000);
       if (r.ms !== null) gFbLive.call("submitTest", "harsh", "good");

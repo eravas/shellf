@@ -12,21 +12,21 @@ trap 'exit 130' INT
 trap 'exit 129' HUP
 say() { printf '%s\n' "$*"; }
 
-# Layer check: presentation, and every skin (shipped or test), reads Contract objects only.
-hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager|Bluetooth)|"[^"]*model[/"])' presentation/ skins/ tests/skins/ || true)
-if [ -n "$hits" ]; then say "FAIL layer: presentation or a skin imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer (presentation, skins/, tests/skins/)"; fi
-hits=$(grep -rnE 'skins/' model/ | grep -vE '^\S+:[0-9]+:\s*//' || true)
-if [ -n "$hits" ]; then say "FAIL layer: model/ references skins/:"; say "$hits"; fail=1; else say "ok   layer (model/ has no skins/ references)"; fi
+# Layer check: presentation reads Contract objects only.
+hits=$(grep -rnE '^\s*import\s+(Quickshell\.(Services|Networking|Hyprland|WindowManager|Bluetooth)|"[^"]*model[/"])' presentation/ || true)
+if [ -n "$hits" ]; then say "FAIL layer: presentation imports a service or model/:"; say "$hits"; fail=1; else say "ok   layer (presentation/)"; fi
+hits=$(grep -rnE 'presentation/|skins/' model/ | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then say "FAIL layer: model/ references presentation/ or skins/:"; say "$hits"; fail=1; else say "ok   layer (model/ has no presentation/ or skins/ references)"; fi
 
-# presentation/common/ (Stage 10a) is behaviour shared by every look: it imports no skin or
-# look (debug, plain, real, skins/, skin.mjs), and has no colours or type sizes of its own.
-hits=$(grep -rnE '^\s*import\s+"[^"]*(debug|plain|real|skin|model)[^"]*"' presentation/common/ || true)
-if [ -n "$hits" ]; then say "FAIL layer: presentation/common imports a look, a skin or model/:"; say "$hits"; fail=1; else say "ok   layer (common/ imports no look or skin)"; fi
+# presentation/common/ is behaviour shared across views: it imports no look or ui,
+# and has no colours or type sizes of its own.
+hits=$(grep -rnE '^\s*import\s+"[^"]*(ui|model)[^"]*"' presentation/common/ || true)
+if [ -n "$hits" ]; then say "FAIL layer: presentation/common imports ui or model/:"; say "$hits"; fail=1; else say "ok   layer (common/ imports no ui or model)"; fi
 hits=$(grep -rnE '"#[0-9A-Fa-f]{3,8}"|Qt\.(rgba|hsla|hsva|color)\(|color:\s*"|pixelSize|skins/' presentation/common/ | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL layer: presentation/common has a colour, a type size or a skin path:"; say "$hits"; fail=1; else say "ok   layer (common/ has no colours or sizes)"; fi
 
 # Pure modules: no Qt.*, no QML imports, no object spread (Qt 6.12's QML engine rejects it).
-mjs=$(find model config contract presentation skins -name '*.mjs')
+mjs=$(find model config contract presentation -name '*.mjs')
 hits=$(grep -nE '\bQt\.|^\s*import\s+(Qt|Quickshell)' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits" ]; then say "FAIL pure: .mjs uses Qt or a QML import:"; say "$hits"; fail=1; else say "ok   pure (no Qt.*)"; fi
 hits=$(grep -nE '(\{|\.\.\.|,)\s*\.\.\.[A-Za-z_(]|^\s*\.\.\.[A-Za-z_(]' $mjs | grep -vE '^\S+:[0-9]+:\s*//' || true)
@@ -36,38 +36,31 @@ if [ -n "$hits" ]; then say "FAIL pure: object spread in .mjs:"; say "$hits"; fa
 hits=$(grep -rnE 'repeat:\s*true|loops:\s*Animation\.Infinite' --include='*.qml' . | grep -v 'rest-ok:' || true)
 if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:"; say "$hits"; fail=1; else say "ok   rest (no repeating timers/animations)"; fi
 
-# Lock screen (Stage 8): its presentation reads nothing from notifications, and never unlocks
+# Lock screen: its presentation reads nothing from notifications, and never unlocks
 # by itself (only the model does, on PAM's Success; WlSessionLock follows the contract).
-lockfiles="presentation/LockScreen.qml presentation/debug/LockDebug.qml presentation/plain/LockPlain.qml skins/brut/Lock.qml"
-# Skins (Stage 10b): a lock view may delay an unlock (host.releaseUnlock), never cause one, so
-# no skin file may touch the session lock, its `locked`, or the unlock action at all.
-# tests/skins/lock-escape is the containment fixture: it misuses the lock on purpose, to show
-# the interfaces a lock view gets refuse it (Stage 10c).
-skinqml=$(find skins tests/skins presentation/plain presentation/debug -name '*.qml' -not -path 'tests/skins/lock-escape/*')
+lockfiles="presentation/LockScreen.qml presentation/ui/Lock.qml"
+uiqml=$(find presentation/ui -name '*.qml')
 hits=$(grep -niE 'notification' $lockfiles || true)
 if [ -n "$hits" ]; then say "FAIL lock: the lock screen mentions notifications:"; say "$hits"; fail=1; else say "ok   lock (no notification content on the lock screen)"; fi
 hits=$(grep -nE '\.unlock\(|locked\s*=\s*false|"unlock"' $lockfiles || true)
 if [ -n "$hits" ]; then say "FAIL lock: the lock presentation unlocks by itself:"; say "$hits"; fail=1; else say "ok   lock (presentation never unlocks)"; fi
-hits=$(grep -nE '\.unlock\(|\blocked\s*[:=]|"unlock"|SessionLock|\barmed\s*=|\bheld\s*[:=]' $skinqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
-if [ -n "$hits" ]; then say "FAIL lock: a skin touches the session lock (only hold.release() is allowed):"; say "$hits"; fail=1; else say "ok   lock (no skin can set locked or unlock)"; fi
+hits=$(grep -nE '\.unlock\(|\blocked\s*[:=]|"unlock"|SessionLock|\barmed\s*=|\bheld\s*[:=]' $uiqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then say "FAIL lock: a ui view touches the session lock (only hold.release() is allowed):"; say "$hits"; fail=1; else say "ok   lock (no ui view can set locked or unlock)"; fi
 
-# Stage 10d: window views and skins draw only. No view or skin file reaches the polkit agent,
-# PAM, an auth flow, the polkit or lock models, or udisksctl (the hosts keep those).
-viewqml=$(find skins tests/skins presentation/plain presentation/debug -name '*.qml')
-hits=$(grep -nE 'PamContext|PolkitAgent|AuthFlow|PolkitModel|LockModel|udisksctl' $viewqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
-if [ -n "$hits" ]; then say "FAIL views: a view or skin reaches auth, the polkit or lock model, or udisksctl:"; say "$hits"; fail=1; else say "ok   views (no auth, polkit/lock model or udisksctl in views and skins)"; fi
+# Window/UI views draw only. No view reaches the polkit agent, PAM, an auth flow,
+# the polkit or lock models, or udisksctl (the hosts keep those).
+hits=$(grep -nE 'PamContext|PolkitAgent|AuthFlow|PolkitModel|LockModel|udisksctl' $uiqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then say "FAIL views: a ui view reaches auth, the polkit or lock model, or udisksctl:"; say "$hits"; fail=1; else say "ok   views (no auth, polkit/lock model or udisksctl in ui views)"; fi
 
-# Stage 10d: compositor-specific code (Quickshell.Hyprland, hyprctl, Hyprland.dispatch) lives
-# only in the compositor adapters (model/compositor/) and in the models that report
-# unavailable without their compositor: LayoutModel (layouts) and LockModel (Caps Lock read).
-# No skin, view, presentation or contract file has any.
-hits=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' presentation skins tests/skins contract *.qml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+# Compositor-specific code (Quickshell.Hyprland, hyprctl, Hyprland.dispatch) lives only in
+# model/compositor/, LayoutModel, and LockModel.
+hits=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' presentation contract *.qml | grep -vE '^\S+:[0-9]+:\s*//' || true)
 hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --include='*.qml' --include='*.mjs' | grep -vE '^model/(compositor/|LayoutModel\.qml|LockModel\.qml)' | grep -vE '^\S+:[0-9]+:\s*//' || true)
 if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel, LockModel)"; fi
 
 # Unit tests.
 tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-node-test.XXXXXX")
-if node --test tests/model/*.test.mjs tests/config/*.test.mjs tests/contract/*.test.mjs tests/presentation/*.test.mjs tests/skins/*.test.mjs >"$tmp_out" 2>&1; then
+if node --test tests/model/*.test.mjs tests/config/*.test.mjs tests/contract/*.test.mjs tests/presentation/*.test.mjs >"$tmp_out" 2>&1; then
     say "ok   node tests ($(grep -E '^(ℹ |# )?(tests|pass) ' "$tmp_out" | tr '\n' ' ' | sed 's/ *$//'))"
 else
     say "FAIL node tests:"; tail -30 "$tmp_out"; fail=1
@@ -86,9 +79,8 @@ rm -f "$tmp_out"; tmp_out=""
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
 if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
-if out=$(node scripts/gen-patterns.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 if out=$(node scripts/gen-themes.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
-if out=$(node tests/scripts/brut-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+if out=$(node tests/scripts/ui-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
 # The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.
 tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-package-test.XXXXXX")
@@ -152,7 +144,7 @@ QMLLINT=$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)
 if [ -x "$QMLLINT" ]; then
     # -i: common/'s qmldir declares FrameMeter a singleton, brut's Tokens; qmllint doesn't read it for a file
     # given by a relative path unless told (Stage 10d).
-    qout=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir -i skins/brut/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 || true)
+    qout=$("$QMLLINT" -I /usr/lib/qt6/qml -i presentation/common/qmldir -i presentation/ui/qmldir $(find . -name '*.qml' -not -path './tests/*') 2>&1 || true)
     qerr=$(printf '%s\n' "$qout" | grep -cE '^Error:' || true)
     n=$(printf '%s\n' "$qout" | grep -cE '^(Warning|Error)' || true)
     if [ "$qerr" -gt 0 ]; then

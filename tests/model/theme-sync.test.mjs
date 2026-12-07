@@ -23,7 +23,7 @@ function hasBin(name) {
 }
 
 test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, waybar, mango, and hypr light/dark configs without GermaniaOne", () => {
-  const rawTokens = JSON.parse(readFileSync(join(ROOT, "skins/brut/tokens.json"), "utf8"));
+  const rawTokens = JSON.parse(readFileSync(join(ROOT, "presentation/ui/tokens.json"), "utf8"));
   const mtf = managedThemeFiles();
   const files = genAll();
   assert.equal(files.size, mtf.regenWhitelist.length + mtf.symlinkTargets.length);
@@ -65,7 +65,7 @@ test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, waybar, mango, and
     }
     assert.doesNotMatch(wb, /GermaniaOne|Germania One/i);
 
-    const focusHex = hexRgb(rawTokens.schemes[scheme].color.focusAccent);
+    const focusHex = hexRgb(rawTokens.schemes[scheme].color.accent);
     const mc = files.get(`mango/.config/mango/colors-${scheme}.conf`);
     assert.ok(mc, `missing mango ${scheme}`);
     assert.match(mc, new RegExp(`^focus_color=0x${focusHex}ff$`, "m"));
@@ -97,7 +97,7 @@ test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, waybar, mango, and
 
   const qtLight = files.get("qt6ct/.config/qt6ct/colors/shellf-light.conf");
   const lightCols = qtLight.match(/^active_colors=(.+)$/m)[1].split(",").map((s) => s.trim());
-  assert.equal(lightCols[21].toLowerCase(), `#ff${hexRgb(rawTokens.schemes.light.color.focusAccent)}`);
+  assert.equal(lightCols[21].toLowerCase(), `#ff${hexRgb(rawTokens.schemes.light.color.accent)}`);
 });
 
 test("waybar: config.jsonc is valid JSONC with expected modules/handoffs and style.css parses cleanly in GTK3", () => {
@@ -207,8 +207,8 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     assert.match(readFileSync(sysCalls, "utf8"), /--user reload waybar\.service/);
     assert.match(readFileSync(sysCalls, "utf8"), /--user try-restart lxqt-policykit\.service/);
     assert.match(readFileSync(compCalls, "utf8"), /^mmsg dispatch reload_config$/m);
-    const tokensNow = JSON.parse(readFileSync(join(ROOT, "skins/brut/tokens.json"), "utf8"));
-    const darkFocusHex = hexRgb(tokensNow.schemes.dark.color.focusAccent);
+    const tokensNow = JSON.parse(readFileSync(join(ROOT, "presentation/ui/tokens.json"), "utf8"));
+    const darkFocusHex = hexRgb(tokensNow.schemes.dark.color.accent);
     assert.ok(readFileSync(compCalls, "utf8").split("\n").includes(`hyprctl eval hl.config({ general = { col = { active_border = 'rgba(${darkFocusHex}ff)' } } })`));
 
     // No-op re-sync on same scheme must NOT restart lxqt-policykit.service or reload compositors, nor in dryRun.
@@ -287,7 +287,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
 });
 
 test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged, regenerates from modified tokens, and keeps user/standalone files safe", () => {
-  const tokens = JSON.parse(readFileSync(join(ROOT, "skins/brut/tokens.json"), "utf8"));
+  const tokens = JSON.parse(readFileSync(join(ROOT, "presentation/ui/tokens.json"), "utf8"));
   const sameRes = serializeBundle(tokens);
   assert.equal(sameRes.ok, true);
   assert.equal((sameRes.bundle.match(/<<<SHELLF_FILE /g) || []).length, managedThemeFiles().regenWhitelist.length);
@@ -346,11 +346,11 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     assert.equal(lstatSync(join(homeCfg, "mango/colors-light.conf")).isSymbolicLink(), true);
     assert.equal(lstatSync(join(homeCfg, "hypr/colors-light.lua")).isSymbolicLink(), true);
 
-    // Modified notice & focusAccent colors: replaces target files atomically without mutating repoCopy, and keeps custom files untouched.
+    // Modified notice & accent colors: replaces target files atomically without mutating repoCopy, and keeps custom files untouched.
     const edited = JSON.parse(JSON.stringify(tokens));
     edited.schemes.light.color.notice = "#00AA88";
     edited.schemes.dark.color.notice = "#00AA88";
-    edited.schemes.dark.color.focusAccent = "#22CC99";
+    edited.schemes.dark.color.accent = "#22CC99";
     const modRes = serializeBundle(edited);
     assert.equal(modRes.ok, true);
 

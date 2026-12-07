@@ -1,4 +1,0 @@
-{
-  "name": "scene-stub-broken", "version": 1, "provides": ["bar"], "fallback": "plain",
-  "files": { "item": "Item.qml" }
-}

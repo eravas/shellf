@@ -1,7 +1,7 @@
-// brut's month calendar (skins/brut/calendar.mjs): month lengths, leap years, first day of the week.
+// Month calendar (presentation/ui/calendar.mjs): month lengths, leap years, first day of week.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { daysIn, firstWeekday, monthGrid, parseIso } from "../../skins/brut/calendar.mjs";
+import { daysIn, firstWeekday, monthGrid, parseIso } from "../../presentation/ui/calendar.mjs";
 
 test("daysIn: month lengths and the Gregorian leap rule (4, 100, 400)", () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => daysIn(2025, m)), [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
@@ -32,8 +32,8 @@ test("monthGrid: Sunday first, and a Saturday-first locale", () => {
 });
 
 test("monthGrid: 4, 5 and 6 weeks; leap February; January takes December's tail", () => {
-  assert.equal(monthGrid(2026, 2, 0, null).weeks.length, 4);        // Feb 2026 starts on a Sunday, 28 days
-  assert.equal(monthGrid(2026, 8, 1, null).weeks.length, 6);        // Aug 2026: Saturday the 1st, Monday first
+  assert.equal(monthGrid(2026, 2, 0, null).weeks.length, 4);
+  assert.equal(monthGrid(2026, 8, 1, null).weeks.length, 6);
   const feb = monthGrid(2024, 2, 1, null).weeks.flat().filter((c) => c.inMonth);
   assert.equal(feb.length, 29);
   const jan = monthGrid(2027, 1, 1, null);

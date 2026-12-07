@@ -9,10 +9,9 @@
 #     depends / optdepends, or BASE below, or
 #   - shellf's depends/optdepends names a package nothing uses (a stale entry).
 # On failure it prints a table: program or module → package → where it should go.
-# -v prints the whole table on success too. --tests also reports what the test-only code
-# (tests/skins, FixtureAdapter) pulls in that the shipped code doesn't (never fails on it).
+# --tests also reports what the test-only code (FixtureAdapter) pulls in that the shipped code doesn't.
 # Shipped code = what dist/install-tree.sh installs: shell.qml, config, contract, model,
-# presentation, skins, scripts/lock-cmd, dist/shellf. Dev scripts (scripts/promote …) and
+# presentation, scripts/lock-cmd, dist/shellf. Dev scripts (scripts/promote …) and
 # tests aren't shipped, so they're not checked. Exit 0 = pass, 1 = fail, 2 = setup error.
 set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
@@ -53,17 +52,17 @@ OWNED='^org\.freedesktop\.(Notifications|DBus)|^org\.kde\.StatusNotifier'
 RUNTIME=(
     "/etc/pam.d/login|model/LockModel.qml|\"login\""
     "/etc/security/faillock.conf|model/LockModel.qml|/etc/security/faillock.conf"
-    "/usr/share/icons/Adwaita/index.theme|skins/plain/icons.json|-symbolic"
+    "/usr/share/icons/Adwaita/index.theme|shell.qml|IconTheme Adwaita"
     "/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml|model/ThemeModel.qml|org.gnome.desktop.interface"
     "/usr/share/xdg-desktop-portal/portals/gtk.portal|session/config/xdg-desktop-portal/.config/xdg-desktop-portal/portals.conf|org.freedesktop.impl.portal.Settings=gtk"
 )
 
 shipped_files() {
     { find . -maxdepth 1 -type f -name '*.qml' | sed 's|^\./||'; echo scripts/lock-cmd; echo dist/shellf
-      find config contract model presentation skins -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.sh' -o -name '*.json' \) \
+      find config contract model presentation -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.sh' -o -name '*.json' \) \
         -not -name FixtureAdapter.qml; } | sort
 }
-test_files() { { find tests/skins -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' \); echo model/compositor/FixtureAdapter.qml; } | sort; }
+test_files() { echo model/compositor/FixtureAdapter.qml; }
 
 # Program names from QML/JS argv literals and from command strings inside them. An argv is
 # the first string of an array passed to run/start/launch/concat or returned, assigned to
@@ -171,18 +170,16 @@ for r in "${RUNTIME[@]}"; do
     if grep -qF -- "$needle" "$src" 2>/dev/null; then printf 'file\t%s (%s)\t%s\n' "$file" "$src" "$file" >> "$T/items"
     else printf 'file\t%s: %s no longer has %s (update RUNTIME)\t?\n' "$file" "$src" "$needle" >> "$T/items"; fi
 done
-# Fonts a shipped skin names (Stage 10e; skins/*/tokens.json type.family): vendored in that
-# skin's fonts/ (nothing to install), else the installed file that provides the family, by
-# exact name (fc-list), then its package.
-for tj in skins/*/tokens.json; do
-    sk=$(dirname "$tj")
-    vend=$( [ -d "$sk/fonts" ] && find "$sk/fonts" -type f \( -name '*.ttf' -o -name '*.otf' \) -exec fc-scan --format '%{family}\n' {} \; 2>/dev/null | tr ',' '\n')
-    node -e 'const t=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for (const f of Object.values((t.type||{}).family||{})) console.log(f)' "$tj" 2>/dev/null | sort -u |
-    while read -r fam; do
-        if grep -qxF "$fam" <<<"$vend"; then continue; fi
-        file=$(fc-list --format '%{file}\n' ":family=$fam" 2>/dev/null | sort | head -1)
-        printf 'font\t%s (%s)\t%s\n' "$fam" "$tj" "${file:-?}"
-    done
+# Fonts named in presentation/ui/tokens.json (type.family): vendored in presentation/ui/fonts/
+# (nothing to install), else the installed file that provides the family, by exact name (fc-list), then its package.
+tj=presentation/ui/tokens.json
+sk=$(dirname "$tj")
+vend=$( [ -d "$sk/fonts" ] && find "$sk/fonts" -type f \( -name '*.ttf' -o -name '*.otf' \) -exec fc-scan --format '%{family}\n' {} \; 2>/dev/null | tr ',' '\n')
+node -e 'const t=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for (const f of Object.values((t.type||{}).family||{})) console.log(f)' "$tj" 2>/dev/null | sort -u |
+while read -r fam; do
+    if grep -qxF "$fam" <<<"$vend"; then continue; fi
+    file=$(fc-list --format '%{file}\n' ":family=$fam" 2>/dev/null | sort | head -1)
+    printf 'font\t%s (%s)\t%s\n' "$fam" "$tj" "${file:-?}"
 done >> "$T/items"
 resolve < "$T/items" | sort -u > "$T/used"
 

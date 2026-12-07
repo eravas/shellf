@@ -1,9 +1,0 @@
-{
-  "name": "secret-escape",
-  "version": 1,
-  "provides": ["bar", "polkit", "storageUnlock"],
-  "requires": { "qmlModules": ["QtQuick"] },
-  "fallback": "plain",
-  "qml": "../scene-stub",
-  "files": { "item": "Item.qml", "polkit": "LeakDialog.qml", "storageUnlock": "LeakDialog.qml" }
-}

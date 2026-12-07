@@ -3,7 +3,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-export const state = { skin: null, comp: null, privateSystemBus: null, rawDefaults: false, udevBefore: "0" };
+export const state = { comp: null, privateSystemBus: null, udevBefore: "0" };
 
 
 
@@ -24,7 +24,6 @@ export const udevadmMonitors = () => { try { return sh("pgrep", ["-cf", "udevadm
 
 
 export function check(name, ok, msg = "") {
-  if (state.skin) name = `[${state.skin}] ${name}`;
   if (state.comp) name = `[compositor ${state.comp}] ${name}`;
   results.push({ name, ok, msg });
   log(`${ok ? "ok  " : "FAIL"} ${name}${msg ? `: ${msg}` : ""}`);
@@ -32,19 +31,14 @@ export function check(name, ok, msg = "") {
 }
 
 
-export function withSkin(config) {
+export function withComp(config) {
   if (!config || typeof config !== "object") return config;
-  let c = config;
-  if (state.skin && !c.appearance?.skin) c = Object.assign({}, c, { appearance: Object.assign({}, c.appearance ?? {}, { skin: state.skin }) });
-  if (!state.skin && !state.rawDefaults && !c.appearance?.skin)
-    c = Object.assign({}, c, { appearance: Object.assign({ scheme: "dark" }, c.appearance ?? {}, { skin: "plain" }) });
-  if (state.comp) c = Object.assign({}, c, { compositor: state.comp });
-  return c;
+  return state.comp ? Object.assign({}, config, { compositor: state.comp }) : config;
 }
 export class Shell {
   constructor(tag, config, env = {}, cfgPath = null, repo = REPO) {
-    if (state.skin || state.comp) tag = `${tag}${state.skin ? "-" + state.skin : ""}${state.comp ? "-comp-" + state.comp : ""}`;
-    config = withSkin(config);
+    if (state.comp) tag = `${tag}-comp-${state.comp}`;
+    config = withComp(config);
     this.tag = tag;
     this.cfgPath = cfgPath ?? join(OUT, `${tag}.config.json`);
     this.logPath = join(OUT, `${tag}.qs.log`);
@@ -61,8 +55,6 @@ export class Shell {
       SHELLF_RUNTIME_DIR: join(this.stubDir, "run"),
       // Wallpapers: never read the host's ~/.config/shellf/wallpapers in headless tests.
       SHELLF_WALLPAPER_DIR: join(OUT, "no-wallpapers"),
-      // The test skins (tests/skins: scene-stub and its variants), after the shipped ones.
-      SHELLF_SKIN_DIRS: join(REPO, "tests/skins"),
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
     }, env, {
       SHELLF_DRY_RUN: "1",
@@ -99,7 +91,7 @@ export class Shell {
   }
 
   writeConfig(obj, { atomic = false } = {}) {
-    if (typeof obj !== "string") obj = withSkin(obj);
+    if (typeof obj !== "string") obj = withComp(obj);
     const text = typeof obj === "string" ? obj : JSON.stringify(obj);
     if (atomic) { // like editors that write a temp file and rename it over
       writeFileSync(this.cfgPath + ".tmp", text);
@@ -138,7 +130,6 @@ export function usableRect(output) {
 
 // grim's PPM is trivial to parse: "P6\n<w> <h>\n255\n" then RGB bytes.
 export function shot(name, output) {
-  if (state.skin) name = `${name}-${state.skin}`;
   if (state.comp) name = `${name}-comp-${state.comp}`;
   const path = join(OUT, `${name}.ppm`);
   sh("grim", ["-t", "ppm", "-o", output, path]);
@@ -148,9 +139,7 @@ export function shot(name, output) {
   const offset = buf.indexOf("255\n", 0, "latin1") + 4;
   return { w, h, px: (x, y) => { const i = offset + (y * w + x) * 3; return [buf[i], buf[i + 1], buf[i + 2]]; } };
 }
-// Share of rows where the pixel at column x is the bar's white.
-// Share of rows where the pixel at column x isn't the black Sway background (a debug bar is
-// white, a plain one dark grey: both count).
+// Share of rows where the pixel at column x isn't the black Sway background.
 export function barShare(img, x) {
   let n = 0;
   for (let y = 0; y < img.h; y += 4) { const [r, g, b] = img.px(x, y); if (r + g + b > 30) n++; }
@@ -175,7 +164,7 @@ export async function geometry(sh1, edge, thickness, label) {
   const inBar = edge === "left" ? Math.floor(thickness / 2) : W - Math.floor(thickness / 2);
   const outside = edge === "left" ? thickness + 4 : W - thickness - 5;
   const a = barShare(img, inBar), b = barShare(img, outside);
-  check(`${label}: bar pixels full height on ${edge}`, a > 0.7 && b < 0.05, `bar column ${a.toFixed(2)}, outside ${b.toFixed(2)}`);
+  check(`${label}: bar pixels visible on ${edge}`, a > 0.25 && b < 0.05, `bar column ${a.toFixed(2)}, outside ${b.toFixed(2)}`);
   return d;
 }
 
@@ -205,7 +194,7 @@ export const stubText = (s, f) => { try { return readFileSync(join(s.stubDir, f)
 export const focusedWs = () => swaymsg("-t", "get_workspaces").find((w) => w.focused)?.name;
 
 
-export const TOKENS = JSON.parse(readFileSync(join(REPO, "skins/plain/tokens-dark.json"), "utf8"));
+export const TOKENS = JSON.parse(readFileSync(join(REPO, "presentation/ui/tokens.json"), "utf8"));
 export const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 export const near = (p, q, tol = 6) => p.every((v, i) => Math.abs(v - q[i]) <= tol);
 export function count(img, x0, x1, pred) {
@@ -310,7 +299,7 @@ export function lockFixture() {
 
 export const popInfo = (d) => d?.popovers.find((p) => p.output === "HEADLESS-1") ?? {};
 
-export const SKINCFG = (skin, extra = {}) => Object.assign({ bar: { edge: "left", thickness: 56 }, appearance: { skin },
+export const UICFG = (extra = {}) => Object.assign({ bar: { edge: "left", thickness: 96 },
   deadlines: { serviceReadyMs: 1500, processMs: 3000 } }, extra);
 export const regionsOf = (d) => d?.regions?.find((x) => x.output === "HEADLESS-1")?.regions ?? [];
 

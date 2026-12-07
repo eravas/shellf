@@ -45,13 +45,11 @@ export async function notifications() {
     && r.d.notifications.detail.popups.includes(hello.id), JSON.stringify(hello));
   await sleep(500);
   let img = shot("notifications-popup", "HEADLESS-1");
-  if (!state.skin) {
-    const card = count(img, T, T + TOKENS.popover.cardWidth + 20, (px) => near(px, rgb(TOKENS.colors.popover)));
-    check("notifications: popup drawn beside the bar (plain)", card > 5000, `${card} px`);
-  } else {
-    const w = n.dump().windows.notificationPopups;
-    check("notifications: the popup is the skin's card view", w.view === state.skin && w.layout?.cards.length >= 1, JSON.stringify(w).slice(0, 300));
-  }
+  const w = n.dump().windows.notificationPopups;
+  const card = count(img, T, T + TOKENS.space.card.width + 40, (px) => near(px, rgb(TOKENS.schemes.light.color.panel)));
+  check("notifications: popup shown beside the bar with NotificationCard.qml",
+    w.shown && w.view === "NotificationCard.qml" && w.layout?.cards.length >= 1 && card > 5000,
+    JSON.stringify({ card, w }).slice(0, 300));
 
   const m = await notify({ tag: "markup", summary: "Markup <b>not</b> here",
     body: '<b>bold</b> <i>it</i> <a href="https://x">link</a> <script>s()</script> a < b' });
@@ -190,12 +188,10 @@ export async function notifications() {
   const p0 = rec.presses();
   check("outside click: the test window gets a click when no popover is open", mapped !== null && p0 === 1, `${p0} presses`);
   const open = (x) => x.popovers.find((p) => p.output === "HEADLESS-1")?.open ?? "";
-  // A sticky popup is up; the card is wider than the popover, so its right part shows.
+  // A sticky popup is up; opening history hides it.
   const under = await notify({ tag: "under", summary: "under the history", timeout: 0 });
   await n.until((x) => x.notifications.detail.popups.includes(under), 2000);
   await sleep(400);
-  const cardStrip = (im) => count(im, T + TOKENS.popover.width + 12, T + TOKENS.popover.cardWidth, (px) => near(px, rgb(TOKENS.colors.popover)));
-  const stripBefore = state.skin ? 0 : cardStrip(shot("notifications-before-history", "HEADLESS-1"));
   const shownBefore = n.dump().windows.notificationPopups.shown;
   ans = ipc(n, "popover", "notifications", "");
   r = await n.until((x) => open(x) === "notifications", 2000);
@@ -203,15 +199,9 @@ export async function notifications() {
   img = shot("notifications-history", "HEADLESS-1");
   check("history: opens over IPC (the SUPER+N bind)", ans === "open" && r.ms !== null, ans);
   const shownDuring = n.dump().windows.notificationPopups.shown;
-  if (!state.skin) {
-    const stripDuring = cardStrip(img);
-    check("history: popups are hidden while it is open", stripBefore > 300 && stripDuring < 50 && shownBefore && !shownDuring, `card strip ${stripBefore} → ${stripDuring} px`);
-  } else {
-    // In-bar: the notifications module expanded in the bar hides them the same way.
-    const pm = n.dump().popovers[0]?.mode;
-    check("history: popups are hidden while the notifications module is expanded in the bar", shownBefore && !shownDuring && pm === "inBar",
-      `${shownBefore} → ${shownDuring}, ${pm}`);
-  }
+  const pm = n.dump().popovers[0]?.mode;
+  check("history: popups are hidden while the notifications module is expanded in the bar", shownBefore && !shownDuring && pm === "inBar",
+    `${shownBefore} → ${shownDuring}, ${pm}`);
   key("Return");   // first button: do not disturb
   r = await n.until((x) => x.notifications.state === "dnd", 2000);
   check("history: Return on the first button turns dnd on", r.ms !== null);
@@ -328,8 +318,8 @@ export async function polkit() {
 
   // One keyboard owner (Stage 10d): a request closes the open popover (in-bar: collapses the
   // expanded module); the launcher isn't opened while it is up.
-  ipc(p, "popover", "volume", "");
-  await p.until((d) => d.popovers[0]?.open === "volume", 3000);
+  ipc(p, "popover", "battery", "");
+  await p.until((d) => d.popovers[0]?.open === "battery", 3000);
   await sleep(400);
   begin("c1", "Test c1 wants to change something");
   r = await p.until((d) => pam ? asking(d) : d.polkit.state !== "idle", 8000);
@@ -340,13 +330,10 @@ export async function polkit() {
     && r.d.polkit.detail.message === "Test c1 wants to change something", `${r.d?.polkit.state} ${r.d?.polkit.detail.actionId}`);
   await sleep(600);
   let img = shot("polkit-dialog", "HEADLESS-1");
-  if (!state.skin) {
-    const dlg = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.popover)));
-    check("polkit: the dialog is drawn (plain, centred)", dlg > 20000, `${dlg} px`);
-  } else {
-    const w = p.dump().windows.polkit;
-    check("polkit: the dialog is the skin's view", w.open && w.view === state.skin && w.reason === "", JSON.stringify(w));
-  }
+  const wPolkit = p.dump().windows.polkit;
+  const dlg = count(img, 400, 880, (px) => near(px, rgb(TOKENS.schemes.light.color.panel)));
+  check("polkit: the dialog is drawn cleanly (Dialog.qml)", wPolkit.open && wPolkit.view === "Dialog.qml" && dlg > 20000,
+    JSON.stringify({ dlg, wPolkit }));
   if (pam) {
     sh("wtype", ["-s", "300", "wrong-pass-xyz"]);
     key("Return");
@@ -355,10 +342,8 @@ export async function polkit() {
       `${r.d?.polkit.state} ${r.d?.polkit.detail.failures} info "${r.d?.polkit.detail.info}"`);
     await sleep(500);
     img = shot("polkit-retry", "HEADLESS-1");
-    if (!state.skin) {
-      const red = count(img, 400, 880, (px) => near(px, rgb(TOKENS.colors.critical), 30));
-      check("polkit: the retry state is drawn (critical color in the dialog)", red > 200, `${red} px`);
-    }
+    const red = count(img, 400, 880, (px) => near(px, rgb(TOKENS.schemes.light.color.critical), 30));
+    check("polkit: the retry state is drawn (critical color in the dialog)", red > 200, `${red} px`);
   }
   key("Escape");
   await waitFor(() => reply("c1"), 4000);
@@ -385,17 +370,14 @@ export async function polkit() {
     && r.d?.polkit.detail.last === "timeout", `${Date.now() - t0} ms, last ${r.d?.polkit.detail.last}`);
 
   // Two at once. Quickshell 0.3.2 shows the later one and drops the first without an
-  // answer; the model cancels the dropped one once the shown one ends. Debug dialog here.
-  p.writeConfig(Object.assign({}, cfg, { presentation: { default: "plain", overrides: { polkit: "debug" } } }));
-  await sleep(500);
+  // answer; the model cancels the dropped one once the shown one ends.
   begin("c4", "First");
   await p.until((d) => d.polkit.detail.actionId === "org.shellf.test.c4", 6000);
   begin("c5", "Second");
   r = await p.until((d) => d.polkit.detail.actionId === "org.shellf.test.c5", 6000);
-  await sleep(600);
-  img = shot("polkit-debug", "HEADLESS-1");
-  const white = count(img, 400, 880, ([a, b, c]) => a > 245 && b > 245 && c > 245);
-  check("polkit: two at once: the later one is shown; debug dialog drawn", r.ms !== null && white > 20000, `${white} white px`);
+  await sleep(400);
+  check("polkit: two at once: the later one is shown cleanly", r.ms !== null && r.d.windows.polkit.open && r.d.windows.polkit.view === "Dialog.qml",
+    JSON.stringify(r.d?.windows?.polkit));
   check("polkit: the first isn't answered while the second is open", reply("c4") === undefined);
   inv(p, "polkit", "cancel");
   await waitFor(() => reply("c5") && reply("c4"), 4000);
@@ -410,9 +392,6 @@ export async function polkit() {
     /shellf polkit: org\.shellf\.test\.c4: cancelled; a second request arrived/]);
   check("polkit: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   check("polkit: no response text in the log at all", !p.logText.includes("secret-xyz") && !p.logText.includes("wrong-pass-xyz"));
-  if (state.skin === "secret-escape" && pam) await waitFor(() => /LEAK typed /.test(p.logText), 4000);
-  if (state.skin === "secret-escape" && pam) check("polkit secrecy: the view logged what its API reaches while a password was typed (none of it holds it)",
-    /LEAK typed /.test(p.logText) && !p.logText.includes("wrong-pass-xyz"), `${p.logText.split("\n").filter((l) => /LEAK /.test(l)).length} lines`);
 
   // A crash mid-request: the agent leaves the bus. (The real polkitd then cancels the
   // request: polkitbackendinteractiveauthority.c; the live check is in validation.)
@@ -496,7 +475,7 @@ export async function notificationsSaved() {
 }
 
 export async function taskbar() {
-  const s = new Shell("taskbar", { bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
+  const s = new Shell("taskbar", { bar: { edge: "left" }, appearance: { scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
     { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   let winA = null, winB = null, extraWins = [], vp = null;
   const spawnWin = (name, title, color) => {
@@ -506,21 +485,19 @@ export async function taskbar() {
     return spawn(QS, ["-p", dir], { stdio: "ignore", env: Object.assign({}, process.env, { HYPRLAND_INSTANCE_SIGNATURE: "" }) });
   };
   try {
-    const tokens = JSON.parse(readFileSync(join(REPO, "skins/brut/tokens.json"), "utf8"));
-    const pad = tokens.space.barPad.expanded;
-    const inset = tokens.border.plate;
-    const stripH = tokens.space.strip.height;
-    const tPad = tokens.space.taskbar.pad;
-    const tGap = tokens.space.taskbar.gap;
-    const cols = tokens.space.taskbar.columns.expanded;
-    const cell = tokens.space.taskbar.cell.expanded;
+    const pad = TOKENS.space.barPad.expanded;
+    const inset = Math.ceil(TOKENS.border.plate);
+    const tPad = TOKENS.space.taskbar.pad;
+    const tGap = TOKENS.space.taskbar.gap;
+    const cols = TOKENS.space.taskbar.columns.expanded;
+    const cell = TOKENS.space.taskbar.cell.expanded;
     const cellX = (reg, i) => Math.round(reg.x + pad + inset + tPad + (i % cols) * (cell + tGap) + cell / 2);
-    const cellY = (reg, i) => Math.round(reg.y + inset + stripH + tPad + Math.floor(i / cols) * (cell + tGap) + cell / 2);
+    const cellY = (reg, i) => Math.round(reg.y + inset + tPad + Math.floor(i / cols) * (cell + tGap) + cell / 2);
     vp = virtualPointer();
     await waitFor(() => /ready/.test(vp.out), 5000);
-    let r = await s.until((d) => d.skin.active === "brut" && d.taskbar.state === "empty" && regionsOf(d).some((x) => x.name === "taskbar"), 8000);
+    let r = await s.until((d) => d.tokens?.ok && d.taskbar.state === "empty" && regionsOf(d).some((x) => x.name === "taskbar"), 8000);
     const r0 = regionsOf(r.d ?? {}).find((x) => x.name === "taskbar");
-    check("taskbar: starts empty and hidden on brut bar", r.ms !== null && r0?.hidden === true && r0?.mode === "skin",
+    check("taskbar: starts empty and hidden on bar", r.ms !== null && r0?.hidden === true && r0?.view === "Taskbar.qml",
       JSON.stringify({ ms: r.ms, state: r.d?.taskbar.state, reg: r0 }));
 
     winA = spawnWin("alpha", "WinAlpha", "#336699");
@@ -529,7 +506,7 @@ export async function taskbar() {
       && d.taskbar.detail.items.some((i) => i.title === "WinAlpha") && d.taskbar.detail.items.some((i) => i.title === "WinBeta"), 10000);
     const r1 = regionsOf(r.d ?? {}).find((x) => x.name === "taskbar");
     const items1 = r.d?.taskbar.detail.items ?? [];
-    check("taskbar: two toplevel windows appear on brut bar with one activated",
+    check("taskbar: two toplevel windows appear on bar with one activated",
       r.ms !== null && r1?.hidden === false && items1.filter((i) => i.activated).length === 1,
       JSON.stringify({ ms: r.ms, reg: r1, items: items1 }));
 
@@ -542,16 +519,16 @@ export async function taskbar() {
     check("taskbar: click on bar item activates inactive window", r.ms !== null, JSON.stringify(r.d?.taskbar.detail.items));
     check("taskbar: unknown key is refused", inv(s, "taskbar", "activate", { key: "nope#1" }) === "refused");
 
-    const cardW = tokens.space.taskbar.cardWidth;
-    const cardGap = tokens.space.taskbar.panelGap;
+    const cardW = TOKENS.space.taskbar.cardWidth;
+    const cardGap = TOKENS.space.taskbar.panelGap;
 
-    // Click the strip to open expanded panel, then click an inactive window card horizontally to activate & close.
+    // Right-click a cell to open expanded panel, then click an inactive window card horizontally to activate & close.
     const rExp = regionsOf(s.dump()).find((x) => x.name === "taskbar");
-    if (rExp) await vp.click(Math.round(rExp.x + rExp.width / 2), Math.round(rExp.y + inset + stripH / 2));
+    if (rExp) await vp.click(cellX(rExp, 0), cellY(rExp, 0), "right");
     r = await s.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
     const piExp = r.d ? popInfo(r.d) : {};
-    check("taskbar: clicking strip expands wide horizontal in-bar panel",
-      r.ms !== null && piExp.mode === "inBar" && piExp.panel?.width > tokens.bar.panelWidth && piExp.body?.width > 400 && piExp.body?.height > 100 && piExp.bodyFocus === true,
+    check("taskbar: right-clicking item expands wide horizontal in-bar panel",
+      r.ms !== null && piExp.mode === "inBar" && piExp.panel?.width > TOKENS.bar.panelWidth && piExp.body?.width > 400 && piExp.body?.height > 100 && piExp.bodyFocus === true,
       JSON.stringify(piExp));
     const curForCard = s.dump().taskbar.detail.items ?? [];
     const inactiveCardIdx = curForCard.findIndex((i) => !i.activated);
@@ -595,15 +572,15 @@ export async function taskbar() {
     await sleep(300);
 
     // Right-edge bar: horizontal expanded taskbar panel stays flush to the right bar padding (with 2 windows open).
-    const sr = new Shell("taskbar-right", { bar: { edge: "right" }, appearance: { skin: "brut", scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
+    const sr = new Shell("taskbar-right", { bar: { edge: "right" }, appearance: { scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
       { HYPRLAND_INSTANCE_SIGNATURE: undefined });
     try {
-      await sr.until((d) => d.skin.active === "brut" && d.taskbar.state === "ok" && (d.taskbar.detail.items ?? []).length >= 2, 8000);
+      await sr.until((d) => d.tokens?.ok && d.taskbar.state === "ok" && (d.taskbar.detail.items ?? []).length >= 2, 8000);
       ipc(sr, "popover", "taskbar", "HEADLESS-1");
       const rr = await sr.until((d) => popInfo(d).component === "taskbar" && popInfo(d).phase === "open" && popInfo(d).content === 1, 4000);
       const pr = rr.d ? popInfo(rr.d) : {};
       check("taskbar: right-edge bar expands horizontal panel flush to right padding",
-        rr.ms !== null && pr.panel?.width > tokens.bar.panelWidth && pr.panel.x >= pad && pr.panel.x + pr.panel.width === 1280 - pad,
+        rr.ms !== null && pr.panel?.width > TOKENS.bar.panelWidth && pr.panel.x >= pad && pr.panel.x + pr.panel.width === 1280 - pad,
         JSON.stringify(pr));
       ipc(sr, "popover", "taskbar", "HEADLESS-1");
       await sr.until((d) => popInfo(d).phase === undefined, 3000);
@@ -698,8 +675,8 @@ export async function storage() {
 
   // One keyboard owner (Stage 10d): a storage prompt closes an open popover (in-bar: collapses
   // the expanded module) and the cheatsheet, and the cheatsheet isn't opened while it is up.
-  ipc(st, "popover", "volume", "");
-  r = await st.until((d) => d.popovers[0]?.open === "volume", 3000);
+  ipc(st, "popover", "battery", "");
+  r = await st.until((d) => d.popovers[0]?.open === "battery", 3000);
   await sleep(400);
   inv(st, "storage", "unlock", { key: "sdd1" });
   r = await st.until((d) => d.storage.detail.unlock?.state === "prompt" && d.popovers[0]?.open === "", 3000);
@@ -733,10 +710,6 @@ export async function storage() {
   check("storage: unlock went through udisksctl --key-file (stdin), as the fake saw it",
     fakeEv().slice(fakeEv0).filter((e) => e.method === "Encrypted.Unlock").map((e) => `${e.right}/${e.via}`).join(",") === "false/keyfile,true/keyfile");
   check("storage: no passphrase in the shell's log", !st.logText.includes("correct horse") && !st.logText.includes("wrong-pass-xyz"));
-  if (state.skin === "secret-escape") await waitFor(() => /LEAK typed /.test(st.logText), 4000);
-  if (state.skin === "secret-escape") check("storage secrecy: the view logged what its API reaches while a passphrase was typed (none of it holds it)",
-    /LEAK typed /.test(st.logText) && !st.logText.includes("correct horse") && !st.logText.includes("wrong-pass-xyz"),
-    `${st.logText.split("\n").filter((l) => /LEAK /.test(l)).length} lines`);
   check("storage: lock (unmount, then lock)", inv(st, "storage", "lock", { key: "sdd1" }) === "ok"
     && (await st.until((d) => vol(d, "sdd1")?.unlocked === false, 4000)).ms !== null);
   inv(st, "storage", "unlock", { key: "sdd1" });
@@ -788,16 +761,7 @@ export async function storage() {
   await am.quit();
   for (const n of ["sda", "sdc", "sdd", "sdf", "sdg", "sdh"]) fake(`remove ${n}`);
 
-  // The debug presentation of the bar objects (a look), and UDisks2 not running at all.
-  fake("add sdb stick PHOTOS");
-  fake("add sdd luks");
-  const dbg = new Shell("storage-debug", Object.assign({}, cfg, { presentation: { default: "debug", overrides: {} } }), env);
-  await dbg.until((d) => d.storage.detail.count === 2, 8000);
-  await sleep(500);
-  shot("storage-bar-debug", "HEADLESS-1");
-  await dbg.quit();
-  fake("remove sdb");
-  fake("remove sdd");
+  // UDisks2 not running at all.
   const nobus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
   const none = new Shell("storage-no-udisks", cfg, Object.assign({ SHELLF_STORAGE_BUS: nobus[0] }, env));
   r = await none.until((d) => d.storage.state === "error", 8000);

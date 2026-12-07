@@ -7,7 +7,7 @@ The desktop around shellf, as `install.sh` sets it up (docs/install.md).
   `config/environment/` (`~/.config/environment.d/10-shellf.conf` for `~/.local/bin` on
   `PATH` and `QT_QPA_PLATFORMTHEME=qt6ct`), `config/lxqt-policykit/`, `config/qt6ct/` (palette + QSS),
   `config/swaylock/`, `config/rofi/`, `config/cliphist/`, `config/waybar/`, and `config/xdg-desktop-portal/`. Light/dark variants for
-  `qt6ct`, `swaylock`, `rofi`, and `waybar` are generated from `skins/brut/tokens.json` via `scripts/gen-themes.mjs`
+  `qt6ct`, `swaylock`, `rofi`, and `waybar` are generated from `presentation/ui/tokens.json` via `scripts/gen-themes.mjs`
   (and regenerated at runtime on startup/reload/resync via `ThemeModel.qml` + `model/externalThemes.mjs`).
 - `system.md`: system-level setup (system services), with the apply and undo commands that
   `install.sh` reads from its `system-items` block.

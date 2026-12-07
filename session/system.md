@@ -37,7 +37,7 @@ Notes:
      ```sh
      cage -s -- qs -p /usr/share/shellf/greeter.qml
      ```
-     Check that the clock, session selector, username/password fields, light/dark toggle, `SHELLF_GREETER_SKIN=fallback` view, and `Ctrl+Alt+F2` VT switching all work, then exit via the `QUIT` button or `Ctrl+Q`.
+     Check that the clock, session selector, username/password fields, light/dark toggle, `SHELLF_GREETER_FALLBACK=1` view, and `Ctrl+Alt+F2` VT switching all work, then exit via the `QUIT` button or `Ctrl+Q`.
   3. Back up `/etc/greetd/config.toml` and write the `[terminal]` / `[default_session]` config above.
   4. Disable `ly` (`sudo systemctl disable ly@tty2.service`) and enable `greetd` (`sudo systemctl enable greetd.service`).
   5. Reboot and verify logging into MangoWC and Hyprland.

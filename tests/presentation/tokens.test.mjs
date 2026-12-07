@@ -1,14 +1,18 @@
-// brut's tokens loader and glyph parser (Stage 10e; skins/brut/tokens.mjs).
+// shellf tokens loader, glyph parser, pattern/fill resolvers, and shadow check.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { check, resolve, schemeFor, parseGlyph, parseColor, glyphFor, glyphNote, pick, ROLES, SCHEMES } from "../../skins/brut/tokens.mjs";
+import {
+  check, resolve, schemeFor, parseGlyph, parseColor, glyphFor, glyphNote, pick,
+  resolveFill, resolvePattern, DEFAULT_TOKENS, ROLES, SCHEMES,
+} from "../../presentation/ui/tokens.mjs";
 
-const raw = JSON.parse(readFileSync(new URL("../../skins/brut/tokens.json", import.meta.url), "utf8"));
+const raw = JSON.parse(readFileSync(new URL("../../presentation/ui/tokens.json", import.meta.url), "utf8"));
 const copy = () => JSON.parse(JSON.stringify(raw));
 
-test("the shipped tokens.json is usable: both schemes, every role, every group, six glyphs", () => {
+test("the shipped tokens.json and DEFAULT_TOKENS are valid: both schemes, every role, every group", () => {
   assert.deepEqual(check(raw), []);
+  assert.deepEqual(check(DEFAULT_TOKENS), []);
   for (const s of SCHEMES) assert.equal(Object.keys(raw.schemes[s].color).length, ROLES.length);
   assert.ok(raw.glyphs.length >= 6);
   assert.ok(raw.bar.expanded > raw.bar.compact && raw.bar.compact > 0 && raw.bar.panelWidth > raw.bar.expanded);
@@ -16,16 +20,30 @@ test("the shipped tokens.json is usable: both schemes, every role, every group, 
   assert.ok(raw.edge.expanded > 0 && raw.edge.compact > 0 && raw.fill.subtle > 0 && raw.fill.subtle < 1);
   for (const s of SCHEMES) {
     assert.ok(parseColor(raw.schemes[s].color.barGround));
-    assert.ok(parseColor(raw.schemes[s].color.powerButton));
-    assert.ok(parseColor(raw.schemes[s].color.focusAccent));
+    assert.ok(parseColor(raw.schemes[s].color.fill));
+    assert.ok(parseColor(raw.schemes[s].color.altFill));
+    assert.ok(parseColor(raw.schemes[s].color.invertedFill));
+    assert.ok(parseColor(raw.schemes[s].color.accent));
   }
 });
 
-test("changes.md: information text is at least 10 px; only decoration (strip, rail) is smaller", () => {
-  for (const [k, v] of Object.entries(raw.type.size)) if (!["strip", "rail"].includes(k)) assert.ok(v >= 10, `${k} ${v}`);
+test("decor defaults are stripped (all patterns none, decorText empty)", () => {
+  assert.equal(raw.decor.platePattern, "none");
+  assert.equal(raw.decor.clockPattern, "none");
+  assert.equal(raw.decor.workspacePattern, "none");
+  assert.equal(raw.decor.dockPattern, "none");
+  assert.equal(raw.decor.decorTilePattern, "none");
+  assert.equal(raw.decor.decorText, "");
+  assert.equal(raw.decor.lockBackdropPattern, "none");
+  assert.equal(raw.decor.greeterBackdropPattern, "none");
+  for (const v of Object.values(raw.decor.indicator)) assert.equal(v, "none");
 });
 
-test("check: a missing role, a bad colour, an unknown role, a missing group; glyphs not a list (a bad glyph is fine)", () => {
+test("information text is at least 10 px; only rail decor is smaller", () => {
+  for (const [k, v] of Object.entries(raw.type.size)) if (k !== "rail") assert.ok(v >= 10, `${k} ${v}`);
+});
+
+test("check: catches missing/bad roles, missing groups, invalid patterns/decor/panels/powerButtons", () => {
   let t = copy(); delete t.schemes.dark.color.notice;
   assert.match(check(t).join("\n"), /schemes\.dark\.color\.notice: not a colour/);
   t = copy(); t.schemes.light.color.ink = "black";
@@ -35,7 +53,7 @@ test("check: a missing role, a bad colour, an unknown role, a missing group; gly
   t = copy(); delete t.motion;
   assert.match(check(t).join("\n"), /motion missing/);
   t = copy(); t.glyphs[2] = "###/###";
-  assert.deepEqual(check(t), []);                       // a bad glyph only costs its slot (glyphFor)
+  assert.deepEqual(check(t), []);
   t = copy(); t.glyphs = "#####";
   assert.match(check(t).join("\n"), /glyphs must be a list/);
   t = copy(); t.space = null;
@@ -46,10 +64,14 @@ test("check: a missing role, a bad colour, an unknown role, a missing group; gly
   assert.match(check(t).join("\n"), /type\.displayFile missing/);
   t = copy(); t.panels.dock.bg = "missingRole";
   assert.match(check(t).join("\n"), /panels\.dock\.bg: unknown role missingRole/);
+  t = copy(); t.pattern.bogus = { kind: "unknownKind" };
+  assert.match(check(t).join("\n"), /pattern\.bogus: invalid kind/);
+  t = copy(); t.decor.clockPattern = "nope";
+  assert.match(check(t).join("\n"), /decor\.clockPattern: unknown pattern "nope"/);
   assert.deepEqual(check(null), ["tokens.json is not a JSON object"]);
 });
 
-test("schemeFor and resolve: light by default, dark when asked, an unknown scheme reported", () => {
+test("schemeFor, resolve, resolveFill, resolvePattern", () => {
   assert.deepEqual(schemeFor(raw, "dark"), { scheme: "dark", note: "" });
   assert.equal(schemeFor(raw, "light").note, "");
   const u = schemeFor(raw, "sepia");
@@ -60,16 +82,26 @@ test("schemeFor and resolve: light by default, dark when asked, an unknown schem
   assert.equal(l.radius, raw.radius);
   assert.equal(l.glyphCells.length, raw.glyphs.length);
   const origLightBar = raw.schemes.light.color.bar;
-  l.color.bar = "x"; assert.equal(raw.schemes.light.color.bar, origLightBar);   // a copy
+  l.color.bar = "x"; assert.equal(raw.schemes.light.color.bar, origLightBar);
+
+  assert.equal(resolveFill(l.color, "default"), l.color.fill);
+  assert.equal(resolveFill(l.color, "alt"), l.color.altFill);
+  assert.equal(resolveFill(l.color, "inverted"), l.color.invertedFill);
+  assert.equal(resolveFill(l.color, "#123456"), "#123456");
+  assert.equal(resolveFill(l.color, "panel"), l.color.panel);
+  assert.equal(resolveFill(l.color, "unknown", "panel"), l.color.panel);
+
+  assert.deepEqual(resolvePattern(l.pattern, "none"), { kind: "none" });
+  assert.equal(resolvePattern(l.pattern, "dots").kind, "dots");
+  assert.equal(resolvePattern(l.pattern, { kind: "stripes", angle: 45 }).kind, "stripes");
+  assert.deepEqual(resolvePattern(l.pattern, "missing"), { kind: "none" });
 });
 
-test("parseColor: #RRGGBB and #AARRGGBB (Qt's order); anything else null", () => {
+test("parseColor and parseGlyph", () => {
   assert.deepEqual(parseColor("#1F4BFF"), { r: 0x1f, g: 0x4b, b: 0xff, a: 255 });
   assert.deepEqual(parseColor("#47191715"), { a: 0x47, r: 0x19, g: 0x17, b: 0x15 });
   for (const bad of ["#fff", "red", "#12345", "", null, 3]) assert.equal(parseColor(bad), null);
-});
 
-test("parseGlyph: five rows of five; the placeholders' shapes come out row by row", () => {
   const r = parseGlyph("#####/#...#/#.#.#/#...#/#####");
   assert.equal(r.ok, true);
   assert.equal(r.cells.length, 25);
@@ -80,7 +112,7 @@ test("parseGlyph: five rows of five; the placeholders' shapes come out row by ro
   assert.equal(parseGlyph(5).ok, false);
 });
 
-test("glyphFor / glyphNote: a slot without a usable glyph gets null and one reason", () => {
+test("glyphFor / glyphNote / pick", () => {
   const t = copy(); t.glyphs[1] = "bad";
   const cells = resolve(t, "light").glyphCells;
   assert.equal(glyphFor(cells, 1).length, 25);
@@ -89,37 +121,12 @@ test("glyphFor / glyphNote: a slot without a usable glyph gets null and one reas
   assert.match(glyphNote(t, 2), /malformed/);
   assert.match(glyphNote(t, 9), /no glyph for workspace 9/);
   assert.equal(glyphNote(t, 1), "");
-});
-
-test("pick: a per-width size or a plain number", () => {
   assert.equal(pick({ expanded: 24, compact: 20 }, true), 20);
   assert.equal(pick({ expanded: 24, compact: 20 }, false), 24);
   assert.equal(pick(12, true), 12);
 });
 
-test("skin.json and layout.json are valid, with no warnings, and repeat tokens.json exactly", async () => {
-  const M = await import("../../presentation/common/skinmanifest.mjs");
-  const read = (f) => JSON.parse(readFileSync(new URL(`../../skins/brut/${f}`, import.meta.url), "utf8"));
-  const v = M.validateManifest(read("skin.json"), "brut");
-  assert.equal(v.ok, true, v.errors.join("; "));
-  assert.deepEqual(v.warnings, []);
-  assert.equal(M.validateLayout(read("layout.json")).ok, true);
-  const b = read("skin.json").bar;
-  // The host reads these from the manifest; the views from tokens. They must agree.
-  assert.deepEqual(b.thickness, { expanded: raw.bar.expanded, compact: raw.bar.compact });
-  assert.equal(b.expansionWidth, raw.bar.panelWidth);
-  assert.equal(b.motion.expandMs, raw.motion.grow.heightMs);
-  assert.equal(b.motion.collapseMs, raw.motion.close.shrinkMs);
-  assert.equal(b.motion.fadeMs, raw.motion.contentFadeIn.ms);
-  assert.deepEqual(b.motion.expandCurve, raw.motion.grow.curve);
-  assert.deepEqual(b.motion.collapseCurve, raw.motion.close.curve);
-  assert.deepEqual(b.motion.lift, [raw.motion.lift.dx, raw.motion.lift.dy]);
-  const m = raw.motion;
-  assert.deepEqual(b.motion.crossfade, { rowOutMs: m.rowFadeOutMs, contentInDelayMs: m.contentFadeIn.delayMs, contentInMs: m.contentFadeIn.ms,
-    contentOutMs: m.close.contentFadeOutMs, rowInDelayMs: m.close.rowFadeIn.delayMs, rowInMs: m.close.rowFadeIn.ms });
-});
-
-test("panels: every kind names existing colour roles; panelKind and powerButtons point at them", () => {
+test("panels and powerButtons reference valid colour roles", () => {
   for (const [k, pal] of Object.entries(raw.panels)) {
     if (k === "about") continue;
     for (const [part, role] of Object.entries(pal)) assert.ok(ROLES.includes(role), `${k}.${part}: ${role}`);
@@ -128,9 +135,9 @@ test("panels: every kind names existing colour roles; panelKind and powerButtons
   for (const [id, pair] of Object.entries(raw.powerButtons)) for (const role of pair) assert.ok(ROLES.includes(role), `${id}: ${role}`);
 });
 
-test("shadow.png: square, 2R + 2 with R the largest blur + offset, the panel's interior at both layers' combined alpha", async () => {
-  const { shadowPng } = await import("../../scripts/gen-patterns.mjs");
-  const png = shadowPng();
+test("shadow.png: square, 2R + 2 with R the largest blur + offset", async () => {
+  const { png: genShadow } = await import("../../scripts/gen-shadow.mjs");
+  const { bytes: png } = genShadow();
   const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
   const R = Math.max(raw.shadow.contact.blur + Math.abs(raw.shadow.contact.y), raw.shadow.ambient.blur + Math.abs(raw.shadow.ambient.y));
   assert.equal(w, 2 * R + 2); assert.equal(h, w);
@@ -140,20 +147,12 @@ test("shadow.png: square, 2R + 2 with R the largest blur + offset, the panel's i
   const raw8 = inflateSync(idat), alpha = (x, y) => raw8[y * (1 + 4 * w) + 1 + 4 * x + 3];
   const want = 1 - (1 - raw.shadow.contact.alpha) * (1 - raw.shadow.ambient.alpha);
   assert.ok(Math.abs(alpha(R, R) / 255 - want) < 0.01, `${alpha(R, R)}`);
-  assert.ok(alpha(R, w - 1) < 4 && alpha(0, R) < 4 && alpha(R, 0) < 4);          // fades out at the border
-  assert.ok(alpha(R, R + 6) > alpha(R, R - 6));                                       // offset down: more below than above
-});
-
-test("rounded radii follow the element radii and borders they sit in", () => {
-  const r = raw.rounded.radii;
-  assert.equal(r.plate, Math.max(0, raw.radius.plate - raw.border.plate));
-  assert.equal(r.small, raw.radius.small);
-  assert.equal(r.smallInner, Math.max(0, raw.radius.small - raw.border.row));
-  assert.equal(r.plateOuter, raw.radius.plate);
+  assert.ok(alpha(R, w - 1) < 4 && alpha(0, R) < 4 && alpha(R, 0) < 4);
+  assert.ok(alpha(R, R + 6) > alpha(R, R - 6));
 });
 
 test("popoverLines formats component detail rows cleanly", async () => {
-  const { linesFor } = await import("../../skins/brut/popoverLines.mjs");
+  const { linesFor } = await import("../../presentation/ui/popoverLines.mjs");
   assert.deepEqual(linesFor(null), []);
   assert.deepEqual(linesFor({ name: "wallpaper", state: "empty", label: "no wallpapers", detail: { dir: "/w" } }),
     [["", "no wallpapers in /w"]]);

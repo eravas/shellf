@@ -10,32 +10,26 @@ import {
   OUT, state, results, log, udevadmMonitors, startStorageBus, stopStorageBus, guards,
 } from "./lib/harness.mjs";
 import {
-  main, tray, controls, stage3b, plain, missingTools, compositorNone, activeSlots,
+  main, tray, controls, stage3b, missingTools, compositorNone, activeSlots,
 } from "./suites/core.mjs";
 import {
   notifications, notificationsProbe, polkit, notificationsSaved, taskbar, storage,
 } from "./suites/services.mjs";
 import {
-  popoverLooks, inBarExpansion, levelSet, popoverCoreHost,
-  maskClickThrough, shadowFramesEdge, seeThrough,
+  inBarExpansion, levelSet, popoverCoreHost, maskClickThrough, seeThrough,
 } from "./suites/popovers.mjs";
 import {
-  skinFallbacks, skinSceneStub, windowsSkinned, windowsFallback,
-} from "./suites/skins.mjs";
-import {
-  brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, themePersist,
-} from "./suites/brut.mjs";
-import { lockScreen, unlockHold, lockContainment, greeter } from "./suites/lock-greeter.mjs";
+  uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, themePersist,
+} from "./suites/ui.mjs";
+import { lockScreen, greeter } from "./suites/lock-greeter.mjs";
 import { frameEqualUpdate, motionPolicy } from "./suites/motion.mjs";
 
 const SECTIONS = {
-  seeThrough, plain, stage3b, missingTools, notificationsProbe,
-  brutBar, brutExpand, brutSurfaces, brutDefault, brutTray, greeter, themePersist,
+  seeThrough, stage3b, missingTools, notificationsProbe,
+  uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, greeter, themePersist,
   tray, taskbar, main, controls, notificationsSaved, storage, lockScreen,
-  popoverLooks, notifications, polkit,
-  windowsSkinned, windowsFallback,
-  maskClickThrough, compositorNone, activeSlots, shadowFramesEdge,
-  skinFallbacks, skinSceneStub, unlockHold, motionPolicy, lockContainment,
+  notifications, polkit,
+  maskClickThrough, compositorNone, activeSlots, motionPolicy,
   frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion,
 };
 
@@ -57,13 +51,11 @@ const ONLY = process.env.ONLY
   : null;
 
 const SUITE_ORDER = [
-  "main", "tray", "controls", "stage3b", "plain", "popoverLooks", "popoverCoreHost", "missingTools",
+  "main", "tray", "controls", "stage3b", "popoverCoreHost", "missingTools",
   "notifications", "notificationsProbe", "notificationsSaved", "polkit", "taskbar", "storage", "lockScreen",
-  "skinFallbacks", "skinSceneStub", "unlockHold", "lockContainment", "frameEqualUpdate", "levelSet",
-  "inBarExpansion", "seeThrough", "maskClickThrough", "activeSlots", "shadowFramesEdge",
-  "windowsSkinned", "windowsFallback", "compositorNone",
-  // brut (Stage 10e): the default skin's own sections.
-  "brutBar", "brutExpand", "brutSurfaces", "brutDefault", "brutTray", "greeter", "themePersist",
+  "frameEqualUpdate", "levelSet",
+  "inBarExpansion", "seeThrough", "maskClickThrough", "activeSlots", "compositorNone",
+  "uiBar", "uiExpand", "uiSurfaces", "uiDefault", "uiTray", "greeter", "themePersist",
 ];
 
 let chain = Promise.resolve()

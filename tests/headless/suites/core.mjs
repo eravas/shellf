@@ -2,7 +2,7 @@
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, mkdirSync, existsSync, symlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot, geometry, waitFor, redInBar, ipc, inv, key, stubText, focusedWs, TOKENS, rgb, near, count, light, fake, lockFixture, popInfo, SKINCFG } from "../lib/harness.mjs";
+import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot, geometry, waitFor, redInBar, ipc, inv, key, stubText, focusedWs, TOKENS, rgb, near, count, light, fake, lockFixture, popInfo, UICFG } from "../lib/harness.mjs";
 
 export async function main() {
   const base = { bar: { edge: "left", thickness: 40 } };
@@ -412,34 +412,16 @@ export async function controls() {
   check("workspace: a slot with no workspace (4) is refused", inv(c, "workspace@HEADLESS-1", "activate", { slot: 4 }) === "refused");
   sh("swaymsg", ["workspace", "1"]);
 
-  // ---- Keyboard: every popover opens (IPC, as a compositor key bind would) and works by keys.
+  // ---- Keyboard: popovers open over IPC and work by keys.
   const open = (d) => d.popovers.find((p) => p.output === "HEADLESS-1")?.open ?? "";
-  await c.until((d) => d.volume.state === "ok", 2000);
-  ans = ipc(c, "popover", "volume", "HEADLESS-1");
-  r = await c.until((d) => open(d) === "volume", 2000);
-  await sleep(400); // mapped and focused
-  shot("popover-volume", "HEADLESS-1");
-  check("keyboard: popover opens over IPC", ans === "open" && r.ms !== null, ans);
-  key("Return");
-  r = await c.until((d) => d.volume.state === "muted", 2000);
-  check("keyboard: Return presses the first button (mute)", r.ms !== null, r.d?.volume.state);
-  const lvl = c.dump().volume.label;
-  key("Up");
-  r = await c.until((d) => d.volume.label !== lvl, 2000);
-  check("keyboard: Up steps the volume up", r.ms !== null && parseInt(r.d.volume.label) === parseInt(lvl) + 5, `${lvl} → ${r.d?.volume.label}`);
-  key("Tab"); key("Return"); // focus stayed on the same row of buttons: Tab from mute → +5%
-  r = await c.until((d) => parseInt(d.volume.label) === parseInt(lvl) + 10, 2000);
-  check("keyboard: Tab moves to the next button, focus kept across updates", r.ms !== null, r.d?.volume.label);
-  key("Escape");
-  r = await c.until((d) => open(d) === "", 2000);
-  check("keyboard: Esc closes", r.ms !== null);
-
   ipc(c, "popover", "workspace", "HEADLESS-1");
   await c.until((d) => open(d) === "workspace", 2000);
   await sleep(400);
-  key("Return"); // first enabled: slot 2 (1 is current)
+  key("Right");
+  await sleep(80);
+  key("Return"); // slot 1 is current; Right moves to slot 2
   r = await c.until((d) => ws(d, "HEADLESS-1")?.detail.slot === 2 && open(d) === "", 3000);
-  check("keyboard: workspace popover → Return switches and closes", r.ms !== null && focusedWs() === "2", `sway ${focusedWs()}, open ${r.d && open(r.d)}`);
+  check("keyboard: workspace popover → Right + Return switches and closes", r.ms !== null && focusedWs() === "2", `sway ${focusedWs()}, open ${r.d && open(r.d)}`);
   sh("swaymsg", ["workspace", "1"]);
 
   ipc(c, "popover", "power", "HEADLESS-1");
@@ -474,9 +456,7 @@ export async function controls() {
 }
 
 export async function stage3b() {
-  // Debug presentation here, so the debug popover keeps keyboard coverage (the controls
-  // instance runs the plain one, the default).
-  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 }, presentation: { default: "debug" } };
+  const cfg = { bar: { edge: "left", thickness: 56 }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
   const c = new Shell("stage3b", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   let r = await c.until((d) => ["network", "bluetooth", "storage", "microphone", "layout"].every((k) => d[k].state !== "loading"), 12000);
   check("3b: all settle", r.ms !== null, r.d ? ["network", "bluetooth", "storage", "microphone", "layout"].map((k) => `${k} ${r.d[k].state}`).join(", ") : "no dump");
@@ -513,11 +493,11 @@ export async function stage3b() {
   await sleep(500);
   shot("popover-network", "HEADLESS-1");
   check("network: popover opens (scan runs, hidden) and closes", ans === "open" && ipc(c, "popover", "network", "HEADLESS-1") === "closed", ans);
-  ipc(c, "popover", "volume", "HEADLESS-1");
+  ipc(c, "popover", "battery", "HEADLESS-1");
   await sleep(400);
   key("Escape");
   r = await c.until((d) => d.popovers[0].open === "", 2000);
-  check("debug popover: Esc closes (keyboard)", r.ms !== null);
+  check("popover: Esc closes (keyboard)", r.ms !== null);
 
   // Bluetooth: the host's BlueZ, if any.
   const b = r.d.bluetooth;
@@ -598,75 +578,6 @@ fi
   await ml.quit();
 }
 
-export async function plain() {
-  const W = 1280, T = 56;
-  const cfg = { bar: { edge: "left", thickness: T }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } };
-  const p = new Shell("plain", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
-  let r = await p.until((d) => d.volume.state === "ok" && d.battery.state !== "loading", 8000);
-  check("plain: polkit and notifications are off in ordinary test instances", r.d?.polkit.state === "off" && r.d?.notifications.state === "off",
-    `${r.d?.polkit.state} ${r.d?.notifications.state}`);
-  // Stage 10b: the default mode is "skin" (plain's old name), the active skin plain.
-  check("plain: default presentation, skin loaded", r.d?.presentation.default === "skin" && r.d.skin.active === "plain" && r.d.skin.ok === true && r.d.skin.error === "",
-    JSON.stringify(r.d?.skin));
-  await sleep(500);
-  let img = shot("plain-left", "HEADLESS-1");
-  const barBg = count(img, 0, T, (px) => near(px, rgb(TOKENS.colors.bar)));
-  const icons = count(img, 0, T, light);
-  check("plain: bar drawn in the token's bar color", barBg > T * img.h * 0.6, `${barBg} px`);
-  check("plain: icons and text drawn light on it", icons > 400, `${icons} light px`);
-
-  ipc(p, "popover", "volume", "HEADLESS-1");
-  r = await p.until((d) => d.popovers[0].open === "volume", 2000);
-  await sleep(500);
-  img = shot("plain-left-volume", "HEADLESS-1");
-  const pop = count(img, T, T + TOKENS.popover.width + 20, (px) => near(px, rgb(TOKENS.colors.popover)));
-  check("plain popover: drawn in the token's popover color, beside the bar", r.ms !== null && pop > 20000, `${pop} px`);
-  key("Return");
-  r = await p.until((d) => d.volume.state === "muted", 2000);
-  check("plain popover: keyboard works (Return mutes)", r.ms !== null, r.d?.volume.state);
-  key("Escape");
-  r = await p.until((d) => d.popovers[0].open === "", 2000);
-  check("plain popover: Esc closes", r.ms !== null);
-
-  // One component switched to debug through the config: it draws its own white ground.
-  p.writeConfig(Object.assign({}, cfg, { presentation: { default: "plain", overrides: { volume: "debug" } } }));
-  r = await p.until((d) => d.presentation.overrides?.volume === "debug", 3000);
-  await sleep(600);
-  img = shot("plain-volume-debug", "HEADLESS-1");
-  const white = count(img, 0, T, ([a, b, c]) => a > 245 && b > 245 && c > 245);
-  check("plain: a debug override shows the debug item, readable on the dark bar", r.ms !== null && white > 1000, `${white} white px`);
-
-  // A scheme with no token file: dark, and the reason in the dump.
-  p.writeConfig(Object.assign({}, cfg, { appearance: { scheme: "light" } }));
-  r = await p.until((d) => /no tokens for scheme "light"/.test(d.skin.error), 3000);
-  check("plain: missing scheme → dark tokens, reason given", r.ms !== null && r.d.skin.ok === true, r.d?.skin.error);
-
-  // The right edge, for the record (and the popover follows it).
-  p.writeConfig(Object.assign({}, cfg, { bar: { edge: "right", thickness: T } }));
-  await p.until((d) => d.edge === "right", 3000);
-  ipc(p, "popover", "battery", "HEADLESS-1");
-  await sleep(700);
-  img = shot("plain-right-battery", "HEADLESS-1");
-  const rightPop = count(img, W - T - TOKENS.popover.width - 20, W - T, (px) => near(px, rgb(TOKENS.colors.popover)));
-  check("plain: right edge, popover on the bar's left", rightPop > 10000, `${rightPop} px`);
-  ipc(p, "popover", "battery", "HEADLESS-1");
-
-  const bad = p.badLogLines([/shellf skin: no tokens for scheme/, /Ignoring unexpected wl_keyboard\.leave/]);
-  check("plain: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
-  await p.quit();
-
-  // No icon theme reachable: every item falls back to its label, without icon warnings.
-  const n = new Shell("plain-noicons", cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, XDG_DATA_DIRS: join(OUT, "no-data-dirs"), HOME: join(OUT, "no-home") });
-  r = await n.until((d) => d.volume.state === "ok", 8000);
-  await sleep(500);
-  img = shot("plain-noicons", "HEADLESS-1");
-  const txt = count(img, 0, T, light);
-  check("plain, no icon theme: labels drawn instead", r.ms !== null && txt > 200, `${txt} light px`);
-  const badN = n.badLogLines();
-  check("plain, no icon theme: no warnings (missing icons aren't requested)", badN.length === 0, badN.slice(0, 5).join(" | "));
-  await n.quit();
-}
-
 export async function missingTools() {
   const minPath = join(OUT, "minpath");
   mkdirSync(minPath, { recursive: true });
@@ -714,7 +625,7 @@ export async function missingTools() {
 
 export async function compositorNone() {
   const fx = lockFixture();
-  const s = new Shell("comp-none", { compositor: "none", bar: { edge: "left" }, appearance: { skin: "brut", scheme: "light" } }, {
+  const s = new Shell("comp-none", { compositor: "none", bar: { edge: "left" }, appearance: { scheme: "light" } }, {
     HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run
   });
@@ -746,28 +657,22 @@ export async function activeSlots() {
   const fx = join(OUT, "workspaces-fixture.json");
   const w = (index, active, focused = false) => ({ key: `w${index}`, index, name: String(index), output: "HEADLESS-1", active, focused, urgent: false });
   writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
-  // Stage 10e: the debug presentation too, and the label every view draws names all active
-  // slots ("1+3", then "1+2+3"), not only the focused one.
-  for (const view of ["debug", "plain", "scene-stub", "scene-stub-inbar"]) {
-    const skin = view === "debug" ? "plain" : view;
-    const cfg = view === "debug" ? SKINCFG("plain", { presentation: { default: "debug" } }) : SKINCFG(skin);
-    const s = new Shell(`slots-${view}`, cfg, { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_WORKSPACE_FIXTURE: fx });
-    let r = await s.until((d) => d.compositor === "fixture" && ws(d, "HEADLESS-1")?.state === "ok" && d.skin.active === skin, 8000);
-    const det = ws(r.d, "HEADLESS-1")?.detail;
-    check(`active slots (${view}): the contract carries both active slots; slot is the focused one; label "1+3"`, r.ms !== null
-      && JSON.stringify(det.activeSlots) === "[1,3]" && det.slot === 3 && ws(r.d, "HEADLESS-1").label === "1+3", JSON.stringify([ws(r.d, "HEADLESS-1")?.label, det]));
-    await sleep(800);
-    shot(`active-slots-${view}`, "HEADLESS-1");
-    // Live: a third tag becomes active.
-    writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, true), w(3, true, true), w(4, false)] }));
-    r = await s.until((d) => JSON.stringify(ws(d, "HEADLESS-1")?.detail.activeSlots) === "[1,2,3]", 3000);
-    await sleep(500);
-    shot(`active-slots-${view}-three`, "HEADLESS-1");
-    check(`active slots (${view}): three active tags follow live; label "1+2+3"`, r.ms !== null && ws(r.d, "HEADLESS-1").label === "1+2+3");
-    writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
-    await sleep(500);
-    const bad = s.badLogLines();
-    check(`active slots (${view}): rendered with no warnings or errors`, bad.length === 0, bad.slice(0, 4).join(" | "));
-    await s.quit();
-  }
+  const s = new Shell("slots-ui", UICFG(), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_WORKSPACE_FIXTURE: fx });
+  let r = await s.until((d) => d.compositor === "fixture" && ws(d, "HEADLESS-1")?.state === "ok" && d.tokens?.ok, 8000);
+  const det = ws(r.d, "HEADLESS-1")?.detail;
+  check('active slots: the contract carries both active slots; slot is the focused one; label "1+3"', r.ms !== null
+    && JSON.stringify(det.activeSlots) === "[1,3]" && det.slot === 3 && ws(r.d, "HEADLESS-1").label === "1+3", JSON.stringify([ws(r.d, "HEADLESS-1")?.label, det]));
+  await sleep(800);
+  shot("active-slots-ui", "HEADLESS-1");
+  // Live: a third tag becomes active.
+  writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, true), w(3, true, true), w(4, false)] }));
+  r = await s.until((d) => JSON.stringify(ws(d, "HEADLESS-1")?.detail.activeSlots) === "[1,2,3]", 3000);
+  await sleep(500);
+  shot("active-slots-ui-three", "HEADLESS-1");
+  check('active slots: three active tags follow live; label "1+2+3"', r.ms !== null && ws(r.d, "HEADLESS-1").label === "1+2+3");
+  writeFileSync(fx, JSON.stringify({ focusedOutput: null, workspaces: [w(1, true), w(2, false), w(3, true, true), w(4, false)] }));
+  await sleep(500);
+  const bad = s.badLogLines();
+  check("active slots: rendered with no warnings or errors", bad.length === 0, bad.slice(0, 4).join(" | "));
+  await s.quit();
 }

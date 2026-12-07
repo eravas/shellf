@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stack, expand, lerpRect, frameRect, onEdge, freeSpan, membersIn } from "../../presentation/common/regions.mjs";
-import { validateLayout } from "../../presentation/common/skinmanifest.mjs";
 
 // A bar 720 long, 48 thick: top group a, b, c (30 each), bottom group x, y, z (20 each).
 const o = { length: 720, thickness: 48, padding: 6, gap: 6 };
@@ -94,14 +93,8 @@ test("frames at both edges: left as is; right mirrored into the wide window (ove
   assert.deepEqual([onEdge(over, "right", WIN).y, onEdge(over, "right", WIN).height], [over.y, over.height]);
 });
 
-test("frames: a group showing nothing has none; layout.json's frame is wrap by default, overflow allowed, else an error", () => {
+test("frames: a group showing nothing has none", () => {
   assert.equal(frameRect({ a: { x: 0, y: 0, width: 48, height: 0, group: "top" } }, "top", "overflow", null), null);
-  const ok = validateLayout({ groups: [{ name: "top", components: ["clock"] }, { name: "bottom", components: ["volume"], frame: "overflow" }] });
-  assert.equal(ok.ok, true);
-  assert.deepEqual(ok.layout.groups.map((g) => g.frame), ["wrap", "overflow"]);
-  const bad = validateLayout({ groups: [{ name: "top", components: ["clock"], frame: "spill" }] });
-  assert.equal(bad.ok, false);
-  assert.match(bad.errors.join(" "), /frame must be one of wrap, overflow/);
 });
 
 // Stage 10e: a group's own gap, the free span after the top group, a frame's members.
@@ -111,9 +104,6 @@ test("stack: a group's gap replaces the layout's for that group only", () => {
   assert.equal(r.b.y - (r.a.y + r.a.height), 6);
   assert.equal(r.y.y, r.x.y + r.x.height);            // touching
   assert.equal(r.y.y + r.y.height, 720 - 6);
-  assert.equal(validateLayout({ groups: [{ name: "top", components: ["clock"], gap: 0 }] }).layout.groups[0].gap, 0);
-  assert.equal(validateLayout({ groups: [{ name: "top", components: ["clock"] }] }).layout.groups[0].gap, null);
-  assert.match(validateLayout({ groups: [{ name: "top", components: ["clock"], gap: -1 }] }).errors.join(), /gap must be/);
 });
 
 test("freeSpan: from the top group's end to the next group's start; padding when a group is empty", () => {

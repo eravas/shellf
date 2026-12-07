@@ -1,5 +1,0 @@
-{
-  "name": "scene-stub-missing", "version": 1, "provides": ["bar", "lock", "background"],
-  "requires": { "qmlModules": ["QtQuick", "Shellf.NoSuchModule"] }, "fallback": "plain", "qml": "../scene-stub",
-  "files": { "item": "Item.qml", "lock": "Lock.qml", "background": "Background.qml" }
-}

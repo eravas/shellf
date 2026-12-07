@@ -1,7 +1,7 @@
-// The brut token lint itself (tests/scripts/brut-tokens.mjs): what it catches and what it lets by.
+// Token lint tests (tests/scripts/ui-tokens.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lint, split } from "../scripts/brut-tokens.mjs";
+import { lint, split } from "../scripts/ui-tokens.mjs";
 
 const rules = (t) => lint(t).map((h) => h.rule);
 
@@ -26,7 +26,7 @@ test("lets by 0 and 1, tokens, identifiers with digits, imports, comments, \"tra
   for (const ok of ["width: 1", "x: 0", "y: Tokens.t.space.row.height", "property real x1: 0", "anchors.margins: root.pad2",
     "import QtQuick 2.15", "pragma Singleton", "// radius: 10", 'color: "transparent"', "text: `${root.dir}tokens.json`",
     "width: 5 * 2   // token-lint: allow (because)"]) assert.deepEqual(lint(ok), [], ok);
-  assert.deepEqual(rules("width: 5   // token-lint: allow"), ["number 5"]);   // a reason is required
+  assert.deepEqual(rules("width: 5   // token-lint: allow"), ["number 5"]);
   assert.deepEqual(rules("width: 5   // token-lint: allow (   )"), ["number 5"]);
   assert.deepEqual(rules('text: "// token-lint: allow (fake)"; width: 5'), ["number 5"]);
 });

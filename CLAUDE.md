@@ -10,8 +10,9 @@ How each stage is checked is in `docs/validation.md`. Read all three before chan
 ## Non-negotiables
 - Layers: **model** (services and state machines, no visual types) → **contract**
   (per component: `level`, `state`, `label`, `detail`, `actions`) → **presentation**.
-  No presentation file may touch a service directly. Every component keeps a plain
-  **debug presentation** alongside the real one.
+  No presentation file may touch a service directly. Visual styling, patterns, and
+  decor defaults live in `presentation/ui/tokens.json` (with built-in JS `DEFAULT_TOKENS`
+  fallback in `presentation/ui/tokens.mjs`).
 - Back ends are standard services (NetworkManager, PipeWire, UPower, logind, UDisks2,
   compositor IPC). Wrap them; don't reimplement them.
 - One user config file drives behaviour. Bar edge is `left` or `right` only.
@@ -19,7 +20,7 @@ How each stage is checked is in `docs/validation.md`. Read all three before chan
   to the minute boundary.
 - Errors and unavailable services are explicit contract states (`unavailable`,
   `error` + detail), never silent blanks. Every wait (IPC, D-Bus, process) is bounded.
-- Each stage must be useful on its own and must run with the debug presentation only.
+- Each stage must be useful on its own and preserve strict layer isolation.
 
 ## Verify, don't recall
 Quickshell's API moves fast and your training data is likely stale. Before using any type

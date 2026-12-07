@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **MangoWC-first externalized session, `brut` default skin, `awww` wallpaper switcher,
+Status: **MangoWC-first externalized session, built-in `presentation/ui/`, `awww` wallpaper switcher,
 unified theme sync**: core persistent shell chrome (bar, workspaces/tags, launcher, quick
 controls, clock/calendar, tray, wallpaper switcher with blurred `awww` lockscreen cache,
 light/dark theme toggle regenerating `qt6ct`/`swaylock`/`swaync`/`fuzzel`, cheat sheet
@@ -17,7 +17,7 @@ model/        state machines, bounded waits, no visual types
    │  plain values
 contract/     per component: level, state, label, detail, actions (pure derive())
    │  Contract objects only
-presentation/ debug/ (plain text, always present), plain/, and skins/ (brut is default)
+presentation/ hosts (Bar, Popover, Lock, Polkit, StorageUnlock, Greeter) + built-in `ui/`
 ```
 Rules:
 - `presentation/` imports nothing from `Quickshell.Services.*`, `Quickshell.Networking`,
@@ -103,54 +103,35 @@ contract/
   notifications.mjs polkit.mjs                     pure derive() (+ tray, polkit validate())
   <Name>Contract.qml          one per component; TrayContract and PolkitContract keep their own validate()
 presentation/
-  Bar.qml                     PanelWindow per screen: the bar host. Regions from the skin's layout, the
-                              region protocol, the skin's popover (by URL); thickness/ground from the skin
-  BarRegionSlot.qml           in-bar / popup loader slot delegating one region view to the skin or plain fallback
-  BarPopoverHost.qml          detached external popover window host for skins/views not embedded in-bar
-  GreeterFallback.qml         minimal fallback greeter view used when no skin provides Greeter.qml
+  Bar.qml                     PanelWindow per screen: the bar host, regions, and in-bar expansion
+  BarRegionSlot.qml           in-bar / popup loader slot loading the region's `presentation/ui/` view
+  GreeterFallback.qml         minimal fallback greeter view when `SHELLF_GREETER_FALLBACK=1`
   ExpansionState.qml          in-bar expansion state machine, animations, and 500 ms widen deadline
-  ExpandedPanel.qml           in-bar expanded shadow, growing panel, look frame, and PopoverCore
-  SkinHost.qml                appearance.skin → the active skin: manifest, modules, files, data; fallback chain
-  BackgroundHost.qml          the skin's background surface (Background layer), only if the skin provides one
-  common/skinmanifest.mjs     pure: manifest and layout validation, resolveChain(), barGeometry()
-  common/regions.mjs          pure: default region rects (the old Column's rules), layout order, expand()
+  ExpandedPanel.qml           in-bar expanded shadow, growing panel, chrome, and PopoverCore
+  common/regions.mjs          pure: `COMPONENTS`, `DEFAULT_LAYOUT`, `stack()`, `order()`, `expand()`
   common/Transitions.qml      the transition hooks (workspaceChanged, compactChanged, popover…, lock…)
-  common/transitions.mjs      pure: workspace change direction (shortest way round, ties clockwise)
-  debug/DebugItem.qml         generic: any Contract as text; click/right-click/wheel by action roles
-  common/PopoverCore.qml      the popover's behaviour, an Item for any window, contract and look (Stage 10c)
-  common/PopoverBehavior.qml  its layer-surface host (no colours, sizes, skins)
+  common/transitions.mjs      pure: `DEFAULT_MOTION`, `motionPlan()`, workspace change direction
+  common/PopoverCore.qml      the popover's behaviour, an Item for any window, contract and view (Stage 10c)
+  common/PopoverBehavior.qml  its layer-surface host (no colours or sizes)
   common/LevelSlider.qml      a level slider's behaviour for contracts with `set` (no look)
   common/FrameMeter.qml       frames per window for the idle test (on with SHELLF_FRAME_METER=1)
   common/FrameProbe.qml       one per shell window: counts its frameSwapped into FrameMeter
   common/shadow.png           the 9-slice drop shadow (scripts/gen-shadow.mjs)
   common/popover.mjs          pure: rows, focus after a list change, reasons, height, placement, anchor rect
-  common/SurfaceView.qml      loads a window's view (skin → plain → debug), says which and why (Stage 10d)
   common/SecretField.qml      the host's text field over a view's slot
   common/SecretDialog.qml     the polkit and storage-unlock host: window, keys, field, handle
   common/qmldir               the types in common/ (FrameMeter a singleton), for qmllint
-  debug/DebugPopover.qml      the debug look of the popover: geometry numbers and delegates
-  debug/TrayDebug.qml         tray: icons and clicks (the generic view can't show either)
-  plain/Skin.qml              the plain skin's data (files.data): tokens-<scheme>.json + icons.json; ok/error; bar
-  plain/skin.mjs              pure: rules → icon/tint/text, popover lines and meter, token check
-  plain/PlainItem.qml         generic plain bar item; PlainPopover.qml (the plain look); TrayPlain.qml
-  PolkitDialog.qml            the polkit dialog's host while a request is open (view: the skin's, plain's or debug's)
-  StorageUnlock.qml           the storage unlock's host while a prompt is open (Stage 10d split, as polkit)
-  LockScreen.qml              WlSessionLock (always there) bound to the lock contract; the lock skin's view by
-                              URL (plain: LockPlain) or debug/LockDebug per screen; the unlock hold
-  NotificationPopups.qml      the popups' host at the bar's edge: stack, placement, every click; the view is one card
+  ui/                         built-in UI: `tokens.json`, `tokens.mjs` (`DEFAULT_TOKENS`), `TokenLoader.qml`,
+                              `Tokens.qml`, `patterns.mjs`, `SurfaceFill.qml`, `fonts/` (Germania One),
+                              bar tiles (`Clock`, `Workspace`, `Taskbar`, `Storage`, `Tray`, `Notifications`,
+                              `DockRow`, `Power`, `Small`, `GroupFrame`, `Rail`), panels (`WorkspacePanel`,
+                              `TaskbarPanel`, `Calendar`, `Popover`), `Lock`, `Greeter`, `Dialog`, `NotificationCard`
+  PolkitDialog.qml            the polkit dialog's host while a request is open (`ui/Dialog.qml`)
+  StorageUnlock.qml           the storage unlock's host while a prompt is open (`ui/Dialog.qml`)
+  LockScreen.qml              WlSessionLock (always there) bound to the lock contract (`ui/Lock.qml`)
+  NotificationPopups.qml      the popups' host at the bar's edge: stack, placement, every click (`ui/NotificationCard.qml`)
   DismissSurface.qml          shared top-layer outside-click catcher (popovers, launcher, cheat sheet)
   CheatsheetWindow.qml        SUPER+/ keybind cheat sheet overlay (LazyLoader, keybinds.mjs)
-  modes.mjs                   pure: a component's presentation mode (as Bar.modeFor)
-skins/brut/
-  skin.json layout.json      manifest (default skin) and bar region order
-  tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
-  patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
-  WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
-  ClockMonolith.qml SecretFieldBox.qml shared clock typography and secret-input chrome for Lock and Greeter
-skins/plain/
-  skin.json layout.json       the manifest (its QML is presentation/plain) and today's bar order
-  tokens-dark.json            colors, spacing, radii, type sizes, icon sizes, popover (data)
-  icons.json                  per component: icon rules, tint, text, hide, popover lines (data)
 tests/
   static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
   scripts/promote-rollback.sh promote/rollback in a throwaway repo
@@ -167,12 +148,11 @@ tests/
   headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
   headless/run.sh driver.mjs  Tier A under headless Sway (harness in lib/harness.mjs, suites in suites/*.mjs)
-  skins/                      test skins (SHELLF_SKIN_DIRS): scene-stub and its variants; never installed
 ```
 Every model and contract exposes one plain `value`/`out` object, so a binding re-derives
 the whole contract on any change. Changes are event-driven and rare, so this is cheap.
-One generic `DebugItem` satisfies "every component keeps a debug presentation". A component
-gets its own debug file only if the generic view hides something it needs to show.
+Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallback
+(`DEFAULT_TOKENS` in `presentation/ui/tokens.mjs`).
 
 ## Packaging (Stage 9; the session since session-setup)
 - **An Arch package (PKGBUILD) for shellf:** pacman owns every installed file, so removal is
@@ -217,9 +197,9 @@ gets its own debug file only if the generic view hides something it needs to sho
 - Generated asset: `scripts/gen-shadow.mjs` writes `presentation/common/shadow.png` (Node's
   zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
   `scripts/gen-themes.mjs` writes `qt6ct` (palette with QPalette `Accent` slot 21 + `palette(accent)` QSS),
-  `swaylock`, `rofi`, `waybar`, `mango` (`focus_color` from `focusAccent`), and `hypr`
-  (`active_border` from `focusAccent`) light/dark configs under `session/config/` from
-  `skins/brut/tokens.json` (`--check` in `static.sh`), `install.sh` resolves absolute `qt6ct.conf`
+  `swaylock`, `rofi`, `waybar`, `mango` (`focus_color` from `accent`), and `hypr`
+  (`active_border` from `accent`) light/dark configs under `session/config/` from
+  `presentation/ui/tokens.json` (`--check` in `static.sh`), `install.sh` resolves absolute `qt6ct.conf`
   paths at stow time, and `ThemeModel.qml` re-renders and syncs them automatically via
   `externalThemes.mjs` + `lib/sync-theme.sh --regen` on `shellf` startup, restart,
   `config.json` scheme change, or `shellf ipc call shellf theme sync` (replacing changed
@@ -599,48 +579,16 @@ read-only here.
   didn't grow, so this is the content's caches (decoded icons, glyphs, compiled
   delegates), not window churn. *Inference:* mostly Qt's image cache; not traced further.
 
-### Plain presentation (Stage 4)
-- **Data, not QML:** `skins/brut/
-  skin.json layout.json      manifest (default skin) and bar region order
-  tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
-  patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
-  WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
-  ClockMonolith.qml SecretFieldBox.qml shared clock typography and secret-input chrome for Lock and Greeter
-skins/plain/tokens-<scheme>.json` holds every color, spacing, radius,
-  type size, icon size and popover dimension the plain QML reads (no literal colors or sizes
-  in `presentation/plain/`). `skins/brut/
-  skin.json layout.json      manifest (default skin) and bar region order
-  tokens.json tokens.mjs      brut tokens + pure checker/resolver; read by Brut.qml, gen-patterns, gen-themes, ThemeModel
-  patterns/ fonts/            generated pattern tiles (scripts/gen-patterns.mjs) + vendored Germania One
-  WorkspacePanel.qml TaskbarPanel.qml  expanded 3-column workspace tile grid & horizontal scrollable window cards
-  ClockMonolith.qml SecretFieldBox.qml shared clock typography and secret-input chrome for Lock and Greeter
-skins/plain/icons.json` holds, per component, ordered rules:
-  `when` (state, level, detail comparisons) → `icon` (a freedesktop symbolic name; `{percent:10}`
-  for battery's tens), `tint` (a color token) and `text` (label, none, or a detail field),
-  plus `hide` (never applied in state `error`), `style`/`sub` (clock: time over date), and
-  `popover.lines`/`popover.meter`. `presentation/plain/skin.mjs` applies them, purely; node
-  tests check the shipped files, including that every icon name a rule can produce exists
-  in Adwaita.
-- **Color:** a non-normal level wins over the rule's tint (a critical battery is red whatever
-  the rule says). Symbolic icons are tinted with a static `MultiEffect` (brightness 1, then
-  colorization to the token color); nothing animates.
-- **Icons:** `Quickshell.iconPath(name)` through the icon theme (pragma `IconTheme Adwaita` in
-  shell.qml). `Quickshell.hasThemeIcon(name)` false → the item shows the contract label (also
-  when the skin asked for no text), and the missing icon is never requested (no warning).
-- **Scheme:** `appearance.scheme` (default `dark`) names the token file. A missing file → dark
-  with `skin.error` in the dump and a log line; an unreadable or incomplete one (token check)
-  → `ok` false → every plain component is debug. A light scheme is one more token file.
-- **Bar:** its own color is the token `bar` when the default mode is plain. A debug item
-  draws its own white ground, so a debug override (or fallback) stays readable on it.
-  Hidden items (battery absent, storage empty, config ok, layout unavailable) take no room.
-- **Popovers:** one window per style per bar; the open component's mode chooses. The plain
-  look (Stage 10a: only the look; behaviour is `common/`) shows a header (icon, name,
-  label, state), a meter, the skin's detail lines and the actions; a disabled action with
-  reason `current` is drawn selected.
-- **Cost** (Inspiron, dev instances on Hyprland, defaults, 30 s after start, two alternating
-  rounds): debug 252.2/260.3 MB RSS, 98.8/106.8 MB PSS; plain 261.0/251.5 MB RSS,
-  107.9/98.5 MB PSS. The order flipped between rounds: no difference above the noise
-  (~±5 MB). Voluntary context switches at idle under 25 per 10 s for both.
+### Built-in UI (`presentation/ui/`)
+- **Tokens and fallback:** `presentation/ui/tokens.json` holds semantic light/dark colour
+  roles (`fill`, `altFill`, `invertedFill`, `accent`, status/slot roles), typography, spacing,
+  motion, pattern definitions, and `decor` defaults (all `"none"` by default so modules render
+  cleanly without cargo strips, barcodes, or rail decals). `TokenLoader.qml` loads
+  `SHELLF_TOKENS_PATH` or `presentation/ui/tokens.json` and falls back to `DEFAULT_TOKENS` in
+  `presentation/ui/tokens.mjs` if parsing or token validation fails.
+- **Dynamic patterns (`SurfaceFill.qml`):** wraps a base `Rectangle` and instantiates a `Canvas`
+  (via inactive `Loader`) only when the active `pattern` is not `"none"`, painting once on shape
+  or token changes with zero timers and zero idle frames.
 
 ### Skins (Stage 10)
 The boundary stays at the contract (what Stage 4's plain skin showed: no contract or model

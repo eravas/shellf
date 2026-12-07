@@ -1,9 +1,0 @@
-{
-  "groups": [
-    { "name": "top", "components": ["power", "clock", "workspace"] },
-    { "name": "middle", "components": ["volume", "battery", "network"] },
-    { "name": "bottom", "components": ["storage", "config"] }
-  ],
-  "padding": 6,
-  "gap": 6
-}
