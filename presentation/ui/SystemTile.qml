@@ -27,7 +27,11 @@ Item {
     readonly property real rowH: sp ? Tokens.pick(sp.height, compact) : 0
 
     readonly property var itemList: {
-        if (tile && Array.isArray(tile.items) && tile.items.length > 0) return tile.items;
+        if (tile && tile.items && tile.items.length > 0) {
+            const out = [];
+            for (let i = 0; i < tile.items.length; i++) out.push(tile.items[i]);
+            return out;
+        }
         return contract ? [contract.name] : [];
     }
 

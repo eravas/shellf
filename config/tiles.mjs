@@ -100,8 +100,11 @@ export function validateTiles(v) {
   return null;
 }
 
+const isList = (v) => Array.isArray(v) || (v !== null && typeof v === "object" && typeof v.length === "number" && typeof v !== "string");
+const toList = (v) => { const a = []; for (let i = 0; i < v.length; i++) a.push(v[i]); return a; };
+
 export function normalizeTiles(rawTiles) {
-  const list = Array.isArray(rawTiles) ? rawTiles : DEFAULT_TILES;
+  const list = isList(rawTiles) ? toList(rawTiles) : DEFAULT_TILES;
   const out = [];
   for (let i = 0; i < list.length; i++) {
     const raw = list[i];
@@ -110,7 +113,7 @@ export function normalizeTiles(rawTiles) {
     if (type === "") continue;
     const isDecor = type === "decor";
     const items = type === "system"
-      ? (Array.isArray(obj.items) && obj.items.length > 0 ? obj.items.slice() : SYSTEM_ITEMS.slice())
+      ? (isList(obj.items) && obj.items.length > 0 ? toList(obj.items) : SYSTEM_ITEMS.slice())
       : (SYSTEM_ITEMS.includes(type) ? [type] : []);
     out.push({
       id: `t${i}`,

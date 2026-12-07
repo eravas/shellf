@@ -242,7 +242,11 @@ PanelWindow {
             const r = regionRepeater.itemAt(i);
             if (!r) continue;
             if (r.tile.contract === name) return r;
-            if (r.tile.items && r.tile.items.includes(name)) return r;
+            if (r.tile.items) {
+                for (let j = 0; j < r.tile.items.length; j++) {
+                    if (r.tile.items[j] === name) return r;
+                }
+            }
         }
         return null;
     }
