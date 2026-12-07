@@ -70,7 +70,7 @@ Scope {
             readonly property string monoFont: tk && tk.type && tk.type.family ? tk.type.family.mono : "monospace"
             readonly property string uiFont: tk && tk.type && tk.type.family ? tk.type.family.ui : "sans-serif"
 
-            readonly property var sections: KB.sectionsFor(root.compositorKind, root.cfgText)
+            readonly property var sections: KB.sectionsFor(root.compositorKind, root.cfgText).concat([KB.BAR_KEYBOARD_SECTION])
             readonly property int maxW: screen && screen.width > 0 ? Math.min(740, screen.width - 48) : 740
             readonly property int maxH: screen && screen.height > 0 ? screen.height - 64 : 700
             implicitWidth: maxW

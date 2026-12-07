@@ -90,7 +90,7 @@ ShellRoot {
     }
 
     function closeOverlays(except, exceptBar) {
-        if (except !== "popover") for (const i of barVariants.instances) if (!exceptBar || i.bar !== exceptBar) i.bar.closePopover();
+        if (except !== "popover") for (const i of barVariants.instances) if (!exceptBar || i.bar !== exceptBar) i.bar.exitBarFocus();
         if (except !== "cheatsheet") cheatsheetWindowHost.open = false;
     }
 

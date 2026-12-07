@@ -74,7 +74,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "shellf"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (bar.barFocused || exp.phase === "opening" || exp.phase === "open") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     readonly property var tiles: barState.tiles
     readonly property real padding: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, barState.compact) : 4
@@ -242,6 +242,77 @@ PanelWindow {
         if (popoverName === name && (!tileId || expTileId === tileId)) closePopover();
         else openPopover(name, tileId ?? "");
     }
+    property bool barFocused: false
+    property int barFocusIndex: 0
+    readonly property var focusItems: {
+        void defaultRects;
+        void reported;
+        void tiles;
+        return regionInfo().filter(r => !r.hidden && r.width > 0 && r.height > 0);
+    }
+    readonly property var focusedItem: barFocused && focusItems.length > 0
+        ? focusItems[Math.max(0, Math.min(barFocusIndex, focusItems.length - 1))]
+        : null
+
+    function enterBarFocus() {
+        barFocused = true;
+        if (focusItems.length > 0) barFocusIndex = Math.max(0, Math.min(barFocusIndex, focusItems.length - 1));
+        else barFocusIndex = 0;
+        barKeyScope.forceActiveFocus();
+    }
+    function exitBarFocus() {
+        barFocused = false;
+        if (popoverName !== "") closePopover();
+    }
+    function toggleBarFocus() {
+        if (barFocused || popoverName !== "") {
+            exitBarFocus();
+            return false;
+        }
+        enterBarFocus();
+        return true;
+    }
+    function stepBarFocus(delta) {
+        const n = focusItems.length;
+        if (n <= 0) return;
+        barFocusIndex = (barFocusIndex + delta + n) % n;
+    }
+    function activateFocusedItem(secondary) {
+        const it = focusedItem;
+        if (!it) return;
+        const c = byName[it.name];
+        if (!c) return;
+        if (it.name === "theme") {
+            c.invoke("toggle", {});
+            return;
+        }
+        if (it.name === "volume" || it.name === "microphone") {
+            const act = secondary
+                ? (c.actions ?? []).find(x => x.id === "openMixer" && x.enabled)
+                : (c.actions ?? []).find(x => x.role === "primary" && x.enabled);
+            if (act) {
+                c.invoke(act.id, act.arg ?? {});
+                if (secondary) exitBarFocus();
+            }
+            return;
+        }
+        if (it.name === "brightness") return;
+        if (it.name === "layout" && !secondary) {
+            const a = (c.actions ?? []).find(x => x.role === "primary" && x.enabled);
+            if (a) { c.invoke(a.id, a.arg ?? {}); return; }
+        }
+        openPopover(it.name, it.tileId);
+    }
+    function stepFocusedLevel(role) {
+        const it = focusedItem;
+        if (!it || (it.name !== "volume" && it.name !== "microphone" && it.name !== "brightness")) return false;
+        const c = byName[it.name];
+        if (!c) return false;
+        const a = (c.actions ?? []).find(x => x.role === role && x.enabled);
+        if (!a) return false;
+        return c.invoke(a.id, a.arg ?? {});
+    }
+
     function closePopover() {
         const c = popoverContract;
         const was = popoverName;
@@ -249,6 +320,7 @@ PanelWindow {
         exp.collapse();
         if (was !== "") transitions.popoverClose(was);
         for (const d of c ? (c.actions ?? []).filter(a => a.role === "dismiss" && a.enabled) : []) c.invoke(d.id, d.arg);
+        if (barFocused) Qt.callLater(() => { if (bar.barFocused && bar.popoverName === "") barKeyScope.forceActiveFocus(); });
     }
 
     // Introspection helpers for IPC dump
@@ -340,11 +412,61 @@ PanelWindow {
         }
     }
 
+    FocusScope {
+        id: barKeyScope
+        anchors.fill: parent
+        z: 4
+        enabled: bar.barFocused && bar.expName === ""
+        Keys.onPressed: (e) => {
+            if (!bar.barFocused || bar.expName !== "") return;
+            if (e.key === Qt.Key_Escape) {
+                bar.exitBarFocus();
+                e.accepted = true;
+            } else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Right || e.key === Qt.Key_Down || e.key === Qt.Key_J) {
+                bar.stepBarFocus(1);
+                e.accepted = true;
+            } else if (e.key === Qt.Key_Backtab || e.key === Qt.Key_Left || e.key === Qt.Key_Up || e.key === Qt.Key_H) {
+                bar.stepBarFocus(-1);
+                e.accepted = true;
+            } else if (e.key === Qt.Key_Home) {
+                bar.barFocusIndex = 0;
+                e.accepted = true;
+            } else if (e.key === Qt.Key_End) {
+                bar.barFocusIndex = Math.max(0, bar.focusItems.length - 1);
+                e.accepted = true;
+            } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
+                bar.activateFocusedItem(false);
+                e.accepted = true;
+            } else if (e.key === Qt.Key_M) {
+                bar.activateFocusedItem(true);
+                e.accepted = true;
+            } else if (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal) {
+                bar.stepFocusedLevel("up");
+                e.accepted = true;
+            } else if (e.key === Qt.Key_Minus) {
+                bar.stepFocusedLevel("down");
+                e.accepted = true;
+            }
+        }
+
+        Rectangle {
+            visible: bar.barFocused && bar.expName === "" && bar.focusedItem !== null
+            x: bar.focusedItem ? bar.focusedItem.x : 0
+            y: bar.focusedItem ? bar.focusedItem.y : 0
+            width: bar.focusedItem ? bar.focusedItem.width : 0
+            height: bar.focusedItem ? bar.focusedItem.height : 0
+            radius: Tokens.ok ? Tokens.t.radius.plate : 4
+            color: "transparent"
+            border.width: Tokens.ok ? Tokens.t.space.panel.focusRing : 2
+            border.color: Tokens.ok ? Tokens.t.color.accent : "#FF5A1F"
+        }
+    }
+
     MouseArea {
         anchors.fill: parent
         visible: exp.phase !== "idle" && exp.phase !== "closing"
         acceptedButtons: Qt.AllButtons
-        onPressed: bar.closePopover()
+        onPressed: bar.exitBarFocus()
         onWheel: (w) => { w.accepted = true; }
     }
 }

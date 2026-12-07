@@ -129,11 +129,19 @@ Scope {
         }
 
         function bar(how: string): string {
-            const bp = root.rootShell.barPresentation;
+            const s = root.rootShell;
+            const bp = s.barPresentation;
+            if (how === "focus") {
+                if (s.dialogUp || s.locked) return "refused";
+                const b = s.barFor("");
+                if (!b) return "refused";
+                s.closeOverlays("barSwitch", b.bar);
+                return b.bar.toggleBarFocus() ? "focused" : "unfocused";
+            }
             if (how === "compact") bp.compact = true;
             else if (how === "expand") bp.compact = false;
             else if (how === "toggle") bp.compact = !bp.compact;
-            else return "refused: use compact, expand or toggle";
+            else return "refused: use compact, expand, toggle or focus";
             return bp.compact ? "compact" : "expanded";
         }
 

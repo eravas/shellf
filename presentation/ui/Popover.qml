@@ -29,7 +29,7 @@ PopoverBehavior {
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
     omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
-    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && c.name === "taskbar" && c.state === "ok")
+    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
     panelWidth: (c, maxWidth) => {
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
         const n = c.detail && Array.isArray(c.detail.items) ? c.detail.items.length : 0;
@@ -89,12 +89,13 @@ PopoverBehavior {
             readonly property string n: c ? c.name : ""
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
-            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : null
+            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : null
             readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
             Loader {
+                id: trayLd
                 active: body.n === "tray" && body.c !== null && body.c.state === "ok"
                 visible: active
                 sourceComponent: TrayGrid {

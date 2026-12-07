@@ -29,6 +29,8 @@ function describeCmd(action, vars) {
   if (/rofi\b.*-show\s+combi/.test(a)) return "Unified launcher (rofi)";
   if (/rofi\b.*-show\s+drun/.test(a)) return "App launcher (rofi)";
   if (/shellf\s+.*cheatsheet/.test(a)) return "Keybind cheat sheet";
+  if (/shellf\s+.*bar\s+focus/.test(a)) return "Focus bar (keyboard)";
+  if (/shellf\s+.*bar\s+toggle/.test(a)) return "Toggle compact bar";
   if (/shellf\s+.*powerMenu/.test(a)) return "Power menu";
   if (/shellf\s+.*popover\s+notifications/.test(a)) return "Notifications";
   if (/loginctl\s+lock-session/.test(a)) return "Lock screen";
@@ -255,3 +257,16 @@ export function sectionsFor(compositor, configText = "") {
   };
   return [programs, windows, workspaces, media];
 }
+
+export const BAR_KEYBOARD_SECTION = {
+  title: "Bar (Keyboard)",
+  items: [
+    ["SUPER + B", "Focus bar / exit to desktop"],
+    ["SUPER + SHIFT + B", "Toggle compact bar"],
+    ["Tab / Arrows / h, j", "Move bar focus"],
+    ["Enter / Space", "Open panel / toggle / mute"],
+    ["+ / -", "Step volume / mic / brightness"],
+    ["m", "Secondary action (mixer / menu)"],
+    ["Esc", "Close panel → bar → desktop"],
+  ],
+};
