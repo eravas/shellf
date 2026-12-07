@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // The workspace tile on altFill: shows active/urgent/occupied workspaces up to the
-// configured collapsed limit (or compactMax in compact mode), with "+N" overflow underneath
-// in vertical mode or trailing in horizontal mode.
+// configured collapsed limit (or compactMax in compact mode), shrinking down to a minimum
+// of 1 slot + "+N" when the bar runs out of room after decor tiles collapse.
 Item {
     id: root
     required property var contract
@@ -14,19 +14,19 @@ Item {
     property string edge: "left"
     readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
+    property real maxLength: 0
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var d: contract.detail ?? ({})
     readonly property bool hidden: contract.state === "absent"
-    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
-    implicitWidth: horizontal ? preferredLength : 0
-    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
     readonly property var sp: Tokens.ok ? Tokens.t.space.workspace : null
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property var stripCode: Tokens.ok && Tokens.t.codes.strip ? (Tokens.t.codes.strip.workspaces ?? null) : null
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
+    readonly property real wsPad: sp ? Tokens.pick(sp.pad, compact) : 0
+    readonly property real wsGap: sp ? Tokens.pick(sp.gap, compact) : 0
     readonly property int count: d.slotCount ?? 0
     readonly property int collapsedMax: d.collapsedMax ?? count
     readonly property int maxVisible: compact && sp ? Math.min(collapsedMax, sp.compactMax) : collapsedMax
@@ -51,14 +51,40 @@ Item {
         return all;
     }
 
-    // Prioritize active, then urgent, then remaining occupied up to maxVisible, sorted ascending.
+    readonly property int vCols: sp ? Math.max(1, Tokens.pick(sp.columns, compact)) : 1
+    readonly property real slotLen: sp ? Tokens.pick(horizontal ? sp.horizontalSlotWidth : sp.slotHeight, compact) : 0
+    readonly property real chromeLen: plate.inset + plate.inset
+        + (plate.showStrip ? (horizontal ? plate.stripW : plate.stripH) + plate.divSize : 0)
+        + wsPad + wsPad
+    readonly property real moreSize: horizontal ? (moreMeasure.implicitWidth + wsGap) : (moreMeasure.implicitHeight + wsGap)
+
+    function lengthForCount(n, hasOverflow) {
+        if (n <= 0) return Math.ceil(chromeLen + (horizontal ? stateText.implicitWidth : stateText.implicitHeight));
+        const units = horizontal ? n : Math.ceil(n / vCols);
+        const body = units * slotLen + Math.max(0, units - 1) * wsGap + (hasOverflow ? moreSize : 0);
+        return Math.ceil(chromeLen + body);
+    }
+
+    readonly property int desiredCount: Math.min(candidateSlots.length, Math.max(0, maxVisible))
+    readonly property real preferredLength: lengthForCount(desiredCount, candidateSlots.length > desiredCount)
+    readonly property real minLength: candidateSlots.length > 0 ? lengthForCount(1, candidateSlots.length > 1) : preferredLength
+
+    readonly property int effectiveMaxVisible: {
+        if (desiredCount <= 1 || maxLength <= 0) return maxVisible;
+        for (let k = desiredCount; k >= 1; k--) {
+            if (lengthForCount(k, candidateSlots.length > k) <= maxLength) return k;
+        }
+        return 1;
+    }
+
+    // Prioritize active, then urgent, then remaining occupied up to effectiveMaxVisible, sorted ascending.
     readonly property var shownSlots: {
-        if (maxVisible <= 0 || candidateSlots.length === 0) return [];
-        if (candidateSlots.length <= maxVisible) return candidateSlots;
+        if (effectiveMaxVisible <= 0 || candidateSlots.length === 0) return [];
+        if (candidateSlots.length <= effectiveMaxVisible) return candidateSlots;
         const picked = [];
         const has = {};
         const add = (n) => {
-            if (!has[n] && picked.length < maxVisible) {
+            if (!has[n] && picked.length < effectiveMaxVisible) {
                 has[n] = true;
                 picked.push(n);
             }
@@ -71,7 +97,9 @@ Item {
     }
 
     readonly property int overflowCount: Math.max(0, candidateSlots.length - shownSlots.length)
-    readonly property int columns: horizontal ? Math.max(1, shownSlots.length) : (sp ? Tokens.pick(sp.columns, compact) : 1)
+    readonly property int columns: horizontal ? Math.max(1, shownSlots.length) : vCols
+    implicitWidth: horizontal ? Math.ceil(plate.implicitWidth) : 0
+    implicitHeight: horizontal ? 0 : Math.ceil(plate.implicitHeight)
 
     function stateOf(n) {
         if (urgent.includes(n)) return "urgent";
@@ -79,6 +107,13 @@ Item {
         return existing.includes(n) ? "occupied" : "empty";
     }
     function act(n) { return (contract.actions ?? []).find(a => a.id === "activate" && a.arg && a.arg.slot === n) ?? null; }
+
+    BText {
+        id: moreMeasure
+        visible: false
+        role: "mono"; size: "code"
+        text: "+9"   // token-lint: allow (stable +N measurement width)
+    }
 
     Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
@@ -97,8 +132,8 @@ Item {
         basePatternColor: root.c ? root.c.altFillInk : "transparent"
 
         Item {
-            readonly property real wsPad: root.sp ? Tokens.pick(root.sp.pad, root.compact) : 0
-            readonly property real wsGap: root.sp ? Tokens.pick(root.sp.gap, root.compact) : 0
+            readonly property real wsPad: root.wsPad
+            readonly property real wsGap: root.wsGap
             readonly property bool hasSlots: root.shownSlots.length > 0
             readonly property bool hasMore: root.overflowCount > 0
             implicitWidth: root.horizontal

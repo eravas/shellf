@@ -88,16 +88,20 @@ PanelWindow {
     }
 
     property var reported: ({})
-    function report(tileId, hidden, length) {
+    function report(tileId, hidden, length, minLength) {
+        const mn = typeof minLength === "number" && minLength >= 0 ? Math.min(minLength, length) : length;
         const o = reported[tileId];
-        if (o && o.hidden === hidden && o.length === length) return;
+        if (o && o.hidden === hidden && o.length === length && o.minLength === mn) return;
         const m = Object.assign({}, reported);
-        m[tileId] = { hidden, length };
+        m[tileId] = { hidden, length, minLength: mn };
         reported = m;
     }
     readonly property var defaultRects: R.layoutTiles(
         tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal }
     )
+    readonly property bool needsCompact: barState && !barState.compact && (horizontal ? width : height) > 0
+        && R.barNeedsCompact(tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal })
+    onNeedsCompactChanged: if (needsCompact && barState && !barState.compact) barState.compact = true
 
     function baseRect(tileId) {
         return defaultRects[tileId] ?? {

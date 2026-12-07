@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { layoutTiles, expandTiles, lerpRect, onEdge } from "../../presentation/common/regions.mjs";
+import { layoutTiles, barNeedsCompact, expandTiles, lerpRect, onEdge } from "../../presentation/common/regions.mjs";
 import { normalizeTiles } from "../../config/tiles.mjs";
 
 const o = { length: 720, thickness: 96, padding: 4, gap: 4 };
@@ -150,4 +150,29 @@ test("horizontal layoutTiles and expandTiles collapse decor horizontally without
   assert.equal(eSub.delta, 218);
   assert.equal(eSub.rects.t3.width, 180 + 218);
   assert.equal(eSub.panel.x, base.t3.x + 40 - 218);
+});
+
+test("layoutTiles collapses decor first, then budgets shrinkable tiles down to minLength before overflowing", () => {
+  const tiles = normalizeTiles(["clock", "workspaces", "windows", "decor", "system", "power", "theme"]);
+  // Bar avail = 720 - 8 = 712; 6 visible non-decor tiles -> 5 gaps = 20px -> 692px for modules.
+  // clock 100 + system 240 + power 26 + theme 26 = 392px fixed -> 300px left for workspaces + windows.
+  const rep = {
+    t0: { hidden: false, length: 100, minLength: 100 },
+    t1: { hidden: false, length: 200, minLength: 60 },
+    t2: { hidden: false, length: 200, minLength: 60 },
+    t4: { hidden: false, length: 240, minLength: 240 },
+    t5: { hidden: false, length: 26, minLength: 26 },
+    t6: { hidden: false, length: 26, minLength: 26 },
+  };
+  const r = layoutTiles(tiles, rep, o);
+  assert.equal(r.t3.hidden, true);
+  assert.equal(r.t3.height, 0);
+  assert.ok(r.t1.budget >= 60 && r.t1.budget < 200);
+  assert.ok(r.t2.budget >= 60 && r.t2.budget < 200);
+  assert.equal(r.t6.y + r.t6.height, 716);
+  assert.equal(barNeedsCompact(tiles, rep, o), false);
+
+  // When even minLengths exceed avail, barNeedsCompact flips true.
+  const huge = Object.assign({}, rep, { t4: { hidden: false, length: 500, minLength: 500 } });
+  assert.equal(barNeedsCompact(tiles, huge, o), true);
 });

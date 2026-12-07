@@ -1,4 +1,4 @@
-// Pure: unified tile layout and collapsible-decor expansion reflow along the bar.
+// Pure: unified tile layout, overflow budgeting, and collapsible-decor expansion reflow along the bar.
 
 export const COMPONENTS = [
   "clock", "notifications", "taskbar", "workspace", "layout", "volume", "microphone",
@@ -9,7 +9,9 @@ export const COMPONENTS = [
 // Allocate length-axis rects for `tiles`: vertical (`x:0, y:pos, width:thickness, height:len`)
 // or horizontal (`x:pos, y:0, width:len, height:thickness`). Non-decor tiles take their reported
 // length, hidden ones take 0, and `decor` tiles share remaining space by weight before
-// collapsing cleanly without leaving double gaps.
+// collapsing cleanly without leaving double gaps. When non-decor tiles still exceed available
+// space after all decor collapses to 0, shrinkable tiles (reported minLength < length) are
+// proportionally budgeted down to their minLength so trailing tiles stay onscreen.
 export function layoutTiles(tiles, reported, o) {
   const out = {};
   const list = Array.isArray(tiles) ? tiles : [];
@@ -26,6 +28,7 @@ export function layoutTiles(tiles, reported, o) {
     height: horizontal ? o.thickness : len,
     alloc: extra.alloc || 0,
     padGap: extra.padGap || 0,
+    budget: extra.budget || 0,
     decor: !!extra.decor,
     hidden: !!extra.hidden,
   });
@@ -39,12 +42,17 @@ export function layoutTiles(tiles, reported, o) {
   let visModCount = 0;
   let sumModLen = 0;
   const decorIndices = [];
+  const shrinkable = [];
   for (let i = 0; i < list.length; i++) {
     const t = list[i];
     if (t.decor) decorIndices.push(i);
     else if (isVisMod(t)) {
       visModCount++;
-      sumModLen += reported[t.id].length;
+      const it = reported[t.id];
+      const len = it.length;
+      const minLen = typeof it.minLength === "number" && it.minLength >= 0 ? Math.min(it.minLength, len) : len;
+      sumModLen += len;
+      if (minLen < len) shrinkable.push({ id: t.id, len, minLen, slack: len - minLen });
     }
   }
 
@@ -76,6 +84,26 @@ export function layoutTiles(tiles, reported, o) {
     }
   }
 
+  // If non-decor tiles overflow even with all decor collapsed to 0, shrink shrinkable tiles
+  // proportionally down to their minLength so end tiles (system, power, theme) stay onscreen.
+  const modBudget = {};
+  if (avail > 0 && fixedModules > avail && shrinkable.length > 0) {
+    const excess = fixedModules - avail;
+    let totalSlack = 0;
+    for (const s of shrinkable) totalSlack += s.slack;
+    const toCut = Math.min(excess, totalSlack);
+    let cutUsed = 0;
+    for (let k = 0; k < shrinkable.length; k++) {
+      const s = shrinkable[k];
+      const rawCut = k === shrinkable.length - 1
+        ? toCut - cutUsed
+        : Math.round(toCut * (s.slack / totalSlack));
+      const cut = Math.max(0, Math.min(s.slack, rawCut));
+      cutUsed += cut;
+      modBudget[s.id] = Math.max(s.minLen, s.len - cut);
+    }
+  }
+
   let pos = padding;
   for (let i = 0; i < list.length; i++) {
     const t = list[i];
@@ -86,14 +114,37 @@ export function layoutTiles(tiles, reported, o) {
       out[t.id] = makeRect(t.id, pos, len, { alloc, padGap, decor: true, hidden: len <= 0 });
       pos += alloc;
     } else if (isVisMod(t)) {
-      const len = reported[t.id].length;
-      out[t.id] = makeRect(t.id, pos, len, { decor: false, hidden: false });
+      const constrained = Object.prototype.hasOwnProperty.call(modBudget, t.id);
+      const len = constrained ? modBudget[t.id] : reported[t.id].length;
+      out[t.id] = makeRect(t.id, pos, len, { decor: false, hidden: false, budget: constrained ? len : 0 });
       pos += len + gap;
     } else {
       out[t.id] = makeRect(t.id, pos, 0, { decor: false, hidden: true });
     }
   }
   return out;
+}
+
+// True when visible non-decor tiles still exceed available bar length even after all decor
+// tiles collapse to 0 and every shrinkable tile is reduced to its minLength (triggers auto-compact).
+export function barNeedsCompact(tiles, reported, o) {
+  const list = Array.isArray(tiles) ? tiles : [];
+  const gap = typeof o.gap === "number" ? o.gap : 0;
+  const padding = typeof o.padding === "number" ? o.padding : 0;
+  const avail = Math.max(0, (o.length || 0) - 2 * padding);
+  if (avail <= 0) return false;
+  let visModCount = 0;
+  let minSum = 0;
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (!t || t.decor) continue;
+    const it = reported ? reported[t.id] : null;
+    if (!it || it.hidden || !(it.length > 0)) continue;
+    visModCount++;
+    const minLen = typeof it.minLength === "number" && it.minLength >= 0 ? Math.min(it.minLength, it.length) : it.length;
+    minSum += minLen;
+  }
+  return (minSum + Math.max(0, visModCount - 1) * gap) > avail;
 }
 
 // Expand `targetId` (or a sub-item within it via `want.subY`/`want.subHeight` or `want.subX`/`want.subWidth`)

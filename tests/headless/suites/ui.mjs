@@ -92,19 +92,19 @@ export async function uiBar() {
     }
   }
 
-  // Malformed glyph via SHELLF_TOKENS_PATH: slot 2 falls back to digits and logs why once; tokens stay ok.
+  // Malformed glyph via SHELLF_TOKENS_PATH: active slot 1 falls back to digits and logs why once; tokens stay ok.
   {
     const badGlyphPath = join(OUT, "tokens-badglyph.json");
     const tk = JSON.parse(readFileSync(join(REPO, "presentation/ui/tokens.json"), "utf8"));
-    tk.glyphs[1] = "#####/#####";
+    tk.glyphs[0] = "#####/#####";
     writeFileSync(badGlyphPath, JSON.stringify(tk));
     const g = new Shell("ui-badglyph", UICFG({ appearance: { scheme: "light" } }),
       { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_TOKENS_PATH: badGlyphPath });
     const gr = await g.until((d) => d.tokens?.ok && !d.tokens?.fallback && regionsOf(d).length > 0, 8000);
     await sleep(700);
-    const lines = g.logText.split("\n").filter((l) => /glyph for workspace 2 is malformed/.test(l));
-    check("ui: malformed glyph -> tokens stay ok, slot 2 logs once, no other warnings",
-      gr.ms !== null && lines.length === 1 && g.badLogLines([/glyph for workspace 2 is malformed/]).length === 0,
+    const lines = g.logText.split("\n").filter((l) => /glyph for workspace 1 is malformed/.test(l));
+    check("ui: malformed glyph -> tokens stay ok, slot 1 logs once, no other warnings",
+      gr.ms !== null && lines.length === 1 && g.badLogLines([/glyph for workspace 1 is malformed/]).length === 0,
       JSON.stringify({ tokens: gr.d?.tokens, lines: lines.length, bad: g.badLogLines([]).slice(0, 3) }));
     await g.quit();
   }

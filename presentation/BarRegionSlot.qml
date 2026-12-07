@@ -41,18 +41,26 @@ Loader {
     enabled: bar.expName === ""
     x: bar.edgeX(rect)
     y: bar.edgeY(rect)
-    width: isDecor ? rect.width : bar.horizontal ? (isSystem ? (bar.expTileId === tileId ? rect.width : lengthNow) : implicitWidth) : rect.width
-    height: isDecor ? rect.height : bar.horizontal ? rect.height : (isSystem ? (bar.expTileId === tileId ? rect.height : lengthNow) : implicitHeight)
+    readonly property bool hasBudget: !isDecor && (rect.budget ?? 0) > 0
+    width: isDecor ? rect.width : bar.horizontal ? (isSystem ? (bar.expTileId === tileId ? rect.width : lengthNow) : hasBudget ? Math.min(implicitWidth, rect.width) : implicitWidth) : rect.width
+    height: isDecor ? rect.height : bar.horizontal ? rect.height : (isSystem ? (bar.expTileId === tileId ? rect.height : lengthNow) : hasBudget ? Math.min(implicitHeight, rect.height) : implicitHeight)
     visible: isDecor ? (bar.horizontal ? rect.width > 0 : rect.height > 0) : !hiddenNow
     opacity: !isSystem && bar.expOverlay && bar.expTileId === tileId ? bar.expRow : 1
 
     readonly property bool hiddenNow: isDecor ? (bar.horizontal ? rect.width <= 0 : rect.height <= 0) : !!(item && item.hidden === true)
     property bool takesExpanded: false
-    onLoaded: takesExpanded = item.expanded !== undefined
+    property bool takesMaxLength: false
+    onLoaded: {
+        takesExpanded = item.expanded !== undefined;
+        takesMaxLength = item.maxLength !== undefined;
+    }
     Binding { target: slot.item; property: "expanded"; value: slot.bar.expTileId === slot.tileId; when: slot.status === Loader.Ready && slot.takesExpanded }
+    Binding { target: slot.item; property: "maxLength"; value: slot.rect.budget ?? 0; when: slot.status === Loader.Ready && slot.takesMaxLength }
     readonly property real lengthNow: isDecor ? (bar.horizontal ? rect.width : rect.height) : !item ? 0 : typeof item.preferredLength === "number" && item.preferredLength >= 0 ? item.preferredLength : (bar.horizontal ? item.width : item.height)
-    onHiddenNowChanged: if (!isDecor) bar.report(tileId, hiddenNow, lengthNow)
-    onLengthNowChanged: if (!isDecor) bar.report(tileId, hiddenNow, lengthNow)
+    readonly property real minLengthNow: isDecor ? 0 : !item ? 0 : typeof item.minLength === "number" && item.minLength >= 0 ? item.minLength : lengthNow
+    onHiddenNowChanged: if (!isDecor) bar.report(tileId, hiddenNow, lengthNow, minLengthNow)
+    onLengthNowChanged: if (!isDecor) bar.report(tileId, hiddenNow, lengthNow, minLengthNow)
+    onMinLengthNowChanged: if (!isDecor) bar.report(tileId, hiddenNow, lengthNow, minLengthNow)
 
     Component.onCompleted: {
         const sizeProps = bar.horizontal ? { height: rect.height } : { width: rect.width };
@@ -72,7 +80,7 @@ Loader {
     Binding { target: slot.item; property: "expandedRowOpacity"; value: slot.bar.expOverlay ? slot.bar.expRow : 1; when: slot.status === Loader.Ready && slot.isSystem }
 
     onStatusChanged: {
-        if (status === Loader.Ready && !isDecor) bar.report(tileId, hiddenNow, lengthNow);
+        if (status === Loader.Ready && !isDecor) bar.report(tileId, hiddenNow, lengthNow, minLengthNow);
         else if (status === Loader.Error) console.warn(`shellf: view for ${tile.type} (${tileId}) failed to load`);
     }
 }

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // Running toplevel windows: compact icon grid. Left click activates/unminimizes; middle click closes.
+// Shrinks down to a minimum of 1 window + "+N" when the bar runs out of room after decor tiles collapse.
 Item {
     id: root
     required property var contract
@@ -12,26 +13,59 @@ Item {
     property string edge: "left"
     readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
+    property real maxLength: 0
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var host: root.bar
     readonly property var items: contract.detail.items ?? []
     readonly property bool failed: contract.state === "error" || contract.state === "unavailable"
     readonly property bool hidden: !failed && items.length === 0
-    readonly property real preferredLength: Math.ceil(horizontal ? plate.implicitWidth : plate.implicitHeight)
-    implicitWidth: horizontal ? preferredLength : 0
-    implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
     readonly property var c: Tokens.ok ? Tokens.t.color : null
     readonly property var sp: Tokens.ok ? Tokens.t.space.taskbar : null
     readonly property var stripCode: Tokens.ok && Tokens.t.codes.strip ? (Tokens.t.codes.strip.windows ?? null) : null
     readonly property real pad: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, compact) : 0
+    readonly property real tbPad: sp ? sp.pad : 0
+    readonly property real tbGap: sp ? sp.gap : 0
     readonly property int cellSize: sp ? Tokens.pick(horizontal ? sp.horizontalCell : sp.cell, compact) : 0
     readonly property int iconSize: sp ? Tokens.pick(sp.icon, compact) : 0
-    readonly property int previewCount: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : items.length
+    readonly property int vCols: sp ? Math.max(1, Tokens.pick(sp.columns, compact)) : 1
+    readonly property int maxPreview: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : items.length
+    readonly property real chromeLen: plate.inset + plate.inset
+        + (plate.showStrip ? (horizontal ? plate.stripW : plate.stripH) + plate.divSize : 0)
+        + tbPad + tbPad
+    readonly property real moreSize: horizontal ? (moreMeasure.implicitWidth + tbGap) : (moreMeasure.implicitHeight + tbGap)
+
+    function lengthForCount(n, hasOverflow) {
+        if (n <= 0) return Math.ceil(chromeLen);
+        const units = horizontal ? n : Math.ceil(n / vCols);
+        const body = units * cellSize + Math.max(0, units - 1) * tbGap + (hasOverflow ? moreSize : 0);
+        return Math.ceil(chromeLen + body);
+    }
+
+    readonly property real preferredLength: lengthForCount(maxPreview, items.length > maxPreview)
+    readonly property real minLength: items.length > 0 ? lengthForCount(1, items.length > 1) : preferredLength
+
+    readonly property int previewCount: {
+        if (maxPreview <= 1 || maxLength <= 0) return maxPreview;
+        for (let k = maxPreview; k >= 1; k--) {
+            if (lengthForCount(k, items.length > k) <= maxLength) return k;
+        }
+        return 1;
+    }
+
     readonly property var previewItems: items.slice(0, previewCount)
     readonly property int more: items.length - previewItems.length
+    implicitWidth: horizontal ? Math.ceil(plate.implicitWidth) : 0
+    implicitHeight: horizontal ? 0 : Math.ceil(plate.implicitHeight)
+
+    BText {
+        id: moreMeasure
+        visible: false
+        role: "mono"; size: "code"; weight: "bold"
+        text: "+9"   // token-lint: allow (stable +N measurement width)
+    }
 
     Press { host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
@@ -46,21 +80,21 @@ Item {
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
         Item {
-            implicitWidth: root.horizontal ? Math.ceil(layoutBox.implicitWidth + (root.sp ? root.sp.pad + root.sp.pad : 0)) : 0
-            implicitHeight: root.horizontal ? 0 : Math.ceil(layoutBox.implicitHeight + (root.sp ? root.sp.pad + root.sp.pad : 0))
+            implicitWidth: root.horizontal ? Math.ceil(layoutBox.implicitWidth + root.tbPad + root.tbPad) : 0
+            implicitHeight: root.horizontal ? 0 : Math.ceil(layoutBox.implicitHeight + root.tbPad + root.tbPad)
             width: root.horizontal ? implicitWidth : parent.width
             height: root.horizontal ? parent.height : implicitHeight
             Grid {
                 id: layoutBox
                 anchors.centerIn: parent
                 columns: root.horizontal ? 2 : 1   // token-lint: allow (icons then count)
-                spacing: root.sp ? root.sp.gap : 0
+                spacing: root.tbGap
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter
                 Grid {
                     id: grid
-                    columns: root.horizontal ? Math.max(1, root.previewItems.length) : (root.sp ? Tokens.pick(root.sp.columns, root.compact) : 1)
-                    spacing: root.sp ? root.sp.gap : 0
+                    columns: root.horizontal ? Math.max(1, root.previewItems.length) : root.vCols
+                    spacing: root.tbGap
                     Repeater {
                         model: root.previewItems
                         SurfaceFill {

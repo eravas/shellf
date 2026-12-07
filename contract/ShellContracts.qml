@@ -2,6 +2,24 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import "clock.mjs" as ClockC
+import "battery.mjs" as BatteryC
+import "volume.mjs" as VolumeC
+import "brightness.mjs" as BrightnessC
+import "level.mjs" as LevelV
+import "power.mjs" as PowerC
+import "theme.mjs" as ThemeC
+import "network.mjs" as NetworkC
+import "bluetooth.mjs" as BluetoothC
+import "storage.mjs" as StorageC
+import "taskbar.mjs" as TaskbarC
+import "layout.mjs" as LayoutC
+import "config.mjs" as ConfigC
+import "tray.mjs" as TrayC
+import "polkit.mjs" as PolkitC
+import "notifications.mjs" as NotificationsC
+import "wallpaper.mjs" as WallpaperC
+import "lock.mjs" as LockC
 
 // Shared Contract instances derived from model outputs (WorkspaceContract stays per-bar).
 Scope {
@@ -43,36 +61,92 @@ Scope {
         return m;
     }
 
-    ClockContract { id: clockC; input: root.services.clock.value; cfg: root.cfg.clock }
-    BatteryContract {
+    Contract { id: clockC; name: "clock"; out: ClockC.derive(root.services.clock.value, root.cfg.clock) }
+    Contract {
         id: batteryC
-        input: root.services.battery.value
-        cfg: root.cfg.battery
-        profile: root.services.profile.value
+        name: "battery"
         handler: root.services.profile
+        out: BatteryC.derive(root.services.battery.value, root.cfg.battery, root.services.profile.value)
     }
-    VolumeContract { id: volumeC; input: root.services.audio.value; cfg: root.cfg.volume; handler: root.services.audio }
-    VolumeContract { id: micC; name: "microphone"; input: root.services.mic.value; cfg: root.cfg.volume; handler: root.services.mic }
-    BrightnessContract { id: brightnessC; input: root.services.brightness.value; cfg: root.cfg.brightness; handler: root.services.brightness }
-    PowerContract { id: powerC; input: root.services.power.value; handler: root.services.power }
-    ThemeContract { id: themeC; input: root.services.theme.value; handler: root.services.theme }
-    NetworkContract { id: networkC; input: root.services.network.value; handler: root.services.network }
-    BluetoothContract { id: bluetoothC; input: root.services.bluetooth.value; handler: root.services.bluetooth }
-    StorageContract { id: storageC; input: root.services.storage.value; handler: root.services.storage }
-    TaskbarContract { id: taskbarC; input: root.services.taskbar.value; handler: root.services.taskbar }
-    LayoutContract { id: layoutC; input: root.services.layout.value; cfg: root.cfg.layout; handler: root.services.layout }
-    ConfigContract {
+    Contract {
+        id: volumeC
+        name: "volume"
+        handler: root.services.audio
+        out: VolumeC.derive(root.services.audio.value, root.cfg.volume)
+        validateFn: (o, id, arg) => LevelV.validate(name, o, id, arg)
+    }
+    Contract {
+        id: micC
+        name: "microphone"
+        handler: root.services.mic
+        out: VolumeC.derive(root.services.mic.value, root.cfg.volume)
+        validateFn: (o, id, arg) => LevelV.validate(name, o, id, arg)
+    }
+    Contract {
+        id: brightnessC
+        name: "brightness"
+        handler: root.services.brightness
+        out: BrightnessC.derive(root.services.brightness.value, root.cfg.brightness)
+        validateFn: (o, id, arg) => LevelV.validate(name, o, id, arg)
+    }
+    Contract { id: powerC; name: "power"; handler: root.services.power; out: PowerC.derive(root.services.power.value) }
+    Contract { id: themeC; name: "theme"; handler: root.services.theme; out: ThemeC.derive(root.services.theme.value) }
+    Contract { id: networkC; name: "network"; handler: root.services.network; out: NetworkC.derive(root.services.network.value) }
+    Contract { id: bluetoothC; name: "bluetooth"; handler: root.services.bluetooth; out: BluetoothC.derive(root.services.bluetooth.value) }
+    Contract {
+        id: storageC
+        name: "storage"
+        handler: root.services.storage
+        out: StorageC.derive(root.services.storage.value)
+        validateFn: StorageC.validate
+    }
+    Contract {
+        id: taskbarC
+        name: "taskbar"
+        handler: root.services.taskbar
+        out: TaskbarC.derive(root.services.taskbar.value)
+        validateFn: TaskbarC.validate
+        invokeHandler: (id, arg) => handler ? handler.act(arg.key, id) : "taskbar has no handler"
+        function captureSource(key) { return handler && handler.captureSourceFor ? handler.captureSourceFor(key) : null; }
+    }
+    Contract { id: layoutC; name: "layout"; handler: root.services.layout; out: LayoutC.derive(root.services.layout.value, root.cfg.layout) }
+    Contract {
         id: configC
-        input: Object.assign({}, root.configStatus, {
+        name: "config"
+        out: ConfigC.derive(Object.assign({}, root.configStatus, {
             notices: (root.configStatus.notices ?? []).concat(
                 root.tokenNotices.map(n => ({ key: "appearance.tokens", message: n })),
                 root.services.sessionEnv.value.notices
             )
-        })
+        }))
     }
-    TrayContract { id: trayC; input: root.services.tray.value; handler: root.services.tray }
-    PolkitContract { id: polkitC; input: root.services.polkit.value; handler: root.services.polkit }
-    NotificationsContract { id: notificationsC; input: root.services.notifications.value; cfg: root.cfg.notifications; handler: root.services.notifications }
-    WallpaperContract { id: wallpaperC; input: root.services.wallpaper.value; handler: root.services.wallpaper }
-    LockContract { id: lockC; input: root.services.lock.value; handler: root.services.lock }
+    Contract {
+        id: trayC
+        name: "tray"
+        handler: root.services.tray
+        out: TrayC.derive(root.services.tray.value)
+        validateFn: TrayC.validate
+        invokeHandler: (id, arg) => handler ? handler.act(arg.key, id, arg) : "tray has no handler"
+    }
+    Contract {
+        id: polkitC
+        name: "polkit"
+        handler: root.services.polkit
+        out: PolkitC.derive(root.services.polkit.value)
+        validateFn: PolkitC.validate
+    }
+    Contract {
+        id: notificationsC
+        name: "notifications"
+        handler: root.services.notifications
+        out: NotificationsC.derive(root.services.notifications.value, root.cfg.notifications)
+    }
+    Contract { id: wallpaperC; name: "wallpaper"; handler: root.services.wallpaper; out: WallpaperC.derive(root.services.wallpaper.value) }
+    Contract {
+        id: lockC
+        name: "lock"
+        handler: root.services.lock
+        out: LockC.derive(root.services.lock.value)
+        validateFn: LockC.validate
+    }
 }
