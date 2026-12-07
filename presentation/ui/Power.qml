@@ -30,11 +30,11 @@ Item {
         width: root.horizontal ? root.preferredLength : Math.max(0, root.width - root.pad - root.pad)
         height: root.horizontal ? Math.max(0, root.height - root.pad - root.pad) : (root.sp ? root.sp.height : 0)
         radius: root.tk ? root.tk.radius.plate : 0
-        fillColor: root.tile && root.tile.fill ? Tokens.fillColor(root.tile.fill, "accent")
-            : !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.accent
+        fillColor: root.tile && root.tile.fill ? Tokens.fillColor(root.tile.fill, "fill")
+            : !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.fill
         pattern: root.tile && root.tile.pattern !== null && root.tile.pattern !== undefined ? root.tile.pattern : "none"
-        patternColor: root.tile && root.tile.patternColor ? Tokens.fillColor(root.tile.patternColor, "accentInk")
-            : !root.c ? "transparent" : root.c.accentInk
+        patternColor: root.tile && root.tile.patternColor ? Tokens.fillColor(root.tile.patternColor, "ink")
+            : !root.c ? "transparent" : root.c.ink
         borderWidth: root.tk ? root.tk.border.plate : 0
         borderColor: fillColor
         Icon {
@@ -42,7 +42,7 @@ Item {
             name: "power"
             heavy: true
             size: root.sp ? root.sp.icon : 0
-            ink: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.accentInk
+            ink: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.ink
         }
         Press { host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     }
