@@ -59,7 +59,7 @@ Scope {
                     compactThickness: s.barPresentation.compactThickness,
                     ground: s.barPresentation.ground,
                 },
-                regions: s.bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), frames: i.bar.frameInfo(), spacer: i.bar.spacerInfo() })),
+                regions: s.bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), tiles: i.bar.tileInfo() })),
                 lockView: s.lockScreen.snapshot(),
                 windows: {
                     polkit: s.polkitDialog.snapshot(),

@@ -5,6 +5,7 @@ import QtQuick
 Item {
     id: root
     required property var contract
+    property var tile: null
     property var bar: null
     property bool compact: false
     property string edge: "left"
@@ -29,7 +30,7 @@ Item {
 
     readonly property var host: root.bar
     readonly property bool primaryLeft: root.name === "layout"
-    Press { visible: !root.primaryLeft; enabled: !root.primaryLeft && root.host !== null; host: root.host; contract: root.contract }
+    Press { visible: !root.primaryLeft; enabled: !root.primaryLeft && root.host !== null; host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     MouseArea {
         anchors.fill: parent
         visible: root.primaryLeft
@@ -40,18 +41,19 @@ Item {
         onClicked: (m) => {
             const a = (root.contract.actions ?? []).find(x => x.role === "primary" && x.enabled);
             if (m.button === Qt.LeftButton && a) root.contract.invoke(a.id, a.arg);
-            else root.host.togglePopover(root.contract.name);
+            else root.host.togglePopover(root.contract.name, root.tile ? root.tile.id : "");
         }
     }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
         compact: root.compact
+        tile: root.tile
         fill: root.unavailable ? "fillRecess" : "default"
         hasOverrideBorder: root.unavailable
         overrideBorderColor: "transparent"
-        pattern: root.unavailable && root.tk ? root.tk.decor.indicator.unavailable : (root.tk ? root.tk.decor.platePattern : "none")
-        patternColor: root.c ? (root.unavailable ? root.c.inkMuted : root.c.ink) : "transparent"
+        basePattern: root.unavailable && root.tk ? root.tk.decor.indicator.unavailable : (root.tk ? root.tk.decor.platePattern : "none")
+        basePatternColor: root.c ? (root.unavailable ? root.c.inkMuted : root.c.ink) : "transparent"
         clip: true
         Item {
             width: parent.width

@@ -4,6 +4,7 @@ import QtQuick
 Item {
     id: root
     required property var contract
+    property var tile: null
     property var bar: null
     property bool compact: false
     property string edge: "left"
@@ -23,11 +24,12 @@ Item {
     readonly property string tag: contract.state === "error" ? w.error : contract.state === "unavailable" ? w.unavailable : contract.state === "off" ? w.off
         : d.dnd ? w.dnd : String(d.count ?? 0).padStart(2, "0")   // token-lint: allow (two digits)
 
-    Press { host: root.bar; contract: root.contract }
+    Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
         compact: root.compact
+        tile: root.tile
         clip: true
         Item {
             width: parent.width

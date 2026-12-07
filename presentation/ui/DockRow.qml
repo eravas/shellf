@@ -3,11 +3,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "signal.mjs" as Sig
 
-// One dock row: battery, volume, microphone, brightness, network, Bluetooth.
-// Drawn inside the dock frame (GroupFrame.qml).
+// One system row (battery, volume, microphone, brightness, network, Bluetooth) rendered
+// inside SystemTile.qml. Hover/wheel peeks horizontally in compact mode.
 Item {
     id: root
     required property var contract
+    property string tileId: ""
+    property color parentFillColor: "transparent"
     property var bar: null
     property bool compact: false
     property string edge: "left"
@@ -86,7 +88,7 @@ Item {
     readonly property var sp: tk ? tk.space.row : null
     readonly property var w: tk ? tk.codes.words : ({})
     readonly property real pad: tk ? Tokens.pick(tk.space.barPad, compact) : 0
-    readonly property real inset: tk ? Tokens.pick(tk.space.barPad, compact) + tk.border.plate : 0
+    readonly property real inset: tk ? Tokens.pick(tk.space.barPad, compact) + Math.ceil(tk.border.plate) : 0
 
     readonly property string look: st === "error" ? "error" : st === "unavailable" ? "unavailable"
         : d.muted === true ? "muted" : ["off", "radioOff", "blocked", "offline"].includes(st) ? "off" : "on"
@@ -116,26 +118,26 @@ Item {
         : look === "on" && contract.level !== "normal" ? contract.level : ""
     readonly property color ink: !c ? "transparent" : look === "off" ? c.invertedInkMuted : look === "unavailable" ? c.rowUnavailableInk : c.invertedInk
 
-    readonly property var expandFrom: ({ x: root.pad, y: bg.y, width: root.width - root.pad - root.pad, height: bg.height })
-    Press { visible: !root.isLevel; enabled: !root.isLevel && root.host !== null; host: root.host; contract: root.contract }
+    readonly property var expandFrom: ({ x: root.pad, y: 0, width: root.width - root.pad - root.pad, height: bg.height })
+    Press { visible: !root.isLevel; enabled: !root.isLevel && root.host !== null; host: root.host; contract: root.contract; tileId: root.tileId }
 
     SurfaceFill {
         id: bg
-        readonly property real topGap: root.tk ? root.tk.border.divider : 0
         readonly property real baseW: Math.max(0, root.width - root.inset - root.inset)
         readonly property real targetW: Math.max(baseW, root.expandedBarW - root.inset - root.inset)
         readonly property real curW: root.peeking ? baseW + (targetW - baseW) * root.peekProgress : baseW
         x: root.edge === "right" ? root.width - root.inset - curW : root.inset
-        y: topGap
+        y: 0
         width: curW
-        height: Math.max(0, root.height - topGap)
+        height: root.height
         borderWidth: root.peeking && root.tk ? root.tk.border.plate : 0
         borderColor: root.peeking ? fillColor : "transparent"
         radius: root.tk ? root.tk.radius.small : 0
         clip: true
         fillColor: !root.c ? "transparent" : root.look === "error" ? root.c.rowError : root.look === "unavailable" ? root.c.rowUnavailable
             : root.look === "muted" ? root.c.rowMuted : root.look === "off" ? root.c.invertedFillRecess
-            : root.contract.level === "critical" ? root.c.rowCritical : root.contract.level === "warning" ? root.c.rowWarning : root.c.invertedFill
+            : root.contract.level === "critical" ? root.c.rowCritical : root.contract.level === "warning" ? root.c.rowWarning
+            : root.peeking ? (root.parentFillColor.a > 0 ? root.parentFillColor : root.c.invertedFill) : root.c.transparent
         pattern: !root.tk ? "none" : root.look === "muted" ? root.tk.decor.indicator.muted
             : root.look === "unavailable" ? root.tk.decor.indicator.unavailable : "none"
         patternColor: !root.c ? "transparent" : root.look === "unavailable" ? root.c.rowUnavailableInk : root.c.levelFill

@@ -6,6 +6,7 @@ import QtQuick
 Item {
     id: root
     required property var contract
+    property var tile: null
     property var bar: null
     property bool compact: false
     property string edge: "left"
@@ -29,11 +30,12 @@ Item {
     readonly property var previewItems: items.slice(0, previewCount)
     readonly property int more: items.length - previewItems.length
 
-    Press { host: root.host; contract: root.contract }
+    Press { host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
         compact: root.compact
+        tile: root.tile
         Item {
             width: parent.width
             height: implicitHeight
@@ -92,7 +94,7 @@ Item {
                                 onClicked: (m) => {
                                     if (m.button === Qt.MiddleButton) root.contract.invoke("close", { key: cell.modelData.key });
                                     else if (m.button === Qt.LeftButton) root.contract.invoke("activate", { key: cell.modelData.key });
-                                    else if (m.button === Qt.RightButton && root.host) root.host.togglePopover("taskbar");
+                                    else if (m.button === Qt.RightButton && root.host) root.host.togglePopover("taskbar", root.tile ? root.tile.id : "");
                                 }
                             }
                         }

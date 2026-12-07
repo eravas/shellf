@@ -7,6 +7,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import "config"
+import "config/tiles.mjs" as Tiles
 import "model"
 import "contract"
 import "presentation"
@@ -54,6 +55,9 @@ ShellRoot {
         readonly property var motionTokens: Tokens.ok ? Tokens.t.motion : null
         readonly property int expansionWidth: Tokens.ok ? Tokens.t.bar.panelWidth : 268
         readonly property string motion: shellRoot.cfg.appearance.motion
+        property var tiles: Tiles.normalizeTiles(shellRoot.cfg.bar.tiles)
+        readonly property string rawTilesJson: JSON.stringify(shellRoot.cfg.bar.tiles)
+        onRawTilesJsonChanged: tiles = Tiles.normalizeTiles(shellRoot.cfg.bar.tiles)
         onCompactChanged: transitionHooks.compact(compact)
     }
     Connections {

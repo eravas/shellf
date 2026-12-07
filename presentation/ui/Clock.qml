@@ -5,6 +5,7 @@ import QtQuick
 Item {
     id: root
     required property var contract
+    property var tile: null
     property var bar: null
     property bool compact: false
     property string edge: "left"
@@ -25,14 +26,15 @@ Item {
     readonly property var sp: Tokens.ok ? Tokens.t.space.clock : null
     readonly property var c: Tokens.ok ? Tokens.t.color : null
 
-    Press { host: root.bar; contract: root.contract }
+    Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
         compact: root.compact
+        tile: root.tile
         fill: "inverted"
-        pattern: Tokens.ok ? Tokens.t.decor.clockPattern : "none"
-        patternColor: root.c ? root.c.accent : "transparent"
+        basePattern: Tokens.ok ? Tokens.t.decor.clockPattern : "none"
+        basePatternColor: root.c ? root.c.accent : "transparent"
 
         Item {
             width: parent.width

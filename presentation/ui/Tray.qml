@@ -6,6 +6,7 @@ import QtQuick
 Item {
     id: root
     required property var contract
+    property var tile: null
     property var bar: null
     property bool compact: false
     property string edge: "left"
@@ -25,11 +26,12 @@ Item {
     readonly property int shown: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : 0
     readonly property int more: items.length - shown
 
-    Press { host: root.bar; contract: root.contract }
+    Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
         compact: root.compact
+        tile: root.tile
         Item {
             width: parent.width
             height: implicitHeight

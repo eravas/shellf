@@ -7,6 +7,7 @@ import QtQuick
 Item {
     id: root
     required property var contract
+    property var tile: null
     property var bar: null
     property bool compact: false
     property string edge: "left"
@@ -35,14 +36,15 @@ Item {
     }
     function act(n) { return (contract.actions ?? []).find(a => a.id === "activate" && a.arg && a.arg.slot === n) ?? null; }
 
-    Press { host: root.bar; contract: root.contract }
+    Press { host: root.bar; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right; leftMargin: root.pad; rightMargin: root.pad }
         compact: root.compact
+        tile: root.tile
         fill: "alt"
-        pattern: Tokens.ok ? Tokens.t.decor.workspacePattern : "none"
-        patternColor: root.c ? root.c.altFillInk : "transparent"
+        basePattern: Tokens.ok ? Tokens.t.decor.workspacePattern : "none"
+        basePatternColor: root.c ? root.c.altFillInk : "transparent"
 
         Item {
             width: parent.width

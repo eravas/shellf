@@ -8,13 +8,13 @@ import Quickshell.Wayland
 import "common/popover.mjs" as P
 import "common/regions.mjs" as R
 
-// One bar on one screen: hosts built-in presentation/ui/ tiles and in-bar expansion.
-// Reads Contract objects only.
+// One bar on one screen: hosts config-driven presentation/ui tiles and in-bar expansion.
+// Reads Contract objects and tile descriptors only.
 PanelWindow {
     FrameProbe { name: "bar" }
     id: bar
     required property string edge      // "left" | "right"
-    required property var barState     // shell.qml: thickness, compact, ground, motionTokens, expansionWidth, motion
+    required property var barState     // shell.qml: thickness, compact, ground, motionTokens, expansionWidth, motion, tiles
     required property var contracts    // Contract objects this bar may show
     required property var transitions  // common/Transitions.qml
 
@@ -73,56 +73,43 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    readonly property var layout: R.DEFAULT_LAYOUT
+    readonly property var tiles: barState.tiles
     readonly property real padding: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, barState.compact) : 4
     readonly property real gap: padding
-    readonly property var names: R.order(layout).filter(n => n in byName)
+    onTilesChanged: {
+        reported = {};
+        if (exp.name !== "") closePopover();
+    }
 
     property var reported: ({})
-    function report(name, hidden, length) {
-        const o = reported[name];
+    function report(tileId, hidden, length) {
+        const o = reported[tileId];
         if (o && o.hidden === hidden && o.length === length) return;
         const m = Object.assign({}, reported);
-        m[name] = { hidden, length };
+        m[tileId] = { hidden, length };
         reported = m;
     }
-    readonly property var defaultRects: R.stack(
-        { groups: layout.groups.map(g => ({ name: g.name, components: g.components.filter(n => n in byName), gap: g.gap })) },
-        reported, { length: height, thickness, padding, gap }
+    readonly property var defaultRects: R.layoutTiles(
+        tiles, reported, { length: height, thickness, padding, gap }
     )
 
-    function baseRect(name) {
-        return defaultRects[name] ?? { x: 0, y: 0, width: thickness, height: 0, group: "" };
+    function baseRect(tileId) {
+        return defaultRects[tileId] ?? { id: tileId, x: 0, y: 0, width: thickness, height: 0, alloc: 0, padGap: 0, decor: false, hidden: true };
     }
-    function rectFor(name) {
-        const b = baseRect(name);
+    function rectFor(tileId) {
+        const b = baseRect(tileId);
         if (!expansion || exp.progress <= 0) return b;
-        return R.lerpRect(b, expansion.rects[name] ?? b, exp.progress);
+        return R.lerpRect(b, expansion.rects[tileId] ?? b, exp.progress);
     }
     function edgeX(r) { return R.onEdge(r, edge, width).x; }
 
-    readonly property var shownRectsMap: {
-        const shown = {};
-        for (const n of names) {
-            const rep = reported[n];
-            if (rep && !rep.hidden && rep.length > 0) shown[n] = rectFor(n);
-        }
-        return shown;
-    }
-    function shownRects() { return shownRectsMap; }
-    function groupRect(group) {
-        const panel = exp.name !== "" && exp.progress > 0 && baseRect(exp.name).group === group ? panelRect : null;
-        const g = layout.groups.find(x => x.name === group);
-        return R.frameRect(shownRectsMap, group, g && g.frame ? g.frame : "wrap", panel);
-    }
-
-    // Popover look definition (never mapped as its own window while contract === null)
     Popover {
         id: barPopover
         host: bar
     }
 
     property string popoverName: ""
+    property string expTileId: ""
     property var popoverAnchor: null
     readonly property var popoverContract: byName[popoverName] ?? null
 
@@ -131,6 +118,7 @@ PanelWindow {
     readonly property alias expNotice: exp.notice
     readonly property alias expName: exp.name
     readonly property alias expRow: exp.row
+    readonly property alias expProgress: exp.progress
     readonly property var expContract: byName[exp.name] ?? null
     readonly property var expLook: exp.name === "" ? null : barPopover
     readonly property real expNearX: expFrom ? expFrom.x : 0
@@ -144,8 +132,11 @@ PanelWindow {
             : base;
     }
     readonly property bool expOverlay: {
-        const s = exp.name === "" ? null : regionFor(exp.name);
-        return !!(s && s.item && s.item.expandedOverlay === true);
+        if (exp.name === "") return false;
+        const s = regionFor(exp.name, expTileId);
+        if (!s || !s.item) return false;
+        if (s.isSystem && typeof s.item.isExpandable === "function") return s.item.isExpandable(exp.name);
+        return s.item.expandedOverlay === true;
     }
 
     ExpansionState {
@@ -157,61 +148,72 @@ PanelWindow {
         motionTokens: bar.barState.motionTokens
         expansionWidth: bar.barState.expansionWidth
         overlay: bar.expOverlay
+        onPhaseChanged: if (phase === "idle" && bar.popoverName === "") bar.expTileId = ""
         onWidenTimedOut: (failedName) => {
             bar.popoverName = "";
+            bar.expTileId = "";
             bar.transitions.popoverClose(failedName);
         }
     }
 
+    readonly property var expSubRect: {
+        if (exp.name === "" || expTileId === "") return null;
+        const s = regionFor(exp.name, expTileId);
+        return s && s.item && typeof s.item.rowRect === "function" ? s.item.rowRect(exp.name) : null;
+    }
+
     readonly property var expFrom: {
-        if (exp.name === "") return null;
-        const b = Object.assign({}, baseRect(exp.name), { x: 0 });
-        const s = regionFor(exp.name);
-        const f = s && s.item ? s.item["expandFrom"] : undefined;
+        if (exp.name === "" || expTileId === "") return null;
+        const b = Object.assign({}, baseRect(expTileId), { x: 0 });
+        const s = regionFor(exp.name, expTileId);
+        const f = expSubRect ? expSubRect : (s && s.item ? s.item["expandFrom"] : undefined);
         if (!f || !(f.width > 0) || !(f.height > 0)) return b;
         const fx = edge === "left" ? f.x : b.width - f.x - f.width;
-        return { x: fx, y: b.y + f.y, width: f.width, height: f.height, group: b.group };
+        return { x: fx, y: b.y + f.y, width: f.width, height: f.height };
     }
-    readonly property var frameHeadrooms: {
-        void bar.barState.compact;
-        const m = {};
-        for (let i = 0; i < frameRepeater.count; i++) {
-            const f = frameRepeater.itemAt(i);
-            if (f && f.topOverflow > 0) m[f.group] = f.topOverflow;
-        }
-        return m;
-    }
-    readonly property var expansion: exp.name === "" ? null : R.expand(
-        names.reduce((m, n) => { m[n] = baseRect(n); return m; }, {}), exp.name,
-        { x: expNearX, width: expWidth, height: expOverlay ? expandedPanel.coreImplicitHeight : baseRect(exp.name).height + expandedPanel.coreImplicitHeight },
-        { length: height, padding, gap, headroom: frameHeadrooms })
+    readonly property var expansion: exp.name === "" || expTileId === "" ? null : R.expandTiles(
+        tiles, defaultRects, expTileId,
+        Object.assign({
+            x: expNearX,
+            width: expWidth,
+            height: expOverlay ? expandedPanel.coreImplicitHeight : (expSubRect ? expSubRect.height : baseRect(expTileId).height) + expandedPanel.coreImplicitHeight,
+        }, expSubRect ? { subY: expSubRect.y, subHeight: expSubRect.height } : {}),
+        { length: height, padding, gap }
+    )
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
 
     signal popoverOpening()
-    function openPopover(name) {
+    function openPopover(name, tileId) {
         const c = byName[name];
         if (!c) return false;
-        const s = regionFor(name);
-        if (s && s.item && s.item.expandable === false) return false;
+        if (name === "volume" || name === "microphone" || name === "brightness" || name === "theme") return false;
+        const s = regionFor(name, tileId ?? "");
+        if (s && s.item) {
+            if (typeof s.item.isExpandable === "function" && s.item.isExpandable(name) === false) return false;
+            if (!s.isSystem && s.item.expandable === false) return false;
+        }
         popoverOpening();
         const prev = popoverContract;
         if (prev && prev !== c) {
             for (const d of (prev.actions ?? []).filter(a => a.role === "dismiss" && a.enabled)) prev.invoke(d.id, d.arg);
         }
-        const a = s && s.item && s.item.popoverAnchor ? s.item.popoverAnchor : null;
+        const a = s && s.item
+            ? (typeof s.item.rowRect === "function" ? s.item.rowRect(name) : (s.item.popoverAnchor ? s.item.popoverAnchor : null))
+            : null;
         const p = s ? (a ? s.item.mapToItem(null, a.x, a.y) : s.mapToItem(null, 0, 0)) : null;
         const stripX = edge === "right" ? width - thickness : 0;
         popoverAnchor = P.anchorRect(edge, screen ? screen.width : 0, thickness,
             s ? { x: p.x - stripX, y: p.y, width: a ? a.width : s.width, height: a ? a.height : s.height, visible: s.visible } : null, padding);
+        expTileId = s ? s.tileId : "";
         popoverName = name;
         exp.expandIn(name);
         transitions.popoverOpen(name, popoverAnchor);
         for (const x of (c.actions ?? []).filter(x => x.role === "open" && x.enabled)) c.invoke(x.id, x.arg);
         return true;
     }
-    function togglePopover(name) {
-        if (popoverName === name) closePopover();
-        else openPopover(name);
+    function togglePopover(name, tileId) {
+        if (popoverName === name && (!tileId || expTileId === tileId)) closePopover();
+        else openPopover(name, tileId ?? "");
     }
     function closePopover() {
         const c = popoverContract;
@@ -227,36 +229,53 @@ PanelWindow {
         if (exp.name !== "") return expandedPanel.info();
         return { widthLog: exp.widthLog };
     }
-    readonly property var spacerSpan: R.freeSpan(shownRectsMap, { length: height, padding })
-    function spacerInfo() {
-        return { shown: spacer.visible, x: spacer.x, y: spacer.y, width: spacer.width, height: spacer.height, z: spacer.z };
-    }
-    function frameInfo() {
-        const out = [];
-        for (let i = 0; i < frameRepeater.count; i++) {
-            const f = frameRepeater.itemAt(i);
-            if (f) out.push({ group: f.group, shown: f.visible, x: f.x, y: f.y, width: f.width, height: f.height, z: f.z, expanded: f.expanded });
+    function slotByTileId(tileId) {
+        for (let i = 0; i < regionRepeater.count; i++) {
+            const r = regionRepeater.itemAt(i);
+            if (r && r.tileId === tileId) return r;
         }
-        return out;
+        return null;
     }
-    function regionInfo() {
-        return names.map(n => {
-            const s = regionFor(n);
+    function regionFor(name, tileId) {
+        if (tileId && tileId !== "") return slotByTileId(tileId);
+        for (let i = 0; i < regionRepeater.count; i++) {
+            const r = regionRepeater.itemAt(i);
+            if (!r) continue;
+            if (r.tile.contract === name) return r;
+            if (r.tile.items && r.tile.items.includes(name)) return r;
+        }
+        return null;
+    }
+    function tileInfo() {
+        return tiles.map(t => {
+            const s = slotByTileId(t.id);
             return {
-                name: n, group: rectFor(n).group ?? "", x: s ? s.x : 0, y: s ? s.y : 0, width: s ? s.width : 0, height: s ? s.height : 0,
+                id: t.id, type: t.type, contract: t.contract, decor: t.decor, items: t.items,
+                x: s ? s.x : 0, y: s ? s.y : 0, width: s ? s.width : 0, height: s ? s.height : 0,
                 hidden: s ? !s.visible : true, opacity: s ? s.opacity : 1,
                 view: s && s.source ? s.source.toString().split("/").slice(-1)[0] : "",
-                peekWidth: s && s.item && typeof s.item.peekWidth === "number" ? s.item.peekWidth : 0,
             };
         });
     }
-
-    function regionFor(name) {
-        for (let i = 0; i < regionRepeater.count; i++) {
-            const r = regionRepeater.itemAt(i);
-            if (r && r.name === name) return r;
+    function regionInfo() {
+        const out = [];
+        for (const t of tiles) {
+            if (t.decor) continue;
+            const s = slotByTileId(t.id);
+            if (!s) continue;
+            if (s.isSystem && s.item && typeof s.item.subRegions === "function") {
+                for (const sr of s.item.subRegions(s.x, s.y)) out.push(sr);
+            } else {
+                out.push({
+                    name: s.name, tileId: t.id, type: t.type,
+                    x: s.x, y: s.y, width: s.width, height: s.height,
+                    hidden: !s.visible, opacity: s.opacity,
+                    view: s.source ? s.source.toString().split("/").slice(-1)[0] : "",
+                    peekWidth: s.item && typeof s.item.peekWidth === "number" ? s.item.peekWidth : 0,
+                });
+            }
         }
-        return null;
+        return out;
     }
 
     Item {
@@ -284,39 +303,8 @@ PanelWindow {
 
         Repeater {
             id: regionRepeater
-            model: bar.names
+            model: bar.tiles
             BarRegionSlot { bar: bar }
-        }
-
-        Rail {
-            id: spacer
-            z: -1
-            enabled: false
-            x: bar.edge === "left" ? 0 : bar.width - bar.thickness
-            y: bar.spacerSpan.y
-            width: bar.thickness
-            height: bar.spacerSpan.height
-            compact: bar.barState.compact
-            edge: bar.edge
-        }
-
-        Repeater {
-            id: frameRepeater
-            model: bar.layout.groups.map(g => g.name)
-            GroupFrame {
-                id: frame
-                required property string modelData
-                readonly property var r: bar.groupRect(modelData)
-                group: modelData
-                expanded: exp.name !== "" && bar.baseRect(exp.name).group === modelData
-                compact: bar.barState.compact
-                rects: R.membersIn(bar.shownRectsMap, modelData, r)
-                z: -1
-                x: r ? bar.edgeX(r) - margin : 0
-                y: r ? r.y - margin : 0
-                width: r ? r.width + 2 * margin : 0
-                height: r ? r.height + 2 * margin : 0
-            }
         }
     }
 
