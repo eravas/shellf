@@ -56,6 +56,20 @@ ShellRoot {
                 enabled: !gm.available || root.testMode
                 onActivated: Qt.quit()
             }
+            Shortcut {
+                sequences: ["F2", "Alt+S"]
+                enabled: gm.canSubmit
+                onActivated: gm.facade.cycleSession()
+            }
+            Shortcut {
+                sequences: ["F3", "Alt+T"]
+                onActivated: gm.facade.toggleScheme()
+            }
+            Shortcut {
+                sequences: ["F4", "Alt+U"]
+                enabled: gm.canSubmit
+                onActivated: gm.facade.cycleUser()
+            }
 
             QtObject {
                 id: fieldUi

@@ -118,12 +118,13 @@ Item {
                                 anchors.centerIn: parent
                                 role: "mono"; size: "code"; weight: "bold"
                                 color: root.c ? root.c.panelInk : "transparent"
-                                text: root.currentSession ? `SESSION · ${root.currentSession.name.toUpperCase()}` : "NO SESSION"
+                                text: root.currentSession ? `SESSION · ${root.currentSession.name.toUpperCase()} [F2]` : "NO SESSION"
                             }
                             MouseArea {
                                 id: sessArea
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
                                 enabled: root.greeter.canSubmit
                                 onClicked: root.greeter.cycleSession()
                             }
@@ -146,6 +147,7 @@ Item {
                                 id: schemeArea
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
                                 onClicked: root.greeter.toggleScheme()
                             }
                         }
