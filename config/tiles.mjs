@@ -23,7 +23,9 @@ export const TILE_CONTRACT = {
   bluetooth: "bluetooth",
 };
 
-export const TILE_TYPES = Object.keys(TILE_CONTRACT).concat(["system", "decor"]);
+const _types = Object.keys(TILE_CONTRACT);
+_types.push("system", "decor");
+export const TILE_TYPES = _types;
 export const TILE_ALIASES = { buffer: "decor", workspace: "workspaces", taskbar: "windows" };
 
 export const DEFAULT_TILES = [
