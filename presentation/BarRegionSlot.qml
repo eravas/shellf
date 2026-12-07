@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// One component region inside Bar.qml: loads either the active skin's view or debug view,
-// falls back cleanly on load errors, keeps host properties bound, and reports hidden/length.
+// One component region inside Bar.qml: loads its presentation/ui view directly,
+// keeps host properties bound, and reports hidden/length.
 Loader {
     id: slot
     required property var bar
@@ -17,7 +17,6 @@ Loader {
     x: bar.edgeX(rect)
     y: rect.y
     width: rect.width
-    height: bar.hasOwnRect(name) ? rect.height : undefined
     visible: !hiddenNow
     opacity: bar.expOverlay && bar.expName === name ? bar.expRow : 1
     readonly property bool hiddenNow: !!(item && item.hidden === true)
@@ -27,35 +26,31 @@ Loader {
     readonly property real lengthNow: !item ? 0 : typeof item.preferredLength === "number" && item.preferredLength >= 0 ? item.preferredLength : item.height
     onHiddenNowChanged: bar.report(name, hiddenNow, lengthNow)
     onLengthNowChanged: bar.report(name, hiddenNow, lengthNow)
-    readonly property string mode: bar.modeFor(name)
-    readonly property string skinUrl: bar.skinHost.ok ? bar.skinHost.itemUrl(name) : ""
-    property bool triedDebug: false
 
-    function load(useDebug) {
-        triedDebug = useDebug;
-        takesExpanded = false;
-        const debugOwn = bar.debugFiles[name];
-        const skin = !useDebug && mode === "skin" && skinUrl !== "";
-        const file = skin ? skinUrl : (debugOwn ?? "debug/DebugItem.qml");
-        const props = { contract, width: rect.width, compact: bar.barState.compact, edge: bar.edge, bar };
-        if (skin) props.skin = bar.skinHost.skinData;
-        setSource(file, props);
+    readonly property var viewFiles: ({
+        clock: "ui/Clock.qml",
+        workspace: "ui/Workspace.qml",
+        taskbar: "ui/Taskbar.qml",
+        storage: "ui/Storage.qml",
+        tray: "ui/Tray.qml",
+        notifications: "ui/Notifications.qml",
+        battery: "ui/DockRow.qml",
+        volume: "ui/DockRow.qml",
+        microphone: "ui/DockRow.qml",
+        brightness: "ui/DockRow.qml",
+        network: "ui/DockRow.qml",
+        bluetooth: "ui/DockRow.qml",
+        power: "ui/Power.qml",
+    })
+
+    Component.onCompleted: {
+        const file = viewFiles[name] ?? "ui/Small.qml";
+        setSource(file, { contract, width: rect.width, compact: bar.barState.compact, edge: bar.edge, bar });
     }
     Binding { target: slot.item; property: "compact"; value: slot.bar.barState.compact; when: slot.status === Loader.Ready }
     Binding { target: slot.item; property: "edge"; value: slot.bar.edge; when: slot.status === Loader.Ready }
-
-    Component.onCompleted: load(false)
-    onModeChanged: load(false)
-    onSkinUrlChanged: load(false)
     onStatusChanged: {
         if (status === Loader.Ready) bar.report(name, hiddenNow, lengthNow);
-        if (status !== Loader.Error) return;
-        if (!triedDebug) {
-            console.warn(`shellf: ${mode} view of ${name} failed to load; using debug`);
-            load(true);
-        } else if (source.toString().indexOf("debug/DebugItem.qml") < 0) {
-            console.warn(`shellf: ${name} debug view failed to load; using DebugItem`);
-            setSource("debug/DebugItem.qml", { contract, width: rect.width, bar: bar, compact: bar.barState.compact, edge: bar.edge });
-        }
+        else if (status === Loader.Error) console.warn(`shellf: view for ${name} failed to load`);
     }
 }

@@ -9,7 +9,7 @@ pkgrel=1
 pkgdesc="A desktop shell (bar, taskbar, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
 arch=('any')
 url="https://github.com/eravas/shellf"
-license=('LGPL-3.0-only' 'OFL-1.1')    # as Quickshell; OFL-1.1: Germania One, vendored in skins/brut/fonts
+license=('LGPL-3.0-only' 'OFL-1.1')    # as Quickshell; OFL-1.1: Germania One, vendored in presentation/ui/fonts
 # depends: what shellf can't start or run its core without. optdepends: what it does without,
 # showing unavailable/absent/error or disabling an action (the file that does so in brackets).
 # tests/scripts/deps.sh checks both lists against the code; docs/install.md has the policy.
@@ -19,7 +19,7 @@ depends=(
   systemd                              # systemd-run (every launch), loginctl, systemctl, busctl, udevadm
   pam                                  # the lock screen (PamContext, faillock)
   sh coreutils gawk grep sed          # lock-cmd, model/lib/*.sh
-  ttf-ibm-plex                         # brut, the default skin: IBM Plex Sans Condensed and Mono
+  ttf-ibm-plex                         # IBM Plex Sans Condensed and Mono (presentation/ui/tokens.json)
 )
 optdepends=(
   'hyprland: workspaces on Hyprland, layout switching, Caps Lock on the lock screen (hyprctl) [LayoutModel, LockModel]'
@@ -43,7 +43,7 @@ optdepends=(
   'xdg-utils: open removable volumes (xdg-open) [StorageModel]'
   'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl)'
   'pavucontrol-qt: the mixer hand-off [AudioModel]'
-  'adwaita-icon-theme: icons for the plain skin'
+  'adwaita-icon-theme: desktop and notification theme icons'
 )
 makedepends=(git)
 install=shellf.install

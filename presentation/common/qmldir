@@ -5,5 +5,4 @@ PopoverBehavior PopoverBehavior.qml
 PopoverCore PopoverCore.qml
 SecretDialog SecretDialog.qml
 SecretField SecretField.qml
-SurfaceView SurfaceView.qml
 Transitions Transitions.qml

@@ -18,27 +18,17 @@ The bar: one per screen, on the left or right edge.
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `bar.edge` | `"left"` | "left" or "right" | The screen edge the bar sits on. |
-| `bar.thickness` | `56` | 8–400 (px) | The bar's width. |
-| `bar.compact` | `false` | true or false | Start with the bar compact (the skin's compact thickness). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
-
-## `presentation`
-
-How each component is drawn. skin uses the active skin (appearance.skin); debug is the plain-text fallback every component keeps.
-
-| Key | Default | Allowed | Meaning |
-|---|---|---|---|
-| `presentation.default` | `"skin"` | "skin" or "debug" ("plain" is accepted as an old name for "skin", with a notice) | The presentation for every component. skin falls back to debug when no skin is usable. |
-| `presentation.overrides` | `{}` | an object: component name → "skin" or "debug" | Per-component exceptions, e.g. { "clock": "debug" }. |
+| `bar.thickness` | `96` | 8–400 (px) | The bar's width. |
+| `bar.compact` | `false` | true or false | Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
 
 ## `appearance`
 
-Which skin draws the shell, its colour scheme, and how much moves.
+Colour scheme and how much moves.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `appearance.skin` | `"brut"` | a skin name (lowercase), e.g. "brut" (the default) or "plain" | Reads skins/<skin>/skin.json. If the skin is unusable (bad manifest, a QML module it needs is missing, a file fails to load), its manifest's fallback is tried, then plain, then debug; each step shows in the config item at level notice. |
-| `appearance.scheme` | `"light"` | "light" (the default) or "dark"; a skin may have others | The active skin's colour scheme. brut: light or dark (skins/brut/tokens.json; anything else is light, with a note). plain: skins/plain/tokens-<scheme>.json; it has dark only, and any other scheme uses dark (logged as information, not a warning). |
-| `appearance.motion` | `"full"` | "full", "reduced" or "none" | How in-bar expansion moves (skins with bar.expansion "inBar"). full: the skin's motion tokens. reduced: nothing moves; the expanded content fades in and out (bar.motion.fadeMs). none: it changes at once. |
+| `appearance.scheme` | `"light"` | "light" (the default) or "dark" | The colour scheme in presentation/ui/tokens.json (anything else uses light, with a notice). |
+| `appearance.motion` | `"full"` | "full", "reduced" or "none" | How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json. reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none: it changes at once. |
 
 ## `compositor`
 
@@ -174,7 +164,7 @@ The session lock.
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `lock.fallback` | `["swaylock"]` | a command (list of strings) | The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service). |
-| `lock.transitionMaxMs` | `0` | 0–3000 (ms; outside values are clamped, with a notice) | How long a skin's lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one. |
+| `lock.transitionMaxMs` | `0` | 0–3000 (ms; outside values are clamped, with a notice) | How long the lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one. |
 | `lock.allowEmpty` | `false` | true or false | Allow submitting an empty password on the lock screen (for pam_fprintd, pam_u2f or passwordless PAM stacks). Off by default so an accidental Enter never counts as a failed login. |
 
 ## `deadlines`

@@ -2,24 +2,20 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "common"
+import "ui"
 import Quickshell
 import Quickshell.Wayland
 import "common/popover.mjs" as P
 import "common/regions.mjs" as R
-import "common/skinmanifest.mjs" as SM
-import "modes.mjs" as M
 
-// One bar on one screen: the host of the skin's `bar` surface. Reads Contract objects only
-// and knows no skin: layout, views, popover look, thickness and ground come from SkinHost.
-// In-bar expansion state machine lives in ExpansionState.qml; its panel in ExpandedPanel.qml.
+// One bar on one screen: hosts built-in presentation/ui/ tiles and in-bar expansion.
+// Reads Contract objects only.
 PanelWindow {
     FrameProbe { name: "bar" }
     id: bar
     required property string edge      // "left" | "right"
-    required property var barState     // shell.qml: thickness, compact, ground, expansion, motion
+    required property var barState     // shell.qml: thickness, compact, ground, motionTokens, expansionWidth, motion
     required property var contracts    // Contract objects this bar may show
-    required property var modes        // config.presentation
-    required property var skinHost     // SkinHost.qml
     required property var transitions  // common/Transitions.qml
 
     readonly property int thickness: barState.thickness
@@ -35,9 +31,9 @@ PanelWindow {
         top: true
         bottom: true
     }
-    implicitWidth: inBarSkin ? wideWidth : thickness
+    implicitWidth: wideWidth
     exclusiveZone: thickness
-    readonly property bool maskOpen: inBarSkin && exp.phase !== "idle" && exp.phase !== "closing"
+    readonly property bool maskOpen: exp.phase !== "idle" && exp.phase !== "closing"
     property var peekWidths: ({})
     readonly property real peekThickness: {
         let m = 0;
@@ -56,15 +52,13 @@ PanelWindow {
     }
     readonly property real stripMaskWidth: Math.max(thickness, peekThickness)
     mask: Region {
-        x: bar.inBarSkin && !bar.maskOpen ? (bar.edge === "left" ? 0 : bar.width - bar.stripMaskWidth) : 0
+        x: !bar.maskOpen ? (bar.edge === "left" ? 0 : bar.width - bar.stripMaskWidth) : 0
         y: 0
-        width: bar.inBarSkin && !bar.maskOpen ? bar.stripMaskWidth : bar.width
+        width: !bar.maskOpen ? bar.stripMaskWidth : bar.width
         height: bar.height
     }
 
-    readonly property bool skinBar: M.modeFor(modes, "", skinHost.ok) === "skin"
-    readonly property var skinBarData: skinHost.skinData && skinHost.skinData.bar ? skinHost.skinData.bar : null
-    readonly property color groundColor: !skinBar ? "white" : barState.ground === "background" ? "transparent" : skinBarData ? skinBarData.color : "white"
+    readonly property color groundColor: barState.ground
 
     surfaceFormat.opaque: false
     color: "transparent"
@@ -79,10 +73,9 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: (exp.phase === "opening" || exp.phase === "open") ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    // Layout and spacing
-    readonly property var layout: skinBar ? skinHost.layout : SM.DEFAULT_LAYOUT
-    readonly property real padding: skinBar ? (layout.padding ?? (skinBarData ? skinBarData.padding : 4)) : 4
-    readonly property real gap: skinBar ? (layout.gap ?? (skinBarData ? skinBarData.gap : 8)) : 8
+    readonly property var layout: R.DEFAULT_LAYOUT
+    readonly property real padding: Tokens.ok ? Tokens.pick(Tokens.t.space.barPad, barState.compact) : 4
+    readonly property real gap: padding
     readonly property var names: R.order(layout).filter(n => n in byName)
 
     property var reported: ({})
@@ -93,36 +86,21 @@ PanelWindow {
         m[name] = { hidden, length };
         reported = m;
     }
-    readonly property var defaultRects: R.stack({ groups: layout.groups.map(g => ({ name: g.name, components: g.components.filter(n => n in byName), gap: g.gap })) },
-        reported, { length: height, thickness, padding, gap })
+    readonly property var defaultRects: R.stack(
+        { groups: layout.groups.map(g => ({ name: g.name, components: g.components.filter(n => n in byName), gap: g.gap })) },
+        reported, { length: height, thickness, padding, gap }
+    )
 
-    // Optional skin regions object (files.regions)
-    property var regions: null
-    readonly property string regionsUrl: skinBar ? skinHost.fileUrl("regions") : ""
-    onRegionsUrlChanged: rebuildRegions()
-    function rebuildRegions() {
-        if (regions) regions.destroy();
-        regions = null;
-        if (regionsUrl === "") return;
-        const c = Qt.createComponent(regionsUrl);
-        regions = c.status === Component.Ready ? c.createObject(bar, { host: bar, transitions: bar.transitions }) : null;
-        if (!regions) console.warn(`shellf bar: the skin's regions object failed: ${c.errorString()}`);
-        c.destroy();
-    }
     function baseRect(name) {
-        const own = regions && regions.rects ? regions.rects[name] : undefined;
-        return own ?? defaultRects[name] ?? { x: 0, y: 0, width: thickness, height: 0, group: "" };
+        return defaultRects[name] ?? { x: 0, y: 0, width: thickness, height: 0, group: "" };
     }
     function rectFor(name) {
         const b = baseRect(name);
         if (!expansion || exp.progress <= 0) return b;
         return R.lerpRect(b, expansion.rects[name] ?? b, exp.progress);
     }
-    function hasOwnRect(name) { return !!(regions && regions.rects && regions.rects[name]); }
     function edgeX(r) { return R.onEdge(r, edge, width).x; }
 
-    // Group frames (files.groupFrame)
-    readonly property string groupFrameUrl: skinBar ? skinHost.fileUrl("groupFrame") : ""
     readonly property var shownRectsMap: {
         const shown = {};
         for (const n of names) {
@@ -138,27 +116,27 @@ PanelWindow {
         return R.frameRect(shownRectsMap, group, g && g.frame ? g.frame : "wrap", panel);
     }
 
-    readonly property var debugFiles: ({ tray: "debug/TrayDebug.qml", storage: "debug/StorageDebug.qml", taskbar: "debug/TaskbarDebug.qml" })
+    // Popover look definition (never mapped as its own window while contract === null)
+    Popover {
+        id: barPopover
+        host: bar
+    }
 
-    // Open popover / in-bar expansion routing
     property string popoverName: ""
     property var popoverAnchor: null
     readonly property var popoverContract: byName[popoverName] ?? null
 
-    readonly property var expansionCfg: barState.expansion
-    readonly property bool inBarSkin: skinBar && expansionCfg !== null && expansionCfg.expansion === "inBar"
-    function inBarFor(name) { return inBarSkin && modeFor(name) === "skin"; }
     readonly property int wideWidth: screen ? screen.width : thickness
     readonly property alias wide: exp.wide
     readonly property alias expNotice: exp.notice
     readonly property alias expName: exp.name
     readonly property alias expRow: exp.row
     readonly property var expContract: byName[exp.name] ?? null
-    readonly property var expLook: exp.name === "" ? null : popoverHost.skinPopover ?? popoverHost.debugPopover
+    readonly property var expLook: exp.name === "" ? null : barPopover
     readonly property real expNearX: expFrom ? expFrom.x : 0
     readonly property real maxExpWidth: Math.max(thickness, wideWidth - expNearX - Math.max(padding, expNearX))
     readonly property real expWidth: {
-        const base = Math.min(expansionCfg ? expansionCfg.expansionWidth : 360, maxExpWidth);
+        const base = Math.min(barState.expansionWidth, maxExpWidth);
         if (!expLook || !expContract || typeof expLook.panelWidth !== "function") return base;
         const w = expLook.panelWidth(expContract, maxExpWidth);
         return typeof w === "number" && Number.isFinite(w) && w > 0
@@ -176,7 +154,8 @@ PanelWindow {
         barWidth: bar.width
         targetWidth: bar.expWidth
         motionMode: bar.barState.motion
-        expansionCfg: bar.expansionCfg
+        motionTokens: bar.barState.motionTokens
+        expansionWidth: bar.barState.expansionWidth
         overlay: bar.expOverlay
         onWidenTimedOut: (failedName) => {
             bar.popoverName = "";
@@ -198,7 +177,7 @@ PanelWindow {
         const m = {};
         for (let i = 0; i < frameRepeater.count; i++) {
             const f = frameRepeater.itemAt(i);
-            if (f && f.topOverflow > 0) m[f.modelData] = f.topOverflow;
+            if (f && f.topOverflow > 0) m[f.group] = f.topOverflow;
         }
         return m;
     }
@@ -225,8 +204,7 @@ PanelWindow {
         popoverAnchor = P.anchorRect(edge, screen ? screen.width : 0, thickness,
             s ? { x: p.x - stripX, y: p.y, width: a ? a.width : s.width, height: a ? a.height : s.height, visible: s.visible } : null, padding);
         popoverName = name;
-        if (inBarFor(name)) exp.expandIn(name);
-        else if (exp.name !== "") exp.finishCollapse();
+        exp.expandIn(name);
         transitions.popoverOpen(name, popoverAnchor);
         for (const x of (c.actions ?? []).filter(x => x.role === "open" && x.enabled)) c.invoke(x.id, x.arg);
         return true;
@@ -244,23 +222,11 @@ PanelWindow {
         for (const d of c ? (c.actions ?? []).filter(a => a.role === "dismiss" && a.enabled) : []) c.invoke(d.id, d.arg);
     }
 
-    BarPopoverHost {
-        id: popoverHost
-        bar: bar
-        screen: bar.screen
-        skinHost: bar.skinHost
-        popoverName: bar.popoverName
-        popoverContract: bar.popoverContract
-        popoverAnchor: bar.popoverAnchor
-        expName: exp.name
-    }
-
     // Introspection helpers for IPC dump
     function popoverInfo() {
         if (exp.name !== "") return expandedPanel.info();
-        return Object.assign({ widthLog: exp.widthLog }, popoverHost.windowInfo() ?? {});
+        return { widthLog: exp.widthLog };
     }
-    readonly property string spacerUrl: skinBar ? skinHost.fileUrl("spacer") : ""
     readonly property var spacerSpan: R.freeSpan(shownRectsMap, { length: height, padding })
     function spacerInfo() {
         return { shown: spacer.visible, x: spacer.x, y: spacer.y, width: spacer.width, height: spacer.height, z: spacer.z };
@@ -269,21 +235,22 @@ PanelWindow {
         const out = [];
         for (let i = 0; i < frameRepeater.count; i++) {
             const f = frameRepeater.itemAt(i);
-            if (f) out.push({ group: f.modelData, shown: f.visible && !!f.item && f.item.visible, x: f.x, y: f.y, width: f.width, height: f.height, z: f.z, expanded: f.expanded });
+            if (f) out.push({ group: f.group, shown: f.visible, x: f.x, y: f.y, width: f.width, height: f.height, z: f.z, expanded: f.expanded });
         }
         return out;
     }
     function regionInfo() {
         return names.map(n => {
             const s = regionFor(n);
-            return { name: n, group: rectFor(n).group ?? "", x: s ? s.x : 0, y: s ? s.y : 0, width: s ? s.width : 0, height: s ? s.height : 0,
-                hidden: s ? !s.visible : true, opacity: s ? s.opacity : 1, mode: modeFor(n), view: s && s.source ? s.source.toString().split("/").slice(-1)[0] : "",
-                rectFrom: hasOwnRect(n) ? "skin" : "layout",
-                peekWidth: s && s.item && typeof s.item.peekWidth === "number" ? s.item.peekWidth : 0 };
+            return {
+                name: n, group: rectFor(n).group ?? "", x: s ? s.x : 0, y: s ? s.y : 0, width: s ? s.width : 0, height: s ? s.height : 0,
+                hidden: s ? !s.visible : true, opacity: s ? s.opacity : 1,
+                view: s && s.source ? s.source.toString().split("/").slice(-1)[0] : "",
+                peekWidth: s && s.item && typeof s.item.peekWidth === "number" ? s.item.peekWidth : 0,
+            };
         });
     }
 
-    function modeFor(name) { return M.modeFor(modes, name, skinHost.ok); }
     function regionFor(name) {
         for (let i = 0; i < regionRepeater.count; i++) {
             const r = regionRepeater.itemAt(i);
@@ -304,9 +271,7 @@ PanelWindow {
             edge: bar.edge
             thickness: bar.thickness
             barWidth: bar.width
-            skinBar: bar.skinBar
-            skinShadowUrl: bar.skinHost.fileUrl("shadow")
-            expansionCfg: bar.expansionCfg
+            motionTokens: bar.barState.motionTokens
             expState: exp
             contract: bar.expContract
             look: bar.expLook
@@ -323,52 +288,34 @@ PanelWindow {
             BarRegionSlot { bar: bar }
         }
 
-        Loader {
+        Rail {
             id: spacer
-            readonly property string url: bar.spacerUrl
             z: -1
             enabled: false
             x: bar.edge === "left" ? 0 : bar.width - bar.thickness
             y: bar.spacerSpan.y
             width: bar.thickness
             height: bar.spacerSpan.height
-            visible: status === Loader.Ready && height > 0
-            function load() {
-                if (url === "") source = "";
-                else setSource(url, { skin: bar.skinHost.skinData, compact: bar.barState.compact, edge: bar.edge });
-            }
-            Component.onCompleted: load()
-            onUrlChanged: load()
-            Binding { target: spacer.item; property: "compact"; value: bar.barState.compact; when: spacer.status === Loader.Ready }
-            Binding { target: spacer.item; property: "edge"; value: bar.edge; when: spacer.status === Loader.Ready }
-            onStatusChanged: if (status === Loader.Error) console.warn(`shellf bar: the skin's spacer failed to load`)
+            compact: bar.barState.compact
+            edge: bar.edge
         }
 
         Repeater {
             id: frameRepeater
-            model: bar.groupFrameUrl !== "" ? bar.layout.groups.map(g => g.name) : []
-            Loader {
+            model: bar.layout.groups.map(g => g.name)
+            GroupFrame {
                 id: frame
                 required property string modelData
                 readonly property var r: bar.groupRect(modelData)
-                readonly property real m: item && typeof item.margin === "number" ? item.margin : 0
-                readonly property real topOverflow: status === Loader.Ready && item && typeof item.topOverflow === "number" ? item.topOverflow : 0
-                readonly property bool expanded: exp.name !== "" && bar.baseRect(exp.name).group === modelData
+                group: modelData
+                expanded: exp.name !== "" && bar.baseRect(exp.name).group === modelData
+                compact: bar.barState.compact
+                rects: R.membersIn(bar.shownRectsMap, modelData, r)
                 z: -1
-                visible: r !== null && status === Loader.Ready
-                x: r ? bar.edgeX(r) - m : 0
-                y: r ? r.y - m : 0
-                width: r ? r.width + 2 * m : 0
-                height: r ? r.height + 2 * m : 0
-                readonly property var members: R.membersIn(bar.shownRectsMap, modelData, r)
-                Component.onCompleted: setSource(bar.groupFrameUrl, { group: modelData, skin: bar.skinHost.skinData, expanded })
-                Binding { target: frame.item; property: "expanded"; value: frame.expanded; when: frame.status === Loader.Ready }
-                property bool takesRects: false
-                property bool takesCompact: false
-                onLoaded: { takesRects = item.rects !== undefined; takesCompact = item.compact !== undefined; }
-                Binding { target: frame.item; property: "rects"; value: frame.members; when: frame.status === Loader.Ready && frame.takesRects }
-                Binding { target: frame.item; property: "compact"; value: bar.barState.compact; when: frame.status === Loader.Ready && frame.takesCompact }
-                onStatusChanged: if (status === Loader.Error) console.warn(`shellf bar: the skin's group frame failed to load`)
+                x: r ? bar.edgeX(r) - margin : 0
+                y: r ? r.y - margin : 0
+                width: r ? r.width + 2 * margin : 0
+                height: r ? r.height + 2 * margin : 0
             }
         }
     }

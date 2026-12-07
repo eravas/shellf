@@ -4,27 +4,15 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-// The host of a dialog that asks for a secret (Stage 10d: the polkit dialog and the storage
-// unlock). It keeps the window (Overlay, centred by the compositor, exclusive keyboard), the
-// keys, the secret field and every invoke; the view (SurfaceView: the skin's, plain's or
-// debug's) only draws. Keys, as before the split:
-//   Enter in the field, or on the submit button: submit     Esc: cancel
-//   Tab / Shift+Tab: field → cancel → submit → field         Space on a button: press it
-// A new prompt or a retry (`resetKey` changes) empties the field and focuses it.
-//
-// View API (each view's root is an Item; its implicit size is the window's):
-//   contract  the host's view contract: state, level, label, detail; no invoke
-//   skin      the skin's data object (null for debug)
-//   ui        focus ("field" | "cancel" | "submit"), canSubmit, empty, fieldFocused
-//   handle    cancel(), submit(): what the view's buttons call (submit sends the field)
-//   secretSlot   (the view sets it) the Item the field is drawn over; the view draws its
-//                background and border, the host the text
-//   secretStyle  (the view sets it) { color, font, padX, selectionColor, top } (SecretField)
+// The host of a dialog that asks for a secret (polkit dialog and storage unlock).
+// Keeps the window (Overlay, centred by compositor, exclusive keyboard), keys, secret field,
+// and invoke; the view (`viewUrl`) only draws.
+// Keys:
+//   Enter in the field, or on submit button: submit     Esc: cancel
+//   Tab / Shift+Tab: field -> cancel -> submit -> field  Space on a button: press it
 PanelWindow {
     id: win
-    required property var entry        // SkinHost.windows[...]
-    required property string mode
-    required property url debugUrl
+    required property url viewUrl
     required property string ns        // layer namespace
     required property string probeName // FrameProbe name
     required property var viewContract
@@ -32,24 +20,21 @@ PanelWindow {
     required property bool echo
     required property string resetKey
     property bool allowEmpty: true
-    // The window's own colour: transparent, the view draws its ground (common/ has no colours).
     required property color surfaceColor
     signal submitText(string text)
     signal cancelled()
 
-    readonly property var view: sv.view
-    readonly property alias loaded: sv.loaded
-    readonly property alias reason: sv.reason
+    readonly property var view: viewLoader.status === Loader.Ready ? viewLoader.item : null
 
-    implicitWidth: Math.max(1, sv.implicitWidth)
-    implicitHeight: Math.max(1, sv.implicitHeight)
+    implicitWidth: Math.max(1, viewLoader.implicitWidth)
+    implicitHeight: Math.max(1, viewLoader.implicitHeight)
     exclusionMode: ExclusionMode.Ignore
     color: surfaceColor
     WlrLayershell.namespace: ns
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-    FrameProbe { name: win.probeName }   // frames rendered, for the idle test (FrameMeter)
+    FrameProbe { name: win.probeName }
 
     QtObject {
         id: ui
@@ -90,16 +75,12 @@ PanelWindow {
     }
     Component.onCompleted: focusOn("field")
 
-    SurfaceView {
-        id: sv
+    Loader {
+        id: viewLoader
         anchors.fill: parent
-        entry: win.entry
-        mode: win.mode
-        debugUrl: win.debugUrl
-        props: ({ contract: win.viewContract, ui, handle })
+        Component.onCompleted: setSource(win.viewUrl, { contract: win.viewContract, ui, handle })
     }
 
-    // Focus on a button: the host's, not the view's.
     Item {
         id: keys
         Keys.onPressed: (e) => {
@@ -115,8 +96,8 @@ PanelWindow {
 
     SecretField {
         id: field
-        slot: sv.view ? sv.view.secretSlot ?? null : null
-        style: sv.view ? sv.view.secretStyle ?? ({}) : ({})
+        slot: win.view ? win.view.secretSlot ?? null : null
+        style: win.view ? win.view.secretStyle ?? ({}) : ({})
         secret: !win.echo
         readOnly: !win.canSubmit
         onSubmitted: win.submit()

@@ -1,15 +1,29 @@
-// Pure: where each region of the bar goes, from the layout's groups (skinmanifest.mjs) and
-// what each item reports (hidden, length along the bar). Bar.qml uses these as the default
-// rects; a skin may replace any of them at runtime (its regions file).
-//
-// Same rules as the Column the bar used before Stage 10b, so plain doesn't move: a region
-// that is hidden or has length 0 takes no room and no gap. `top` stacks down from `padding`,
-// `bottom` stacks up from the far end (its last component nearest the edge), `middle` is
-// centred on the bar's length.
+// Pure: where each region of the bar goes, from the layout's groups and what each item
+// reports (hidden, length along the bar).
+
+export const COMPONENTS = [
+  "clock", "notifications", "taskbar", "workspace", "layout", "volume", "microphone",
+  "brightness", "battery", "network", "bluetooth", "storage", "power", "tray",
+  "polkit", "config", "wallpaper",
+];
+
+// Default bar layout for Stage 1 (Stage 2 replaces this with config-driven bar.tiles).
+export const DEFAULT_LAYOUT = {
+  groups: [
+    { name: "top", components: ["clock", "workspace", "taskbar", "storage", "tray", "notifications", "layout", "wallpaper", "polkit", "config"], frame: "wrap", gap: null },
+    { name: "bottom", components: ["battery", "volume", "microphone", "brightness", "network", "bluetooth", "power"], frame: "overflow", gap: 0 },
+  ],
+  padding: null,
+  gap: null,
+};
+
+// Same rules as the Column the bar used before Stage 10b: a region that is hidden or has
+// length 0 takes no room and no gap. `top` stacks down from `padding`, `bottom` stacks up
+// from the far end (its last component nearest the edge), `middle` is centred on the bar's length.
 //   layout: { groups: [{ name, components }] }
-//   items:  name → { hidden, length }  (a component without an entry takes no room)
+//   items:  name -> { hidden, length }  (a component without an entry takes no room)
 //   o:      { length (the bar's), thickness, padding, gap }
-// Returns name → { x, y, width, height, group } for every component in the layout; a hidden
+// Returns name -> { x, y, width, height, group } for every component in the layout; a hidden
 // one gets height 0 at the place it would start.
 export function stack(layout, items, o) {
   const out = {};

@@ -1,7 +1,7 @@
 // Pure: renders external tool theme files (qt6ct, swaylock, rofi, waybar, mango, hypr)
-// from a skin-agnostic external-theme.json (or brut's tokens.json). Shared by
+// from presentation/ui/tokens.json (or an external-theme JSON). Shared by
 // scripts/gen-themes.mjs and ThemeModel.qml at runtime (no Qt.*, no Node built-ins,
-// no object spread, no imports from skins/).
+// no object spread, no imports from presentation/).
 
 const SCHEMES = ["light", "dark"];
 const DEFAULT_SCHEME = "light";
@@ -28,43 +28,43 @@ function normalizeSchemeColors(rawColors, scheme) {
     return undefined;
   };
   const bar = pick("bar", "bg");
-  const plate = pick("plate", "surface", "bar", "bg");
+  const plate = pick("fill", "plate", "surface", "bar", "bg");
   const ink = pick("ink", "fg", "text");
   const inkMuted = pick("inkMuted", "fgMuted", "textMuted", "ink", "fg", "text");
-  const plateBorder = pick("plateBorder", "border", "divider");
-  const divider = pick("divider", "border", "plateBorder");
-  const notice = pick("notice", "accent");
-  const noticeInk = pick("noticeInk", "accentFg", "accentText", "ink", "fg", "text");
-  const warning = pick("warning");
-  const warningInk = pick("warningInk", "warningFg", "warningText", "ink", "fg", "text");
+  const plateBorder = pick("fillBorder", "plateBorder", "border", "divider");
+  const divider = pick("divider", "border", "fillBorder", "plateBorder");
+  const notice = pick("notice", "secondaryAccent", "accent");
+  const noticeInk = pick("noticeInk", "secondaryAccentInk", "accentFg", "accentText", "ink", "fg", "text");
+  const warning = pick("warning", "accent");
+  const warningInk = pick("warningInk", "accentInk", "warningFg", "warningText", "ink", "fg", "text");
   const critical = pick("critical");
   const criticalInk = pick("criticalInk", "criticalFg", "criticalText", "noticeInk", "accentFg", "ink", "fg", "text");
-  const panel = pick("panel", "surface", "plate", "bar", "bg");
+  const panel = pick("panel", "surface", "fill", "plate", "bar", "bg");
   const panelInk = pick("panelInk", "fg", "text", "ink");
   const panelSub = pick("panelSub", "fgMuted", "textMuted", "inkMuted");
   const out = {
     bar,
-    barBorder: pick("barBorder", "border", "plateBorder"),
+    barBorder: pick("barBorder", "border", "fillBorder", "plateBorder"),
     plate,
-    plateHover: pick("plateHover", "surfaceHover", "plate", "surface"),
-    plateRecess: pick("plateRecess", "surfaceRecess", "bg", "bar"),
+    plateHover: pick("fillHover", "plateHover", "surfaceHover", "fill", "plate", "surface"),
+    plateRecess: pick("fillRecess", "plateRecess", "surfaceRecess", "bg", "bar"),
     plateBorder,
     divider,
-    edgeLine: pick("edgeLine", "border", "plateBorder"),
-    controlTrack: pick("controlTrack", "surfaceRecess", "divider", "border"),
+    edgeLine: pick("edgeLine", "border", "fillBorder", "plateBorder"),
+    controlTrack: pick("controlTrack", "fillRecess", "surfaceRecess", "divider", "border"),
     ink,
     inkBody: pick("inkBody", "textBody", "fg", "text", "ink"),
     inkMuted,
     inkGhost: pick("inkGhost", "textGhost", "fgMuted", "textMuted", "inkMuted"),
-    clock: pick("clock", "tooltipBg", "panel", "plate", "surface"),
-    clockInk: pick("clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
-    dock: pick("dock", "clock", "tooltipBg", "panel", "plate", "surface"),
-    dockInk: pick("dockInk", "clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
+    clock: pick("invertedFill", "clock", "tooltipBg", "panel", "fill", "plate", "surface"),
+    clockInk: pick("invertedInk", "clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
+    dock: pick("invertedFill", "dock", "clock", "tooltipBg", "panel", "fill", "plate", "surface"),
+    dockInk: pick("invertedInk", "dockInk", "clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
     panel,
     panelInk,
     panelSub,
-    panelItem: pick("panelItem", "surface", "plate"),
-    panelItemBorder: pick("panelItemBorder", "border", "plateBorder"),
+    panelItem: pick("panelItem", "surface", "fill", "plate"),
+    panelItemBorder: pick("panelItemBorder", "border", "fillBorder", "plateBorder"),
     lockGround: pick("lockGround", "bg", "bar"),
     notice,
     noticeInk,
@@ -72,8 +72,8 @@ function normalizeSchemeColors(rawColors, scheme) {
     warningInk,
     critical,
     criticalInk,
-    focus: pick("focusAccent", "focus", "accent", "notice"),
-    shadow: pick("shadow", "barBorder", "border", "plateBorder"),
+    focus: pick("accent", "focusAccent", "focus", "notice"),
+    shadow: pick("shadow", "barBorder", "border", "fillBorder", "plateBorder"),
   };
   for (const [k, v] of Object.entries(out)) {
     if (parseColor(v) === null) throw new Error(`schemes.${scheme}.${k}: missing or invalid color (${JSON.stringify(v)})`);

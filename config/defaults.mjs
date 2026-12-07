@@ -3,14 +3,10 @@
 // generated from both (node scripts/gen-config.mjs). Comments here are for code readers.
 export const DEFAULTS = {
   // compact: start with the bar compact (IPC `bar compact|expand|toggle` changes it while
-  // running; not saved). thickness is the default; a skin may declare its own.
-  bar: { edge: "left", thickness: 56, compact: false },
-  // skin | debug, per component through overrides. skin is the active skin's view (debug if
-  // the fallback chain ends there); "plain" is accepted as an old name for skin.
-  presentation: { default: "skin", overrides: {} },
-  // skin: skins/<skin>/skin.json (falls back along its manifest's fallback, then plain, then
-  // debug); brut since Stage 10e. scheme: the active skin's colour scheme (brut: light or dark).
-  appearance: { skin: "brut", scheme: "light", motion: "full" },
+  // running; not saved). thickness: bar width in expanded mode (compact uses tokens.bar.compact).
+  bar: { edge: "left", thickness: 96, compact: false },
+  // scheme: light or dark (presentation/ui/tokens.json). motion: full | reduced | none.
+  appearance: { scheme: "light", motion: "full" },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
   clock: { format: "HH:mm", dateFormat: "ddd d MMM" },

@@ -1,6 +1,0 @@
-{
-  "groups": [
-    { "name": "top", "components": ["clock", "notifications", "taskbar", "workspace", "layout", "volume", "microphone",
-      "brightness", "battery", "network", "bluetooth", "storage", "power", "tray", "polkit", "config", "wallpaper"] }
-  ]
-}

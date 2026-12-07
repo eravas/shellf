@@ -9,7 +9,7 @@ Scope {
     required property var services
     required property var cfg
     required property var configStatus
-    required property var skinNotices
+    required property var tokenNotices
 
     readonly property alias clock: clockC
     readonly property alias battery: batteryC
@@ -65,7 +65,7 @@ Scope {
         id: configC
         input: Object.assign({}, root.configStatus, {
             notices: (root.configStatus.notices ?? []).concat(
-                root.skinNotices.map(n => ({ key: "appearance.skin", message: n })),
+                root.tokenNotices.map(n => ({ key: "appearance.tokens", message: n })),
                 root.services.sessionEnv.value.notices
             )
         })

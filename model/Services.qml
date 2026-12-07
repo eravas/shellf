@@ -13,7 +13,7 @@ Scope {
     required property bool dryRun
     required property string stateDir
     property string externalThemePath: ""
-    property bool skinResolved: true
+    property bool tokensReady: true
 
     readonly property alias clock: clockModel
     readonly property alias battery: batteryModel
@@ -121,7 +121,7 @@ Scope {
     }
     ThemeModel {
         id: themeModel
-        enabled: root.configReady && root.skinResolved
+        enabled: root.configReady && root.tokensReady
         defaultScheme: root.cfg.appearance.scheme
         externalThemePath: root.externalThemePath
         processMs: root.cfg.deadlines.processMs

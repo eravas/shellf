@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates external theme files from skins/brut/tokens.json (via model/externalThemes.mjs)
+// Generates external theme files from presentation/ui/tokens.json (via model/externalThemes.mjs)
 // under session/config/ for qt6ct, swaylock, rofi, waybar, mango, and hypr (light and dark).
 //   node scripts/gen-themes.mjs           write them
 //   node scripts/gen-themes.mjs --check   exit 1 if a committed file differs or is extra (static.sh)
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { renderAll, THEME_TARGETS } from "../model/externalThemes.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const TOKENS_PATH = join(ROOT, "skins/brut/tokens.json");
+const TOKENS_PATH = join(ROOT, "presentation/ui/tokens.json");
 const SESSION_CFG = join(ROOT, "session/config");
 
 export function all(tokensPath = TOKENS_PATH) {

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "common"
+import "ui"
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -9,13 +10,11 @@ import "keybinds.mjs" as KB
 
 // Keybind cheat sheet overlay (SUPER + /). Created only while open (LazyLoader: zero
 // surfaces, timers, or style bindings evaluated at rest). Reads the active compositor's
-// config file on open so user customizations show automatically, and derives colours,
-// fonts, and radii from the active skin's tokens.
+// config file on open and styles from presentation/ui Tokens.
 Scope {
     id: root
     property bool open: false
     property string compositorKind: "auto"
-    property var skinHost: null
     property var screen: null
     property string cfgText: ""
 
@@ -54,23 +53,22 @@ Scope {
             FrameProbe { name: "cheatsheet" }
             screen: root.screen
 
-            readonly property var sd: root.skinHost && root.skinHost.ok ? root.skinHost.skinData : null
-            readonly property var bt: sd && sd.tokens && sd.tokens.color ? sd.tokens : null
-            readonly property var pt: sd && sd.tokens && sd.tokens.colors ? sd.tokens : null
+            readonly property var tk: Tokens.ok ? Tokens.t : null
+            readonly property var c: tk ? tk.color : null
 
-            readonly property color bg: (bt ? bt.color.panel : pt ? pt.colors.popover : null) ?? "white"
-            readonly property color borderCol: (bt ? bt.color.plateBorder : pt ? pt.colors.popoverBorder : null) ?? "black"
-            readonly property color headerBg: (bt ? bt.color.strip : pt ? pt.colors.bar : null) ?? "black"
-            readonly property color headerInk: (bt ? bt.color.stripInk : pt ? pt.colors.fg : null) ?? "white"
-            readonly property color accent: (bt ? bt.color.stripIdx : pt ? pt.colors.notice : null) ?? "black"
-            readonly property color ink: (bt ? bt.color.panelInk : pt ? pt.colors.fg : null) ?? "black"
-            readonly property color subInk: (bt ? bt.color.panelSub : pt ? pt.colors.dim : null) ?? "gray"
-            readonly property color keyBg: (bt ? bt.color.panelItem : pt ? pt.colors.button : null) ?? "lightgray"
-            readonly property color divider: (bt ? bt.color.panelItemBorder : pt ? pt.colors.popoverBorder : null) ?? "gray"
-            readonly property real radius: (bt ? bt.radius.plate : pt && pt.radii ? pt.radii.popover : null) ?? 0
-            readonly property real smallRadius: (bt ? bt.radius.small : pt && pt.radii ? pt.radii.button : null) ?? 0
-            readonly property string monoFont: (bt && bt.type && bt.type.family ? bt.type.family.mono : null) ?? "monospace"
-            readonly property string uiFont: (bt && bt.type && bt.type.family ? bt.type.family.ui : null) ?? "sans-serif"
+            readonly property color bg: c ? c.panel : "white"
+            readonly property color borderCol: c ? c.fillBorder : "black"
+            readonly property color headerBg: c ? c.invertedFill : "black"
+            readonly property color headerInk: c ? c.invertedInk : "white"
+            readonly property color accent: c ? c.accent : "black"
+            readonly property color ink: c ? c.panelInk : "black"
+            readonly property color subInk: c ? c.panelSub : "gray"
+            readonly property color keyBg: c ? c.panelItem : "lightgray"
+            readonly property color divider: c ? c.panelItemBorder : "gray"
+            readonly property real radius: tk ? tk.radius.plate : 0
+            readonly property real smallRadius: tk ? tk.radius.small : 0
+            readonly property string monoFont: tk && tk.type && tk.type.family ? tk.type.family.mono : "monospace"
+            readonly property string uiFont: tk && tk.type && tk.type.family ? tk.type.family.ui : "sans-serif"
 
             readonly property var sections: KB.sectionsFor(root.compositorKind, root.cfgText)
             readonly property int maxW: screen && screen.width > 0 ? Math.min(740, screen.width - 48) : 740

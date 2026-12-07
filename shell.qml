@@ -1,10 +1,7 @@
 //@ pragma UseQApplication
 //@ pragma IconTheme Adwaita
-// ^ The plain skin's icons are freedesktop symbolic names resolved through this theme.
-//   Quickshell reads it at launch only, and this pragma overrides QS_ICON_THEME (launch.cpp,
-//   0.3.2), so it can't live in skin data or config. Adwaita: installed and complete.
-// ^ Quickshell needs QApplication to show platform menus (tray item menus); without it,
-//   display() logs "Cannot display PlatformMenuEntry" and nothing opens.
+// ^ Desktop and notification icons are resolved through this theme (read at launch only).
+// ^ Quickshell needs QApplication to show platform menus (tray item menus).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,11 +9,11 @@ import Quickshell
 import "config"
 import "model"
 import "contract"
-import "presentation/common/skinmanifest.mjs" as SM
 import "presentation"
 import "presentation/common"
+import "presentation/ui"
 
-// Top-level wiring: Config → Services (model/) → ShellContracts (contract/) → per-screen Bars,
+// Top-level wiring: Config -> Services (model/) -> ShellContracts (contract/) -> per-screen Bars,
 // session overlay hosts, and ShellIpc.
 ShellRoot {
     id: shellRoot
@@ -28,23 +25,19 @@ ShellRoot {
 
     readonly property alias services: servicesScope
     readonly property alias contracts: contractsScope
-    readonly property alias activeSkin: activeSkinObj
+    readonly property alias tokenLoader: tokenLoaderObj
     readonly property alias barPresentation: barStateObj
     readonly property alias hooks: transitionHooks
     readonly property alias bars: barVariants
-    readonly property alias background: backgroundHost
     readonly property alias lockScreen: lockScreenHost
     readonly property alias polkitDialog: polkitDialogHost
     readonly property alias storageUnlock: storageUnlockHost
     readonly property alias notificationPopups: notificationPopupsHost
     readonly property alias cheatsheetWindow: cheatsheetWindowHost
 
-    SkinHost {
-        id: activeSkinObj
-        requested: shellRoot.cfg.appearance.skin
+    TokenLoader {
+        id: tokenLoaderObj
         scheme: servicesScope.theme.scheme
-        enabled: cfgLoader.ready
-        locked: shellRoot.locked
     }
     Transitions { id: transitionHooks; motion: shellRoot.cfg.appearance.motion }
 
@@ -53,11 +46,13 @@ ShellRoot {
         property bool compact: false
         readonly property bool cfgCompact: shellRoot.cfg.bar.compact
         onCfgCompactChanged: if (cfgLoader.ready) compact = cfgCompact
-        readonly property var geometry: SM.barGeometry(shellRoot.cfg.bar.thickness, activeSkinObj.ok ? activeSkinObj.manifest : null)
-        readonly property int thickness: compact ? geometry.compact : geometry.expanded
-        readonly property string ground: geometry.ground
+        readonly property int expandedThickness: shellRoot.cfg.bar.thickness
+        readonly property int compactThickness: Tokens.ok ? Math.min(expandedThickness, Tokens.t.bar.compact) : expandedThickness
+        readonly property int thickness: compact ? compactThickness : expandedThickness
+        readonly property string ground: Tokens.ok ? Tokens.t.color.barGround : "transparent"
         readonly property string edge: shellRoot.cfg.bar.edge
-        readonly property var expansion: activeSkinObj.ok && activeSkinObj.manifest ? activeSkinObj.manifest.bar : null
+        readonly property var motionTokens: Tokens.ok ? Tokens.t.motion : null
+        readonly property int expansionWidth: Tokens.ok ? Tokens.t.bar.panelWidth : 268
         readonly property string motion: shellRoot.cfg.appearance.motion
         onCompactChanged: transitionHooks.compact(compact)
     }
@@ -72,8 +67,8 @@ ShellRoot {
         configReady: cfgLoader.ready
         dryRun: shellRoot.dryRun
         stateDir: shellRoot.stateDir
-        externalThemePath: activeSkinObj.externalThemePath
-        skinResolved: activeSkinObj.resolved
+        externalThemePath: tokenLoaderObj.tokensPath
+        tokensReady: tokenLoaderObj.ready
     }
 
     ShellContracts {
@@ -81,7 +76,7 @@ ShellRoot {
         services: servicesScope
         cfg: shellRoot.cfg
         configStatus: cfgLoader.status
-        skinNotices: activeSkinObj.notices
+        tokenNotices: tokenLoaderObj.notices
     }
 
     function closeOverlays(except, exceptBar) {
@@ -93,8 +88,6 @@ ShellRoot {
         id: lockScreenHost
         contract: contractsScope.lock
         clock: contractsScope.clock
-        modes: shellRoot.cfg.presentation
-        skinHost: activeSkinObj
         transitions: transitionHooks
         holdMaxMs: shellRoot.cfg.lock.transitionMaxMs
         allowEmpty: shellRoot.cfg.lock.allowEmpty
@@ -112,21 +105,11 @@ ShellRoot {
     PolkitDialog {
         id: polkitDialogHost
         contract: contractsScope.polkit
-        modes: shellRoot.cfg.presentation
-        skinHost: activeSkinObj
         screen: shellRoot.focusScreen
-    }
-    BackgroundHost {
-        id: backgroundHost
-        skinHost: activeSkinObj
-        barState: barStateObj
-        transitions: transitionHooks
     }
     NotificationPopups {
         id: notificationPopupsHost
         contract: contractsScope.notifications
-        modes: shellRoot.cfg.presentation
-        skinHost: activeSkinObj
         edge: shellRoot.cfg.bar.edge
         screen: shellRoot.focusScreen
         suppressed: shellRoot.locked || barVariants.instances.some(i => i.bar.popoverName === "notifications")
@@ -134,14 +117,11 @@ ShellRoot {
     StorageUnlock {
         id: storageUnlockHost
         contract: contractsScope.storage
-        modes: shellRoot.cfg.presentation
-        skinHost: activeSkinObj
         screen: shellRoot.focusScreen
     }
     CheatsheetWindow {
         id: cheatsheetWindowHost
         compositorKind: servicesScope.compositor.kind
-        skinHost: activeSkinObj
         screen: shellRoot.focusScreen
     }
 
@@ -150,7 +130,7 @@ ShellRoot {
 
     Variants {
         id: barVariants
-        model: cfgLoader.ready && activeSkinObj.resolved ? Quickshell.screens : []
+        model: cfgLoader.ready && tokenLoaderObj.ready ? Quickshell.screens : []
 
         Scope {
             id: perScreen
@@ -176,8 +156,6 @@ ShellRoot {
                 screen: perScreen.modelData
                 edge: shellRoot.cfg.bar.edge
                 barState: barStateObj
-                modes: shellRoot.cfg.presentation
-                skinHost: activeSkinObj
                 transitions: transitionHooks
                 contracts: [workspaceC].concat(contractsScope.sharedForBar)
                 onPopoverOpening: shellRoot.closeOverlays("barSwitch", barWin)

@@ -11,9 +11,7 @@ Item {
     required property string edge
     required property int thickness
     required property real barWidth
-    required property bool skinBar
-    required property string skinShadowUrl
-    required property var expansionCfg
+    required property var motionTokens
     required property var expState      // ExpansionState
     required property var contract
     required property var look
@@ -29,23 +27,15 @@ Item {
 
     BorderImage {
         id: expShadow
-        property bool skinFailed: false
-        onSkinUrlChanged: skinFailed = false
-        readonly property string skinUrl: root.skinBar ? root.skinShadowUrl : ""
-        readonly property bool own: skinUrl !== "" && !skinFailed
         readonly property int r: status === Image.Ready && sourceSize.width > 2 ? (sourceSize.width - 2) / 2 : 16
-        onStatusChanged: if (status === Image.Error && own) {
-            console.warn(`shellf bar: the skin's shadow ${skinUrl} did not load; using the common one`);
-            skinFailed = true;
-        }
         z: 1
         visible: root.expState.name !== "" && root.expState.progress > 0
         x: expPanel.x - r
-        y: expPanel.y - r + (own ? 0 : 4)
+        y: expPanel.y - r
         width: expPanel.width + 2 * r
         height: expPanel.height + 2 * r
         opacity: root.expState.fade
-        source: own ? skinUrl : "common/shadow.png"
+        source: "common/shadow.png"
         border { left: r; right: r; top: r; bottom: r }
     }
 
@@ -53,7 +43,7 @@ Item {
         id: expPanel
         z: 2
         visible: root.expState.name !== "" && (root.expState.progress > 0 || (root.expState.phase !== "idle" && root.expState.phase !== "widening"))
-        readonly property var lift: root.expansionCfg && root.expansionCfg.motion && root.expansionCfg.motion.lift ? root.expansionCfg.motion.lift : [0, 0]
+        readonly property var lift: root.motionTokens && root.motionTokens.lift ? root.motionTokens.lift : [0, 0]
         x: (root.edge === "left" ? root.panelRect.x : root.barWidth - root.panelRect.x - root.panelRect.width) + (root.edge === "left" ? lift[0] : -lift[0]) * root.expState.progress
         y: root.panelRect.y + lift[1] * root.expState.progress
         width: root.panelRect.width
@@ -73,7 +63,7 @@ Item {
         }
         Rectangle {
             anchors.fill: parent
-            color: root.look ? root.look.surfaceColor : "white"
+            color: root.look ? root.look.surfaceColor : "transparent"
         }
         Loader {
             id: expFrame
@@ -116,7 +106,7 @@ Item {
             target: expansion ? expansion.panel : null,
             from: expFrom, overlay, row: expState.row, content: expState.content,
             top: expansion && expansion.panel ? expansion.panel.y : 0, side: 0, barWidth, widthLog: expState.widthLog,
-            shadow: { ready: expShadow.status === Image.Ready, visible: expShadow.visible, own: expShadow.own, border: expShadow.r }
+            shadow: { ready: expShadow.status === Image.Ready, visible: expShadow.visible, border: expShadow.r }
         }, expCore.info());
     }
 }

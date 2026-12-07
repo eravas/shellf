@@ -6,18 +6,18 @@ import Quickshell.Io
 import "model"
 import "presentation"
 import "presentation/common"
+import "presentation/ui"
 
 // Standalone greetd + cage greeter composition root. Installed to /usr/share/shellf/greeter.qml
 // so the unprivileged `greeter` user can launch it via:
 //   cage -s -- qs -p /usr/share/shellf/greeter.qml
-// Wires GreeterModel (auth, discovery, facade) to skins/brut/Greeter.qml or GreeterFallback.qml.
+// Wires GreeterModel (auth, discovery, facade) to presentation/ui/Greeter.qml (or GreeterFallback.qml).
 ShellRoot {
     id: root
 
     readonly property bool testMode: Quickshell.env("SHELLF_GREETER_TEST") === "1"
-    readonly property string forcedSkin: Quickshell.env("SHELLF_GREETER_SKIN") || ""
-    readonly property bool forceFallback: forcedSkin === "fallback" || forcedSkin === "none"
-    readonly property bool skinLoaded: skinLoader.status === Loader.Ready && skinLoader.item !== null
+    readonly property bool forceFallback: Quickshell.env("SHELLF_GREETER_FALLBACK") === "1" || Quickshell.env("SHELLF_GREETER_SKIN") === "fallback"
+    readonly property bool uiLoaded: greeterLoader.status === Loader.Ready && greeterLoader.item !== null
     readonly property bool fallbackActive: fallbackLoader.status === Loader.Ready && fallbackLoader.item !== null
 
     GreeterModel {
@@ -31,6 +31,11 @@ ShellRoot {
         onFocusUserRequested: if (win.activeView && typeof win.activeView.focusUser === "function") win.activeView.focusUser()
     }
 
+    TokenLoader {
+        id: tokenLoader
+        scheme: gm.scheme
+    }
+
     FloatingWindow {
         id: win
         visible: true
@@ -38,9 +43,9 @@ ShellRoot {
         implicitWidth: 1280
         implicitHeight: 720
         title: "shellf greeter"
-        color: "#100F0E"
+        color: Tokens.ok ? Tokens.t.color.lockGround : "#100F0E"
 
-        readonly property var activeView: root.skinLoaded ? skinLoader.item : fallbackLoader.item
+        readonly property var activeView: root.uiLoaded ? greeterLoader.item : fallbackLoader.item
 
         Item {
             id: host
@@ -58,44 +63,21 @@ ShellRoot {
                 readonly property bool fieldFocused: secretField.activeFocus
             }
 
-            function skinFileUrl(relPath) {
-                const raw = `${Quickshell.shellDir}/${relPath}`;
-                return `file://${raw.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F")}`;
-            }
-
             Loader {
-                id: brutData
-                active: !root.forceFallback
-                function reloadData() {
-                    if (!active) { setSource(""); return; }
-                    setSource(host.skinFileUrl("skins/brut/Brut.qml"), { scheme: gm.scheme });
-                }
-                Component.onCompleted: reloadData()
-                onActiveChanged: reloadData()
-                Binding { target: brutData.item; property: "scheme"; value: gm.scheme; when: brutData.status === Loader.Ready }
-                onStatusChanged: if (status === Loader.Error) console.warn("shellf greeter: brut data failed to load; using fallback")
-            }
-
-            Loader {
-                id: skinLoader
+                id: greeterLoader
                 anchors.fill: parent
-                readonly property bool wantActive: !root.forceFallback && brutData.status === Loader.Ready && brutData.item !== null && brutData.item.ok
-                property bool loadedOnce: false
-                function syncSkin() {
-                    if (!wantActive) { loadedOnce = false; setSource(""); return; }
-                    if (loadedOnce) return;
-                    loadedOnce = true;
-                    setSource(host.skinFileUrl("skins/brut/Greeter.qml"), { greeter: gm.facade, ui: fieldUi });
+                active: !root.forceFallback && tokenLoader.ok
+                sourceComponent: Greeter {
+                    greeter: gm.facade
+                    ui: fieldUi
                 }
-                onWantActiveChanged: syncSkin()
-                Component.onCompleted: syncSkin()
-                onStatusChanged: if (status === Loader.Error) console.warn("shellf greeter: brut Greeter.qml failed to load; using fallback")
+                onStatusChanged: if (status === Loader.Error) console.warn("shellf greeter: Greeter.qml failed to load; using fallback")
             }
 
             Loader {
                 id: fallbackLoader
                 anchors.fill: parent
-                active: !root.skinLoaded
+                active: !root.uiLoaded
                 sourceComponent: GreeterFallback {
                     greeter: gm.facade
                     ui: fieldUi
@@ -129,11 +111,10 @@ ShellRoot {
         }
     }
 
-    // ---- IPC status & test hooks (submitTest/quit refused outside preview or test mode)
     IpcHandler {
         target: "greeter"
         function status(): string {
-            return JSON.stringify(gm.statusObject(root.skinLoaded, root.fallbackActive));
+            return JSON.stringify(gm.statusObject(root.uiLoaded, root.fallbackActive));
         }
         function setScheme(s: string): string {
             if (gm.available && !root.testMode) return "refused";

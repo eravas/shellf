@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import "common/skinmanifest.mjs" as SM
+import "common/transitions.mjs" as TR
 
 // In-bar expansion state machine and animations for Bar.qml.
 // Widens the bar window once before moving, animates geometry/fade/crossfade,
@@ -13,7 +13,8 @@ Scope {
     required property real barWidth
     property real targetWidth: 0
     required property string motionMode
-    required property var expansionCfg
+    required property var motionTokens
+    required property int expansionWidth
     required property bool overlay
 
     signal widenTimedOut(string timedOutName)
@@ -34,7 +35,7 @@ Scope {
     })
 
     function plan(dir) {
-        return SM.motionPlan(motionMode, expansionCfg ? expansionCfg.motion : null, dir);
+        return TR.motionPlan(motionMode, motionTokens, dir);
     }
 
     function handOver(dir, pl) {
@@ -52,7 +53,7 @@ Scope {
     }
 
     function widthReady() {
-        const wantW = targetWidth > 0 ? targetWidth : (expansionCfg ? (expansionCfg.expansionWidth ?? wideWidth) : wideWidth);
+        const wantW = targetWidth > 0 ? targetWidth : expansionWidth;
         const minW = Math.min(wideWidth, wantW);
         return Math.abs(barWidth - wideWidth) <= 2 || barWidth >= minW;
     }

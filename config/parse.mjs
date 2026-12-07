@@ -1,11 +1,8 @@
-// Pure: config file text → { ok, config, errors } or { ok: false, parseError }.
+// Pure: config file text -> { ok, config, errors } or { ok: false, parseError }.
 // JSON plus `//` line comments (outside strings; the example config uses them). Invalid
 // values fall back to their default, one key at a time.
 import { DEFAULTS } from "./defaults.mjs";
 
-// "plain" is the pre-Stage-10b name of "skin" (the active skin, plain by default): accepted,
-// turned into "skin", with a notice.
-const MODES = ["debug", "skin", "plain"];
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const intIn = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi
@@ -21,9 +18,6 @@ export const SCHEMA = {
   "bar.edge": oneOf("left", "right"),
   "bar.thickness": intIn(8, 400),
   "bar.compact": bool,
-  "presentation.default": oneOf(...MODES),
-  "presentation.overrides": (v) => isObj(v) && Object.values(v).every((m) => MODES.includes(m))
-    ? null : `must map component names to "debug" or "skin"`,
   "compositor": oneOf("auto", "hyprland", "ext-workspace", "none"),
   "workspaces.count": intIn(1, 20),
   "workspaces.names": (v) => Array.isArray(v) && v.every((s) => typeof s === "string")
@@ -36,10 +30,9 @@ export const SCHEMA = {
   "brightness.step": intIn(1, 50),
   "power.confirmMs": intIn(1000, 120000),
   "dryRun": bool,
-  // A scheme names skins/plain/tokens-<scheme>.json; a missing file falls back to dark.
-  "appearance.skin": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a skin name (lowercase, e.g. \"plain\")",
+  // A scheme names a colour scheme in presentation/ui/tokens.json (light or dark).
   "appearance.motion": (v) => ["full", "reduced", "none"].includes(v) ? null : 'must be "full", "reduced" or "none"',
-  "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"dark\")",
+  "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"light\")",
   "apps.terminal": argv,
   "layout.cycle": (v) => Array.isArray(v) && v.length >= 1 && v.every((s) => typeof s === "string" && /^[a-z][a-z_]*$/.test(s))
     ? null : "must be a list of layout names (lowercase letters and underscores)",
@@ -147,11 +140,6 @@ export function parseConfig(text) {
 
   // Notices: accepted, but worth saying (the config contract shows them at level notice).
   const notices = [];
-  const alias = (where) => notices.push({ key: where, message: '"plain" is now called "skin" (accepted as an alias)' });
-  if (config.presentation.default === "plain") { config.presentation.default = "skin"; alias("presentation.default"); }
-  for (const [k, v] of Object.entries(config.presentation.overrides)) {
-    if (v === "plain") { config.presentation.overrides[k] = "skin"; alias(`presentation.overrides.${k}`); }
-  }
   const hold = config.lock.transitionMaxMs;
   if (hold < 0 || hold > 3000) {
     config.lock.transitionMaxMs = Math.max(0, Math.min(3000, hold));

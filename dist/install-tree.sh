@@ -1,14 +1,14 @@
 #!/bin/sh
 # Lays out an installed shellf under <destdir> (the package's $pkgdir; any directory in tests):
 #   dist/install-tree.sh <source tree> <destdir>
-#   /usr/share/shellf/           the QML tree (shell.qml, config, contract, model, presentation,
-#                                skins) and scripts/lock-cmd; nothing from tests/ or docs/
+#   /usr/share/shellf/           the QML tree (shell.qml, config, contract, model, presentation)
+#                                and scripts/lock-cmd; nothing from tests/ or docs/
 #   /usr/bin/shellf              the wrapper (dist/shellf)
 #   /usr/lib/systemd/user/shellf.service
 #   /usr/share/doc/shellf/       README.md, config.md, config.example.json, architecture.md
 #   /usr/share/licenses/shellf/  LICENSE (LGPL-3.0), LICENSE-GPL (the GPL text it builds on),
-#                                OFL-GermaniaOne.txt (brut's vendored display font, also kept
-#                                beside the font in skins/brut/fonts/)
+#                                OFL-GermaniaOne.txt (vendored display font, also kept
+#                                beside the font in presentation/ui/fonts/)
 # Writes nothing outside <destdir>. The one place that decides the layout: the PKGBUILD runs it,
 # and tests/scripts/package.sh checks its result.
 set -eu
@@ -18,7 +18,7 @@ share=$DEST/usr/share/shellf
 for f in "$SRC"/*.qml; do
     install -Dm644 "$f" "$share/$(basename "$f")"
 done
-for dir in config contract model presentation skins; do
+for dir in config contract model presentation; do
     (cd "$SRC" && find "$dir" -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.json' -o -name '*.sh' -o -name '*.png' -o -name 'qmldir' -o -name '*.ttf' -o -name 'OFL.txt' \)) |
     while IFS= read -r f; do
         case "$f" in *.sh) mode=755 ;; *) mode=644 ;; esac
@@ -34,4 +34,4 @@ done
 for f in LICENSE LICENSE-GPL; do
     install -Dm644 "$SRC/$f" "$DEST/usr/share/licenses/shellf/$f"
 done
-install -Dm644 "$SRC/skins/brut/fonts/OFL.txt" "$DEST/usr/share/licenses/shellf/OFL-GermaniaOne.txt"
+install -Dm644 "$SRC/presentation/ui/fonts/OFL.txt" "$DEST/usr/share/licenses/shellf/OFL-GermaniaOne.txt"
