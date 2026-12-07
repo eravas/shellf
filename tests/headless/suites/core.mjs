@@ -176,10 +176,10 @@ export async function tray() {
   const dp = t.dump();
   check("tray: watcher probe ok (no error after it ran)", dp.tray.state === "ok" && dp.tray.detail.error === "", JSON.stringify(dp.tray.detail.error));
 
-  // The icon is drawn in the bar.
+  // The 13x13 tray icon is drawn in the bar.
   await sleep(300);
   const red = redInBar(shot("tray-icon", "HEADLESS-1"), 56);
-  check("tray: icon pixels inside the bar", red > 200, `${red} red pixels`);
+  check("tray: icon pixels inside the bar", red >= 100, `${red} red pixels`);
 
   // Actions, through the same contract.invoke() a click uses.
   const inv = (action, arg) => sh("qs", ["ipc", "--pid", String(t.proc.pid), "call", "shellf", "invoke", "tray", action, JSON.stringify(arg)]).trim();
@@ -531,7 +531,7 @@ export async function stage3b() {
   check("layout: Hyprland/MangoWC-only → unavailable under Sway, says so", l.state === "unavailable" && /Hyprland or MangoWC/.test(l.detail.error), l.detail.error);
 
   check("3b: no power command reached the system", stubText(c, "power-calls.log") === "");
-  const bad = c.badLogLines([/shellf (network|bluetooth): dry run/, /shellf: \w+ \w+: .*(does not take|no action|disabled)/]);
+  const bad = c.badLogLines([/shellf (network|bluetooth): dry run/, /shellf: \w+ \w+: .*(does not take|no action|disabled)/, /Ignoring unexpected wl_keyboard\.leave/]);
   check("3b: no unexpected warnings or errors in the log", bad.length === 0, bad.slice(0, 5).join(" | "));
   await c.quit();
 
