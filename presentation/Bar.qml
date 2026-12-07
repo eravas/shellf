@@ -99,7 +99,8 @@ PanelWindow {
     readonly property var defaultRects: R.layoutTiles(
         tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal, condenseOrder: barState.condenseOrder }
     )
-    readonly property bool needsCompact: barState && !barState.compact && (horizontal ? width : height) > 0
+    readonly property bool barSettled: screen !== null && (horizontal ? width >= screen.width && screen.width > thickness : height >= screen.height && screen.height > thickness)
+    readonly property bool needsCompact: barSettled && barState && !barState.compact
         && R.barNeedsCompact(tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal })
     onNeedsCompactChanged: if (needsCompact && barState && !barState.compact) barState.compact = true
 
