@@ -37,7 +37,7 @@ Loader {
     readonly property bool isSystem: viewFile === "ui/SystemTile.qml"
 
     readonly property var rect: bar.rectFor(tileId)
-    z: bar.expTileId === tileId ? 3 : (item && item.peeking === true ? 2 : 0)
+    z: !isSystem && bar.expTileId === tileId ? 3 : (item && item.peeking === true ? 2 : 0)
     enabled: bar.expName === ""
     x: bar.edgeX(rect)
     y: bar.edgeY(rect)

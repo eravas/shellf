@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { writeFileSync, readFileSync, mkdirSync, rmSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { rows as popoverRows } from "../../../presentation/common/popover.mjs";
-import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, check, Shell, usableRect, shot, waitFor, ipc, inv, key, stubText, near, virtualPointer, clickRecorder, popInfo, UICFG, TOKENS, regionsOf } from "../lib/harness.mjs";
+import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, check, Shell, usableRect, shot, waitFor, ipc, inv, key, stubText, near, virtualPointer, clickRecorder, popInfo, UICFG, TOKENS, regionsOf, rgb } from "../lib/harness.mjs";
 
 const fkey = (a) => a.id + (a.arg !== undefined ? " " + JSON.stringify(a.arg) : "");
 const focusOrder = (c) => popoverRows(c.actions, c.detail.sections).filter((r) => r.action && r.action.enabled).map((r) => fkey(r.action));
@@ -54,7 +54,18 @@ export async function inBarExpansion() {
   check("in-bar: the panel expands at barPad to panelWidth with shadow",
     pi.panel.x === pad + lift[0] && Math.round(pi.panel.width) === PW && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= H,
     `panel ${JSON.stringify(pi.panel)}`);
-  shot("inbar-battery", "HEADLESS-1");
+  const batImg = shot("inbar-battery", "HEADLESS-1");
+  const bg = rgb(TOKENS.schemes.light.color.invertedFill);
+  const bx0 = Math.round(pi.panel.x) + 8, bx1 = Math.min(Math.round(pi.panel.x) + T - 12, Math.round(pi.panel.x + pi.panel.width) - 8);
+  const by0 = Math.round(pi.panel.y) + 8, by1 = Math.round(pi.panel.y + pi.panel.height) - 8;
+  let batFg = 0;
+  for (let py = by0; py < by1; py++) {
+    for (let px = bx0; px < bx1; px++) {
+      if (!near(batImg.px(px, py), bg, 35)) batFg++;
+    }
+  }
+  check("in-bar: battery expanded panel content in the bar column is not occluded by SystemTile plate",
+    batFg > 80, JSON.stringify({ batFg, bx0, bx1, by0, by1 }));
   const outside = shot("inbar-battery-chk", "HEADLESS-1").px(800, 400);
   check("in-bar: beyond the panel is see-through and 9-slice shadow is ready",
     near(outside, under) && pi.shadow.ready && pi.shadow.visible, JSON.stringify({ outside, under, shadow: pi.shadow }));
