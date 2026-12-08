@@ -249,8 +249,10 @@ Scope {
             session: root.currentSession
         })) {
             root.launchCommitted = true;
-            Greetd.launch(G.sessionLaunchCommand(root.currentSession), root.currentSession.env, true);
-        }
+            const cmd = ["systemd-cat", "-t", `shellf-session-${root.currentSession.id}`, "--"]
+                .concat(root.currentSession.command);
+            Greetd.launch(cmd, root.currentSession.env, true);
+            }
     }
 
     function triggerPower(kind) {
