@@ -24,10 +24,10 @@ SurfaceFill {
 
     Image {
         anchors.fill: parent
-        visible: root.backgroundImage !== "" && status === Image.Ready
+        visible: root.backgroundImage !== ""
         source: root.imageUrl(root.backgroundImage)
         fillMode: Image.PreserveAspectCrop
-        asynchronous: true
+        asynchronous: false
         cache: true
     }
 }

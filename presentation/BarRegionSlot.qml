@@ -8,7 +8,6 @@ Loader {
     id: slot
     required property var bar
     required property var modelData
-    property int slotIndex: 0
 
     readonly property var tile: modelData
     readonly property string tileId: tile.id
@@ -45,39 +44,8 @@ Loader {
     readonly property bool hasBudget: !isDecor && (rect.budget ?? 0) > 0
     width: isDecor ? rect.width : bar.horizontal ? (isSystem ? (bar.expTileId === tileId ? rect.width : lengthNow) : hasBudget ? Math.min(implicitWidth, rect.width) : implicitWidth) : rect.width
     height: isDecor ? rect.height : bar.horizontal ? rect.height : (isSystem ? (bar.expTileId === tileId ? rect.height : lengthNow) : hasBudget ? Math.min(implicitHeight, rect.height) : implicitHeight)
-    readonly property bool animateIntro: bar.barState && bar.barState.motion !== "off"
-    readonly property real offEdgeOffset: bar.thickness + bar.padding
-    property real introProgress: (!animateIntro || bar.introReady) ? 1 : 0
-    transform: Translate {
-        x: slot.bar.horizontal ? 0 : (1 - slot.introProgress) * (slot.bar.edge === "left" ? -slot.offEdgeOffset : slot.offEdgeOffset)
-        y: slot.bar.horizontal ? (1 - slot.introProgress) * (slot.bar.edge === "top" ? -slot.offEdgeOffset : slot.offEdgeOffset) : 0
-    }
-    Connections {
-        target: slot.bar
-        function onIntroReadyChanged() {
-            if (slot.bar.introReady && slot.introProgress < 1) {
-                if (slot.animateIntro) introAnim.restart();
-                else slot.introProgress = 1;
-            }
-        }
-    }
-    SequentialAnimation {
-        id: introAnim
-        running: false
-        PauseAnimation { duration: Math.min(slot.slotIndex, 8) * 28 }
-        NumberAnimation {
-            target: slot
-            property: "introProgress"
-            from: 0
-            to: 1
-            duration: (slot.bar.barState && slot.bar.barState.motionTokens) ? slot.bar.barState.motionTokens.expandMs : 260
-            easing.type: (slot.bar.barState && slot.bar.barState.motionTokens) ? Easing.BezierSpline : Easing.OutCubic
-            easing.bezierCurve: (slot.bar.barState && slot.bar.barState.motionTokens) ? slot.bar.barState.motionTokens.expandCurve.concat([1, 1]) : []
-        }
-    }
-
     visible: isDecor ? (bar.horizontal ? rect.width > 0 : rect.height > 0) : !hiddenNow
-    opacity: (!isSystem && bar.expOverlay && bar.expTileId === tileId ? bar.expRow : 1) * introProgress
+    opacity: !isSystem && bar.expOverlay && bar.expTileId === tileId ? bar.expRow : 1
 
     readonly property bool hiddenNow: isDecor ? (bar.horizontal ? rect.width <= 0 : rect.height <= 0) : !!(item && item.hidden === true)
     property bool takesExpanded: false
