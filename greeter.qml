@@ -15,7 +15,7 @@ import "presentation/ui"
 ShellRoot {
     id: root
 
-    readonly property bool testMode: Quickshell.env("SHELLF_GREETER_TEST") === "1"
+    readonly property bool testMode: !gm.available && Quickshell.env("SHELLF_GREETER_TEST") === "1"
     readonly property bool forceFallback: Quickshell.env("SHELLF_GREETER_FALLBACK") === "1" || Quickshell.env("SHELLF_GREETER_SKIN") === "fallback"
     readonly property bool uiLoaded: greeterLoader.status === Loader.Ready && greeterLoader.item !== null
     readonly property bool fallbackActive: fallbackLoader.status === Loader.Ready && fallbackLoader.item !== null
@@ -24,8 +24,8 @@ ShellRoot {
         id: gm
         testMode: root.testMode
         dryRun: Quickshell.env("SHELLF_DRY_RUN") === "1"
-        initialScheme: Quickshell.env("SHELLF_GREETER_SCHEME") === "dark" ? "dark" : "light"
-        backgroundImage: Quickshell.env("SHELLF_GREETER_BG") || ""
+        initialScheme: Quickshell.env("SHELLF_GREETER_SCHEME") || ""
+        backgroundImage: Quickshell.env("SHELLF_GREETER_BG") || "/var/cache/shellf-greeter/wallpaper.png"
         onClearSecretRequested: secretField.text = ""
         onFocusSecretRequested: secretField.forceActiveFocus()
         onFocusUserRequested: if (win.activeView && typeof win.activeView.focusUser === "function") win.activeView.focusUser()
@@ -128,6 +128,7 @@ ShellRoot {
     IpcHandler {
         target: "greeter"
         function status(): string {
+            if (gm.available && !root.testMode) return "refused";
             return JSON.stringify(gm.statusObject(root.uiLoaded, root.fallbackActive));
         }
         function setScheme(s: string): string {

@@ -19,7 +19,10 @@ while [ "${WAIT_MS#0}" != "$WAIT_MS" ]; do WAIT_MS=${WAIT_MS#0}; done
 : "${WAIT_MS:=0}"
 if [ -n "${SHELLF_RUNTIME_DIR:-}" ]; then RT=$SHELLF_RUNTIME_DIR
 elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then RT=$XDG_RUNTIME_DIR/shellf
-else RT=/tmp/shellf-${USER:-${LOGNAME:-user}}; fi
+else echo "lock-cmd: XDG_RUNTIME_DIR is unset; refusing insecure /tmp fallback" >&2; exit 1; fi
+if [ -e "$RT" ] && { [ -L "$RT" ] || [ ! -d "$RT" ] || [ ! -O "$RT" ]; }; then
+    echo "lock-cmd: unsafe runtime dir $RT" >&2; exit 1
+fi
 MARKER=$RT/locked
 if [ -n "${SHELLF_PID:-}" ]; then set -- --pid "$SHELLF_PID"; else set -- -p "$ROOT"; fi
 

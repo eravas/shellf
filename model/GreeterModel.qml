@@ -15,8 +15,9 @@ Scope {
     required property bool dryRun
     required property string initialScheme
     property string backgroundImage: ""
+    property string themeCachePath: Quickshell.env("SHELLF_GREETER_THEME_FILE") || "/var/cache/shellf-greeter/theme"
 
-    property string scheme: initialScheme === "dark" ? "dark" : "light"
+    property string scheme: G.resolveScheme(initialScheme, "")
     property string phase: "idle"        // idle | authenticating | prompt | wrong | error | launching
     property string username: ""
     property var users: []
@@ -62,6 +63,13 @@ Scope {
         printErrors: false
     }
 
+    FileView {
+        id: themeFile
+        path: root.themeCachePath
+        blockLoading: true
+        printErrors: false
+    }
+
     Command { id: sessionScan; ms: 3000 }
     Command { id: powerProc; ms: 5000 }
 
@@ -79,9 +87,28 @@ Scope {
         onTriggered: root.onTransitionDone()
     }
 
+    Timer {
+        id: authTimeout
+        interval: 15000
+        repeat: false
+        onTriggered: {
+            root.pendingPassword = null;
+            if (root.phase !== "authenticating") return;
+            if (Greetd.available && Greetd.state !== GreetdState.Inactive) Greetd.cancelSession();
+            root.phase = "error";
+            root.prompt = "Password";
+            root.echoResponse = false;
+            root.message = "Authentication timed out";
+            root.messageIsError = true;
+            root.clearSecretRequested();
+            root.focusSecretRequested();
+        }
+    }
+
     Connections {
         target: Greetd
         function onAuthMessage(message, error, responseRequired, echoResponse) {
+            authTimeout.stop();
             const plan = G.planAuthMessage(
                 { pendingPassword: root.pendingPassword },
                 { message, error, responseRequired, echoResponse }
@@ -92,6 +119,7 @@ Scope {
                     root.message = plan.message;
                     root.messageIsError = plan.messageIsError;
                 }
+                authTimeout.restart();
                 Greetd.respond(plan.response);
                 return;
             }
@@ -106,6 +134,7 @@ Scope {
             root.focusSecretRequested();
         }
         function onAuthFailure(message) {
+            authTimeout.stop();
             root.pendingPassword = null;
             root.readyToLaunchFlag = false;
             root.transitionCompleted = false;
@@ -118,6 +147,7 @@ Scope {
             root.focusSecretRequested();
         }
         function onError(err) {
+            authTimeout.stop();
             root.pendingPassword = null;
             root.readyToLaunchFlag = false;
             root.transitionCompleted = false;
@@ -131,6 +161,7 @@ Scope {
             root.focusSecretRequested();
         }
         function onReadyToLaunch() {
+            authTimeout.stop();
             root.pendingPassword = null;
             root.readyToLaunchFlag = true;
             root.transitionCompleted = false;
@@ -171,6 +202,7 @@ Scope {
         }
         if (root.phase === "prompt" && Greetd.state === GreetdState.Authenticating) {
             root.phase = "authenticating";
+            authTimeout.restart();
             Greetd.respond(secret);
             return;
         }
@@ -181,10 +213,13 @@ Scope {
         root.message = "";
         root.messageIsError = false;
         root.phase = "authenticating";
+        authTimeout.restart();
         Greetd.createSession(user);
     }
 
     function cancelPromptSession() {
+        authTimeout.stop();
+        root.pendingPassword = null;
         if (root.phase === "prompt" && Greetd.available && Greetd.state !== GreetdState.Inactive) {
             Greetd.cancelSession();
             root.phase = "idle";
@@ -219,7 +254,12 @@ Scope {
     }
 
     function triggerPower(kind) {
-        if (kind !== "reboot" && kind !== "poweroff") return;
+        if (kind === "cancel") {
+            root.powerConfirm = "";
+            powerConfirmTimer.stop();
+            return;
+        }
+        if (kind !== "suspend" && kind !== "reboot" && kind !== "poweroff") return;
         if (root.phase === "launching" || root.phase === "authenticating") return;
         if (!Greetd.available || root.dryRun) {
             root.message = root.dryRun ? "Dry run: power actions disabled" : "Preview mode: power actions disabled";
@@ -261,26 +301,30 @@ Scope {
     }
 
     Component.onCompleted: {
+        root.scheme = G.resolveScheme(root.initialScheme, themeFile.text());
         root.users = G.parsePasswd(passwdFile.text());
         if (root.username === "" && root.users.length > 0) root.username = root.users[0].user;
+        const boundary = `SHELLF_FILE_${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
         sessionScan.run([
             "sh", "-c",
-            "for dir in /usr/share/wayland-sessions /usr/local/share/wayland-sessions; do " +
+            "b=$1; for dir in /usr/share/wayland-sessions /usr/local/share/wayland-sessions; do " +
             "  [ -d \"$dir\" ] || continue; " +
             "  for f in \"$dir\"/*.desktop; do " +
             "    [ -f \"$f\" ] || continue; " +
             "    te=$(sed -n 's/^TryExec=//p' \"$f\" | head -n 1); " +
             "    [ -z \"$te\" ] || command -v \"$te\" >/dev/null 2>&1 || continue; " +
-            "    printf '===FILE:%s===\\n' \"$f\"; cat -- \"$f\"; printf '\\n'; " +
+            "    printf '%s:%s:%s\\n' \"$b\" \"$f\" \"$b\"; cat -- \"$f\"; printf '\\n'; " +
             "  done; " +
-            "done"
+            "done",
+            "sh",
+            boundary
         ], r => {
             if (r.timedOut || r.code !== 0) {
                 root.message = r.timedOut ? "Wayland session scan timed out" : (r.err || `Session scan exited ${r.code}`);
                 root.messageIsError = true;
                 return;
             }
-            root.sessions = G.parseSessionDump(r.out);
+            root.sessions = G.parseSessionDump(r.out, boundary);
             if (root.sessionIndex >= root.sessions.length) root.sessionIndex = 0;
             if (root.sessions.length === 0 && root.message === "") {
                 root.message = "No Wayland sessions found in /usr/share/wayland-sessions";

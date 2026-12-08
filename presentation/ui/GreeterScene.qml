@@ -14,8 +14,7 @@ SurfaceFill {
     readonly property var c: tk ? tk.color : null
 
     function imageUrl(p) {
-        if (!p) return "";
-        if (p.indexOf("://") !== -1) return p;
+        if (typeof p !== "string" || !p.startsWith("/")) return "";
         return "file://" + p.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
     }
 
@@ -25,7 +24,7 @@ SurfaceFill {
 
     Image {
         anchors.fill: parent
-        visible: root.backgroundImage !== ""
+        visible: root.backgroundImage !== "" && status === Image.Ready
         source: root.imageUrl(root.backgroundImage)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true

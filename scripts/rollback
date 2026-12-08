@@ -22,7 +22,10 @@ die() { echo "rollback: $2" >&2; exit "$1"; }
 # Stage 8: never while the session is locked (see promote).
 if [ -n "${SHELLF_RUNTIME_DIR:-}" ]; then RT=$SHELLF_RUNTIME_DIR
 elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then RT=$XDG_RUNTIME_DIR/shellf
-else RT=/tmp/shellf-${USER:-${LOGNAME:-user}}; fi
+else die 3 "XDG_RUNTIME_DIR is unset; refusing insecure /tmp fallback."; fi
+if [ -e "$RT" ] && { [ -L "$RT" ] || [ ! -d "$RT" ] || [ ! -O "$RT" ]; }; then
+    die 3 "unsafe runtime dir $RT."
+fi
 MARKER=$RT/locked
 [ ! -e "$MARKER" ] ||
     die 2 "the session is locked ($MARKER exists); unlock first. If it is stale (no lock up), remove it."

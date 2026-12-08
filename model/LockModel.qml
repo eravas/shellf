@@ -40,8 +40,8 @@ Scope {
     property bool allowEmpty: false
     property string skipEnv: ""
 
-    readonly property string runtimeDir: Quickshell.env("SHELLF_RUNTIME_DIR") || (Quickshell.env("XDG_RUNTIME_DIR") ? `${Quickshell.env("XDG_RUNTIME_DIR")}/shellf` : `/tmp/shellf-${Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"}`)
-    readonly property string markerPath: `${runtimeDir}/locked`
+    readonly property string runtimeDir: Quickshell.env("SHELLF_RUNTIME_DIR") || (Quickshell.env("XDG_RUNTIME_DIR") ? `${Quickshell.env("XDG_RUNTIME_DIR")}/shellf` : "")
+    readonly property string markerPath: runtimeDir ? `${runtimeDir}/locked` : ""
     readonly property string pamDir: Quickshell.env("SHELLF_LOCK_PAM_DIR") || "/etc/pam.d"
     readonly property string pamService: Quickshell.env("SHELLF_LOCK_PAM_SERVICE") || "login"
     readonly property string faillockDir: Quickshell.env("SHELLF_FAILLOCK_DIR") || ""
@@ -308,8 +308,13 @@ Scope {
     LatestWins {
         id: markerWriter
         writer: (text, done) => {
+            if (!root.runtimeDir || !root.markerPath) {
+                console.warn("shellf lock: XDG_RUNTIME_DIR unset; refusing insecure /tmp marker fallback");
+                done();
+                return;
+            }
             const argv = text === "" ? ["rm", "-f", "--", root.markerPath]
-                : ["sh", "-c", 'mkdir -m 700 -p "$1" && printf "%s\\n" "$3" > "$2.tmp" && mv -f "$2.tmp" "$2"', "sh", root.runtimeDir, root.markerPath, text];
+                : ["sh", "-c", 'mkdir -m 700 -p -- "$1" && [ ! -L "$1" ] && [ -O "$1" ] && tmp=$(mktemp "$1/.locked.XXXXXX") && { printf "%s\\n" "$3" > "$tmp" && mv -f -- "$tmp" "$2" || { rm -f -- "$tmp"; exit 1; }; }', "sh", root.runtimeDir, root.markerPath, text];
             markerCmd.run(argv, r => {
                 if (r.code !== 0 || r.timedOut) console.warn(`shellf lock: cannot ${text === "" ? "remove" : "write"} ${root.markerPath}: ${r.err || "timed out"}`);
                 done();

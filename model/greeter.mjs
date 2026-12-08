@@ -4,6 +4,16 @@
 
 const PREFERRED_ORDER = { mango: 0, hyprland: 1 };
 const FIELD_CODES = new Set(["f", "F", "u", "U", "d", "D", "n", "N", "i", "c", "k", "v", "m"]);
+const SAFE_DESKTOP_NAME = /^[A-Za-z0-9._:-]+$/;
+
+// Resolve greeter light/dark scheme: explicit env override -> cached shellf theme -> "light".
+export function resolveScheme(envScheme, cachedText) {
+  const envVal = typeof envScheme === "string" ? envScheme.trim() : "";
+  if (envVal === "dark" || envVal === "light") return envVal;
+  const cachedVal = typeof cachedText === "string" ? cachedText.trim() : "";
+  if (cachedVal === "dark" || cachedVal === "light") return cachedVal;
+  return "light";
+}
 
 // Parse /etc/passwd text -> sorted human login accounts ({ user, uid, gecos, home, shell }).
 export function parsePasswd(text) {
@@ -146,10 +156,11 @@ export function parseDesktopFile(text, filePath) {
   const desktopNames = (fields.DesktopNames || "")
     .split(";")
     .map((s) => s.trim())
-    .filter((s) => s !== "");
+    .filter((s) => SAFE_DESKTOP_NAME.test(s));
 
-  const sessionDesktop = desktopNames[0] || id;
-  const currentDesktop = desktopNames.length > 0 ? desktopNames.join(":") : id;
+  const safeId = SAFE_DESKTOP_NAME.test(id) ? id : "wayland";
+  const sessionDesktop = desktopNames[0] || safeId;
+  const currentDesktop = desktopNames.length > 0 ? desktopNames.join(":") : safeId;
   const env = [
     "XDG_SESSION_TYPE=wayland",
     "XDG_SESSION_DESKTOP=" + sessionDesktop,
@@ -166,12 +177,14 @@ export function parseDesktopFile(text, filePath) {
   };
 }
 
-// Parse combined session output delimited by "===FILE:<path>===" headers.
-export function parseSessionDump(text) {
+// Parse combined session output delimited by "<boundary>:<path>:<boundary>" (or default "===FILE:<path>===").
+export function parseSessionDump(text, boundary) {
   if (typeof text !== "string" || text === "") return [];
   const seen = new Set();
   const out = [];
-  const marker = "===FILE:";
+  const hasCustom = typeof boundary === "string" && boundary !== "";
+  const prefix = hasCustom ? `${boundary}:` : "===FILE:";
+  const suffix = hasCustom ? `:${boundary}` : "===";
   let curPath = "";
   let curLines = [];
 
@@ -185,9 +198,9 @@ export function parseSessionDump(text) {
   };
 
   for (const line of text.split("\n")) {
-    if (line.startsWith(marker) && line.endsWith("===")) {
+    if (line.startsWith(prefix) && line.endsWith(suffix) && line.length > prefix.length + suffix.length) {
       flush();
-      curPath = line.slice(marker.length, -3).trim();
+      curPath = line.slice(prefix.length, -suffix.length).trim();
       curLines = [];
     } else if (curPath) {
       curLines.push(line);

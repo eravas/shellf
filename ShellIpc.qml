@@ -78,6 +78,7 @@ Scope {
         function invoke(component: string, action: string, arg: string): string {
             const s = root.rootShell;
             const [name, output] = component.split("@");
+            if (s.locked && name !== "lock") return "refused";
             const ws = name === "workspace" ? s.barFor(output ?? "") : null;
             const c = ws ? ws.workspace : (Object.prototype.hasOwnProperty.call(s.contracts.invokeMap, name) ? s.contracts.invokeMap[name] : null);
             if (!c) return "refused";
@@ -154,6 +155,10 @@ Scope {
             return "refused: use toggle, light, dark or sync";
         }
 
-        function quit(): void { Qt.quit(); }
+        function quit(): string {
+            if (root.rootShell.locked) return "refused";
+            Qt.callLater(Qt.quit);
+            return "ok";
+        }
     }
 }

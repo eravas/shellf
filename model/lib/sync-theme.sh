@@ -22,12 +22,13 @@ esac
 th_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 th_tmp=""
 th_qt2=""
+th_greeter_tmp=""
 th_qt_changed=0
 th_mango_changed=0
 th_hypr_changed=0
 th_cleanup() {
     exec 3>&- 2>/dev/null || true
-    rm -f -- "${th_tmp:-}" "${th_qt2:-}"
+    rm -f -- "${th_tmp:-}" "${th_qt2:-}" "${th_greeter_tmp:-}"
 }
 trap th_cleanup EXIT
 trap 'exit 143' TERM
@@ -189,6 +190,19 @@ if [ -f "$th_cfg/hypr/colors-$th_scheme.lua" ] && th_can_repoint "$th_cfg/hypr/c
             th_hypr_lua="hl.config({ general = { col = { active_border = '$th_hypr_border' } } })"
             hyprctl eval "$th_hypr_lua" >/dev/null 2>&1 \
                 || hyprctl keyword "general:col.active_border" "$th_hypr_border" >/dev/null 2>&1 || true
+        fi
+    fi
+fi
+
+# greeter: sync active light/dark scheme into /var/cache/shellf-greeter/theme when user-owned.
+th_greeter_dir=/var/cache/shellf-greeter
+if [ "${SHELLF_DRY_RUN:-0}" != "1" ] && [ -d "$th_greeter_dir" ] && [ ! -L "$th_greeter_dir" ] && [ -O "$th_greeter_dir" ] && [ -w "$th_greeter_dir" ]; then
+    if th_greeter_tmp=$(mktemp "$th_greeter_dir/.theme.XXXXXX" 2>/dev/null); then
+        if printf '%s\n' "$th_scheme" > "$th_greeter_tmp" && chmod 644 "$th_greeter_tmp" && mv -f -- "$th_greeter_tmp" "$th_greeter_dir/theme"; then
+            th_greeter_tmp=""
+        else
+            rm -f -- "$th_greeter_tmp"
+            th_greeter_tmp=""
         fi
     fi
 fi

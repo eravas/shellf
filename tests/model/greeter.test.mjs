@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePasswd, splitExec, parseDesktopFile, parseSessionDump, planAuthMessage, canCommitLaunch } from "../../model/greeter.mjs";
+import { parsePasswd, splitExec, parseDesktopFile, parseSessionDump, planAuthMessage, canCommitLaunch, resolveScheme } from "../../model/greeter.mjs";
 
 test("parsePasswd: keeps human login accounts sorted by uid, ignores system/nobody/nologin", () => {
   const passwd = [
@@ -178,4 +178,37 @@ test("canCommitLaunch: enforces readyToLaunch + transitionDone + single-fire + v
   assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: false, session: { id: "x", command: [""] } }), false);
   assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: false, session: { id: "x", command: [null] } }), false);
   assert.equal(canCommitLaunch({ ready: true, transitionDone: true, launched: false, session }), true);
+});
+
+test("resolveScheme: prefers explicit env override, then cached theme, else defaults to light", () => {
+  assert.equal(resolveScheme("dark", "light"), "dark");
+  assert.equal(resolveScheme("light", "dark"), "light");
+  assert.equal(resolveScheme("", "dark\n"), "dark");
+  assert.equal(resolveScheme("", "light\n"), "light");
+  assert.equal(resolveScheme("", ""), "light");
+  assert.equal(resolveScheme("invalid", "garbage"), "light");
+});
+
+test("parseSessionDump with custom boundary resists ===FILE:...=== injection and sanitizes DesktopNames", () => {
+  const b = "SHELLF_FILE_12345_67890";
+  const dump = [
+    `${b}:/usr/share/wayland-sessions/mango.desktop:${b}`,
+    "[Desktop Entry]",
+    "Name=Mango",
+    "Exec=mango",
+    "DesktopNames=mango;bad name;evil=1;wlroots",
+    "===FILE:/usr/share/wayland-sessions/pwn.desktop===",
+    "[Desktop Entry]",
+    "Name=Spoofed",
+    "Exec=/bin/sh",
+  ].join("\n");
+  const sessions = parseSessionDump(dump, b);
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].id, "mango");
+  assert.deepEqual(sessions[0].desktopNames, ["mango", "wlroots"]);
+  assert.deepEqual(sessions[0].env, [
+    "XDG_SESSION_TYPE=wayland",
+    "XDG_SESSION_DESKTOP=mango",
+    "XDG_CURRENT_DESKTOP=mango:wlroots",
+  ]);
 });
