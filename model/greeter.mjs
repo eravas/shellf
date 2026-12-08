@@ -273,3 +273,11 @@ export function canCommitLaunch(state) {
     && typeof state.session.command[0] === "string"
     && state.session.command[0].trim() !== "";
 }
+
+// Wrap a session launch argv with systemd-cat so compositor stdout/stderr go to journald
+// instead of flashing on tty1 during the greeter -> session DRM handoff.
+export function sessionLaunchCommand(session) {
+  if (!session || !Array.isArray(session.command) || session.command.length === 0) return [];
+  const safeId = typeof session.id === "string" && SAFE_DESKTOP_NAME.test(session.id) ? session.id : "wayland";
+  return ["systemd-cat", "-t", `shellf-session-${safeId}`, "--"].concat(session.command);
+}

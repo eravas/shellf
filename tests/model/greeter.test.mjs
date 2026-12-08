@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePasswd, splitExec, parseDesktopFile, parseSessionDump, planAuthMessage, canCommitLaunch, resolveScheme } from "../../model/greeter.mjs";
+import { parsePasswd, splitExec, parseDesktopFile, parseSessionDump, planAuthMessage, canCommitLaunch, resolveScheme, sessionLaunchCommand } from "../../model/greeter.mjs";
 
 test("parsePasswd: keeps human login accounts sorted by uid, ignores system/nobody/nologin", () => {
   const passwd = [
@@ -211,4 +211,15 @@ test("parseSessionDump with custom boundary resists ===FILE:...=== injection and
     "XDG_SESSION_DESKTOP=mango",
     "XDG_CURRENT_DESKTOP=mango:wlroots",
   ]);
+});
+
+test("sessionLaunchCommand wraps session argv with systemd-cat and safe tag", () => {
+  assert.deepEqual(
+    sessionLaunchCommand({ id: "mango", command: ["mango"] }),
+    ["systemd-cat", "-t", "shellf-session-mango", "--", "mango"]
+  );
+  assert.deepEqual(
+    sessionLaunchCommand({ id: "bad/id", command: ["/usr/bin/start-hyprland"] }),
+    ["systemd-cat", "-t", "shellf-session-wayland", "--", "/usr/bin/start-hyprland"]
+  );
 });

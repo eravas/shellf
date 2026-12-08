@@ -161,6 +161,14 @@ ShellRoot {
             }
             Component.onCompleted: transitionHooks.workspace(workspaceC.output, workspaceC.detail.slot ?? null, workspaceC.detail.slotCount ?? 0)
 
+            property bool introReady: barStateObj.motion === "off" || shellRoot.locked
+
+            SessionCurtain {
+                screen: perScreen.modelData
+                animate: !perScreen.introReady
+                onRevealed: perScreen.introReady = true
+            }
+
             Bar {
                 id: barWin
                 screen: perScreen.modelData
@@ -168,6 +176,7 @@ ShellRoot {
                 barState: barStateObj
                 transitions: transitionHooks
                 contracts: [workspaceC].concat(contractsScope.sharedForBar)
+                introReady: perScreen.introReady
                 onPopoverOpening: shellRoot.closeOverlays("barSwitch", barWin)
             }
         }

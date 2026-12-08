@@ -38,11 +38,16 @@ Item {
             if (tk && tk.motion.close.shrinkMs > 0) {
                 exitAnim.restart();
             } else {
+                blackout.opacity = 1;
                 Qt.callLater(() => root.greeter.transitionDone());
             }
         } else {
             exitAnim.stop();
             mainLayer.opacity = 1;
+            blackout.opacity = 0;
+            clockSlide.x = 0;
+            plateSlide.x = 0;
+            pillsSlide.y = 0;
         }
     }
     onPhaseChanged: syncPhase()
@@ -56,20 +61,52 @@ Item {
         backgroundImage: root.greeter.backgroundImage
     }
 
+    SequentialAnimation {
+        id: exitAnim
+        running: false
+        ParallelAnimation {
+            NumberAnimation {
+                target: clockSlide; property: "x"
+                from: 0; to: -(clockCol.width + root.edgePad + root.edgePad + root.edgePad)
+                duration: root.tk ? root.tk.motion.collapseMs : 0
+                easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
+                easing.bezierCurve: root.tk ? root.tk.motion.collapseCurve.concat([1, 1]) : []
+            }
+            NumberAnimation {
+                target: plateSlide; property: "x"
+                from: 0; to: loginPlate.width + root.edgePad + root.edgePad + root.edgePad
+                duration: root.tk ? root.tk.motion.collapseMs : 0
+                easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
+                easing.bezierCurve: root.tk ? root.tk.motion.collapseCurve.concat([1, 1]) : []
+            }
+            NumberAnimation {
+                target: pillsSlide; property: "y"
+                from: 0; to: pillsRow.height + root.edgePad + root.edgePad
+                duration: root.tk ? root.tk.motion.collapseMs : 0
+                easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
+                easing.bezierCurve: root.tk ? root.tk.motion.collapseCurve.concat([1, 1]) : []
+            }
+            NumberAnimation {
+                target: mainLayer; property: "opacity"
+                from: 1; to: 0
+                duration: root.tk ? root.tk.motion.collapseMs : 0
+                easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
+                easing.bezierCurve: root.tk ? root.tk.motion.collapseCurve.concat([1, 1]) : []
+            }
+        }
+        NumberAnimation {
+            target: blackout; property: "opacity"
+            from: 0; to: 1
+            duration: root.tk ? root.tk.motion.fadeMs : 0
+            easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
+            easing.bezierCurve: root.tk ? root.tk.motion.collapseCurve.concat([1, 1]) : []
+        }
+        onFinished: root.greeter.transitionDone()
+    }
+
     Item {
         id: mainLayer
         anchors.fill: parent
-
-        NumberAnimation on opacity {
-            id: exitAnim
-            running: false
-            from: 1
-            to: 0
-            duration: root.tk ? root.tk.motion.close.shrinkMs : 0
-            easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
-            easing.bezierCurve: root.tk ? root.tk.motion.close.curve.concat([1, 1]) : []
-            onFinished: root.greeter.transitionDone()
-        }
 
         // Vertically centered horizontal split: floating clock on the left, auth plate on the right.
         Item {
@@ -84,6 +121,7 @@ Item {
 
             Column {
                 id: clockCol
+                transform: Translate { id: clockSlide; x: 0 }
                 anchors {
                     left: parent.left
                     verticalCenter: parent.verticalCenter
@@ -111,6 +149,7 @@ Item {
 
             Plate {
                 id: loginPlate
+                transform: Translate { id: plateSlide; x: 0 }
                 anchors {
                     right: parent.right
                     verticalCenter: parent.verticalCenter
@@ -250,6 +289,8 @@ Item {
 
         // Bottom-left corner: standard neutral pills for session, theme, preview, and power actions.
         Row {
+            id: pillsRow
+            transform: Translate { id: pillsSlide; y: 0 }
             anchors {
                 left: parent.left
                 bottom: parent.bottom
@@ -371,5 +412,13 @@ Item {
                 }
             }
         }
+    }
+
+    Rectangle {
+        id: blackout
+        anchors.fill: parent
+        color: "#000000"   // token-lint: allow (pure black DRM handoff curtain)
+        opacity: 0
+        visible: opacity > 0
     }
 }

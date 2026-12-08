@@ -18,6 +18,7 @@ PanelWindow {
     required property var barState     // shell.qml: thickness, compact, horizontal, ground, motionTokens, expansionWidth, motion, tiles
     required property var contracts    // Contract objects this bar may show
     required property var transitions  // common/Transitions.qml
+    property bool introReady: true
 
     readonly property int thickness: barState.thickness
     readonly property var byName: {
@@ -408,7 +409,7 @@ PanelWindow {
         Repeater {
             id: regionRepeater
             model: bar.tiles
-            BarRegionSlot { bar: bar }
+            BarRegionSlot { bar: bar; slotIndex: index }
         }
     }
 

@@ -249,7 +249,7 @@ Scope {
             session: root.currentSession
         })) {
             root.launchCommitted = true;
-            Greetd.launch(root.currentSession.command, root.currentSession.env, true);
+            Greetd.launch(G.sessionLaunchCommand(root.currentSession), root.currentSession.env, true);
         }
     }
 
