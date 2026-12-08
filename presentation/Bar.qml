@@ -100,6 +100,15 @@ PanelWindow {
         tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal, condenseOrder: barState.condenseOrder }
     )
     readonly property bool barSettled: screen !== null && (horizontal ? width >= screen.width && screen.width > thickness : height >= screen.height && screen.height > thickness)
+    property bool introReady: !barState || barState.motion === "off"
+    Timer {
+        id: introSettle
+        interval: 40
+        repeat: false
+        onTriggered: bar.introReady = true
+    }
+    onBarSettledChanged: if (barSettled && !introReady) introSettle.restart()
+    Component.onCompleted: if (barSettled && !introReady) introSettle.restart()
     readonly property bool needsCompact: barSettled && barState && !barState.compact
         && R.barNeedsCompact(tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal })
     onNeedsCompactChanged: if (needsCompact && barState && !barState.compact) barState.compact = true
@@ -408,7 +417,7 @@ PanelWindow {
         Repeater {
             id: regionRepeater
             model: bar.tiles
-            BarRegionSlot { bar: bar }
+            BarRegionSlot { bar: bar; slotIndex: index }
         }
     }
 
