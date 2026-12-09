@@ -11,6 +11,7 @@ function humanizeKey(raw, mainMod) {
     .trim();
   k = k
     .replace(/\bSLASH\b/i, "/")
+    .replace(/\bCOMMA\b/i, ",")
     .replace(/\bspace\b/i, "SPACE")
     .replace(/\bmouse:272\b/, "LMB")
     .replace(/\bmouse:273\b/, "RMB")
@@ -28,7 +29,9 @@ function describeCmd(action, vars) {
   if (/cliphist\b/.test(a)) return "Clipboard history (cliphist)";
   if (/rofi\b.*-show\s+combi/.test(a)) return "Unified launcher (rofi)";
   if (/rofi\b.*-show\s+drun/.test(a)) return "App launcher (rofi)";
+  if (/rofi\/invoke\.sh/.test(a)) return "Invoke launcher (rofi)";
   if (/shellf\s+.*cheatsheet/.test(a)) return "Keybind cheat sheet";
+  if (/shellf\s+.*\bcodex\b/.test(a)) return "Codex";
   if (/shellf\s+.*bar\s+focus/.test(a)) return "Focus bar (keyboard)";
   if (/shellf\s+.*bar\s+toggle/.test(a)) return "Toggle compact bar";
   if (/shellf\s+.*powerMenu/.test(a)) return "Power menu";
@@ -60,6 +63,9 @@ function describeCmd(action, vars) {
   if (/window\.resize|curresize/.test(a)) return "Resize window";
   const mExec = a.match(/exec_cmd\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/);
   if (mExec && vars[mExec[1]]) return `${mExec[1]} (${vars[mExec[1]]})`;
+  // A literal command (generated keybinds.lua): exec_cmd("cmd") or exec_cmd([[cmd]]).
+  const mLit = a.match(/exec_cmd\(\s*(?:"([^"]*)"|\[\[([\s\S]*?)\]\])\s*\)/);
+  if (mLit) return (mLit[1] ?? mLit[2]).trim().slice(0, 40);
   const mSpawn = a.match(/^(?:spawn|spawn_shell),\s*(.+)$/);
   if (mSpawn) return mSpawn[1].trim();
   const mFocus = a.match(/direction\s*=\s*"(\w+)"|focusdir,\s*(\w+)/);
@@ -133,6 +139,12 @@ export function parseHyprland(text) {
     if (!mb) continue;
     const keyExpr = mb[1], actExpr = mb[2];
     if (/key\b/.test(keyExpr) && /workspace\s*=\s*i/.test(actExpr)) {
+      const hasShift = /SHIFT/i.test(keyExpr);
+      entries.push([hasShift ? `${mainMod} + SHIFT + 1..0` : `${mainMod} + 1..0`, /window\.move/.test(actExpr) ? "Move window to workspace" : "Switch workspace", "workspaces"]);
+      continue;
+    }
+    // Generated keybinds.lua spells digits out one bind per key: collapse them.
+    if (/^"[^"]*\+\s*[0-9]"$/.test(keyExpr.trim()) && /workspace\s*=\s*[0-9]+/.test(actExpr)) {
       const hasShift = /SHIFT/i.test(keyExpr);
       entries.push([hasShift ? `${mainMod} + SHIFT + 1..0` : `${mainMod} + 1..0`, /window\.move/.test(actExpr) ? "Move window to workspace" : "Switch workspace", "workspaces"]);
       continue;
