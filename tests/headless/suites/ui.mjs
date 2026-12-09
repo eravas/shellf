@@ -415,6 +415,17 @@ export async function uiSurfaces() {
     key("Escape");
     r = await s.until((d) => d.cheatsheet?.open === false, 3000);
     check("ui surfaces: Esc closes cheatsheet", r.ms !== null);
+    // Grimoire v2: the Codex (SUPER+,) and the invoke flash (rofi's invoke.sh).
+    check("ui surfaces: codex opens on a named chapter via IPC",
+      ipc(s, "codex", "familiars") === "open" && s.dump().codex?.open === true && s.dump().codex?.chapter === "familiars",
+      JSON.stringify(s.dump().codex));
+    key("Down");
+    r = await s.until((d) => d.codex?.chapter === "resonance", 3000);
+    check("ui surfaces: Down turns to the next codex chapter", r.ms !== null, JSON.stringify(s.dump().codex));
+    key("Escape");
+    r = await s.until((d) => d.codex?.open === false, 3000);
+    check("ui surfaces: Esc closes the codex", r.ms !== null);
+    check("ui surfaces: invokeFlash answers ok and leaves no warnings", ipc(s, "invokeFlash") === "ok");
     check("ui surfaces: theme IPC toggles light <-> dark", ipc(s, "theme", "toggle") === "dark" && ipc(s, "theme", "toggle") === "light");
 
     inv(s, "storage", "unlock", { key: "sdd1" });
@@ -642,8 +653,8 @@ export async function themePersist() {
 export async function uiTiles() {
   const customTiles = [
     "clock",
-    { type: "decor", text: "BRT/CRG-02", pattern: "plusCorners", fill: "bar", weight: 2 },
-    { type: "clock", fill: "altFill", pattern: "stripes" },
+    { type: "decor", text: "BRT/CRG-02", pattern: "plusCorners", fill: "ground", weight: 2 },
+    { type: "clock", fill: "alt", pattern: "stripes" },
     { type: "decor", weight: 1 },
     { type: "system", items: ["battery", "volume"] },
     "power",
@@ -790,7 +801,7 @@ export async function uiHorizontal() {
   // Custom horizontal tiles + horizontal SystemTile expansion + live edge switching (left -> top -> bottom -> left)
   const customH = [
     "clock",
-    { type: "decor", text: "BRT/CRG-02", pattern: "plusCorners", fill: "bar", weight: 1 },
+    { type: "decor", text: "BRT/CRG-02", pattern: "plusCorners", fill: "ground", weight: 1 },
     "workspaces",
     { type: "decor", weight: 1 },
     { type: "system", items: ["battery", "volume", "network"] },

@@ -20,7 +20,7 @@ test("validateTiles accepts strings, aliases, duplicates, and valid object overr
     "clock",
     { type: "clock", fill: "accent", pattern: "dots", patternColor: "#112233" },
     { type: "buffer", text: "BRT/CRG-02", pattern: "plusCorners", weight: 2, minLength: 40 },
-    { type: "system", items: ["battery", "volume"], fill: "invertedFill" },
+    { type: "system", items: ["battery", "volume"], fill: "well" },
     { type: "workspaces", pattern: { kind: "stripes" } },
     "power",
     "theme",
