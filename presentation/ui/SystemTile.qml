@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // Grouped or single-item system tile: renders a theme-aware plate with an optional CARGO
-// header strip behind configurable DockRow items with crisp dividers. Does not clip children
-// so compact level peeks extend out.
+// header strip behind configurable DockRow items with crisp dividers. Supports axis-symmetric
+// inline gauge expansion (horizontally on top/bottom bars, vertically on left/right bars).
 Item {
     id: root
     property var contract: null
@@ -53,6 +53,17 @@ Item {
         return contract ? [contract.name] : [];
     }
 
+    // Track per-item inline expansion extra length along the bar's primary axis.
+    property var inlineExtras: ({})
+    function setInlineExtra(name, extra) {
+        const cur = inlineExtras[name] ?? 0;
+        if (Math.abs(cur - extra) < 0.1) return;   // token-lint: allow (sub-pixel threshold)
+        const next = Object.assign({}, inlineExtras);
+        if (extra <= 0) delete next[name];
+        else next[name] = extra;
+        inlineExtras = next;
+    }
+
     function isRowVisible(name) {
         const ct = contracts ? contracts[name] : null;
         if (!ct) return false;
@@ -73,7 +84,7 @@ Item {
         for (let i = 0; i < itemList.length; i++) {
             const nm = itemList[i];
             if (!isRowVisible(nm)) {
-                rows.push({ name: nm, pos, visible: false, afterExp: false, visIdx: -1 });
+                rows.push({ name: nm, pos, len: 0, visible: false, afterExp: false, visIdx: -1 });
                 continue;
             }
             if (vis > 0) {
@@ -83,8 +94,9 @@ Item {
             }
             if (nm === expandedItem) expVis = vis;
             const afterExp = expVis >= 0 && nm !== expandedItem;
-            rows.push({ name: nm, pos, visible: true, afterExp, visIdx: vis });
-            pos += root.itemLen;
+            const len = root.itemLen + (root.inlineExtras[nm] ?? 0);
+            rows.push({ name: nm, pos, len, visible: true, afterExp, visIdx: vis });
+            pos += len;
             vis++;
         }
         return { rows, dividers, expVis, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0 };
@@ -96,27 +108,20 @@ Item {
     implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
-    readonly property bool peeking: {
-        for (let i = 0; i < rowRep.count; i++) {
-            const it = rowRep.itemAt(i);
-            if (it && it.peeking) return true;
-        }
-        return false;
-    }
+    readonly property bool peeking: false
 
     function rowRect(itemName) {
         const r = layoutData.rows.find(x => x.name === itemName);
         if (!r) return null;
         return root.horizontal
-            ? { x: r.pos, y: plate.y, width: root.itemLen, height: plate.height }
-            : { x: plate.x, y: r.pos, width: plate.width, height: root.itemLen };
+            ? { x: r.pos, y: plate.y, width: r.len, height: plate.height }
+            : { x: plate.x, y: r.pos, width: plate.width, height: r.len };
     }
 
     function subRegions(tileX, tileY) {
         const out = [];
         for (let i = 0; i < layoutData.rows.length; i++) {
             const row = layoutData.rows[i];
-            const it = rowRep.itemAt(i);
             const rpos = row.pos + (row.afterExp ? root.expandDelta : 0);
             const isExp = row.name === root.expandedItem;
             out.push({
@@ -124,12 +129,12 @@ Item {
                 tileId: root.tile ? root.tile.id : "",
                 x: row.visible ? (root.horizontal ? tileX + rpos : tileX) : tileX,
                 y: row.visible ? (root.horizontal ? tileY : tileY + rpos) : tileY,
-                width: row.visible ? (root.horizontal ? root.itemLen : root.width) : 0,
-                height: row.visible ? (root.horizontal ? root.height : root.itemLen) : 0,
+                width: row.visible ? (root.horizontal ? row.len : root.width) : 0,
+                height: row.visible ? (root.horizontal ? root.height : row.len) : 0,
                 hidden: !row.visible,
                 opacity: isExp ? root.expandedRowOpacity : 1,
                 view: "DockRow.qml",
-                peekWidth: it && typeof it.peekWidth === "number" ? it.peekWidth : 0,
+                peekWidth: 0,
             });
         }
         return out;
@@ -142,7 +147,7 @@ Item {
         width: root.horizontal ? root.width : Math.max(0, root.width - root.pad - root.pad)
         height: root.horizontal ? Math.max(0, root.height - root.pad - root.pad) : root.height
         radius: root.tk ? root.tk.radius.plate : 0
-        fillColor: Tokens.fillColor(root.tile && root.tile.fill ? root.tile.fill : "default", "fill")
+        fillColor: Tokens.fillColor(root.tile && root.tile.fill ? root.tile.fill : "default", "surface")
         pattern: root.tile && root.tile.pattern !== null && root.tile.pattern !== undefined
             ? root.tile.pattern : (root.tk ? root.tk.decor.dockPattern : "none")
         patternColor: root.tile && root.tile.patternColor
@@ -159,7 +164,7 @@ Item {
             topLeftRadius: root.innerRadius
             topRightRadius: root.horizontal ? 0 : root.innerRadius
             bottomLeftRadius: root.horizontal ? root.innerRadius : 0
-            color: root.c ? root.c.fillRecess : "transparent"
+            color: root.c ? root.c.recess : "transparent"
             clip: true
 
             Row {
@@ -216,7 +221,7 @@ Item {
             y: root.horizontal ? root.inset : (root.inset + root.stripH)
             width: root.horizontal ? root.divH : Math.max(0, plate.width - root.inset - root.inset)
             height: root.horizontal ? Math.max(0, plate.height - root.inset - root.inset) : root.divH
-            color: root.c ? root.c.divider : "transparent"
+            color: root.c ? root.c.line : "transparent"
         }
     }
 
@@ -228,7 +233,7 @@ Item {
             y: root.horizontal ? (root.pad + root.bw) : (modelData.pos + (modelData.afterExp ? root.expandDelta : 0))
             width: root.horizontal ? root.divH : Math.max(0, root.width - x - x)
             height: root.horizontal ? Math.max(0, root.height - y - y) : root.divH
-            color: root.c ? root.c.divider : "transparent"
+            color: root.c ? root.c.line : "transparent"
         }
     }
 
@@ -241,27 +246,26 @@ Item {
             readonly property string itemName: root.itemList[index]
             readonly property var rowMeta: root.layoutData.rows[index]
             readonly property var rowContract: root.contracts ? (root.contracts[itemName] ?? null) : null
-            readonly property real peekWidth: item && typeof item.peekWidth === "number" ? item.peekWidth : 0
-            readonly property bool peeking: !!(item && item.peeking === true)
+            readonly property real rowLen: rowMeta ? rowMeta.len : root.itemLen
             active: rowContract !== null
             visible: !!(rowMeta && rowMeta.visible)
             x: root.horizontal ? (rowMeta ? rowMeta.pos + (rowMeta.afterExp ? root.expandDelta : 0) : 0) : 0
             y: root.horizontal ? 0 : (rowMeta ? rowMeta.pos + (rowMeta.afterExp ? root.expandDelta : 0) : 0)
-            width: root.horizontal ? root.itemLen : root.width
-            height: root.horizontal ? root.height : root.itemLen
+            width: root.horizontal ? rowLen : root.width
+            height: root.horizontal ? root.height : rowLen
             opacity: itemName === root.expandedItem ? root.expandedRowOpacity : 1
-            z: peeking ? 1 : 0
 
             sourceComponent: DockRow {
                 contract: rowLoader.rowContract
                 tileId: root.tile ? root.tile.id : ""
                 parentFillColor: plate.fillColor
                 bar: root.bar
+                systemTile: root
                 compact: root.compact
                 edge: root.edge
                 expanded: root.expanded && root.expandedItem === rowLoader.itemName
-                width: root.horizontal ? root.itemLen : root.width
-                height: root.horizontal ? root.height : root.itemLen
+                width: root.horizontal ? rowLoader.rowLen : root.width
+                height: root.horizontal ? root.height : rowLoader.rowLen
             }
         }
     }

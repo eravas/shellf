@@ -29,12 +29,12 @@ Item {
         height: root.horizontal ? Math.max(0, root.height - root.pad - root.pad) : (root.sp ? root.sp.height : 0)
         radius: root.tk ? root.tk.radius.plate : 0
         fillColor: root.tile && root.tile.fill
-            ? Tokens.fillColor(root.tile.fill, "invertedFill")
-            : (!root.c ? "transparent" : root.isDark ? root.c.slotOccupied : root.c.invertedFill)
+            ? Tokens.fillColor(root.tile.fill, "well")
+            : (!root.c ? "transparent" : root.isDark ? root.c.ink : root.c.well)
         pattern: root.tile && root.tile.pattern !== null && root.tile.pattern !== undefined ? root.tile.pattern : "none"
         patternColor: root.tile && root.tile.patternColor
-            ? Tokens.fillColor(root.tile.patternColor, "invertedInk")
-            : (!root.c ? "transparent" : root.isDark ? root.c.slotOccupiedInk : root.c.invertedInk)
+            ? Tokens.fillColor(root.tile.patternColor, "wellInk")
+            : (!root.c ? "transparent" : root.isDark ? root.c.well : root.c.wellInk)
         borderWidth: root.tk ? root.tk.border.plate : 0
         borderColor: fillColor
         Icon {
@@ -42,7 +42,7 @@ Item {
             name: root.isDark ? "themeLight" : "themeDark"
             heavy: true
             size: root.sp ? root.sp.icon : 0
-            ink: !root.c ? "transparent" : root.isDark ? root.c.slotOccupiedInk : root.c.invertedInk
+            ink: !root.c ? "transparent" : root.isDark ? root.c.well : root.c.wellInk
         }
         MouseArea {
             anchors.fill: parent

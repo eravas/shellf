@@ -35,6 +35,8 @@ ShellRoot {
     readonly property alias storageUnlock: storageUnlockHost
     readonly property alias notificationPopups: notificationPopupsHost
     readonly property alias cheatsheetWindow: cheatsheetWindowHost
+    readonly property alias codexWindow: codexWindowHost
+    readonly property alias invokeFlash: invokeFlashHost
 
     TokenLoader {
         id: tokenLoaderObj
@@ -56,7 +58,7 @@ ShellRoot {
             ? Math.min(expandedThickness, horizontal ? Tokens.t.bar.horizontalCompact : Tokens.t.bar.compact)
             : expandedThickness
         readonly property int thickness: compact ? compactThickness : expandedThickness
-        readonly property string ground: Tokens.ok ? Tokens.t.color.barGround : "transparent"
+        readonly property string ground: Tokens.ok ? Tokens.t.color.transparent : "transparent"
         readonly property var motionTokens: Tokens.ok ? Tokens.t.motion : null
         readonly property int expansionWidth: Tokens.ok ? Tokens.t.bar.panelWidth : 268
         readonly property string motion: shellRoot.cfg.appearance.motion
@@ -92,6 +94,7 @@ ShellRoot {
     function closeOverlays(except, exceptBar) {
         if (except !== "popover") for (const i of barVariants.instances) if (!exceptBar || i.bar !== exceptBar) i.bar.exitBarFocus();
         if (except !== "cheatsheet") cheatsheetWindowHost.open = false;
+        if (except !== "codex") codexWindowHost.open = false;
     }
 
     LockScreen {
@@ -132,6 +135,16 @@ ShellRoot {
     CheatsheetWindow {
         id: cheatsheetWindowHost
         compositorKind: servicesScope.compositor.kind
+        screen: shellRoot.focusScreen
+    }
+    CodexWindow {
+        id: codexWindowHost
+        contracts: contractsScope
+        barState: barStateObj
+        screen: shellRoot.focusScreen
+    }
+    InvokeFlashWindow {
+        id: invokeFlashHost
         screen: shellRoot.focusScreen
     }
 

@@ -17,6 +17,11 @@ Singleton {
     function family(role) { return t ? (role === "display" && display !== "" ? display : t.type.family[role]) : ""; }
     function fillColor(spec, fallbackRole) { return t ? K.resolveFill(t.color, spec, fallbackRole) : "transparent"; }
     function patternSpec(spec) { return t ? K.resolvePattern(t.pattern, spec) : ({ kind: "none" }); }
+    function alpha(col, op) {
+        if (!t) return "transparent";
+        const a = typeof op === "string" ? (t.opacity && typeof t.opacity[op] === "number" ? t.opacity[op] : 1) : (typeof op === "number" ? op : 1);
+        return Qt.alpha(col, a);   // token-lint: allow (alpha composition from opacity tokens)
+    }
 
     property var said: []
     function once(msg) {

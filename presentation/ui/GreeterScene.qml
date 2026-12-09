@@ -18,9 +18,9 @@ SurfaceFill {
         return "file://" + p.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
     }
 
-    fillColor: c ? c.lockGround : "transparent"
+    fillColor: c ? c.ground : "transparent"
     pattern: tk ? tk.decor.greeterBackdropPattern : "none"
-    patternColor: c ? c.decorMark : "transparent"
+    patternColor: c ? c.inkGhost : "transparent"
 
     Image {
         anchors.fill: parent

@@ -21,16 +21,16 @@ SurfaceFill {
     readonly property bool failed: st === "error"
     readonly property Item secretSlot: passField.secretSlot
     readonly property var secretStyle: ({
-        color: c ? c.panelInk : "transparent",
+        color: c ? c.ink : "transparent",
         font: Qt.font({ family: Tokens.family("ui"), pixelSize: tk ? tk.type.size.panelBody : 0 }),
         padX: tk ? tk.space.dialog.fieldPadX : 0,
     })
     function two(n) { return n === undefined || n === null ? "--" : String(n).padStart(2, "0"); }   // token-lint: allow (two digits)
     readonly property date day: (clock.detail.isoDate ?? "") !== "" ? new Date(`${clock.detail.isoDate}T12:00:00`) : new Date(NaN)
 
-    fillColor: c ? c.lockGround : "transparent"
+    fillColor: c ? c.ground : "transparent"
     pattern: tk ? tk.decor.lockBackdropPattern : "none"
-    patternColor: c ? c.decorMark : "transparent"
+    patternColor: c ? c.inkGhost : "transparent"
 
     Column {
         anchors.centerIn: parent
@@ -47,9 +47,9 @@ SurfaceFill {
             id: passPlate
             visible: root.primary
             width: parent.width
-            fill: "panel"
+            fill: "surface"
             hasOverrideBorder: true
-            overrideBorderColor: !root.c ? "transparent" : root.out || root.failed ? root.c.critical : root.wrong ? root.c.warning : fillColor
+            overrideBorderColor: !root.c ? "transparent" : root.out || root.failed ? root.c.critical : root.wrong ? root.c.accent : fillColor
             clip: true
             Item {
                 width: parent.width
@@ -60,9 +60,9 @@ SurfaceFill {
                     width: root.tk ? root.tk.edge.expanded : 0
                     topLeftRadius: passPlate.radius
                     bottomLeftRadius: passPlate.radius
-                    fillColor: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.critical
+                    fillColor: !root.c ? "transparent" : root.wrong ? root.c.accent : root.c.critical
                     pattern: !root.tk ? "none" : root.wrong ? root.tk.decor.indicator.warning : root.failed ? root.tk.decor.indicator.error : root.tk.decor.indicator.critical
-                    patternColor: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.c.criticalInk
+                    patternColor: !root.c ? "transparent" : root.wrong ? root.c.accentInk : root.c.criticalInk
                 }
                 Column {
                     id: pass
@@ -86,7 +86,7 @@ SurfaceFill {
                         width: pass.width
                         height: stateText.implicitHeight + (root.sp ? root.sp.capsPadX : 0)
                         radius: root.tk ? root.tk.radius.small : 0
-                        color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.transparent
+                        color: !root.c ? "transparent" : root.wrong ? root.c.accent : root.c.transparent
                         BText {
                             id: stateText
                             anchors {
@@ -95,7 +95,7 @@ SurfaceFill {
                             }
                             wrapMode: Text.Wrap
                             role: "mono"; size: "code"; weight: "bold"
-                            color: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.out || root.failed ? root.c.critical : root.c.panelSub
+                            color: !root.c ? "transparent" : root.wrong ? root.c.accentInk : root.out || root.failed ? root.c.critical : root.c.inkMuted
                             text: root.st === "checking" ? "CHECKING…"
                                 : root.wrong ? `WRONG PASSWORD.${root.d.hint ? " " + root.d.hint.toUpperCase() : ""}`
                                 : root.out ? `LOCKED OUT. ${(root.d.lockoutText ?? "").toUpperCase()}`
@@ -108,12 +108,12 @@ SurfaceFill {
                         wrapMode: Text.Wrap
                         textFormat: Text.PlainText
                         role: "ui"; size: "panelSub"; weight: "regular"
-                        color: !root.c ? "transparent" : root.d.messageIsError ? root.c.critical : root.c.panelSub
+                        color: !root.c ? "transparent" : root.d.messageIsError ? root.c.critical : root.c.inkMuted
                         text: root.d.message ?? ""
                     }
                     BText {
                         role: "mono"; size: "code"
-                        color: root.c ? root.c.panelSub : "transparent"
+                        color: root.c ? root.c.inkMuted : "transparent"
                         text: "ENTER · ESC CLEARS"
                     }
                 }

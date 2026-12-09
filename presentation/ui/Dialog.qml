@@ -19,7 +19,7 @@ Item {
     readonly property bool checking: storage ? u.state === "checking" : contract.state === "checking"
     readonly property Item secretSlot: fieldSlot
     readonly property var secretStyle: ({
-        color: c ? c.panelInk : "transparent",
+        color: c ? c.ink : "transparent",
         font: Qt.font({ family: Tokens.family("ui"), pixelSize: tk ? tk.type.size.panelBody : 0 }),
         padX: sp ? sp.fieldPadX : 0,
     })
@@ -30,7 +30,7 @@ Item {
     Plate {
         id: plate
         anchors { left: parent.left; right: parent.right }
-        fill: "panel"
+        fill: "surface"
         hasOverrideBorder: true
         overrideBorderColor: dlg.c ? (dlg.retry ? dlg.c.critical : fillColor) : "transparent"
         clip: true
@@ -44,9 +44,9 @@ Item {
                 width: dlg.tk ? dlg.tk.edge.expanded : 0
                 topLeftRadius: plate.radius
                 bottomLeftRadius: plate.radius
-                fillColor: dlg.c ? dlg.c.warning : "transparent"
+                fillColor: dlg.c ? dlg.c.accent : "transparent"
                 pattern: dlg.tk ? dlg.tk.decor.indicator.warning : "none"
-                patternColor: dlg.c ? dlg.c.warningInk : "transparent"
+                patternColor: dlg.c ? dlg.c.accentInk : "transparent"
             }
             Column {
                 id: col
@@ -57,7 +57,7 @@ Item {
 
                 BText {
                     role: "display"; size: "dialogTitle"; weight: "regular"
-                    color: dlg.c ? dlg.c.panelInk : "transparent"
+                    color: dlg.c ? dlg.c.ink : "transparent"
                     text: dlg.storage ? "Unlock volume" : "Authenticate"
                 }
                 BText {
@@ -65,7 +65,7 @@ Item {
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                     role: "ui"; size: "panelBody"; weight: "medium"
-                    color: dlg.c ? dlg.c.panelInk : "transparent"
+                    color: dlg.c ? dlg.c.ink : "transparent"
                     text: dlg.storage ? (dlg.vol ? `${dlg.vol.label} · ${dlg.vol.sizeText} · LUKS` : dlg.u.key) : (dlg.d.message || "(no message)")
                 }
                 BText {
@@ -73,7 +73,7 @@ Item {
                     width: col.width
                     elide: Text.ElideMiddle
                     role: "mono"; size: "code"
-                    color: dlg.c ? dlg.c.panelSub : "transparent"
+                    color: dlg.c ? dlg.c.inkMuted : "transparent"
                     text: dlg.storage ? "" : dlg.d.actionId ?? ""
                 }
                 BText {
@@ -91,23 +91,23 @@ Item {
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                     role: "ui"; size: "panelSub"; weight: "regular"
-                    color: dlg.c ? (dlg.d.infoIsError ? dlg.c.critical : dlg.c.panelSub) : "transparent"
+                    color: dlg.c ? (dlg.d.infoIsError ? dlg.c.critical : dlg.c.inkMuted) : "transparent"
                     text: dlg.d.info ?? ""
                 }
                 Rectangle {
                     width: col.width
                     height: dlg.sp ? dlg.sp.fieldHeight : 0
                     radius: dlg.tk ? dlg.tk.radius.small : 0
-                    color: dlg.c ? dlg.c.fillRecess : "transparent"
+                    color: dlg.c ? dlg.c.recess : "transparent"
                     border.width: !dlg.tk ? 0 : dlg.ui.fieldFocused ? dlg.tk.space.panel.focusRing : dlg.tk.border.row
-                    border.color: !dlg.c ? "transparent" : dlg.retry ? dlg.c.critical : dlg.ui.fieldFocused ? dlg.c.accent : dlg.c.panelItemBorder
+                    border.color: !dlg.c ? "transparent" : dlg.retry ? dlg.c.critical : dlg.ui.fieldFocused ? dlg.c.accent : dlg.c.line
                     opacity: dlg.ui.canSubmit || dlg.checking ? 1 : (dlg.tk ? dlg.tk.space.panel.disabledOpacity : 1)
                     Item { id: fieldSlot; anchors.fill: parent }
                     BText {
                         visible: dlg.ui.empty
                         anchors { left: parent.left; leftMargin: dlg.sp ? dlg.sp.fieldPadX : 0; verticalCenter: parent.verticalCenter }
                         role: "mono"; size: "code"
-                        color: dlg.c ? dlg.c.panelSub : "transparent"
+                        color: dlg.c ? dlg.c.inkMuted : "transparent"
                         text: dlg.checking ? "CHECKING…" : dlg.storage ? "PASSPHRASE" : !dlg.storage && dlg.contract.state === "waiting" ? "STARTING…" : (dlg.d.prompt || "PASSWORD").toUpperCase()
                     }
                 }
@@ -124,15 +124,15 @@ Item {
                             width: label.implicitWidth + (dlg.sp ? dlg.sp.buttonPadX + dlg.sp.buttonPadX : 0)
                             height: dlg.sp ? dlg.sp.buttonHeight : 0
                             radius: dlg.tk ? dlg.tk.radius.small : 0
-                            color: !dlg.c ? "transparent" : submit ? dlg.c.notice : dlg.c.panelItem
+                            color: !dlg.c ? "transparent" : submit ? dlg.c.alt : dlg.c.recess
                             border.width: !dlg.tk ? 0 : focused ? dlg.tk.space.panel.focusRing : dlg.tk.border.row
-                            border.color: !dlg.c ? "transparent" : focused ? dlg.c.accent : dlg.c.panelItemBorder
+                            border.color: !dlg.c ? "transparent" : focused ? dlg.c.accent : dlg.c.line
                             opacity: usable ? 1 : (dlg.tk ? dlg.tk.space.panel.disabledOpacity : 1)
                             BText {
                                 id: label
                                 anchors.centerIn: parent
                                 role: "mono"; size: "button"; weight: "bold"
-                                color: !dlg.c ? "transparent" : btn.submit ? dlg.c.noticeInk : dlg.c.panelInk
+                                color: !dlg.c ? "transparent" : btn.submit ? dlg.c.altInk : dlg.c.ink
                                 text: btn.modelData.label
                             }
                             MouseArea {
@@ -146,7 +146,7 @@ Item {
                     width: col.width
                     wrapMode: Text.Wrap
                     role: "mono"; size: "code"
-                    color: dlg.c ? dlg.c.panelSub : "transparent"
+                    color: dlg.c ? dlg.c.inkMuted : "transparent"
                     text: dlg.storage ? "ENTER UNLOCKS AND MOUNTS · ESC CANCELS"
                         : `ENTER AUTHENTICATES · ESC CANCELS · ${Math.round((dlg.d.timeoutMs ?? 0) / 1000)} S`   // token-lint: allow (ms to s)
                 }

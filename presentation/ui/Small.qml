@@ -74,7 +74,7 @@ Item {
         horizontal: root.horizontal
         compact: root.iconOnly
         tile: root.tile
-        fill: root.unavailable ? "fillRecess" : "default"
+        fill: root.unavailable ? "recess" : "default"
         hasOverrideBorder: root.unavailable
         overrideBorderColor: "transparent"
         basePattern: root.unavailable && root.tk ? root.tk.decor.indicator.unavailable : (root.tk ? root.tk.decor.platePattern : "none")
@@ -92,12 +92,12 @@ Item {
                 width: root.tk ? Tokens.pick(root.tk.edge, root.iconOnly) : 0
                 topLeftRadius: plate.radius
                 bottomLeftRadius: plate.radius
-                fillColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.warning : root.c.notice
+                fillColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.accent : root.c.alt
                 pattern: !root.tk ? "none" : root.error ? root.tk.decor.indicator.error
                     : root.contract.level === "critical" ? root.tk.decor.indicator.critical
                     : root.contract.level === "warning" ? root.tk.decor.indicator.warning
                     : root.tk.decor.indicator.notice
-                patternColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.criticalInk : root.contract.level === "warning" ? root.c.warningInk : root.c.noticeInk
+                patternColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.criticalInk : root.contract.level === "warning" ? root.c.accentInk : root.c.altInk
             }
             Row {
                 id: smallRow

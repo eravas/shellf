@@ -90,9 +90,9 @@ Item {
                 width: root.tk ? Tokens.pick(root.tk.edge, root.isCompact) : 0
                 topLeftRadius: plate.radius
                 bottomLeftRadius: plate.radius
-                fillColor: root.c ? root.c.notice : "transparent"
+                fillColor: root.c ? root.c.alt : "transparent"
                 pattern: root.tk ? root.tk.decor.indicator.notice : "none"
-                patternColor: root.c ? root.c.noticeInk : "transparent"
+                patternColor: root.c ? root.c.altInk : "transparent"
             }
             BText {
                 id: why

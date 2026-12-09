@@ -4,78 +4,86 @@ import QtQuick
 import "signal.mjs" as Sig
 
 // One system row (battery, volume, microphone, brightness, network, Bluetooth) rendered
-// inside SystemTile.qml. Hover/wheel peeks horizontally in compact mode.
+// inside SystemTile.qml. Continuous meters (BAT/VOL/MIC/BRI) use 3-letter mono codes with a
+// resting 5-tick mini-gauge and expand inline along the bar's primary axis into an arrowless
+// 15-tick extended gauge inside a recessed well on hover/scroll.
 Item {
     id: root
     required property var contract
     property string tileId: ""
     property color parentFillColor: "transparent"
     property var bar: null
+    property var systemTile: null
     property bool compact: false
     property string edge: "left"
     readonly property bool horizontal: edge === "top" || edge === "bottom"
     property bool expanded: false
     readonly property string name: contract.name
     readonly property bool isLevel: name === "volume" || name === "microphone" || name === "brightness"
+    readonly property bool isTextCode: name === "battery" || isLevel
+    readonly property bool isMeter: name === "battery" || name === "volume" || name === "brightness"
     readonly property bool expandable: !isLevel
     readonly property bool expandedOverlay: !isLevel
     readonly property var host: root.bar
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state
     readonly property bool hidden: st === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0)
-    readonly property real preferredLength: Tokens.ok ? Tokens.pick(horizontal ? Tokens.t.space.row.horizontalWidth : Tokens.t.space.row.height, compact) : 0
+    readonly property real baseLength: Tokens.ok ? Tokens.pick(horizontal ? Tokens.t.space.row.horizontalWidth : Tokens.t.space.row.height, compact) : 0
+    readonly property real targetLength: Tokens.ok ? (horizontal ? Tokens.t.space.row.horizontalExpandedWidth : Tokens.t.space.row.verticalExpandedHeight) : baseLength
+    readonly property real preferredLength: baseLength + inlineExtra
     implicitWidth: horizontal ? preferredLength : 0
     implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden
 
-    property bool peekActive: false
-    property real peekProgress: 0
-    readonly property bool peeking: !horizontal && isLevel && compact && (peekActive || peekProgress > 0)
-    readonly property real expandedBarW: Tokens.ok ? Tokens.t.bar.expanded : root.width
-    readonly property real peekWidth: peeking ? root.width + (expandedBarW - root.width) * peekProgress : 0
-    readonly property bool rowCompact: !horizontal && root.compact && !root.peeking
+    // Axis-symmetric inline expansion for continuous level controls (volume, microphone, brightness).
+    property bool inlineActive: false
+    property real inlineProgress: 0
+    readonly property bool inlineOpen: isLevel && (inlineActive || inlineProgress > 0)
+    readonly property real inlineExtra: isLevel ? Math.max(0, targetLength - baseLength) * inlineProgress : 0
+    readonly property real peekWidth: 0
+    readonly property bool peeking: false
+    readonly property bool rowCompact: !horizontal && root.compact && !root.inlineOpen
 
-    onPeekWidthChanged: if (host && host.setPeek) host.setPeek(root.name, peekWidth)
-    onCompactChanged: if (!compact) endPeek(true)
-    onVisibleChanged: if (!visible) endPeek(true)
-    Component.onDestruction: if (host && host.setPeek) host.setPeek(root.name, 0)
+    onInlineExtraChanged: if (systemTile && systemTile.setInlineExtra) systemTile.setInlineExtra(root.name, inlineExtra)
+    onVisibleChanged: if (!visible) endInline(true)
+    Component.onDestruction: if (systemTile && systemTile.setInlineExtra) systemTile.setInlineExtra(root.name, 0)
 
-    function startPeek() {
-        if (!isLevel || !compact) return;
-        peekActive = true;
-        peekHold.restart();
-        peekAnim.go(1);
+    function startInline() {
+        if (!isLevel) return;
+        inlineActive = true;
+        inlineHold.restart();
+        inlineAnim.go(1);
     }
-    function endPeek(instant) {
-        peekHold.stop();
-        peekActive = false;
+    function endInline(instant) {
+        inlineHold.stop();
+        inlineActive = false;
         if (instant) {
-            peekAnim.stop();
-            peekProgress = 0;
+            inlineAnim.stop();
+            inlineProgress = 0;
         } else {
-            peekAnim.go(0);
+            inlineAnim.go(0);
         }
     }
 
     Timer {
-        id: peekHold
+        id: inlineHold
         interval: Tokens.ok ? Tokens.t.motion.peek.holdMs : 0
-        onTriggered: root.endPeek(false)
+        onTriggered: if (!levelMouse.containsMouse) root.endInline(false)
     }
     NumberAnimation {
-        id: peekAnim
+        id: inlineAnim
         target: root
-        property: "peekProgress"
+        property: "inlineProgress"
         function go(targetVal) {
             stop();
             const pk = Tokens.ok ? Tokens.t.motion.peek : null;
             const motion = root.host && root.host.barState ? root.host.barState.motion : "full";
             if (!pk || motion === "none" || pk.ms <= 0) {
-                root.peekProgress = targetVal;
+                root.inlineProgress = targetVal;
                 return;
             }
             duration = pk.ms;
-            from = root.peekProgress;
+            from = root.inlineProgress;
             to = targetVal;
             if (Array.isArray(pk.curve)) {
                 easing.type = Easing.BezierSpline;   // token-lint: allow (BezierSpline wrapper for token curve)
@@ -94,6 +102,7 @@ Item {
 
     readonly property string look: st === "error" ? "error" : st === "unavailable" ? "unavailable"
         : d.muted === true ? "muted" : ["off", "radioOff", "blocked", "offline"].includes(st) ? "off" : "on"
+    readonly property bool isCharging: name === "battery" && (st === "charging" || d.onAC === true)
     readonly property bool wifi: name === "network" && d.kind === "wifi" && typeof d.signal === "number"
     readonly property int steps: sp ? sp.signalSteps : 1
     property int shownSignal: -1
@@ -103,22 +112,32 @@ Item {
     readonly property int signal: Math.max(0, shownSignal)
     readonly property bool dots: wifi && look === "on"
     readonly property real level: typeof d.percent === "number" ? d.percent : wifi ? signal * 100 / steps : -1   // token-lint: allow (steps to percent)
+    readonly property string codeText: tk && tk.codes.strip && tk.codes.strip[name] ? tk.codes.strip[name][1] : name.toUpperCase().slice(0, 3)   // token-lint: allow (3-char fallback code)
     readonly property string value: {
         if (look === "error") return w.error;
         if (look === "unavailable") return w.unavailable;
-        if (look === "muted") return w.muted;
+        if (look === "muted") return "";
         if (look === "off") return w.off;
         if (name === "network") return wifi ? "" : d.kind === "wired" ? w.wired : contract.label;
         if (name === "bluetooth") return st === "connected" ? String((d.devices ?? []).filter(x => x.connected).length) : w.on;
         if (name === "battery" && st === "absent") return d.profile ? String(d.profile).toUpperCase().slice(0, 4) : contract.label;   // token-lint: allow (short profile tag)
         return root.level >= 0 ? `${Math.round(root.level)}${w.percent}` : contract.label;
     }
-    readonly property string icon: name === "volume" ? (look === "muted" ? "volumeMuted" : "volume")
-        : name === "microphone" ? (look === "muted" ? "microphoneMuted" : "microphone")
-        : name === "network" && d.kind === "wired" ? "networkWired" : name
+    readonly property string icon: name === "network"
+        ? (look === "off" ? "networkOff" : d.kind === "wired" ? "networkWired" : "network")
+        : name
     readonly property string tagLook: look === "error" ? "error" : look === "muted" ? "muted"
         : look === "on" && contract.level !== "normal" ? contract.level : ""
-    readonly property color ink: !c ? "transparent" : look === "off" ? c.inkMuted : look === "unavailable" ? c.rowUnavailableInk : c.ink
+    readonly property color ink: !c ? "transparent"
+        : look === "muted" ? c.inkGhost
+        : look === "off" || look === "unavailable" ? c.inkMuted
+        : c.ink
+
+    readonly property int miniTicks: sp ? sp.miniTicks : 0
+    readonly property int miniLit: root.level >= 0 && miniTicks > 0 ? Math.round(Math.max(0, Math.min(root.level, 100)) * miniTicks / 100) : 0   // token-lint: allow (percent scale)
+    readonly property int gaugeTicks: sp ? sp.gaugeTicks : 0
+    readonly property int gaugeLit: root.level >= 0 && gaugeTicks > 0 ? Math.round(Math.max(0, Math.min(root.level, 100)) * gaugeTicks / 100) : 0   // token-lint: allow (percent scale)
+    readonly property bool showMiniGauge: isMeter && look === "on" && root.level >= 0 && !root.inlineOpen
 
     readonly property var expandFrom: root.horizontal
         ? ({ x: 0, y: root.pad, width: bg.width, height: Math.max(0, root.height - root.pad - root.pad) })
@@ -127,34 +146,29 @@ Item {
 
     SurfaceFill {
         id: bg
-        readonly property real baseW: Math.max(0, root.width - (root.horizontal ? 0 : root.inset + root.inset))
-        readonly property real targetW: Math.max(baseW, root.expandedBarW - root.inset - root.inset)
-        readonly property real curW: root.peeking ? baseW + (targetW - baseW) * root.peekProgress : baseW
-        x: root.horizontal ? 0 : (root.edge === "right" ? root.width - root.inset - curW : root.inset)
+        x: root.horizontal ? 0 : root.inset
         y: root.horizontal ? root.inset : 0
-        width: curW
+        width: Math.max(0, root.width - (root.horizontal ? 0 : root.inset + root.inset))
         height: root.horizontal ? Math.max(0, root.height - root.inset - root.inset) : root.height
-        borderWidth: root.peeking && root.tk ? root.tk.border.plate : 0
-        borderColor: root.peeking ? fillColor : "transparent"
         radius: root.tk ? root.tk.radius.small : 0
         clip: true
-        fillColor: !root.c ? "transparent" : root.look === "error" ? root.c.rowError : root.look === "unavailable" ? root.c.rowUnavailable
-            : root.look === "muted" ? root.c.rowMuted : root.look === "off" ? root.c.fillRecess
-            : root.contract.level === "critical" ? root.c.rowCritical : root.contract.level === "warning" ? root.c.rowWarning
-            : root.peeking ? (root.parentFillColor.a > 0 ? root.parentFillColor : root.c.fill) : root.c.transparent
-        pattern: !root.tk ? "none" : root.look === "muted" ? root.tk.decor.indicator.muted
+        fillColor: !root.c ? "transparent"
+            : root.inlineOpen ? root.c.well
+            : root.look === "error" || root.contract.level === "critical" ? Tokens.alpha(root.c.critical, "tint")
+            : root.look === "unavailable" || root.look === "off" ? root.c.recess
+            : root.look === "muted" ? Tokens.alpha(root.c.ink, "hover")
+            : root.contract.level === "warning" ? Tokens.alpha(root.c.accent, "tint")
+            : root.c.transparent
+        pattern: !root.tk || root.inlineOpen ? "none"
+            : root.look === "muted" ? "dots"
             : root.look === "unavailable" ? root.tk.decor.indicator.unavailable : "none"
-        patternColor: !root.c ? "transparent" : root.look === "unavailable" ? root.c.rowUnavailableInk : root.c.levelFill
+        patternColor: !root.c ? "transparent"
+            : root.look === "muted" ? Tokens.alpha(root.c.ink, "dither")
+            : root.look === "unavailable" ? root.c.inkMuted : root.c.ink
 
-        Rectangle {
-            visible: !root.rowCompact && root.look === "on" && root.level >= 0
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: parent.width * Math.max(0, Math.min(root.level, 100)) / 100   // token-lint: allow (percent scale)
-            color: root.c ? root.c.levelFill : "transparent"
-            opacity: root.tk ? root.tk.fill.subtle : 0
-        }
+        // Left state indicator bar when not in inline expanded well.
         Item {
-            visible: root.tagLook !== "" || root.look === "muted"
+            visible: !root.inlineOpen && (root.tagLook !== "" && root.look !== "muted")
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
             width: root.tk ? Tokens.pick(root.tk.edge, root.rowCompact) : 0
             SurfaceFill {
@@ -162,81 +176,232 @@ Item {
                 topLeftRadius: bg.radius
                 bottomLeftRadius: bg.radius
                 fillColor: !root.c ? "transparent"
-                    : root.look === "muted" ? root.c.rowMutedEdge
                     : root.tagLook === "error" || root.tagLook === "critical" ? root.c.critical
-                    : root.tagLook === "warning" ? root.c.warning
-                    : root.c.notice
+                    : root.tagLook === "warning" ? root.c.accent
+                    : root.c.alt
                 pattern: !root.tk ? "none"
-                    : root.look === "muted" ? "none"
                     : root.tagLook === "error" ? root.tk.decor.indicator.error
                     : root.tagLook === "critical" ? root.tk.decor.indicator.critical
                     : root.tagLook === "warning" ? root.tk.decor.indicator.warning
                     : root.tk.decor.indicator.notice
                 patternColor: !root.c ? "transparent"
                     : root.tagLook === "error" || root.tagLook === "critical" ? root.c.criticalInk
-                    : root.tagLook === "warning" ? root.c.warningInk
-                    : root.c.noticeInk
+                    : root.tagLook === "warning" ? root.c.accentInk
+                    : root.c.altInk
             }
             Rectangle {
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                 width: root.tk ? root.tk.border.row : 0
-                color: root.c ? root.c.edgeLine : "transparent"
+                color: root.c ? root.c.frame : "transparent"
             }
         }
 
-        Icon {
-            id: ic
-            name: root.icon
-            fill: root.name === "battery" ? "batteryFill" : ""
-            ink: root.ink
-            x: root.rowCompact ? (parent.width - width) / 2 : root.horizontal ? (root.sp ? Tokens.pick(root.sp.horizontalPadX, root.compact) : 0) : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
-            y: root.rowCompact ? (parent.height - height - val.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
-        }
-        Rectangle {
-            id: val
-            readonly property bool tagged: root.tagLook !== ""
-            readonly property real px: tagged && root.sp ? root.sp.tagPadX : 0
-            readonly property real py: tagged && root.sp ? root.sp.tagPadY : 0
-            width: (root.dots ? dotRow.implicitWidth : txt.implicitWidth) + px + px
-            height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
-            x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? (root.horizontal ? Tokens.pick(root.sp.horizontalPadX, root.compact) : Tokens.pick(root.sp.padRight, root.rowCompact)) : 0)   // token-lint: allow (centred)
-            y: root.rowCompact ? ic.y + ic.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
-            radius: root.tk ? root.tk.radius.small : 0
-            color: !root.c || !tagged ? (root.c ? root.c.transparent : "transparent")
-                : root.tagLook === "notice" ? root.c.notice : root.tagLook === "warning" ? root.c.warning
-                : root.tagLook === "critical" ? root.c.critical : root.tagLook === "error" ? root.c.error : root.c.muted
-            border.width: tagged && (root.tagLook === "critical" || root.tagLook === "muted") && root.tk ? root.tk.border.tag : 0
-            border.color: !root.c ? "transparent" : root.tagLook === "critical" ? root.c.criticalBorder : root.c.mutedBorder
-            Row {
-                id: dotRow
-                visible: root.dots
-                anchors.centerIn: parent
-                spacing: root.sp ? root.sp.dotGap : 0
-                Repeater {
-                    model: root.dots ? root.steps : 0
+        // Resting state: 3-letter mono code (BAT/VOL/MIC/BRI) or Icon (Air/Earth/Bluetooth) + mini-gauge / value.
+        Item {
+            id: restingView
+            anchors.fill: parent
+            visible: !root.inlineOpen
+
+            // Left / Top lead: 3-letter mono code (with charging ember dot or muted strikethrough) OR vector icon.
+            Item {
+                id: lead
+                width: root.isTextCode ? codeRow.implicitWidth : ic.width
+                height: root.isTextCode ? codeRow.implicitHeight : ic.height
+                x: (root.rowCompact || root.look === "muted") ? (parent.width - width) / 2 : root.horizontal ? (root.sp ? Tokens.pick(root.sp.horizontalPadX, root.compact) : 0) : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
+                y: (root.rowCompact && root.look !== "muted") ? (parent.height - height - valArea.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
+
+                Row {
+                    id: codeRow
+                    visible: root.isTextCode
+                    spacing: root.sp ? root.sp.dotGap : 0
+                    BText {
+                        role: "mono"; size: "rowState"; weight: "bold"
+                        font.strikeout: root.look === "muted"
+                        opacity: root.look === "muted" && root.tk ? root.tk.opacity.muted : 1
+                        color: root.ink
+                        text: root.codeText
+                    }
                     Rectangle {
-                        required property int index
-                        width: root.sp ? root.sp.dot : 0
+                        visible: root.isCharging
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: root.sp ? root.sp.chargeDot : 0
                         height: width
-                        radius: root.tk ? root.tk.radius.small : 0
-                        color: !root.c ? "transparent" : index < root.signal ? root.ink : root.c.inkMuted
+                        radius: width
+                        color: root.c ? root.c.accent : "transparent"
+                    }
+                }
+                Icon {
+                    id: ic
+                    visible: !root.isTextCode
+                    name: root.icon
+                    ink: root.ink
+                }
+            }
+
+            // Right / Bottom readout: 5-tick mini-gauge (for continuous meters) or signal dots / text tag.
+            Item {
+                id: valArea
+                visible: root.look !== "muted"
+                width: root.showMiniGauge ? miniRow.implicitWidth : val.width
+                height: root.showMiniGauge ? miniRow.implicitHeight : val.height
+                x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? (root.horizontal ? Tokens.pick(root.sp.horizontalPadX, root.compact) : Tokens.pick(root.sp.padRight, root.rowCompact)) : 0)   // token-lint: allow (centred)
+                y: root.rowCompact ? lead.y + lead.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
+
+                Row {
+                    id: miniRow
+                    visible: root.showMiniGauge
+                    spacing: root.sp ? root.sp.miniTickGap : 0
+                    Repeater {
+                        model: root.showMiniGauge ? root.miniTicks : 0
+                        Rectangle {
+                            required property int index
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: root.sp ? root.sp.miniTickW : 0
+                            height: root.sp ? root.sp.miniTickH : 0
+                            color: !root.c ? "transparent"
+                                : index < root.miniLit
+                                    ? (root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.accent : root.ink)
+                                    : Tokens.alpha(root.ink, "empty")
+                        }
+                    }
+                }
+
+                Rectangle {
+                    id: val
+                    visible: !root.showMiniGauge
+                    readonly property bool tagged: root.tagLook !== "" && root.look !== "muted"
+                    readonly property real px: tagged && root.sp ? root.sp.tagPadX : 0
+                    readonly property real py: tagged && root.sp ? root.sp.tagPadY : 0
+                    width: (root.dots ? dotRow.implicitWidth : txt.implicitWidth) + px + px
+                    height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
+                    radius: root.tk ? root.tk.radius.small : 0
+                    color: !root.c || !tagged ? (root.c ? root.c.transparent : "transparent")
+                        : root.tagLook === "notice" ? root.c.alt
+                        : root.tagLook === "warning" ? root.c.accent
+                        : root.tagLook === "critical" ? root.c.critical
+                        : root.c.surface
+                    border.width: tagged && root.tagLook === "critical" && root.tk ? root.tk.border.tag : 0
+                    border.color: !root.c ? "transparent" : root.c.wellInk
+                    Row {
+                        id: dotRow
+                        visible: root.dots
+                        anchors.centerIn: parent
+                        spacing: root.sp ? root.sp.dotGap : 0
+                        Repeater {
+                            model: root.dots ? root.steps : 0
+                            Rectangle {
+                                required property int index
+                                width: root.sp ? root.sp.dot : 0
+                                height: width
+                                radius: root.tk ? root.tk.radius.small : 0
+                                color: !root.c ? "transparent" : index < root.signal ? root.ink : root.c.inkMuted
+                            }
+                        }
+                    }
+                    BText {
+                        id: txt
+                        visible: !root.dots
+                        anchors.centerIn: parent
+                        readonly property bool word: root.look !== "on"
+                        role: word ? "mono" : "ui"
+                        size: word ? "rowState" : (root.rowCompact || (root.horizontal && root.compact)) ? "rowValueCompact" : "rowValue"
+                        spacing: word ? "" : "rowValue"
+                        opacity: root.look === "muted" && root.tk ? root.tk.opacity.muted : 1
+                        color: !root.c ? "transparent"
+                            : root.tagLook === "notice" ? root.c.altInk
+                            : root.tagLook === "warning" ? root.c.accentInk
+                            : root.tagLook === "critical" ? root.c.criticalInk
+                            : root.tagLook === "error" ? root.c.critical
+                            : root.ink
+                        text: root.value
                     }
                 }
             }
-            BText {
-                id: txt
-                visible: !root.dots
+        }
+
+        // Axis-symmetric inline-expanded arrowless 15-tick extended gauge inside `well`.
+        Item {
+            id: expandedView
+            anchors.fill: parent
+            visible: root.inlineOpen
+            opacity: root.inlineProgress
+
+            // Horizontal bar layout: [CODE] [||||||||||.....] [74%]
+            Row {
+                visible: root.horizontal
                 anchors.centerIn: parent
-                readonly property bool word: root.look !== "on"
-                role: word ? "mono" : "ui"
-                size: word ? "rowState" : (root.rowCompact || (root.horizontal && root.compact)) ? "rowValueCompact" : "rowValue"
-                spacing: word ? "" : "rowValue"
-                color: !root.c ? "transparent" : root.tagLook === "notice" ? root.c.noticeInk : root.tagLook === "warning" ? root.c.warningInk
-                    : root.tagLook === "critical" ? root.c.criticalInk : root.tagLook === "error" ? root.c.errorInk
-                    : root.tagLook === "muted" ? root.c.mutedInk : root.ink
-                text: root.value
+                spacing: root.sp ? root.sp.gaugePadX : 0
+                BText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    role: "mono"; size: "rowState"; weight: "bold"
+                    font.strikeout: root.look === "muted"
+                    color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
+                    text: root.codeText
+                }
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.sp ? root.sp.gaugeTickGap : 0
+                    Repeater {
+                        model: root.inlineOpen ? root.gaugeTicks : 0
+                        Rectangle {
+                            required property int index
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: root.sp ? root.sp.gaugeTickW : 0
+                            height: root.sp ? root.sp.gaugeTickH : 0
+                            color: !root.c ? "transparent"
+                                : root.look !== "muted" && index < root.gaugeLit
+                                    ? (root.contract.level === "critical" ? root.c.critical : root.c.accent)
+                                    : Tokens.alpha(root.c.wellInk, "empty")
+                        }
+                    }
+                }
+                BText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    role: "mono"; size: "rowState"; weight: "bold"
+                    color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
+                    text: root.value
+                }
+            }
+
+            // Vertical bar layout: expands vertically inline along the rail (no horizontal peek).
+            Column {
+                visible: !root.horizontal
+                anchors.centerIn: parent
+                spacing: root.sp ? root.sp.gaugePadY : 0
+                BText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    role: "mono"; size: "rowState"; weight: "bold"
+                    font.strikeout: root.look === "muted"
+                    color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
+                    text: root.codeText
+                }
+                Column {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: root.sp ? root.sp.gaugeTickGap : 0
+                    Repeater {
+                        model: root.inlineOpen ? root.gaugeTicks : 0
+                        Rectangle {
+                            required property int index
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: root.sp ? root.sp.gaugeTickH : 0
+                            height: root.sp ? root.sp.gaugeTickW : 0
+                            readonly property int fromBottom: root.gaugeTicks - 1 - index
+                            color: !root.c ? "transparent"
+                                : root.look !== "muted" && fromBottom < root.gaugeLit
+                                    ? (root.contract.level === "critical" ? root.c.critical : root.c.accent)
+                                    : Tokens.alpha(root.c.wellInk, "empty")
+                        }
+                    }
+                }
+                BText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    role: "mono"; size: "rowState"; weight: "bold"
+                    color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
+                    text: root.value
+                }
             }
         }
+
         MouseArea {
             id: levelMouse
             anchors.fill: parent
@@ -246,7 +411,10 @@ Item {
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: root.name === "brightness" ? Qt.ArrowCursor : Qt.PointingHandCursor
             property real notches: 0
-            onContainsMouseChanged: if (!containsMouse && root.peekActive) root.endPeek(false)
+            onContainsMouseChanged: {
+                if (containsMouse) root.startInline();
+                else if (root.inlineActive) root.endInline(false);
+            }
             onClicked: (m) => {
                 if (root.name === "brightness") return;
                 const actions = root.contract.actions ?? [];
@@ -260,7 +428,7 @@ Item {
             }
             onWheel: (w) => {
                 w.accepted = true;
-                if (!root.horizontal && root.compact) root.startPeek();
+                root.startInline();
                 notches += w.angleDelta.y;
                 while (Math.abs(notches) >= 120) {   // token-lint: allow (Qt wheel notch units)
                     const dir = notches > 0 ? "up" : "down";

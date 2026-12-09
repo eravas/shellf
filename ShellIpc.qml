@@ -67,6 +67,7 @@ Scope {
                     notificationPopups: s.notificationPopups.snapshot(),
                 },
                 cheatsheet: s.cheatsheetWindow.snapshot(),
+                codex: s.codexWindow.snapshot(),
                 transitions: s.hooks.log,
                 frames: FrameMeter.enabled ? FrameMeter.frames : null,
                 frameTimes: FrameMeter.enabled ? FrameMeter.recent : null,
@@ -119,6 +120,27 @@ Scope {
             s.closeOverlays("cheatsheet");
             s.cheatsheetWindow.open = true;
             return "open";
+        }
+
+        function codex(chapter: string): string {
+            const s = root.rootShell;
+            const ch = chapter || "";
+            if (s.codexWindow.open && (ch === "" || s.codexWindow.chapter === ch)) {
+                s.codexWindow.open = false;
+                return "closed";
+            }
+            if (s.dialogUp || s.locked) return "refused";
+            s.closeOverlays("codex");
+            if (ch !== "") s.codexWindow.chapter = ch;
+            s.codexWindow.open = true;
+            return "open";
+        }
+
+        function invokeFlash(): string {
+            const s = root.rootShell;
+            if (s.locked) return "refused";
+            s.invokeFlash.trigger();
+            return "ok";
         }
 
         function lock(): string { return root.rootShell.services.lock.lock(); }

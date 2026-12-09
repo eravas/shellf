@@ -22,7 +22,7 @@ Item {
     readonly property real edgePad: sp ? sp.pad + sp.pad : 0
     readonly property Item secretSlot: passField.secretSlot
     readonly property var secretStyle: ({
-        color: c ? c.panelInk : "transparent",
+        color: c ? c.ink : "transparent",
         font: Qt.font({ family: Tokens.family("ui"), pixelSize: tk ? tk.type.size.panelBody : 0 }),
         padX: dlg ? dlg.fieldPadX : 0,
     })
@@ -155,9 +155,9 @@ Item {
                     verticalCenter: parent.verticalCenter
                 }
                 width: root.dlg ? root.dlg.width : 0
-                fill: "panel"
+                fill: "surface"
                 hasOverrideBorder: true
-                overrideBorderColor: !root.c ? "transparent" : root.failed ? root.c.critical : root.wrong ? root.c.warning : root.c.panelItemBorder
+                overrideBorderColor: !root.c ? "transparent" : root.failed ? root.c.critical : root.wrong ? root.c.accent : root.c.line
                 clip: true
 
                 Item {
@@ -170,9 +170,9 @@ Item {
                         width: root.tk ? root.tk.edge.expanded : 0
                         topLeftRadius: loginPlate.radius
                         bottomLeftRadius: loginPlate.radius
-                        fillColor: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.critical
+                        fillColor: !root.c ? "transparent" : root.wrong ? root.c.accent : root.c.critical
                         pattern: !root.tk ? "none" : root.wrong ? root.tk.decor.indicator.warning : root.tk.decor.indicator.error
-                        patternColor: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.c.criticalInk
+                        patternColor: !root.c ? "transparent" : root.wrong ? root.c.accentInk : root.c.criticalInk
                     }
 
                     Column {
@@ -190,10 +190,10 @@ Item {
                                 width: passCol.width - parent.nextWidth
                                 height: root.dlg ? root.dlg.fieldHeight : 0
                                 radius: root.tk ? root.tk.radius.small : 0
-                                color: root.c ? root.c.fillRecess : "transparent"
+                                color: root.c ? root.c.recess : "transparent"
                                 opacity: root.greeter.canSubmit ? 1 : (root.pnl ? root.pnl.disabledOpacity : 1)
                                 border.width: !root.tk ? 0 : userInput.activeFocus ? root.pnl.focusRing : root.tk.border.row
-                                border.color: !root.c ? "transparent" : userInput.activeFocus ? root.c.accent : root.c.panelItemBorder
+                                border.color: !root.c ? "transparent" : userInput.activeFocus ? root.c.accent : root.c.line
 
                                 TextInput {
                                     id: userInput
@@ -201,8 +201,8 @@ Item {
                                     verticalAlignment: TextInput.AlignVCenter
                                     clip: true
                                     readOnly: !root.greeter.canSubmit
-                                    color: root.c ? root.c.panelInk : "transparent"
-                                    selectionColor: root.c ? root.c.notice : "transparent"
+                                    color: root.c ? root.c.ink : "transparent"
+                                    selectionColor: root.c ? root.c.alt : "transparent"
                                     font.family: Tokens.family("ui")
                                     font.pixelSize: root.tk ? root.tk.type.size.panelBody : 0
                                     Component.onCompleted: text = root.greeter.username
@@ -222,7 +222,7 @@ Item {
                                     visible: userInput.length === 0
                                     anchors { left: parent.left; leftMargin: root.dlg ? root.dlg.fieldPadX : 0; verticalCenter: parent.verticalCenter }
                                     role: "mono"; size: "code"
-                                    color: root.c ? root.c.panelSub : "transparent"
+                                    color: root.c ? root.c.inkMuted : "transparent"
                                     text: "USERNAME"
                                 }
                             }
@@ -232,14 +232,14 @@ Item {
                                 height: root.dlg ? root.dlg.fieldHeight : 0
                                 width: nextTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
                                 radius: root.tk ? root.tk.radius.small : 0
-                                color: root.c ? (nextArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
+                                color: root.c ? (nextArea.containsMouse ? Tokens.alpha(root.c.ink, "hover") : root.c.recess) : "transparent"
                                 border.width: root.tk ? root.tk.border.row : 0
-                                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                                border.color: root.c ? root.c.line : "transparent"
                                 BText {
                                     id: nextTxt
                                     anchors.centerIn: parent
                                     role: "mono"; size: "code"; weight: "bold"
-                                    color: root.c ? root.c.panelInk : "transparent"
+                                    color: root.c ? root.c.ink : "transparent"
                                     text: "USER ›"
                                 }
                                 MouseArea {
@@ -272,13 +272,13 @@ Item {
                             width: passCol.width
                             height: stateText.implicitHeight + (root.sp ? root.sp.capsPadX : 0)
                             radius: root.tk ? root.tk.radius.small : 0
-                            color: !root.c ? "transparent" : root.wrong ? root.c.warning : root.c.transparent
+                            color: !root.c ? "transparent" : root.wrong ? root.c.accent : root.c.transparent
                             BText {
                                 id: stateText
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: root.sp ? root.sp.capsPadX : 0; rightMargin: root.sp ? root.sp.capsPadX : 0 }
                                 wrapMode: Text.Wrap
                                 role: "mono"; size: "panelSub"; weight: root.wrong ? "bold" : "regular"
-                                color: !root.c ? "transparent" : root.wrong ? root.c.warningInk : root.failed ? root.c.critical : root.c.panelSub
+                                color: !root.c ? "transparent" : root.wrong ? root.c.accentInk : root.failed ? root.c.critical : root.c.inkMuted
                                 text: root.greeter.message || ""
                             }
                         }
@@ -303,14 +303,14 @@ Item {
                 height: root.pnl ? root.pnl.buttonHeight : 0
                 width: sessTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
                 radius: root.tk ? root.tk.radius.small : 0
-                color: root.c ? (sessArea.containsMouse ? root.c.fillHover : root.c.panel) : "transparent"
+                color: root.c ? (sessArea.containsMouse ? Tokens.alpha(root.c.ink, "hover") : root.c.surface) : "transparent"
                 border.width: root.tk ? root.tk.border.row : 0
-                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                border.color: root.c ? root.c.line : "transparent"
                 BText {
                     id: sessTxt
                     anchors.centerIn: parent
                     role: "mono"; size: "code"; weight: "bold"
-                    color: root.c ? root.c.panelInk : "transparent"
+                    color: root.c ? root.c.ink : "transparent"
                     text: root.currentSession ? `SESSION · ${root.currentSession.name.toUpperCase()} [F2]` : "NO SESSION"
                 }
                 MouseArea {
@@ -327,14 +327,14 @@ Item {
                 height: root.pnl ? root.pnl.buttonHeight : 0
                 width: schemeTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
                 radius: root.tk ? root.tk.radius.small : 0
-                color: root.c ? (schemeArea.containsMouse ? root.c.fillHover : root.c.panel) : "transparent"
+                color: root.c ? (schemeArea.containsMouse ? Tokens.alpha(root.c.ink, "hover") : root.c.surface) : "transparent"
                 border.width: root.tk ? root.tk.border.row : 0
-                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                border.color: root.c ? root.c.line : "transparent"
                 BText {
                     id: schemeTxt
                     anchors.centerIn: parent
                     role: "mono"; size: "code"; weight: "bold"
-                    color: root.c ? root.c.panelSub : "transparent"
+                    color: root.c ? root.c.inkMuted : "transparent"
                     text: `${root.greeter.scheme.toUpperCase()} [F3]`
                 }
                 MouseArea {
@@ -365,17 +365,17 @@ Item {
                     radius: root.tk ? root.tk.radius.small : 0
                     color: !root.c ? "transparent"
                         : pwrBtn.modelData.crit && root.greeter.powerConfirm !== "" ? root.c.critical
-                        : pwrArea.containsMouse ? root.c.fillHover : root.c.panel
+                        : pwrArea.containsMouse ? Tokens.alpha(root.c.ink, "hover") : root.c.surface
                     border.width: root.tk ? root.tk.border.row : 0
                     border.color: !root.c ? "transparent"
-                        : pwrBtn.modelData.crit && root.greeter.powerConfirm !== "" ? root.c.critical : root.c.panelItemBorder
+                        : pwrBtn.modelData.crit && root.greeter.powerConfirm !== "" ? root.c.critical : root.c.line
                     BText {
                         id: pwrTxt
                         anchors.centerIn: parent
                         role: "mono"; size: "code"; weight: "bold"
                         color: !root.c ? "transparent"
                             : pwrBtn.modelData.crit && root.greeter.powerConfirm !== "" ? root.c.criticalInk
-                            : pwrBtn.modelData.crit ? root.c.critical : root.c.panelSub
+                            : pwrBtn.modelData.crit ? root.c.critical : root.c.inkMuted
                         text: pwrBtn.modelData.label
                     }
                     MouseArea {
@@ -393,14 +393,14 @@ Item {
                 height: root.pnl ? root.pnl.buttonHeight : 0
                 width: quitTxt.implicitWidth + (root.pnl ? root.pnl.buttonPadX + root.pnl.buttonPadX : 0)
                 radius: root.tk ? root.tk.radius.small : 0
-                color: root.c ? (quitArea.containsMouse ? root.c.fillHover : root.c.panel) : "transparent"
+                color: root.c ? (quitArea.containsMouse ? Tokens.alpha(root.c.ink, "hover") : root.c.surface) : "transparent"
                 border.width: root.tk ? root.tk.border.row : 0
-                border.color: root.c ? root.c.panelItemBorder : "transparent"
+                border.color: root.c ? root.c.line : "transparent"
                 BText {
                     id: quitTxt
                     anchors.centerIn: parent
                     role: "mono"; size: "code"; weight: "bold"
-                    color: root.c ? root.c.panelSub : "transparent"
+                    color: root.c ? root.c.inkMuted : "transparent"
                     text: "PREVIEW · QUIT"
                 }
                 MouseArea {

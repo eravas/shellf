@@ -10,7 +10,7 @@ SurfaceFill {
     property bool horizontal: false
     property var tile: null
     property string fill: "default"
-    property string fallbackRole: "fill"
+    property string fallbackRole: "surface"
     property string stripTag: ""
     property string stripIndex: ""
     property var basePattern: Tokens.ok ? Tokens.t.decor.platePattern : "none"
@@ -30,17 +30,17 @@ SurfaceFill {
     readonly property real divSize: showStrip && tk ? tk.border.divider : 0
     readonly property string effectiveFill: tile && tile.fill ? tile.fill : fill
     readonly property color stripBg: !c ? "transparent"
-        : effectiveFill === "inverted" ? c.invertedFillHover
-        : effectiveFill === "alt" ? c.slotCurrent
-        : c.fillRecess
+        : effectiveFill === "inverted" ? c.well
+        : effectiveFill === "alt" ? c.well
+        : c.recess
     readonly property color stripInk: !c ? "transparent"
-        : effectiveFill === "inverted" ? c.invertedInk
-        : effectiveFill === "alt" ? c.altFillInk
+        : effectiveFill === "inverted" ? c.wellInk
+        : effectiveFill === "alt" ? c.altInk
         : c.ink
     readonly property color stripDiv: !c ? "transparent"
-        : effectiveFill === "inverted" ? c.invertedDivider
-        : effectiveFill === "alt" ? c.slotBorder
-        : c.divider
+        : effectiveFill === "inverted" ? Tokens.alpha(c.wellInk, "tint")
+        : effectiveFill === "alt" ? c.frame
+        : c.line
     readonly property real innerRadius: Math.max(0, radius - inset)
 
     fillColor: Tokens.fillColor(effectiveFill, fallbackRole)

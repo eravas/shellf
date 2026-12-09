@@ -96,14 +96,14 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: root.isCompact ? "rowValue" : "panelTitle"
                     spacing: "clockTime"
-                    color: root.c ? root.c.invertedInk : "transparent"
+                    color: root.c ? root.c.wellInk : "transparent"
                     text: root.timeString
                 }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: root.divW
                     height: hDate.implicitHeight
-                    color: root.c ? root.c.invertedDivider : "transparent"
+                    color: root.c ? Tokens.alpha(root.c.wellInk, "tint") : "transparent"
                 }
                 BText {
                     id: hDate
@@ -128,11 +128,11 @@ Item {
                     size: root.isCompact ? "clockStacked" : "clockTime"
                     spacing: root.isCompact ? "" : "clockTime"
                     lineHeightToken: root.isCompact ? "clockStacked" : "clockTime"
-                    color: root.c ? root.c.invertedInk : "transparent"
+                    color: root.c ? root.c.wellInk : "transparent"
                     text: root.timeString
                 }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.dateGap, root.isCompact) : 0 }
-                Rectangle { width: parent.width; height: root.divW; color: root.c ? root.c.invertedDivider : "transparent" }
+                Rectangle { width: parent.width; height: root.divW; color: root.c ? Tokens.alpha(root.c.wellInk, "tint") : "transparent" }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.datePad, root.isCompact) : 0 }
                 BText {
                     id: date

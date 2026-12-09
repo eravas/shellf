@@ -56,15 +56,15 @@ Scope {
             readonly property var tk: Tokens.ok ? Tokens.t : null
             readonly property var c: tk ? tk.color : null
 
-            readonly property color bg: c ? c.panel : "white"
-            readonly property color borderCol: c ? c.fillBorder : "black"
-            readonly property color headerBg: c ? c.invertedFill : "black"
-            readonly property color headerInk: c ? c.invertedInk : "white"
+            readonly property color bg: c ? c.surface : "white"
+            readonly property color borderCol: c ? c.frame : "black"
+            readonly property color headerBg: c ? c.well : "black"
+            readonly property color headerInk: c ? c.wellInk : "white"
             readonly property color accent: c ? c.accent : "black"
-            readonly property color ink: c ? c.panelInk : "black"
-            readonly property color subInk: c ? c.panelSub : "gray"
-            readonly property color keyBg: c ? c.panelItem : "lightgray"
-            readonly property color divider: c ? c.panelItemBorder : "gray"
+            readonly property color ink: c ? c.ink : "black"
+            readonly property color subInk: c ? c.inkMuted : "gray"
+            readonly property color keyBg: c ? c.recess : "lightgray"
+            readonly property color divider: c ? c.line : "gray"
             readonly property real radius: tk ? tk.radius.plate : 0
             readonly property real smallRadius: tk ? tk.radius.small : 0
             readonly property string monoFont: tk && tk.type && tk.type.family ? tk.type.family.mono : "monospace"

@@ -145,6 +145,28 @@ PopoverBehavior {
                     colors: body.p
                 }
             }
+            Loader {
+                active: body.n === "network" && body.c !== null && body.c.state !== "loading" && body.c.state !== "unavailable"
+                visible: active
+                anchors.horizontalCenter: parent.horizontalCenter
+                sourceComponent: Astrolabe {
+                    plateSize: Math.min(220, body.w)   // token-lint: allow (fit astrolabe to popover width)
+                    contract: body.c
+                    networks: body.d.networks ?? []
+                    activeSsid: body.d.ssid ?? ""
+                    kind: body.d.kind ?? "wifi"
+                }
+            }
+            Loader {
+                active: body.n === "bluetooth" && body.c !== null && !!body.d.enabled && Array.isArray(body.d.devices) && body.d.devices.length > 0
+                visible: active
+                width: body.w
+                sourceComponent: BluetoothGraph {
+                    width: body.w
+                    contract: body.c
+                    devices: body.d.devices ?? []
+                }
+            }
             Repeater {
                 model: body.n === "clock" ? [] : PL.linesFor(body.c)
                 Row {
@@ -187,7 +209,7 @@ PopoverBehavior {
                 anchors.fill: parent
                 anchors.topMargin: sec.ctx && sec.ctx.index > 0 ? (pop.sp ? pop.sp.rowSpacing : 0) : 0
                 radius: pop.tk ? pop.tk.radius.small : 0
-                color: !sec.p || !pop.tk ? "transparent" : sec.vol && sec.vol.encrypted ? pop.tk.color.encrypted : sec.p.item
+                color: !sec.p || !pop.tk ? "transparent" : sec.vol && sec.vol.encrypted ? Tokens.alpha(pop.tk.color.magic, "tint") : sec.p.item
                 border.width: pop.tk ? pop.tk.border.row : 0
                 border.color: !sec.p ? "transparent" : sec.head && sec.head.level === "critical" ? pop.tk.color.critical : sec.p.itemBorder
                 clip: true
@@ -197,9 +219,9 @@ PopoverBehavior {
                     width: pop.tk ? pop.tk.edge.expanded : 0
                     topLeftRadius: secBox.radius
                     bottomLeftRadius: secBox.radius
-                    fillColor: !pop.tk ? "transparent" : sec.card ? (sec.head && sec.head.level === "critical" ? pop.tk.color.critical : pop.tk.color.notice) : pop.tk.color.encryptedEdge
+                    fillColor: !pop.tk ? "transparent" : sec.card ? (sec.head && sec.head.level === "critical" ? pop.tk.color.critical : pop.tk.color.accent) : pop.tk.color.magic
                     pattern: !pop.tk ? "none" : sec.card ? (sec.head && sec.head.level === "critical" ? pop.tk.decor.indicator.critical : pop.tk.decor.indicator.notice) : pop.tk.decor.indicator.encrypted
-                    patternColor: !pop.tk ? "transparent" : sec.card && sec.head && sec.head.level === "critical" ? pop.tk.color.criticalInk : pop.tk.color.noticeInk
+                    patternColor: !pop.tk ? "transparent" : sec.card && sec.head && sec.head.level === "critical" ? pop.tk.color.criticalInk : pop.tk.color.accentInk
                 }
             }
             Column {

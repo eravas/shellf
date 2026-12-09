@@ -24,7 +24,7 @@ export function png(tokensPath = TOKENS_PATH) {
   const layers = [raw.shadow.contact, raw.shadow.ambient];
   const R = Math.max(...layers.map((l) => l.blur + Math.abs(l.y)));
   const N = 2 * R + 2;
-  const col = parseColor(raw.schemes.light.color.shadow);
+  const col = parseColor(raw.schemes.light.color.well);
   const L = 10000;
   const edge = (p, off, sigma) => {
     const q = p < R ? p : p < R + 2 ? R + L / 2 : p + L - 2;

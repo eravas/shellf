@@ -21,10 +21,10 @@ test("the shipped tokens.json and DEFAULT_TOKENS are valid: both schemes, every 
   assert.ok(raw.radius.plate >= 0 && raw.radius.small >= 0);
   assert.ok(raw.edge.expanded > 0 && raw.edge.compact > 0 && raw.fill.subtle > 0 && raw.fill.subtle < 1);
   for (const s of SCHEMES) {
-    assert.ok(parseColor(raw.schemes[s].color.barGround));
-    assert.ok(parseColor(raw.schemes[s].color.fill));
-    assert.ok(parseColor(raw.schemes[s].color.altFill));
-    assert.ok(parseColor(raw.schemes[s].color.invertedFill));
+    assert.ok(parseColor(raw.schemes[s].color.ground));
+    assert.ok(parseColor(raw.schemes[s].color.surface));
+    assert.ok(parseColor(raw.schemes[s].color.alt));
+    assert.ok(parseColor(raw.schemes[s].color.well));
     assert.ok(parseColor(raw.schemes[s].color.accent));
   }
 });
@@ -46,8 +46,8 @@ test("information text is at least 10 px; only rail decor is smaller", () => {
 });
 
 test("check: catches missing/bad roles, missing groups, invalid patterns/decor/panels/powerButtons", () => {
-  let t = copy(); delete t.schemes.dark.color.notice;
-  assert.match(check(t).join("\n"), /schemes\.dark\.color\.notice: not a colour/);
+  let t = copy(); delete t.schemes.dark.color.alt;
+  assert.match(check(t).join("\n"), /schemes\.dark\.color\.alt: not a colour/);
   t = copy(); t.schemes.light.color.ink = "black";
   assert.match(check(t).join("\n"), /light\.color\.ink: not a colour/);
   t = copy(); t.schemes.light.color.extra = "#000000";
@@ -79,19 +79,19 @@ test("schemeFor, resolve, resolveFill, resolvePattern", () => {
   const u = schemeFor(raw, "sepia");
   assert.equal(u.scheme, "light"); assert.match(u.note, /no scheme "sepia"/);
   const l = resolve(raw, "light"), d = resolve(raw, "dark");
-  assert.equal(l.color.bar, raw.schemes.light.color.bar);
-  assert.equal(d.color.bar, raw.schemes.dark.color.bar);
+  assert.equal(l.color.ground, raw.schemes.light.color.ground);
+  assert.equal(d.color.ground, raw.schemes.dark.color.ground);
   assert.equal(l.radius, raw.radius);
   assert.equal(l.glyphCells.length, raw.glyphs.length);
-  const origLightBar = raw.schemes.light.color.bar;
-  l.color.bar = "x"; assert.equal(raw.schemes.light.color.bar, origLightBar);
+  const origLightGround = raw.schemes.light.color.ground;
+  l.color.ground = "x"; assert.equal(raw.schemes.light.color.ground, origLightGround);
 
-  assert.equal(resolveFill(l.color, "default"), l.color.fill);
-  assert.equal(resolveFill(l.color, "alt"), l.color.altFill);
-  assert.equal(resolveFill(l.color, "inverted"), l.color.invertedFill);
+  assert.equal(resolveFill(l.color, "default"), l.color.surface);
+  assert.equal(resolveFill(l.color, "alt"), l.color.alt);
+  assert.equal(resolveFill(l.color, "inverted"), l.color.well);
   assert.equal(resolveFill(l.color, "#123456"), "#123456");
-  assert.equal(resolveFill(l.color, "panel"), l.color.panel);
-  assert.equal(resolveFill(l.color, "unknown", "panel"), l.color.panel);
+  assert.equal(resolveFill(l.color, "recess"), l.color.recess);
+  assert.equal(resolveFill(l.color, "unknown", "recess"), l.color.recess);
 
   assert.deepEqual(resolvePattern(l.pattern, "none"), { kind: "none" });
   assert.equal(resolvePattern(l.pattern, "dots").kind, "dots");

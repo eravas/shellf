@@ -73,7 +73,7 @@ Item {
                         ? Math.max(0, list.height - list.topPadding - list.bottomPadding)
                         : (root.sp ? Tokens.pick(root.sp.rowHeight, root.compact) : 0)
                     radius: root.tk ? root.tk.radius.small : 0
-                    fillColor: root.c ? (enc ? root.c.encrypted : root.c.fill) : "transparent"
+                    fillColor: root.c ? (enc ? Tokens.alpha(root.c.magic, "tint") : root.c.surface) : "transparent"
                     borderWidth: root.tk ? root.tk.border.row : 0
                     borderColor: root.c ? (modelData.error ? root.c.critical : fillColor) : "transparent"
                     clip: true
@@ -83,9 +83,9 @@ Item {
                         width: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
                         topLeftRadius: row.radius
                         bottomLeftRadius: row.radius
-                        fillColor: root.c ? root.c.encryptedEdge : "transparent"
+                        fillColor: root.c ? root.c.magic : "transparent"
                         pattern: root.tk ? root.tk.decor.indicator.encrypted : "none"
-                        patternColor: root.c ? root.c.noticeInk : "transparent"
+                        patternColor: root.c ? root.c.wellInk : "transparent"
                     }
                     Row {
                         id: rowLabel

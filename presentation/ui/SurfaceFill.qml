@@ -7,7 +7,7 @@ import "patterns.mjs" as Pat
 // When `pattern` resolves to kind "none" (the default), zero Canvas is instantiated.
 Rectangle {
     id: root
-    property color fillColor: Tokens.ok ? Tokens.t.color.fill : "transparent"
+    property color fillColor: Tokens.ok ? Tokens.t.color.surface : "transparent"
     property var pattern: "none"
     property color patternColor: Tokens.ok ? Tokens.t.color.ink : "transparent"
     property real borderWidth: 0

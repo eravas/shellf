@@ -25,7 +25,7 @@ Item {
     readonly property color fillCol: tile && tile.fill
         ? Tokens.fillColor(tile.fill, "transparent") : (c ? c.transparent : "transparent")
     readonly property color patCol: tile && tile.patternColor
-        ? Tokens.fillColor(tile.patternColor, "decorMark") : (c ? c.decorMark : "transparent")
+        ? Tokens.fillColor(tile.patternColor, "inkGhost") : (c ? c.inkGhost : "transparent")
     visible: !hidden
 
     SurfaceFill {
@@ -51,7 +51,7 @@ Item {
             anchors.centerIn: parent
             rotation: root.horizontal ? 0 : (root.sp ? root.sp.rotation : 0)
             role: "mono"; size: "rail"; spacing: "rail"
-            color: root.c ? root.c.decorInk : "transparent"
+            color: root.c ? root.c.inkMuted : "transparent"
             text: root.labelText
         }
     }

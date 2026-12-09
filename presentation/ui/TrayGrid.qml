@@ -112,7 +112,7 @@ FocusScope {
                     visible: cellItem.modelData.status === "needsAttention"
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                     height: Tokens.ok ? Tokens.t.border.bar : 0
-                    color: Tokens.ok ? Tokens.t.color.warning : "transparent"
+                    color: Tokens.ok ? Tokens.t.color.accent : "transparent"
                 }
                 MouseArea {
                     enabled: root.interactive

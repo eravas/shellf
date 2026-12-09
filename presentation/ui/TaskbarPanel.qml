@@ -141,7 +141,7 @@ FocusScope {
                     borderColor: !root.c ? "transparent"
                         : (card.focusedCard || card.act) ? root.c.accent
                         : fillColor
-                    fillColor: !root.c ? "transparent" : root.colors ? root.colors.item : root.c.panelItem
+                    fillColor: !root.c ? "transparent" : root.colors ? root.colors.item : root.c.recess
                     opacity: card.min && root.sp ? root.sp.dimOpacity : 1
                     clip: true
 
@@ -170,7 +170,7 @@ FocusScope {
 
                         Rectangle {
                             anchors.fill: parent
-                            color: root.c ? (cardArea.containsMouse ? root.c.fillHover : root.c.fillRecess) : "transparent"
+                            color: root.c ? (cardArea.containsMouse ? Tokens.alpha(root.c.ink, "hover") : root.c.recess) : "transparent"
                         }
                         Loader {
                             id: thumbLd
@@ -212,14 +212,14 @@ FocusScope {
                             width: tagLbl.implicitWidth + (root.sp ? root.sp.cardPadX + root.sp.cardPadX : 0)
                             height: tagLbl.implicitHeight + (root.tk ? root.tk.space.row.tagPadY + root.tk.space.row.tagPadY : 0)
                             radius: root.tk ? root.tk.radius.small : 0
-                            color: !root.c ? "transparent" : card.act ? root.c.slotCurrent : root.c.fill
+                            color: !root.c ? "transparent" : card.act ? root.c.well : root.c.surface
                             border.width: root.tk ? root.tk.border.row : 0
                             border.color: !root.c ? "transparent" : card.act ? root.c.accent : color
                             BText {
                                 id: tagLbl
                                 anchors.centerIn: parent
                                 role: "mono"; size: "code"
-                                color: !root.c ? "transparent" : card.act ? root.c.slotCurrentInk : root.c.ink
+                                color: !root.c ? "transparent" : card.act ? root.c.accent : root.c.ink
                                 text: card.tagText
                             }
                         }
@@ -232,7 +232,7 @@ FocusScope {
                         Rectangle {
                             anchors { left: parent.left; right: parent.right; top: parent.top }
                             height: root.tk ? root.tk.border.row : 0
-                            color: root.c ? root.c.divider : "transparent"
+                            color: root.c ? root.c.line : "transparent"
                         }
                         Image {
                             id: footIcon

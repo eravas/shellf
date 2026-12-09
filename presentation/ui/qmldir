@@ -31,3 +31,6 @@ Tray Tray.qml
 TrayGrid TrayGrid.qml
 Workspace Workspace.qml
 WorkspacePanel WorkspacePanel.qml
+Astrolabe Astrolabe.qml
+BluetoothGraph BluetoothGraph.qml
+CodexFolio CodexFolio.qml

@@ -5,27 +5,19 @@
 export const SCHEMES = ["light", "dark"];
 export const DEFAULT_SCHEME = "light";
 export const GROUPS = [
-  "type", "radius", "border", "space", "bar", "edge", "fill", "shadow", "motion",
+  "opacity", "type", "radius", "border", "space", "bar", "edge", "fill", "shadow", "motion",
   "glyphs", "codes", "icon", "pattern", "decor", "panels", "panelKind", "powerButtons",
 ];
 export const PATTERN_KINDS = ["none", "dots", "stripes", "checker", "dashed", "corners", "plusCorners"];
 export const ROLES = [
-  "bar", "barGround", "barBorder",
-  "fill", "fillHover", "fillRecess", "fillBorder", "divider",
-  "altFill", "altFillInk", "altFillMuted", "altFillBorder",
-  "invertedFill", "invertedFillHover", "invertedFillRecess", "invertedInk", "invertedInkMuted", "invertedDivider",
-  "ink", "inkBody", "inkMuted", "inkGhost",
-  "accent", "accentInk", "secondaryAccent", "secondaryAccentInk",
-  "notice", "noticeInk", "warning", "warningInk", "critical", "criticalInk", "criticalBorder",
-  "error", "errorInk", "muted", "mutedInk", "mutedBorder",
-  "rowWarning", "rowCritical", "rowMuted", "rowMutedEdge", "rowError", "rowUnavailable", "rowUnavailableInk",
-  "encrypted", "encryptedEdge", "edgeLine", "levelFill",
-  "panel", "panelInk", "panelSub", "panelItem", "panelItemBorder",
-  "controlTrack", "controlFill", "controlMuted", "controlMarker",
-  "deviceRow", "deviceBorder", "deviceActive", "deviceInk",
-  "slotCurrent", "slotCurrentInk", "slotOccupied", "slotOccupiedInk", "slotBorder",
-  "slotEmpty", "slotEmptyInk", "slotUrgent", "slotUrgentInk",
-  "decorInk", "decorMark", "lockGround", "shadow", "transparent",
+  "ground", "surface", "recess", "well", "wellInk",
+  "alt", "altInk",
+  "ink", "inkMuted", "inkGhost",
+  "line", "frame",
+  "accent", "accentInk",
+  "critical", "criticalInk",
+  "ok", "magic", "info",
+  "transparent",
 ];
 
 const COLOR = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -67,6 +59,11 @@ export function check(raw) {
   for (const g of GROUPS) {
     if (g === "glyphs") { if (!Array.isArray(raw[g])) p.push("glyphs must be a list"); }
     else if (!isObj(raw[g])) p.push(`${g} missing or not an object`);
+  }
+  if (isObj(raw.opacity)) {
+    for (const ok of ["hover", "tint", "dither", "empty", "muted"]) {
+      if (!isNum(raw.opacity[ok]) || raw.opacity[ok] < 0 || raw.opacity[ok] > 1) p.push(`opacity.${ok}: must be 0..1`);
+    }
   }
   const fam = raw.type && raw.type.family;
   if (!isObj(fam) || !["ui", "mono", "display"].every((k) => typeof fam[k] === "string" && fam[k] !== "")) p.push("type.family needs ui, mono and display");
@@ -134,12 +131,12 @@ export function pick(v, compact) {
   return isObj(v) ? (compact ? v.compact : v.expanded) : v;
 }
 
-export function resolveFill(colors, fillSpec, fallbackRole = "fill") {
+export function resolveFill(colors, fillSpec, fallbackRole = "surface") {
   if (!isObj(colors)) return "#00000000";
-  const fb = colors[fallbackRole] ?? colors.fill ?? "#00000000";
+  const fb = colors[fallbackRole] ?? colors.surface ?? "#00000000";
   if (typeof fillSpec !== "string" || fillSpec === "" || fillSpec === "default") return fb;
-  if (fillSpec === "alt") return colors.altFill ?? fb;
-  if (fillSpec === "inverted") return colors.invertedFill ?? fb;
+  if (fillSpec === "alt") return colors.alt ?? fb;
+  if (fillSpec === "inverted") return colors.well ?? fb;
   if (parseColor(fillSpec) !== null) return fillSpec;
   if (Object.prototype.hasOwnProperty.call(colors, fillSpec)) return colors[fillSpec];
   return fb;
@@ -175,164 +172,59 @@ export const DEFAULT_TOKENS = {
   "schemes": {
     "light": {
       "color": {
-        "bar": "#EAEAE7",
-        "barGround": "#00000000",
-        "barBorder": "#191715",
-        "fill": "#F3F3F0",
-        "fillHover": "#E5E5E0",
-        "fillRecess": "#DEDED9",
-        "fillBorder": "#191715",
-        "divider": "#C6C5C0",
-        "altFill": "#1F4BFF",
-        "altFillInk": "#F3F3F0",
-        "altFillMuted": "#B8F3F3F0",
-        "altFillBorder": "#191715",
-        "invertedFill": "#191715",
-        "invertedFillHover": "#23201D",
-        "invertedFillRecess": "#24211E",
-        "invertedInk": "#F3F3F0",
-        "invertedInkMuted": "#9E9890",
-        "invertedDivider": "#35302B",
+        "ground": "#EAEAE7",
+        "surface": "#F3F3F0",
+        "recess": "#DEDED9",
+        "well": "#161412",
+        "wellInk": "#F3F3F0",
+        "alt": "#1F4BFF",
+        "altInk": "#F3F3F0",
         "ink": "#191715",
-        "inkBody": "#2A2724",
         "inkMuted": "#65605B",
         "inkGhost": "#9A958E",
+        "line": "#C6C5C0",
+        "frame": "#A8A59E",
         "accent": "#FF5A1F",
         "accentInk": "#191715",
-        "secondaryAccent": "#1F4BFF",
-        "secondaryAccentInk": "#F3F3F0",
-        "notice": "#1F4BFF",
-        "noticeInk": "#F3F3F0",
-        "warning": "#FF5A1F",
-        "warningInk": "#191715",
         "critical": "#CC0055",
         "criticalInk": "#FFFFFF",
-        "criticalBorder": "#F3F3F0",
-        "error": "#F3F3F0",
-        "errorInk": "#CC0055",
-        "muted": "#191715",
-        "mutedInk": "#F3F3F0",
-        "mutedBorder": "#8A847C",
-        "rowWarning": "#FDECE4",
-        "rowCritical": "#FCE6EE",
-        "rowMuted": "#E5E5E0",
-        "rowMutedEdge": "#8A847C",
-        "rowError": "#FCE6EE",
-        "rowUnavailable": "#EAEAE7",
-        "rowUnavailableInk": "#65605B",
-        "encrypted": "#E6ECFF",
-        "encryptedEdge": "#1F4BFF",
-        "edgeLine": "#191715",
-        "levelFill": "#191715",
-        "panel": "#F3F3F0",
-        "panelInk": "#191715",
-        "panelSub": "#65605B",
-        "panelItem": "#F3F3F0",
-        "panelItemBorder": "#C6C5C0",
-        "controlTrack": "#DEDED9",
-        "controlFill": "#1F4BFF",
-        "controlMuted": "#C6C5C0",
-        "controlMarker": "#191715",
-        "deviceRow": "#EAEAE7",
-        "deviceBorder": "#C6C5C0",
-        "deviceActive": "#1F4BFF",
-        "deviceInk": "#191715",
-        "slotCurrent": "#191715",
-        "slotCurrentInk": "#FF5A1F",
-        "slotOccupied": "#F3F3F0",
-        "slotOccupiedInk": "#191715",
-        "slotBorder": "#191715",
-        "slotEmpty": "#47191715",
-        "slotEmptyInk": "#B8F3F3F0",
-        "slotUrgent": "#CC0055",
-        "slotUrgentInk": "#FFFFFF",
-        "decorInk": "#65605B",
-        "decorMark": "#9A958E",
-        "lockGround": "#D4D4D0",
-        "shadow": "#191715",
+        "ok": "#2D7A43",
+        "magic": "#6D35B8",
+        "info": "#2B8A78",
         "transparent": "#00000000"
       }
     },
     "dark": {
       "color": {
-        "bar": "#12100E",
-        "barGround": "#00000000",
-        "barBorder": "#3D3833",
-        "fill": "#1E1B19",
-        "fillHover": "#272320",
-        "fillRecess": "#161412",
-        "fillBorder": "#3E3934",
-        "divider": "#332F2B",
-        "altFill": "#1F4BFF",
-        "altFillInk": "#F3F3F0",
-        "altFillMuted": "#B8F3F3F0",
-        "altFillBorder": "#4A6EFF",
-        "invertedFill": "#1B1816",
-        "invertedFillHover": "#292522",
-        "invertedFillRecess": "#151311",
-        "invertedInk": "#F3F3F0",
-        "invertedInkMuted": "#958F87",
-        "invertedDivider": "#332E29",
+        "ground": "#12100E",
+        "surface": "#1E1B19",
+        "recess": "#161412",
+        "well": "#0B0A08",
+        "wellInk": "#F3F3F0",
+        "alt": "#1F4BFF",
+        "altInk": "#F3F3F0",
         "ink": "#F3F3F0",
-        "inkBody": "#D6D2CC",
         "inkMuted": "#9E9890",
         "inkGhost": "#6E6963",
+        "line": "#332F2B",
+        "frame": "#3E3934",
         "accent": "#FF5A1F",
         "accentInk": "#191715",
-        "secondaryAccent": "#1F4BFF",
-        "secondaryAccentInk": "#F3F3F0",
-        "notice": "#1F4BFF",
-        "noticeInk": "#F3F3F0",
-        "warning": "#FF5A1F",
-        "warningInk": "#191715",
         "critical": "#FF1E7A",
         "criticalInk": "#FFFFFF",
-        "criticalBorder": "#F3F3F0",
-        "error": "#F3F3F0",
-        "errorInk": "#FF1E7A",
-        "muted": "#191715",
-        "mutedInk": "#F3F3F0",
-        "mutedBorder": "#8A847C",
-        "rowWarning": "#291E18",
-        "rowCritical": "#2E1621",
-        "rowMuted": "#24211E",
-        "rowMutedEdge": "#7D7871",
-        "rowError": "#2D1520",
-        "rowUnavailable": "#201E1B",
-        "rowUnavailableInk": "#9E9890",
-        "encrypted": "#192240",
-        "encryptedEdge": "#1F4BFF",
-        "edgeLine": "#191715",
-        "levelFill": "#F3F3F0",
-        "panel": "#1E1B19",
-        "panelInk": "#F3F3F0",
-        "panelSub": "#A39D95",
-        "panelItem": "#25221F",
-        "panelItemBorder": "#3E3934",
-        "controlTrack": "#24211E",
-        "controlFill": "#1F4BFF",
-        "controlMuted": "#3A3632",
-        "controlMarker": "#F3F3F0",
-        "deviceRow": "#24211E",
-        "deviceBorder": "#3B3632",
-        "deviceActive": "#1F4BFF",
-        "deviceInk": "#F3F3F0",
-        "slotCurrent": "#191715",
-        "slotCurrentInk": "#FF5A1F",
-        "slotOccupied": "#F3F3F0",
-        "slotOccupiedInk": "#191715",
-        "slotBorder": "#191715",
-        "slotEmpty": "#47191715",
-        "slotEmptyInk": "#B8F3F3F0",
-        "slotUrgent": "#FF1E7A",
-        "slotUrgentInk": "#F3F3F0",
-        "decorInk": "#9E9890",
-        "decorMark": "#6E6963",
-        "lockGround": "#100F0E",
-        "shadow": "#191715",
+        "ok": "#7ED48E",
+        "magic": "#C074FF",
+        "info": "#4CC9B0",
         "transparent": "#00000000"
       }
     }
+  },
+  "opacity": {
+    "hover": 0.08,
+    "tint": 0.14,
+    "dither": 0.16,
+    "empty": 0.45,
+    "muted": 0.52
   },
   "type": {
     "family": {
@@ -579,7 +471,20 @@ export const DEFAULT_TOKENS = {
         "expanded": 12,
         "compact": 7
       },
-      "horizontalGap": 6
+      "horizontalGap": 6,
+      "horizontalExpandedWidth": 156,
+      "verticalExpandedHeight": 92,
+      "miniTicks": 5,
+      "miniTickW": 2,
+      "miniTickH": 8,
+      "miniTickGap": 2,
+      "gaugeTicks": 15,
+      "gaugeTickW": 2,
+      "gaugeTickH": 10,
+      "gaugeTickGap": 2,
+      "gaugePadX": 6,
+      "gaugePadY": 5,
+      "chargeDot": 4
     },
     "power": {
       "height": 26,
@@ -654,64 +559,64 @@ export const DEFAULT_TOKENS = {
   },
   "panels": {
     "default": {
-      "bg": "panel",
-      "ink": "panelInk",
-      "sub": "panelSub",
-      "item": "panelItem",
-      "itemBorder": "panelItemBorder",
-      "itemInk": "panelInk",
-      "current": "notice",
-      "currentInk": "noticeInk",
-      "focus": "accent",
-      "border": "panel"
-    },
-    "dock": {
-      "bg": "fill",
+      "bg": "surface",
       "ink": "ink",
       "sub": "inkMuted",
-      "item": "deviceRow",
-      "itemBorder": "deviceBorder",
-      "itemInk": "deviceInk",
-      "current": "deviceActive",
-      "currentInk": "secondaryAccentInk",
+      "item": "recess",
+      "itemBorder": "line",
+      "itemInk": "ink",
+      "current": "alt",
+      "currentInk": "altInk",
       "focus": "accent",
-      "border": "fill"
+      "border": "frame"
+    },
+    "dock": {
+      "bg": "surface",
+      "ink": "ink",
+      "sub": "inkMuted",
+      "item": "recess",
+      "itemBorder": "line",
+      "itemInk": "ink",
+      "current": "alt",
+      "currentInk": "altInk",
+      "focus": "accent",
+      "border": "frame"
     },
     "clock": {
-      "bg": "invertedFill",
-      "ink": "invertedInk",
-      "sub": "invertedInkMuted",
-      "item": "invertedFillHover",
-      "itemBorder": "invertedDivider",
-      "itemInk": "invertedInk",
+      "bg": "well",
+      "ink": "wellInk",
+      "sub": "inkMuted",
+      "item": "recess",
+      "itemBorder": "line",
+      "itemInk": "ink",
       "current": "accent",
       "currentInk": "accentInk",
       "focus": "accent",
-      "border": "invertedFill"
+      "border": "frame"
     },
     "workspace": {
-      "bg": "altFill",
-      "ink": "altFillInk",
-      "sub": "altFillInk",
-      "item": "slotOccupied",
-      "itemBorder": "slotBorder",
-      "itemInk": "slotOccupiedInk",
-      "current": "slotCurrent",
-      "currentInk": "slotCurrentInk",
+      "bg": "alt",
+      "ink": "altInk",
+      "sub": "altInk",
+      "item": "surface",
+      "itemBorder": "frame",
+      "itemInk": "ink",
+      "current": "well",
+      "currentInk": "accent",
       "focus": "accent",
-      "border": "altFill"
+      "border": "frame"
     },
     "power": {
-      "bg": "panel",
-      "ink": "panelInk",
-      "sub": "panelSub",
-      "item": "panelItem",
-      "itemBorder": "panelItemBorder",
-      "itemInk": "panelInk",
-      "current": "notice",
-      "currentInk": "noticeInk",
+      "bg": "surface",
+      "ink": "ink",
+      "sub": "inkMuted",
+      "item": "recess",
+      "itemBorder": "line",
+      "itemInk": "ink",
+      "current": "alt",
+      "currentInk": "altInk",
       "focus": "accent",
-      "border": "panel"
+      "border": "frame"
     }
   },
   "panelKind": {
@@ -727,28 +632,28 @@ export const DEFAULT_TOKENS = {
   },
   "powerButtons": {
     "lock": [
-      "panelItem",
-      "panelInk"
+      "recess",
+      "ink"
     ],
     "suspend": [
-      "panelItem",
-      "panelInk"
+      "recess",
+      "ink"
     ],
     "logout": [
-      "panelItem",
-      "panelInk"
+      "recess",
+      "ink"
     ],
     "reboot": [
-      "panelItem",
-      "panelInk"
+      "recess",
+      "ink"
     ],
     "poweroff": [
       "critical",
       "criticalInk"
     ],
     "cancel": [
-      "panelItem",
-      "panelInk"
+      "recess",
+      "ink"
     ],
     "confirm": [
       "critical",
@@ -967,9 +872,9 @@ export const DEFAULT_TOKENS = {
     "microphone": "M8 2a2 2 0 012 2v3a2 2 0 01-4 0V4a2 2 0 012-2zM4 8a4 4 0 008 0M8 12v2",
     "microphoneMuted": "M8 2a2 2 0 012 2v3a2 2 0 01-4 0V4a2 2 0 012-2zM4 8a4 4 0 008 0M8 12v2M2 2l12 12",
     "brightness": "M5 8a3 3 0 106 0a3 3 0 10-6 0M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4",
-    "network": "M2 6a9 9 0 0112 0M4.5 8.8a5.5 5.5 0 017 0M7 11.5a2 2 0 012 0",
-    "networkWired": "M3 3h10v6H3zM8 9v4M5 13h6",
-    "bluetooth": "M5 4.5l6 6-3 3V2.5l3 3-6 6",
+    "network": "M8 2.4L2.4 13h11.2zM3.8 6.8h8.4",
+    "networkWired": "M8 13.6L2.4 3h11.2zM3.8 9.2h8.4",
+    "bluetooth": "M4.8 4.8l6.4 6.4L8 13.8V2.2l3.2 2.6-6.4 6.4",
     "power": "M8 2.4v5M4.5 4.6a5.2 5.2 0 107 0",
     "themeLight": "M5 8a3 3 0 106 0a3 3 0 10-6 0M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4",
     "themeDark": "M13.2 8.4A5.2 5.2 0 017.6 2.8a5.2 5.2 0 105.6 5.6z",
@@ -981,7 +886,8 @@ export const DEFAULT_TOKENS = {
     "wallpaper": "M2 3h12v10H2zM2 11.5l3.5-3.5 3 3 2-2 3.5 3.5M10 5h2v2h-2z",
     "polkit": "M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4c-2.8-1.2-5-3.4-5-6.4v-4z",
     "config": "M8 5.5a2.5 2.5 0 110 5a2.5 2.5 0 110-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2",
-    "close": "M4 4l8 8M12 4l-8 8"
+    "close": "M4 4l8 8M12 4l-8 8",
+    "networkOff": "M8 2.4L2.4 13h11.2zM2.5 2.5l11 11"
   },
   "pattern": {
     "none": {

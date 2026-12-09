@@ -86,9 +86,9 @@ Item {
                 width: parent.edgeW
                 topLeftRadius: plate.radius
                 bottomLeftRadius: plate.radius
-                fillColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.notice
+                fillColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.accent
                 pattern: !root.tk ? "none" : root.contract.state === "error" ? root.tk.decor.indicator.error : root.tk.decor.indicator.notice
-                patternColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.noticeInk
+                patternColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.accentInk
             }
             Row {
                 id: labelRow
@@ -113,13 +113,13 @@ Item {
                     : Math.min(root.countW, Math.max(0, parent.width - edgeW - edgeW))
                 height: count.implicitHeight + (root.sp ? root.sp.countPadY + root.sp.countPadY : 0)
                 radius: root.tk ? root.tk.radius.small : 0
-                color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.fillRecess : root.c.secondaryAccent
+                color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.recess : root.c.accent
                 BText {
                     id: count
                     anchors.centerIn: parent
                     role: root.tag === String(root.d.count ?? 0).padStart(2, "0") ? "ui" : "mono"   // token-lint: allow (two digits)
                     size: root.tag === String(root.d.count ?? 0).padStart(2, "0") ? "count" : "rowTag"   // token-lint: allow (two digits)
-                    color: !root.c ? "transparent" : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.inkMuted : root.c.secondaryAccentInk
+                    color: !root.c ? "transparent" : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.inkMuted : root.c.accentInk
                     text: root.tag
                 }
             }

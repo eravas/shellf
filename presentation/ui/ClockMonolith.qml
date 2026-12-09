@@ -30,13 +30,13 @@ Plate {
             anchors.horizontalCenter: parent.horizontalCenter
             role: "display"; size: "lockTime"; weight: "regular"
             lineHeightToken: "clockTime"
-            color: root.c ? root.c.invertedInk : "transparent"
+            color: root.c ? root.c.wellInk : "transparent"
             text: root.timeText
         }
         Rectangle {
             width: parent.width - parent.leftPadding - parent.rightPadding
             height: root.tk ? root.tk.border.divider : 0
-            color: root.c ? root.c.invertedDivider : "transparent"
+            color: root.c ? Tokens.alpha(root.c.wellInk, "tint") : "transparent"
         }
         BText {
             anchors.horizontalCenter: parent.horizontalCenter
