@@ -192,7 +192,7 @@ Each entry in `bar.tiles` is either a tile type string or an object (`{ "type": 
 
 - **Tile types:** `clock`, `workspaces` (alias `workspace`), `windows` (alias `taskbar`), `storage`, `tray`, `notifications`, `layout`, `wallpaper`, `polkit`, `config`, `system`, `battery`, `volume`, `microphone`, `brightness`, `network`, `bluetooth`, `power`, `theme`, and `decor` (alias `buffer`). Duplicate tiles are supported.
 - **Per-tile options:**
-  - Any tile: `fill` (`"default"`, `"alt"`, `"inverted"`, semantic role, or `#RRGGBB`/`#AARRGGBB`), `pattern` (pattern name or inline spec), `patternColor` (role or hex).
+  - Any tile: `fill` (`"default"` = surface, `"alt"`, `"inverted"` = well, one of the 19 colour roles such as `"ground"` or `"recess"`, or `#RRGGBB`/`#AARRGGBB`), `pattern` (pattern name or inline spec), `patternColor` (role or hex).
   - `system` tile: `items` list choosing any ordered subset of `["battery", "volume", "microphone", "brightness", "network", "bluetooth"]` (all six by default).
   - `decor` tile: `text` (label shown when large enough), `weight` (share of free bar space, default `1`), `minLength` (minimum px before extra space distribution, default `0`).
 - **Collapsible decor reflow:** `decor` tiles expand to fill free space along the bar and collapse first when a module expands in-bar (`layoutTiles()` / `expandTiles()` in `presentation/common/regions.mjs`). Non-decor tiles shift only after reachable `decor` tiles have collapsed cleanly.
@@ -206,7 +206,7 @@ Example horizontal top bar with custom tiles:
     "thickness": 0,
     "tiles": [
       "clock",
-      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "bar", "weight": 1 },
+      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "ground", "weight": 1 },
       "workspaces",
       { "type": "decor", "weight": 1 },
       { "type": "system", "items": ["battery", "volume", "network"] },
@@ -258,7 +258,7 @@ Minimal override placing the bar on the right edge with two weighted `decor` buf
     "tiles": [
       "clock",
       "workspaces",
-      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "bar", "weight": 2, "minLength": 60 },
+      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "ground", "weight": 2, "minLength": 60 },
       "notifications",
       { "type": "decor", "weight": 1 },
       { "type": "system", "items": ["battery", "volume"] },

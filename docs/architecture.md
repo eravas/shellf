@@ -1,13 +1,16 @@
 # Architecture
 
-Status: **MangoWC-first externalized session, built-in `presentation/ui/`, `awww` wallpaper switcher,
-unified theme sync**: core persistent shell chrome (bar, workspaces/tags, launcher, quick
-controls, clock/calendar, tray, wallpaper switcher with blurred `awww` lockscreen cache,
-light/dark theme toggle regenerating `qt6ct`/`swaylock`/`swaync`/`fuzzel`, cheat sheet
-`SUPER + /`). Notifications (`swaync`), polkit (`lxqt-policykit`), removable drives
-(`pcmanfm-qt` + `udisksctl`), and session lock (`swaylock`) are externalized by default in
-`session/config/shellf/.config/shellf/config.json`, while remaining built-in for Hyprland
-and standalone setups.
+Status: **the shell is the bar and its overlays; the rest of the desktop is standard tools.**
+shellf draws the bar (workspaces/tags, window strip, tray, storage, notifications, quick
+controls, clock/calendar, wallpaper switcher, light/dark toggle, power), its expanded panels
+and popovers, notification popups, the keybind cheat sheet (`SUPER + /`), the Codex
+(`SUPER + ,`), and the in-shell lock screen, polkit dialog and storage unlock when those are
+enabled. The launcher (rofi), lock (swaylock via swayidle), polkit agent (lxqt-policykit),
+file manager and removable drives (pcmanfm-qt + udisksctl), clipboard (cliphist) and
+crash-fallback bar (waybar) are separate programs configured in the **dotfiles** repo, which
+carries shellf as a git submodule. The reason is resilience and upkeep: if shellf fails, the
+session still locks, authenticates, launches and shows a bar. shellf regenerates those
+programs' colour files from its tokens (theme sync, below).
 
 ## Layers
 ```
@@ -38,8 +41,8 @@ Rules:
 ```
 shell.qml                     top-level wiring: Config, Services, ShellContracts, Variants(screens) → Bar,
                               overlay hosts, ShellIpc
-ShellIpc.qml                  IpcHandler "shellf" (dump, invoke, popover, powerMenu, key, launcher,
-                              cheatsheet, lock, lockCheck, bar, theme, quit)
+ShellIpc.qml                  IpcHandler "shellf" (dump, invoke, popover, powerMenu, key, cheatsheet,
+                              codex, invokeFlash, lock, lockCheck, bar, theme, quit)
 config/
   Config.qml                  FileView (text) → parse.mjs, last-good, `values` + `status`
   parse.mjs                   pure: JSON text → {config, errors}, per-key defaults
@@ -69,9 +72,10 @@ model/
   externalThemes.mjs          pure: renders qt6ct, swaylock, rofi, waybar, mango, and hypr configs from tokens.json for gen-themes & runtime sync
   lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, rofi, waybar, mango/colors.conf, and hypr/colors.lua (+ --regen atomic update); no-ops if absent
   GreeterModel.qml            greetd IPC, PAM auth planning, session/user discovery, and power actions for greeter.qml
-  LauncherModel.qml           the launcher: DesktopEntries + desktop-keys.sh, open/query/launch
-  apps.mjs                    pure: desktop-keys output → keys; OnlyShowIn/NotShowIn/TryExec filter
-  lib/desktop-keys.sh         reads the three keys DesktopEntries doesn't expose (bounded)
+  TaskbarModel.qml            toplevels (wlr-foreign-toplevel-management) for the `windows` tile
+  SessionEnvModel.qml         warns once per missing WAYLAND_DISPLAY / XDG_SESSION_TYPE /
+                              XDG_CURRENT_DESKTOP (sessionenv.mjs); folds it into config `degraded`
+  clocktick.mjs history.mjs greeter.mjs wallpaper.mjs sessionenv.mjs   pure helpers (unit-tested)
   PolkitModel.qml             Quickshell PolkitAgent + request deadline, helper-failure stop,
                               outcome, registration deadline, cancels flows Quickshell drops
   NotificationModel.qml       Quickshell NotificationServer + popups, dnd, history cap,
@@ -99,8 +103,7 @@ contract/
   level.mjs                   pure: the hidden `set {percent}` action and its validate() (Stage 10c)
   clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs
   volume.mjs (volume + microphone) brightness.mjs power.mjs
-  bluetooth.mjs storage.mjs layout.mjs launcher.mjs
-  fuzzy.mjs                   pure: the launcher's fuzzy matcher and ranking
+  bluetooth.mjs storage.mjs layout.mjs lock.mjs taskbar.mjs theme.mjs wallpaper.mjs
   notifications.mjs polkit.mjs                     pure derive() (+ tray, polkit validate())
   <Name>Contract.qml          one per component; TrayContract and PolkitContract keep their own validate()
 presentation/
@@ -127,13 +130,18 @@ presentation/
                               bar tiles (`Clock`, `Workspace`, `Taskbar`, `Storage`, `Tray`, `Notifications`,
                               `Decor`, `SystemTile`, `DockRow`, `Power`, `Theme`, `Small`), panels
                               (`WorkspacePanel`, `TaskbarPanel`, `Calendar`, `Popover`), `Lock`, `Greeter`,
-                              `Dialog`, `NotificationCard`
+                              `Dialog`, `NotificationCard`, `Astrolabe` + `astrolabe.mjs` (network plate),
+                              `BluetoothGraph` + `bluetoothGraph.mjs` (device graph), `CodexFolio`
   PolkitDialog.qml            the polkit dialog's host while a request is open (`ui/Dialog.qml`)
   StorageUnlock.qml           the storage unlock's host while a prompt is open (`ui/Dialog.qml`)
   LockScreen.qml              WlSessionLock (always there) bound to the lock contract (`ui/Lock.qml`)
   NotificationPopups.qml      the popups' host at the bar's edge: stack, placement, every click (`ui/NotificationCard.qml`)
-  DismissSurface.qml          shared top-layer outside-click catcher (popovers, launcher, cheat sheet)
+  DismissSurface.qml          shared top-layer outside-click catcher (popovers, cheat sheet)
   CheatsheetWindow.qml        SUPER+/ keybind cheat sheet overlay (LazyLoader, keybinds.mjs)
+  keybinds.mjs                pure: parses the live hyprland keybinds.lua / mango config into
+                              cheat-sheet sections (fallback list when neither is readable)
+  CodexWindow.qml             SUPER+, fullscreen Codex overlay (LazyLoader; `ui/CodexFolio.qml`)
+  InvokeFlashWindow.qml       one-shot overlay flash that rofi's invoke.sh triggers on accept
 tests/
   static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
   scripts/promote-rollback.sh promote/rollback in a throwaway repo
@@ -147,7 +155,7 @@ tests/
   headless/stubs-handoff/systemd-run  records the scope request, runs the program (no real scopes)
   headless/stubs/             wpctl, brightnessctl (fake state); loginctl, systemctl (refuse)
   headless/udisks-fake.py     a fake UDisks2 on a private bus (every instance's storage back end)
-  headless/stubs-handoff/     pavucontrol, kitty, fuzzel, xdg-open, blueman-manager (record launches)
+  headless/stubs-handoff/     pavucontrol, kitty, xdg-open, blueman-manager (record launches)
   contract/ model/ config/    node tests (*.test.mjs)
   headless/run.sh driver.mjs  Tier A under headless Sway (harness in lib/harness.mjs, suites in suites/*.mjs)
 ```
@@ -156,21 +164,22 @@ the whole contract on any change. Changes are event-driven and rare, so this is 
 Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallback
 (`DEFAULT_TOKENS` in `presentation/ui/tokens.mjs`).
 
-## Packaging (Stage 9; the session since session-setup)
+## Packaging
 - **An Arch package (PKGBUILD) for shellf:** pacman owns every installed file, so removal is
   exact and never touches anything unrelated; it never writes to a home directory, so config
   and state survive an uninstall; every dependency is in the official repositories.
-- **The desktop around it** (docs/install.md): `shellf-session`
-  (`dist/arch/session/PKGBUILD`), a meta-package with no files whose `depends=` is the
-  desktop (AUR packages only in `optdepends=` and `aur.txt`); configs in `session/config/`
-  linked by `install.sh` with `stow --no-folding`; system services in `session/system.md`.
-  `install.sh` records each change in `$XDG_STATE_HOME/shellf-install/install.log` and
-  `--remove` undoes only those. Dry run by default; no AUR without `--with-aur`.
-- **Dev mode** (Stage 10e, `install.sh --dev`; docs/install.md): the session configs call only
+- **The desktop around it lives in the dotfiles repo** (github.com/eravas/dotfiles, shellf
+  as its `shellf/` submodule): `shellf-session` (`packages/PKGBUILD`, a meta-package with no
+  files whose `depends=` is the desktop; AUR only in `optdepends=` and `aur.txt`), configs in
+  `stow/` linked with `stow --no-folding`, system services in `system/system.md`, and one
+  `install.sh` that builds both packages from the committed HEADs, records each change in
+  `$XDG_STATE_HOME/shellf-install/install.log`, and undoes only those with `--remove`. Dry
+  run by default; no AUR without `--with-aur`. See docs/install.md.
+- **Dev mode** (`install.sh --dev` in dotfiles): the session configs call only
   `shellf <subcommand>` on PATH, never a path inside a tree. `~/.local/bin/shellf`
-  (`session/dev/`) runs the live worktree's `dist/shellf` with `SHELLF_ROOT` set, so the same
+  (dotfiles `dev/`) runs the live worktree's `dist/shellf` with `SHELLF_ROOT` set, so the same
   configs serve a packaged and a development machine. `shellf lock` runs the tree's
-  lock-cmd; `session-env.sh` fails on any path inside a tree.
+  lock-cmd; dotfiles `tests/session-env.sh` fails on any path inside a tree.
 - **Dependency policy:** shellf `depends` = what it can't start or run its core without
   (quickshell, qt6-declarative, dbus, systemd, pam, the shell utilities). `optdepends` =
   what it does without, showing a state or disabling an action, each with the model that
@@ -198,32 +207,31 @@ Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallbac
   description (or a description has no key). The config parser accepts `//` comments.
 - Generated asset: `scripts/gen-shadow.mjs` writes `presentation/common/shadow.png` (Node's
   zlib only); static.sh fails when it is stale. `install-tree.sh` installs `*.png` (10c).
-  `scripts/gen-themes.mjs` writes `qt6ct` (palette with QPalette `Accent` slot 21 + `palette(accent)` QSS),
-  `swaylock`, `rofi`, `waybar`, `mango` (`focus_color` from `accent`), and `hypr`
-  (`active_border` from `accent`) light/dark configs under `session/config/` from
-  `presentation/ui/tokens.json` (`--check` in `static.sh`), `install.sh` resolves absolute `qt6ct.conf`
-  paths at stow time, and `ThemeModel.qml` re-renders and syncs them automatically via
-  `externalThemes.mjs` + `lib/sync-theme.sh --regen` on `shellf` startup, restart,
-  `config.json` scheme change, or `shellf ipc call shellf theme sync` (replacing changed
-  managed files atomically without mutating stow targets, reloading/updating running
-  MangoWC/Hyprland/waybar only outside dry-run, and running `systemctl --user try-restart lxqt-policykit.service`
-  only when `qt6ct` files actually changed outside dry-run). Already-open Qt6 apps
-  (`pcmanfm-qt`) may need reopening to pick up `qt6ct` palette changes.
-  `org.freedesktop.impl.portal.Settings=gtk` is wired in `portals.conf` and `hyprland-portals.conf`
-  (keeping `FileChooser=lxqt` and `Access=lxqt`) so `ThemeModel`'s `gsettings` `color-scheme`
-  propagates to Chrome, Firefox, Electron, and Flatpak apps. `cliphist.service` runs
-  `wl-paste --watch cliphist store`, relying on `wl-clipboard >= 2.3`'s native
-  `CLIPBOARD_STATE=sensitive` protocol for `x-kde-passwordManagerHint` entries.
-  `~/.config/swaylock/lock.sh` launches `swaylock` with the cached blurred
-  `awww` wallpaper (`~/.cache/shellf/lock-wallpaper.png`) when present, falling back to `lockGround`.
-  `storage.enabled: false` disables `StorageModel`'s UDisks2 monitor/UI when `pcmanfm-qt` +
-  `udisksctl` handle removable drives.
+- **Theme sync** (`model/externalThemes.mjs`, pure; `scripts/gen-themes.mjs`;
+  `ThemeModel.qml` + `model/lib/sync-theme.sh`): from the 19 Grimoire roles in
+  `tokens.json` it renders qt6ct (palette with QPalette `Accent` slot 21 + `palette(accent)`
+  QSS), swaylock, rofi (the 19 roles as rofi variables plus `header-dots`), waybar, mango
+  (`focus_color` = `accent`) and hypr (`active_border` = `accent`), light and dark.
+  `gen-themes.mjs [STOW_DIR]` writes them into the dotfiles `stow/` tree (default `../stow`,
+  i.e. the repo around the submodule; dotfiles `sync-themes.sh` calls it, `--check` compares).
+  At runtime ThemeModel re-renders into `$XDG_CONFIG_HOME` on start, restart, a scheme
+  change in config, or `shellf ipc call shellf theme sync`, replacing changed managed files
+  atomically without writing through stow links, reloading MangoWC/Hyprland/waybar and
+  `try-restart`ing lxqt-policykit only when qt6ct files changed (never in dry run).
+  `normalizeSchemeColors` reads the Grimoire role first and the pre-v2 names after it, so a
+  hand-written external theme file keeps working. foot and Neovim are not generated: foot.ini
+  carries its own ANSI mapping of the palette, and init.lua reads tokens.json directly.
+  Portals: `org.freedesktop.impl.portal.Settings=gtk` lets the `gsettings` `color-scheme` that
+  ThemeModel sets reach browsers, Electron and Flatpak apps. The lock wallpaper:
+  `model/lib/sync-lock-bg.sh` caches a blurred copy of the awww wallpaper in
+  `~/.cache/shellf/lock-wallpaper.png` for dotfiles' `swaylock/lock.sh` (else `ground`).
+  `storage.enabled: false` turns StorageModel off when pcmanfm-qt + udisksctl handle drives.
 - `tests/scripts/package.sh`: the layout (nothing outside /usr, no tests or dev scripts, nothing
-  from `session/`, modes), the wrapper, lock-cmd, a real makepkg build whose files equal the
+  from the dotfiles repo, modes), the wrapper, lock-cmd, a real makepkg build whose files equal the
   layout, and a `shellf-session` build with no files and no AUR package in `depends`.
   `scripts/build-package --session` builds the meta-package (same versioning, `r<count>.<hash>`).
-- `tests/scripts/install-sandbox.sh`: `install.sh --apply` twice, then `--remove --apply`
-  twice, in a throwaway HOME with stubbed sudo, pacman, systemctl and yay and the real stow.
+- The install sandbox (`install.sh --apply` twice, then `--remove --apply` twice, in a
+  throwaway HOME) moved to the dotfiles repo with install.sh.
 
 ## Contract shape (common)
 | field | type | meaning |
@@ -517,73 +525,29 @@ read-only here.
   screen: time and date on each; the field, caps indicator, wrong/attempts, lockout, errors
   and PAM's messages on the focused output (or the first). Enter submits, Esc clears the
   field. It reads only the lock and clock contracts; popups are suppressed while locked (the
-  compositor hides every other surface anyway). Locking closes popovers and the launcher. A
+  compositor hides every other surface anyway). Locking closes popovers and overlays. A
   reload or a takeover finds the lock already secure: the presentation reports that when the
   model asks (`locking`), not only on `secureChanged`.
 
-### Launcher (Stage 6)
-- **Data:** Quickshell's `DesktopEntries.applications` (chosen over Elephant; see
-  requirements). It scans the XDG application dirs on a thread, watches them (100 ms
-  debounce), masks `Hidden=true`, leaves out `NoDisplay=true`, strips `%f`/`%u` field codes
-  and exposes `runInTerminal` and desktop actions. It does **not** expose `OnlyShowIn`,
-  `NotShowIn` or `TryExec`, so `model/lib/desktop-keys.sh` reads just those (awk over the
-  same dirs, in XDG order; `command -v` for TryExec). It runs at start and whenever the
-  list changes, one run at a time, bounded by `processMs`. `model/apps.mjs` applies them
-  against `$XDG_CURRENT_DESKTOP` (exact names, per the spec); the first file per id wins,
-  as in Quickshell. While a re-read is pending, ids the keys don't know yet are held back,
-  so a new `OnlyShowIn=XFCE` file never flashes into the list. If the script fails, the
-  list is shown unfiltered and `filterError` says so (level notice). This machine: 38
-  apps, the script 93 ms.
-- **Contract `launcher`:** state `loading | closed | open`. The bar button toggles (primary
-  `open` while closed, `close` while open). While open, `detail.results` is the ranked
-  list (`contract/fuzzy.mjs`, at most 50), so a presentation only lists it. Actions:
-  `query {text}` (free text up to 200 characters, its own check in `launcher.mjs`
-  `validate`), `launch {id}` / `launch {id, action}` for every listed app and desktop action
-  (exact, hidden), and `external`: apps.launcher (fuzzel), disabled with a reason if
-  missing. `lastError` (a failed launch) and `filterError` raise the level to notice.
-- **Ranking** (`fuzzy.mjs`, pure, unit-tested; tiers since Stage 6x): fields are tiers,
-  not weights. Per query word, a contiguous match (exact 1000, prefix 900, word-start
-  substring 800, substring 600) ranks by field first: Name > GenericName > Keywords > the
-  Exec name; only then by how well it matched. So a Name match always beats a keyword-only
-  one, and an Exec name never beats a Name prefix. Subsequence matches ("ffx" → Firefox,
-  1–499) rank below every contiguous match, in the same field order (*choice:* otherwise a
-  stray letters-in-order name match would beat kitty's "Terminal emulator" for "term").
-  Comment isn't matched. Every word must match; per-word keys add up. The Exec name
-  (`apps.mjs` `execName`) skips VAR=value, options, `--` and wrappers (env, nice, ionice,
-  prime-run, gamemoderun, firejail, pkexec, uwsm app, app2unit, steam-run, mangohud,
-  dbus-run-session), reads the command inside `sh -c`, and takes the last part of a flatpak
-  app id. Desktop actions match by their own name (Name tier) and their app's (GenericName
-  tier) and sit right under their app when it's listed. Empty query: all apps,
-  alphabetical. No launch history (not yet asked for).
-- **Launching:** through `ScopedLaunch` (own scope in app.slice; above), in the entry's
-  `Path=`. `Terminal=true` runs as `apps.terminal + command`. The launcher closes once the
-  launch is accepted; a failure arrives in `lastError`.
-- **Presentation:** `LauncherWindow.qml` creates the window only while open (LazyLoader:
-  no surface or timer at rest), on the focused output, centred, layer Overlay, keyboard
-  Exclusive. The search field keeps focus: type to search; Up/Down, Ctrl+P/N, Tab/Shift+Tab
-  move; PageUp/PageDown move a page; Enter launches; Esc closes. A click on a row launches
-  it. Outside click closes and is consumed, as with popovers: a transparent layer-Top
-  surface under the launcher takes the press. One keyboard owner at a time: opening the
-  launcher closes popovers, opening a popover closes it, and a polkit prompt closes it
-  (`shellf launcher` is refused while one is up). The selection resets when the query
-  changes (the contract re-derives a new results array on any launcher change, so it can't
-  follow the array).
-- **IPC:** `shellf ipc call shellf launcher` (or `qs ipc -p ~/.local/share/shellf-live call
-  shellf launcher`) toggles it (`open` / `closed` / `refused`); bound to `SUPER+SPACE` with `fuzzel` fallback.
-- **Open latency** (Inspiron, headless Sway 1920×1080 with the real 38 apps and icons, so
-  software rendering; the GPU path on Hyprland is Tier B). From the request reaching the
-  shell to the window's first frame: first open after start 240 ms, then 44–48 ms (10
-  opens). The `qs ipc` client call adds 44–69 ms (181 ms the first time), so key to frame
-  is about 100 ms warm. Logged by `--log-rules "shellf.launcher.debug=true"`.
-- **Memory** (same setup, settled): idle +4.6 MB RSS / +4.4 MB PSS against main (276.7 MB
-  / 119.2 MB vs 272.1 / 114.8). Use adds a bounded amount: plain +17 MB over the first 40
-  opens, then flat to 120; debug +9 MB. A bare LazyLoader `PanelWindow` toggled 60 times
-  didn't grow, so this is the content's caches (decoded icons, glyphs, compiled
-  delegates), not window churn. *Inference:* mostly Qt's image cache; not traced further.
+### Launcher (external since the session split)
+The in-shell launcher (Stage 6: LauncherModel, `launcher` contract, fuzzy ranking,
+LauncherWindow) was removed. The launcher is rofi, configured in dotfiles
+(`stow/rofi/`): `SUPER+SPACE` runs `~/.config/rofi/invoke.sh` (combi: apps + files),
+`SUPER+R` is the app list. invoke.sh gives rofi `-run-command "invoke.sh --run {cmd}"`, so
+on accept it fires `shellf ipc call shellf invokeFlash` (backgrounded, 1 s timeout; nothing
+happens if shellf is down) and then execs the command with its arguments intact. Apps
+started by rofi are not in a shellf scope (they never were children of shellf).
+`InvokeFlashWindow.qml`: a LazyLoader overlay that exists only for its ~360 ms one-shot
+animation (magic-tinted flood, snap opaque, vanish); no surface at rest. *Unverified:* it is
+a fixed 450×310 layer surface with no anchors (so centred by the compositor), while rofi's
+window is 540 px wide with a content-dependent height; they will not line up exactly.
 
 ### Built-in UI (`presentation/ui/`)
-- **Tokens and fallback:** `presentation/ui/tokens.json` holds semantic light/dark colour
-  roles (`fill`, `altFill`, `invertedFill`, `accent`, status/slot roles), typography, spacing,
+- **Tokens and fallback:** `presentation/ui/tokens.json` holds the 19 Grimoire colour roles
+  per scheme (`ground surface recess well wellInk alt altInk ink inkMuted inkGhost line
+  frame accent accentInk critical criticalInk ok magic info`, plus `transparent`), an
+  `opacity` scale (`hover tint dither empty muted`) that views compose with
+  `Tokens.alpha(colour, "tint")` instead of storing pre-mixed colours, typography, spacing,
   motion, pattern definitions, and `decor` defaults (all `"none"` by default so modules render
   cleanly without cargo strips, barcodes, or rail decals). `TokenLoader.qml` loads
   `SHELLF_TOKENS_PATH` or `presentation/ui/tokens.json` and falls back to `DEFAULT_TOKENS` in
@@ -596,7 +560,7 @@ read-only here.
 The presentation boundary stays at the contract (`level`, `state`, `label`, `detail`,
 `actions` plus `captureSource` on taskbar and `window` on tray): `presentation/` hosts own
 layer-shell windows, input focus, deadlines, `SecretField`, and expansion motion, while
-[`presentation/ui/`](file:///home/harsh/src/shellf/presentation/ui) renders all built-in views directly with no skin loader or debug/plain
+`presentation/ui/` renders all built-in views directly with no skin loader or debug/plain
 fallback tiers.
 
 - **Tokens (`presentation/ui/tokens.json` & `tokens.mjs`):**
@@ -623,7 +587,7 @@ fallback tiers.
     `workspace`/`taskbar`/`buffer`, or objects with per-tile `fill`, `pattern`, `patternColor`,
     `text`, `weight`, `minLength`, and `system.items`).
   - `SystemTile.qml` renders any subset of `battery`, `volume`, `microphone`, `brightness`,
-    `network`, and `bluetooth` (`DockRow.qml` inside one shared `invertedFill` plate with
+    `network`, and `bluetooth` (`DockRow.qml` inside one shared `surface` plate with
     crisp 1 px dividers), reporting both flat `regions` (`DockRow.qml` sub-rects) and `tiles`
     in the IPC dump. `Power.qml` and `Theme.qml` are standalone button tiles (`Theme` toggles
     light/dark via `theme` contract without a popover). `Decor.qml` renders optional pattern
@@ -657,6 +621,32 @@ fallback tiers.
     PAM `login`, optional `lock.transitionMaxMs` hold with strict single-path `locked`
     binding verified by `static.sh`); `greeter.qml` drives `ui/Greeter.qml` (with
     `GreeterFallback.qml` if `SHELLF_GREETER_FALLBACK=1`).
+- **Grimoire v2 views:**
+  - **Level rows** (`DockRow.qml`): battery, volume, microphone and brightness show a
+    three-letter mono code (BAT/VOL/MIC/BRI, from `codes.strip`) with a 5-tick mini gauge at
+    rest (charging adds an accent dot; muted strikes the code through). Hovering or wheeling
+    a volume, microphone or brightness row grows it inline along the bar's axis
+    (`space.row.horizontalExpandedWidth` / `verticalExpandedHeight`) into a `well` holding a
+    15-tick gauge; `SystemTile.setInlineExtra()` lengthens the row and pushes its siblings,
+    and it settles back on leave or `motion.peek.holdMs` after the last wheel step. This
+    replaces the compact-only horizontal peek (Bar.qml's `setPeek`/`peekWidths` and
+    SystemTile's `peeking`/`peekWidth: 0` are now unused).
+  - **Network plate** (`Astrolabe.qml`, `astrolabe.mjs`) in the network popover and Codex
+    Liber I: up to six networks placed by name hash (angle) and signal (radius); click
+    invokes the contract's `connect`/`disconnect`/`setup {name}`. The rete sweeps into place
+    once when shown (900 ms) and then stops, so an open popover renders no frames.
+  - **Bluetooth graph** (`BluetoothGraph.qml`, `bluetoothGraph.mjs`): up to four devices
+    around a host node, 5-tick battery, click → `connect`/`disconnect {address}`.
+  - **Codex** (`CodexWindow.qml` → `ui/CodexFolio.qml`; `shellf ipc call shellf codex
+    [chapter]`, bound to `SUPER+,`): a fullscreen two-page spread with six chapters (Aether =
+    network, Familiars = Bluetooth, Resonance = volume, Illumination = theme, Binding,
+    Colophon). Chapters I–II embed the live plates; the recto lists the chapter contract's
+    visible actions as buttons. Binding and Colophon are static text (see Risks). Esc/Q
+    closes, Up/Down or J/K and 1–6 change chapter. Refused while a dialog is up or locked;
+    LazyLoader, so nothing exists while closed.
+  - Canvas views (patterns, astrolabe, graph, the Codex ribbon) repaint only on a size,
+    colour or data change. *Unmeasured:* a patterned surface repaints in software on every
+    frame of an expansion animation; check FrameMeter on the Inspiron.
 - **Motion policy & hooks (`Transitions.qml`, `FrameMeter.qml`, `FrameProbe.qml`):** nothing
   animates at rest (`idle 0` frames verified in `motionPolicy`); `Transitions.qml` logs
   workspace direction, compact switches, popover open/close anchors, and lock events to the dump.
@@ -685,7 +675,7 @@ fallback tiers.
 
 ### Polkit agent (Stage 5; off by default since 5x)
 - **Default off** (`polkit.enabled: false`): an external session agent (`lxqt-policykit`,
-  enabled by `install.sh` with conflicting `hyprpolkitagent.service` disabled) keeps working
+  enabled by dotfiles' `install.sh` with conflicting `hyprpolkitagent.service` disabled) keeps working
   across shell reloads or crashes. Only one agent can register per session, so turning shellf's
   on requires stopping the external one. Everything below applies when it is on.
 - **Back end:** Quickshell's `PolkitAgent` (libpolkit-agent-1). It registers with polkitd
@@ -775,7 +765,7 @@ fallback tiers.
     but only logs when it can't. A bounded `busctl --user status` (owner pid vs our pid)
     runs once after start and on every NameOwnerChanged for the name (`dbus-monitor` with an
     `arg0` match: no polling). Another owner → state `unavailable` naming it (e.g.
-    `swaync (pid …); shellf takes it over when that exits`).
+    `mako (pid …); shellf takes it over when that exits`).
 - **States:** `off`, `loading`, `ok`, `dnd`, `unavailable` (standby), `error`. **Label:** the
   history count (`dnd 3` under dnd). **Level:** `critical` while a critical one is in history.
   **Fields:** `items` ({id, app, summary, bodyRich, bodyText, urgency, icon, image, actions,
@@ -1065,9 +1055,8 @@ activate(output, slot) → "" | error       // Compositor.activate routes to the
   Hyprland only lists workspaces that exist, so slots come from config, not from the
   compositor list. Workspaces outside the slot range are `unmapped`.
 - **Several active slots** (MangoWC shows more than one tag at once): `detail.activeSlots`
-  lists every active slot of the output, `slot` is the focused one (else the lowest). Plain,
-  scene-stub and scene-stub-inbar render it without errors (validation, Stage 10d); how a
-  skin shows it is the skin's (brut's design comes in a brut stage).
+  lists every active slot of the output, `slot` is the focused one (else the lowest); the
+  label lists them (`1+3`), and the workspace tile marks each active slot as current.
 - **Compositor-specific call sites** (Stage 10d audit; `tests/static.sh` enforces the rule
   below):
 
@@ -1091,7 +1080,7 @@ activate(output, slot) → "" | error       // Compositor.activate routes to the
 ## Config file
 One JSON file, `$XDG_CONFIG_HOME/shellf/config.json`.
 - **JSON with `//` comments.** `config/parse.mjs` strips `//` line comments before
-  `JSON.parse`, matching `dist/config.example.json` and `session/config/shellf/config.json`.
+  `JSON.parse`, matching `dist/config.example.json` and the session's `stow/shellf/.config/shellf/config.json` (dotfiles).
 - **Reading:** `FileView { watchChanges: true; onFileChanged: reload() }`, and its `text()`
   goes to `config/parse.mjs`, which uses `JSON.parse`. We don't use `JsonAdapter`: on a
   parse failure it only logs a warning and keeps its old values, with no signal QML can
@@ -1403,7 +1392,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    on Hyprland, `canActivate: false`). Dispatch errors aren't reported back, and a new
    workspace is created on the focused monitor, not necessarily the clicked bar's.
 3. **MangoWC live hardware run** (config syntax is checked automatically via
-   `mango -c session/config/mango/.config/mango/config.conf -p`, and headless Sway
+   `mango -c stow/mango/.config/mango/config.conf -p` in dotfiles, and headless Sway
    exercises `ext-workspace`). The manual live checklist is in `docs/validation.md`.
 4. **Tests and the host's system services.** The harness has a private session bus but shares
    the host's system bus, PipeWire socket and backlight. So every instance is dry-run
@@ -1436,6 +1425,18 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    Manual check (validation, Tier B).
 9. **Hyprland only lists workspaces that exist.** Fixed slots must come from config, and
    an empty slot can't be "seen" until it exists.
+11. **Codex text can drift from the session.** The Binding and Colophon chapters are static
+   strings in `CodexFolio.qml` (key binds, which services are external, "hyprlock /
+   swayidle"). They aren't read from keybinds.toml or the session, and some already differ
+   (the lock is swaylock; the bar edge shown defaults to "top"). Either generate them
+   (`keybinds.mjs` already parses the binds) or keep them deliberately decorative.
+12. **Glyph coverage.** The Codex and Bluetooth graph use 🜁, ᛒ, ♫, ☼, ⊞, ❖ in IBM Plex Mono
+   text. Plex has none of the alchemical or runic ones, so they fall back to whatever
+   fontconfig finds (or a box). Check on the machine; vendor or drop them.
+13. **Hover grows the bar's rows.** The inline gauge opens on hover as well as wheel, so a
+   pointer crossing the system tile reflows its siblings (and collapses decor). Fine if
+   intended; if it reads as jitter, open on wheel/keyboard only and keep hover for the
+   resting mini gauge.
 
 ## Brief vs findings
 - **Rotation synced to the compositor's workspace animation:** no start or end event was

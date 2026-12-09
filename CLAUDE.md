@@ -1,8 +1,14 @@
 # shellf: Quickshell desktop shell
 
 From-scratch rebuild of a personal Wayland shell on Arch, built on Quickshell (QML/JS).
-MangoWC is the primary externalized session target; Hyprland (Lua config) is also supported.
-Rust/Iced is shelved, so don't reopen it unless a concrete Quickshell limitation forces it.
+MangoWC is the primary session; Hyprland (Lua config) is fully supported. Rust/Iced is
+shelved, so don't reopen it unless a concrete Quickshell limitation forces it.
+
+shellf is the shell only. The desktop around it (packages, compositor/idle/lock configs,
+rofi, lxqt-policykit, pcmanfm-qt, waybar fallback, foot, Neovim, install.sh) is the
+**dotfiles** repo, which has this repo as its `shellf/` submodule. Those programs are
+external on purpose: the session must stay usable when shellf is down, and shellf stays
+small enough for one developer. Don't pull them back into shellf without the owner asking.
 
 The full brief is in `docs/requirements.md`. The layering is in `docs/architecture.md`.
 How each stage is checked is in `docs/validation.md`. Read all three before changing code.
@@ -12,12 +18,16 @@ How each stage is checked is in `docs/validation.md`. Read all three before chan
   (per component: `level`, `state`, `label`, `detail`, `actions`) → **presentation**.
   No presentation file may touch a service directly. Visual styling, patterns, and
   decor defaults live in `presentation/ui/tokens.json` (with built-in JS `DEFAULT_TOKENS`
-  fallback in `presentation/ui/tokens.mjs`).
+  fallback in `presentation/ui/tokens.mjs`): 19 colour roles per scheme plus an opacity
+  scale (`Tokens.alpha(colour, "tint")`). Views hard-code none (token lint). A change to
+  the roles also changes `model/externalThemes.mjs` (theme sync) and dotfiles' generated
+  files (`sync-themes.sh`).
 - Back ends are standard services (NetworkManager, PipeWire, UPower, logind, UDisks2,
   compositor IPC). Wrap them; don't reimplement them.
 - One user config file drives behaviour. Bar edge may be `left`, `right`, `top`, or `bottom`.
-- Nothing animates at rest. No per-frame timers. The clock ticks once a minute, aligned
-  to the minute boundary.
+- Nothing animates at rest. No per-frame timers, no infinite animations (an open panel or
+  the Codex counts as rest). One-shot transitions that settle are fine. The clock ticks
+  once a minute, aligned to the minute boundary.
 - Errors and unavailable services are explicit contract states (`unavailable`,
   `error` + detail), never silent blanks. Every wait (IPC, D-Bus, process) is bounded.
 - Each stage must be useful on its own and preserve strict layer isolation.
@@ -37,9 +47,9 @@ Don't treat timings measured here as numbers for the primary target (Intel iGPU 
 1440p/60). Expect a slow cold start from the HDD; don't count that as a shell regression.
 - Launch test instances only with `qs -p <path>` (or a named config). Never kill,
   restart or reconfigure processes you didn't start: the running bar, MangoWC, Hyprland,
-  swayidle, swaync, lxqt-policykit, awww-daemon, portals.
+  swayidle, mako, lxqt-policykit, awww-daemon, portals, waybar.
 - Never run `hyprctl reload`, `hyprctl keyword`, `hyprctl dispatch exit`, or edit
-  anything under `~/.config/{hypr,mango,swaync,swaylock,qt6ct,fuzzel}`. Read-only
+  anything under `~/.config/{hypr,mango,swaylock,qt6ct,rofi,waybar,foot,nvim}`. Read-only
   compositor queries (`hyprctl -j`, `mmsg get`) are fine.
 - To check visuals, screenshot only what the dev instance drew, look at it yourself, then
   kill the test instance. Use `grim -g "<x>,<y> <w>x<h>"` on the dev instance's own
@@ -55,7 +65,9 @@ Don't treat timings measured here as numbers for the primary target (Intel iGPU 
 ## Stage protocol
 - Each stage gets its own branch from `main` (`stage-N-<slug>`). The owner merges.
 - A stage is done only when `tests/static.sh` and `tests/headless/run.sh` both pass on
-  its last commit.
+  its last commit, with `SHELLF_DOTFILES` pointing at a dotfiles checkout (otherwise the
+  session-file checks are skipped, not passed). A change that touches both repos says so
+  and comes as a branch in each.
 - The owner's daily shell runs from the worktree `~/.local/share/shellf-live` (branch
   `live`, systemd user unit `shellf.service`). That worktree, the `live` branch, its
   `.promote.log` and `shellf.service` change **only** through `scripts/promote` and
