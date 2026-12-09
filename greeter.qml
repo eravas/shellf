@@ -43,7 +43,7 @@ ShellRoot {
         implicitWidth: 1280
         implicitHeight: 720
         title: "shellf greeter"
-        color: Tokens.ok ? Tokens.t.color.lockGround : "#100F0E"
+        color: Tokens.ok ? Tokens.t.color.ground : "#12100E"
 
         readonly property var activeView: root.uiLoaded ? greeterLoader.item : fallbackLoader.item
 

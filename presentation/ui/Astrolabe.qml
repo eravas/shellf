@@ -21,13 +21,21 @@ Item {
     readonly property var col: tk ? tk.color : null
     property real reteAngle: 0
 
-    NumberAnimation on reteAngle {
-        from: 0
-        to: 360   // token-lint: allow (full circle degrees)
-        duration: 48000   // token-lint: allow (slow celestial rete orbit)
-        loops: Animation.Infinite
-        running: root.visible && root.opacity > 0
+    // The rete sweeps into place once each time the plate is shown, then stops: a
+    // looping orbit would repaint the Canvas every frame while a popover or the Codex
+    // is open (the rest rule; tests/static.sh). To bring the orbit back, restore
+    // `loops: Animation.Infinite` and mark it `rest-ok:` with the reason.
+    NumberAnimation {
+        id: sweep
+        target: root
+        property: "reteAngle"
+        from: -60   // token-lint: allow (rete sweep start, degrees)
+        to: 0
+        duration: 900   // token-lint: allow (one-shot rete sweep)
+        easing.type: Easing.OutCubic   // token-lint: allow (one-shot rete sweep curve)
     }
+    onVisibleChanged: if (visible) sweep.restart()
+    Component.onCompleted: if (visible) sweep.restart()
 
     onReteAngleChanged: dial.requestPaint()
     onNetworksChanged: dial.requestPaint()
