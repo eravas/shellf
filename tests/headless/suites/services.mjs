@@ -46,7 +46,7 @@ export async function notifications() {
   await sleep(500);
   let img = shot("notifications-popup", "HEADLESS-1");
   const w = n.dump().windows.notificationPopups;
-  const card = count(img, T, T + TOKENS.space.card.width + 40, (px) => near(px, rgb(TOKENS.schemes.light.color.panel)));
+  const card = count(img, T, T + TOKENS.space.card.width + 40, (px) => near(px, rgb(TOKENS.schemes.light.color.surface)));
   check("notifications: popup shown beside the bar with NotificationCard.qml",
     w.shown && w.view === "NotificationCard.qml" && w.layout?.cards.length >= 1 && card > 5000,
     JSON.stringify({ card, w }).slice(0, 300));
@@ -331,7 +331,7 @@ export async function polkit() {
   await sleep(600);
   let img = shot("polkit-dialog", "HEADLESS-1");
   const wPolkit = p.dump().windows.polkit;
-  const dlg = count(img, 400, 880, (px) => near(px, rgb(TOKENS.schemes.light.color.panel)));
+  const dlg = count(img, 400, 880, (px) => near(px, rgb(TOKENS.schemes.light.color.surface)));
   check("polkit: the dialog is drawn cleanly (Dialog.qml)", wPolkit.open && wPolkit.view === "Dialog.qml" && dlg > 20000,
     JSON.stringify({ dlg, wPolkit }));
   if (pam) {

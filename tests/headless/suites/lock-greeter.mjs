@@ -12,11 +12,11 @@ export async function lockScreen() {
     SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run }, o);
   const marker = join(fx.run, "locked");
   const tally = () => { try { return (sh("faillock", ["--dir", fx.tally, "--user", process.env.USER]).match(/ V\s*$/gm) ?? []).length; } catch { return -1; } };
-  // ClockMonolith uses invertedFill inside its left margin (centered 420-px column starts at x=430),
-  // and the popup area at (200, 60) shows lockGround.
-  const BG = rgb(TOKENS.schemes.light.color.invertedFill);
+  // ClockMonolith uses well inside its left margin (centered 420-px column starts at x=430),
+  // and the popup area at (200, 60) shows ground.
+  const BG = rgb(TOKENS.schemes.light.color.well);
   const px = (name, x = 440, y = 300) => shot(name, "HEADLESS-1").px(x, y);
-  const POPUP_BG = rgb(TOKENS.schemes.light.color.lockGround);
+  const POPUP_BG = rgb(TOKENS.schemes.light.color.ground);
   const type = (text) => sh("wtype", ["-s", "300", text, "-k", "Return"]);
   const st = (d) => d?.lock.state;
 

@@ -55,7 +55,7 @@ export async function inBarExpansion() {
     pi.panel.x === pad + lift[0] && Math.round(pi.panel.width) === PW && pi.panel.y >= 0 && pi.panel.y + pi.panel.height <= H,
     `panel ${JSON.stringify(pi.panel)}`);
   const batImg = shot("inbar-battery", "HEADLESS-1");
-  const bg = rgb(TOKENS.schemes.light.color.invertedFill);
+  const bg = rgb(TOKENS.schemes.light.color.well);
   const bx0 = Math.round(pi.panel.x) + 8, bx1 = Math.min(Math.round(pi.panel.x) + T - 12, Math.round(pi.panel.x + pi.panel.width) - 8);
   const by0 = Math.round(pi.panel.y) + 8, by1 = Math.round(pi.panel.y + pi.panel.height) - 8;
   let batFg = 0;

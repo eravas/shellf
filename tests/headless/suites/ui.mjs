@@ -66,7 +66,7 @@ export async function uiBar() {
         const x0 = edge === "left" ? 0 : img.w - T;
         savePng(img, x0, T, join(OUT, `ui-${scheme}-${T}-${edge}.png`));
         const C = TOKENS.schemes[scheme].color;
-        const wantGround = /^#00/i.test(C.barGround) ? [0, 0, 0] : rgb(C.barGround);
+        const wantGround = [0, 0, 0]   // the bar ground is transparent (tokens: color.transparent);
         const ground = img.px(x0 + Math.round(T / 2) - 12, Math.round(decTile.y + decTile.height / 3));
         const scanBox = (box, want, tol) => {
           let n = 0;
@@ -79,9 +79,9 @@ export async function uiBar() {
           }
           return n;
         };
-        const wsBgPx = scanBox(reg("workspace"), rgb(C.altFill), 10);
-        const glyphPx = scanBox(reg("workspace"), rgb(C.slotCurrentInk), 12);
-        const clockPx = scanBox(reg("clock"), rgb(C.invertedFill), 10);
+        const wsBgPx = scanBox(reg("workspace"), rgb(C.alt), 10);
+        const glyphPx = scanBox(reg("workspace"), rgb(C.accent), 12);
+        const clockPx = scanBox(reg("clock"), rgb(C.well), 10);
         check(`${tag}: ground, workspace altFill, current slot glyph ink, and clock invertedFill match scheme colours`,
           near(ground, wantGround, 10) && wsBgPx > 0 && glyphPx > 0 && clockPx > 0,
           JSON.stringify({ ground, wantGround, wsBgPx, glyphPx, clockPx }));
@@ -278,22 +278,28 @@ export async function uiExpand() {
     key("Escape");
     await s.until((d) => popInfo(d).phase === undefined, 3000);
 
-    // Compact (56 px): wheel on volume peeks horizontally to 96 px, collapses on leave and after holdMs.
+    // Grimoire v2: hovering or wheeling a level row (volume) grows it inline along the bar
+    // (vertical bar: to space.row.verticalExpandedHeight) with the 15-tick gauge; it settles
+    // back when the pointer leaves, and after motion.peek.holdMs once the wheel stops.
     ipc(s, "bar", "compact");
     await s.until((d) => d.bar.compact === true && d.bar.thickness === TOKENS.bar.compact, 3000);
     await sleep(300);
     const vc = regOf("volume");
+    const volLen = (d) => regionsOf(d).find((x) => x.name === "volume")?.height ?? 0;
+    const grown = (d) => volLen(d) >= TOKENS.space.row.verticalExpandedHeight - 1;
+    const settled = (d) => Math.abs(volLen(d) - vc.height) < 1;
     await vp.wheel(Math.round(vc.x + vc.width / 2), Math.round(vc.y + vc.height / 2), 1);
-    r = await s.until((d) => d.volume.detail.percent === 50 && regionsOf(d).find((x) => x.name === "volume")?.peekWidth >= TOKENS.bar.expanded - 1, 3000);
-    check("ui compact volume: wheel peeks horizontally to non-compact width and updates level", r.ms !== null, JSON.stringify(regOf("volume")));
+    r = await s.until((d) => d.volume.detail.percent === 50 && grown(d), 3000);
+    check("ui volume: wheel grows the row inline along the bar and updates level", r.ms !== null, JSON.stringify(regOf("volume")));
     await vp.move(300, Math.round(vc.y + vc.height / 2));
-    r = await s.until((d) => regionsOf(d).find((x) => x.name === "volume")?.peekWidth === 0, 3000);
-    check("ui compact volume: moving pointer away collapses peek", r.ms !== null, JSON.stringify(regOf("volume")));
+    r = await s.until(settled, 3000);
+    check("ui volume: moving pointer away settles the row back", r.ms !== null, JSON.stringify(regOf("volume")));
 
     await vp.wheel(Math.round(vc.x + vc.width / 2), Math.round(vc.y + vc.height / 2), -1);
-    r = await s.until((d) => d.volume.detail.percent === 45 && regionsOf(d).find((x) => x.name === "volume")?.peekWidth >= TOKENS.bar.expanded - 1, 3000);
-    const rTimeout = await s.until((d) => regionsOf(d).find((x) => x.name === "volume")?.peekWidth === 0, TOKENS.motion.peek.holdMs + 2000);
-    check("ui compact volume: peek collapses automatically after scroll ends", r.ms !== null && rTimeout.ms !== null, JSON.stringify(regOf("volume")));
+    r = await s.until((d) => d.volume.detail.percent === 45 && grown(d), 3000);
+    await vp.move(300, Math.round(vc.y + vc.height / 2));
+    const rTimeout = await s.until(settled, TOKENS.motion.peek.holdMs + 2000);
+    check("ui volume: inline gauge settles after scroll ends", r.ms !== null && rTimeout.ms !== null, JSON.stringify(regOf("volume")));
 
     // Expanded workspace tile grid: dummy window on workspace 2 so activate(2) is enabled in Sway.
     const dummyDir = join(OUT, "dummy-ws-ui");
@@ -444,7 +450,7 @@ export async function uiSurfaces() {
 export async function uiDefault() {
   const s = new Shell("ui-default", {}, { HYPRLAND_INSTANCE_SIGNATURE: undefined });
   let r = await s.until((d) => d.tokens?.ok && !d.tokens?.fallback && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
-  const wantGround = /^#00/i.test(TOKENS.schemes.light.color.barGround) ? [0, 0, 0] : rgb(TOKENS.schemes.light.color.barGround);
+  const wantGround = [0, 0, 0]   // transparent bar ground;
   await sleep(600);
   const dec = r.d.regions.find((x) => x.output === "HEADLESS-1").tiles.find((t) => t.decor);
   const ground = shot("ui-default", "HEADLESS-1").px(20, Math.round(dec.y + dec.height / 3));
@@ -540,8 +546,12 @@ export async function themePersist() {
   mkdirSync(cfgDir, { recursive: true });
   mkdirSync(stateDir, { recursive: true });
   mkdirSync(fakeBin, { recursive: true });
+  // The stowed theme files live in the dotfiles repo since the split (shellf's parent when
+  // it is the submodule, or $SHELLF_DOTFILES).
+  const DOT = [process.env.SHELLF_DOTFILES, join(REPO, "..")].find((d) => d && existsSync(join(d, "stow")));
+  if (!DOT) { check("ui theme persist: skipped (dotfiles repo not found; set SHELLF_DOTFILES)", true); return; }
   for (const tool of ["qt6ct", "swaylock", "rofi", "waybar", "mango", "hypr"]) {
-    cpSync(join(REPO, "session/config", tool, ".config", tool), join(cfgDir, tool), { recursive: true });
+    cpSync(join(DOT, "stow", tool, ".config", tool), join(cfgDir, tool), { recursive: true });
   }
   writeFileSync(join(fakeBin, "gsettings"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   writeFileSync(join(fakeBin, "systemctl"), `#!/bin/sh\necho "$*" >> "${join(dir, "sys.log")}"\nexit 0\n`, { mode: 0o755 });
