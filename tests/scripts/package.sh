@@ -38,6 +38,7 @@ check "wrapper: ipc → qs ipc -p /usr/share/shellf …" 'grep -qx "qs ipc -p /u
 PATH="$T/bin:$PATH" SHELLF_ROOT=/x/checkout sh "$D/usr/bin/shellf" ipc call shellf dump
 check "wrapper: SHELLF_ROOT points it at another tree" 'grep -qx "qs ipc -p /x/checkout call shellf dump" "$T/qs.log"'
 check "wrapper: --help, and an unknown argument → 2" 'sh "$D/usr/bin/shellf" --help | grep -q "shellf ipc" && { sh "$D/usr/bin/shellf" bogus 2>/dev/null; [ $? = 2 ]; }'
+check "wrapper: tokens → the installed tokens.json, or SHELLF_TOKENS_PATH" '[ "$(sh "$D/usr/bin/shellf" tokens)" = /usr/share/shellf/presentation/ui/tokens.json ] && [ "$(SHELLF_TOKENS_PATH=/t.json sh "$D/usr/bin/shellf" tokens)" = /t.json ] && [ -f "$D/usr/share/shellf/presentation/ui/tokens.json" ]'
 # `shellf ipc call` exit codes (Stage 10e): qs ipc exits 0 for refused and invalid calls too,
 # so the wrapper reads the reply. A stub qs that answers with whatever $T/reply says.
 mkdir -p "$T/bin2"

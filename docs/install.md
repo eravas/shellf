@@ -24,7 +24,7 @@ systemctl --user enable --now shellf.service
 ```
 
 It installs the QML tree in `/usr/share/shellf/`, `/usr/bin/shellf` (start, or
-`shellf ipc …` / `shellf lock` for this install), the user unit
+`shellf ipc …`, `shellf lock`, `shellf tokens` for this install), the user unit
 `/usr/lib/systemd/user/shellf.service` (`ConditionEnvironment=WAYLAND_DISPLAY`;
 `OnFailure=`/`Conflicts=waybar.service` for the crash-fallback bar), and docs in
 `/usr/share/doc/shellf/`. It never writes to a home directory, so config

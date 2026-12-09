@@ -41,6 +41,7 @@ What it installs, what a session must provide, and the dependency policy:
   colour files.
 - **Wallpapers:** images in `~/.config/shellf/wallpapers`, switched from the wallpaper tile
   (awww). With ffmpeg, a blurred copy is cached for swaylock.
+- `shellf tokens` prints the tokens.json in use, for programs that follow the palette.
 - Keybinds live in dotfiles (`keybinds.toml` → both compositors); the cheat sheet reads the
   live compositor config.
 
