@@ -16,8 +16,11 @@ function parseColor(s) {
   return h.length === 6 ? { r: n(0), g: n(2), b: n(4), a: 255 } : { a: n(0), r: n(2), g: n(4), b: n(6) };
 }
 
-// Normalize either a skin-agnostic external-theme.json or brut's tokens.json into the
-// internal color/font/metrics structure used by the renderers below.
+// Normalize either a skin-agnostic external-theme.json or shellf's tokens.json (the 19
+// Grimoire roles: ground surface recess well wellInk alt altInk ink inkMuted inkGhost line
+// frame accent accentInk critical criticalInk ok magic info) into the internal color
+// structure used by the renderers below. Each pick lists the Grimoire role first; the
+// older names after it keep hand-written external-theme files working.
 function normalizeSchemeColors(rawColors, scheme) {
   if (!isObj(rawColors)) throw new Error(`schemes.${scheme}: missing color map`);
   const pick = (...keys) => {
@@ -27,54 +30,59 @@ function normalizeSchemeColors(rawColors, scheme) {
     }
     return undefined;
   };
-  const bar = pick("bar", "bg");
-  const plate = pick("fill", "plate", "surface", "bar", "bg");
   const ink = pick("ink", "fg", "text");
   const inkMuted = pick("inkMuted", "fgMuted", "textMuted", "ink", "fg", "text");
-  const plateBorder = pick("fillBorder", "plateBorder", "border", "divider");
-  const divider = pick("divider", "border", "fillBorder", "plateBorder");
-  const notice = pick("notice", "secondaryAccent", "accent");
-  const noticeInk = pick("noticeInk", "secondaryAccentInk", "accentFg", "accentText", "ink", "fg", "text");
-  const warning = pick("warning", "accent");
-  const warningInk = pick("warningInk", "accentInk", "warningFg", "warningText", "ink", "fg", "text");
-  const critical = pick("critical");
-  const criticalInk = pick("criticalInk", "criticalFg", "criticalText", "noticeInk", "accentFg", "ink", "fg", "text");
-  const panel = pick("panel", "surface", "fill", "plate", "bar", "bg");
-  const panelInk = pick("panelInk", "fg", "text", "ink");
-  const panelSub = pick("panelSub", "fgMuted", "textMuted", "inkMuted");
+  const accent = pick("accent", "warning");
+  const accentInk = pick("accentInk", "warningInk", "ink", "fg", "text");
   const out = {
-    bar,
-    barBorder: pick("barBorder", "border", "fillBorder", "plateBorder"),
-    plate,
-    plateHover: pick("fillHover", "plateHover", "surfaceHover", "fill", "plate", "surface"),
-    plateRecess: pick("fillRecess", "plateRecess", "surfaceRecess", "bg", "bar"),
-    plateBorder,
-    divider,
-    edgeLine: pick("edgeLine", "border", "fillBorder", "plateBorder"),
-    controlTrack: pick("controlTrack", "fillRecess", "surfaceRecess", "divider", "border"),
+    // Grimoire roles, passed through (renderers that speak the new vocabulary use these).
+    ground: pick("ground", "bar", "bg"),
+    surface: pick("surface", "fill", "plate", "panel", "bar", "bg"),
+    recess: pick("recess", "fillRecess", "plateRecess", "surfaceRecess", "bg", "bar"),
+    well: pick("well", "invertedFill", "clock", "tooltipBg", "surface", "fill", "plate", "panel"),
+    wellInk: pick("wellInk", "invertedInk", "clockInk", "tooltipFg", "ink", "fg", "text"),
+    alt: pick("alt", "altFill", "notice", "secondaryAccent", "accent"),
+    altInk: pick("altInk", "altFillInk", "noticeInk", "secondaryAccentInk", "ink", "fg", "text"),
     ink,
-    inkBody: pick("inkBody", "textBody", "fg", "text", "ink"),
     inkMuted,
     inkGhost: pick("inkGhost", "textGhost", "fgMuted", "textMuted", "inkMuted"),
-    clock: pick("invertedFill", "clock", "tooltipBg", "panel", "fill", "plate", "surface"),
-    clockInk: pick("invertedInk", "clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
-    dock: pick("invertedFill", "dock", "clock", "tooltipBg", "panel", "fill", "plate", "surface"),
-    dockInk: pick("invertedInk", "dockInk", "clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
-    panel,
-    panelInk,
-    panelSub,
-    panelItem: pick("panelItem", "surface", "fill", "plate"),
-    panelItemBorder: pick("panelItemBorder", "border", "fillBorder", "plateBorder"),
-    lockGround: pick("lockGround", "bg", "bar"),
-    notice,
-    noticeInk,
-    warning,
-    warningInk,
-    critical,
-    criticalInk,
-    focus: pick("accent", "focusAccent", "focus", "notice"),
-    shadow: pick("shadow", "barBorder", "border", "fillBorder", "plateBorder"),
+    line: pick("line", "divider", "border", "fillBorder", "plateBorder"),
+    frame: pick("frame", "fillBorder", "plateBorder", "border", "divider"),
+    accent,
+    accentInk,
+    critical: pick("critical"),
+    criticalInk: pick("criticalInk", "criticalFg", "criticalText", "ink", "fg", "text"),
+    ok: pick("ok", "accent"),
+    magic: pick("magic", "accent"),
+    info: pick("info", "accent"),
   };
+  // Derived names the qt6ct / swaylock / waybar renderers use.
+  out.bar = out.ground;
+  out.barBorder = out.frame;
+  out.plate = out.surface;
+  out.plateHover = out.recess;
+  out.plateRecess = out.recess;
+  out.plateBorder = out.frame;
+  out.divider = out.line;
+  out.edgeLine = out.frame;
+  out.controlTrack = out.recess;
+  out.inkBody = out.ink;
+  out.clock = out.well;
+  out.clockInk = out.wellInk;
+  out.dock = out.well;
+  out.dockInk = out.wellInk;
+  out.panel = out.surface;
+  out.panelInk = out.ink;
+  out.panelSub = out.inkMuted;
+  out.panelItem = out.recess;
+  out.panelItemBorder = out.line;
+  out.lockGround = out.ground;
+  out.notice = out.alt;
+  out.noticeInk = out.altInk;
+  out.warning = pick("warning", "accent");
+  out.warningInk = pick("warningInk", "accentInk", "warningFg", "ink", "fg", "text");
+  out.focus = out.accent;
+  out.shadow = out.well;
   for (const [k, v] of Object.entries(out)) {
     if (parseColor(v) === null) throw new Error(`schemes.${scheme}.${k}: missing or invalid color (${JSON.stringify(v)})`);
   }
@@ -447,28 +455,26 @@ export function swaylockConfig(colors, typeFamily, scheme) {
   ].join("\n");
 }
 
+// The 19 Grimoire roles as rofi variables (kebab-case), read by rofi/theme.rasi, plus the
+// per-scheme dotted header tile (dots-<scheme>.svg, a static file next to theme.rasi).
 export function rofiColorsRasi(colors, typeFamily, scheme) {
   const c = (role) => cssHex(colors, role);
-  return [
-    `/* Generated by scripts/gen-themes.mjs (${scheme}) */`,
+  const roles = [
+    ["ground", "ground"], ["surface", "surface"], ["recess", "recess"],
+    ["well", "well"], ["well-ink", "wellInk"], ["alt", "alt"], ["alt-ink", "altInk"],
+    ["ink", "ink"], ["ink-muted", "inkMuted"], ["ink-ghost", "inkGhost"],
+    ["line", "line"], ["frame", "frame"], ["accent", "accent"], ["accent-ink", "accentInk"],
+    ["critical", "critical"], ["critical-ink", "criticalInk"],
+    ["ok", "ok"], ["magic", "magic"], ["info", "info"],
+  ];
+  const lines = [
+    `/* Generated by scripts/gen-themes.mjs (${scheme}): Grimoire 19-token palette */`,
     "* {",
     `    font: "${typeFamily.ui} 12";`,
-    `    bg: ${c("panel")};`,
-    `    surface: ${c("plate")};`,
-    `    surface-alt: ${c("plateRecess")};`,
-    `    border: ${c("plateBorder")};`,
-    `    fg: ${c("panelInk")};`,
-    `    fg-muted: ${c("panelSub")};`,
-    `    accent: ${c("notice")};`,
-    `    accent-fg: ${c("noticeInk")};`,
-    `    warning: ${c("warning")};`,
-    `    warning-fg: ${c("warningInk")};`,
-    `    critical: ${c("critical")};`,
-    `    critical-fg: ${c("criticalInk")};`,
-    `    focus: ${c("focus")};`,
-    "}",
-    "",
-  ].join("\n");
+  ];
+  for (let i = 0; i < roles.length; i++) lines.push(`    ${roles[i][0]}: ${c(roles[i][1])};`);
+  lines.push(`    header-dots: url("dots-${scheme}.svg", none);`, "}", "");
+  return lines.join("\n");
 }
 
 export function waybarColorsCss(colors, typeFamily, scheme) {
