@@ -24,23 +24,22 @@ Singleton {
     }
 
     // The small mark a bar tile shows for a contract that isn't normal: critical for anything that
-    // failed (or is critical), accent for what only wants attention. `alt` is never a mark: it is
+    // failed (or is critical), warn for a warning, notice for what is only worth knowing. The accent
+    // stays the wallpaper's highlight. `alt` is never a mark: it is
     // kept for chosen UI (the workspaces, Neovim's file tree, the Codex ribbon).
     function failed(c) {
         const d = c ? c.detail ?? ({}) : ({});
         return !!c && (c.level === "critical" || c.state === "error" || !!d.error || !!d.lastError);
     }
-    function mark(c) { return !t ? "transparent" : failed(c) ? t.color.critical : t.color.accent; }
-    function markInk(c) { return !t ? "transparent" : failed(c) ? t.color.criticalInk : t.color.accentInk; }
     // A bar tile shows its state by colouring its header (or, without one, itself; Plate.qml):
     // the colour role for a contract ("" when there is nothing to say; switched off on purpose is
     // nothing), the strongest of several, and what is written on it.
     function markRole(c) {
         if (!c || ["absent", "loading", "off", "radioOff", "blocked"].includes(c.state)) return "";
-        return failed(c) ? "critical" : c.level === "normal" ? "" : "accent";
+        return failed(c) ? "critical" : c.level === "warning" ? "warn" : c.level === "notice" ? "notice" : "";
     }
-    function strongest(roles) { return "critical accent magic".split(" ").find(r => roles.includes(r)) ?? ""; }
-    function roleInk(role) { return !t || role === "" ? "transparent" : role === "magic" ? t.color.surface : t.color[`${role}Ink`]; }
+    function strongest(roles) { return "critical warn accent notice magic".split(" ").find(r => roles.includes(r)) ?? ""; }
+    function roleInk(role) { return !t || role === "" ? "transparent" : t.color[`${role}Ink`] ?? t.color.surface; }   // the roles without an ink are readable on surface, so it is on them
 
     property var said: []
     function once(msg) {

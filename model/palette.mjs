@@ -1,130 +1,467 @@
-// A palette from a wallpaper: tokens.json with its colour roles turned towards the picture's, the
-// rest untouched. Pure (no Qt, no object spread).
-//
-// Each role keeps its own lightness, which is what makes the design readable, and takes its hue and
-// strength from the picture: the neutrals a tint of its overall cast, accent its most vivid colour,
-// magic, alt and info the next ones that differ. critical and ok keep their meaning (red, green).
-// What is written on what is then checked, and the ink moved until it has the contrast it needs.
-// Worked in OKLCH: lightness l 0..1, chroma c (0 grey, about 0.3 vivid), hue h in degrees.
+// Pure: colours from a wallpaper. 21 semantic roles for the light and the dark scheme, from a
+// picture's pixels: OKLab clustering, colour-theory harmonies, hue corridors for the roles that mean
+// something, WCAG 2.1 contrast. docs/palette.md explains it. Run by lib/gen-wallpaper-tokens.mjs;
+// externalThemes.mjs uses the colour maths. No Qt, no Node, no object spread.
 
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-const toGamma = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
-const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+// ---------------------------------------------------------------------------
+// 1. OKLab / OKLCH Color Math (Björn Ottosson, 2020)
+// ---------------------------------------------------------------------------
+function srgbToLinear(c) {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+function linearToSrgb(c) {
+  return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+}
+function clamp01(x) {
+  return x < 0 ? 0 : x > 1 ? 1 : x;
+}
+function wrapHue(h) {
+  return ((h % 360) + 360) % 360;
+}
+export function hueDist(a, b) {
+  const d = Math.abs(wrapHue(a) - wrapHue(b));
+  return d > 180 ? 360 - d : d;
+}
+function signedHueDelta(from, to) {
+  let d = wrapHue(to) - wrapHue(from);
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return d;
+}
 
-export function toLch(hex) {
-  const [r, g, b] = channels(hex).map(toLinear);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  return { l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, c: Math.hypot(A, B), h: (Math.atan2(B, A) * 180 / Math.PI + 360) % 360 };
-}
-function linearRgb(lch) {
-  const A = lch.c * Math.cos(lch.h * Math.PI / 180), B = lch.c * Math.sin(lch.h * Math.PI / 180);
-  const l = Math.pow(lch.l + 0.3963377774 * A + 0.2158037573 * B, 3), m = Math.pow(lch.l - 0.1055613458 * A - 0.0638541728 * B, 3), s = Math.pow(lch.l - 0.0894841775 * A - 1.291485548 * B, 3);
-  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
-}
-// The nearest colour a screen can show: the same lightness and hue, as vivid as fits.
-export function toHex(lch) {
-  let c = lch.c;
-  const fits = (rgb) => rgb.every((v) => v >= -0.0005 && v <= 1.0005);
-  while (c > 0 && !fits(linearRgb({ l: lch.l, c, h: lch.h }))) c = c > 0.002 ? c - 0.002 : 0;
-  return `#${linearRgb({ l: lch.l, c, h: lch.h }).map((v) => Math.round(toGamma(clamp(v, 0, 1)) * 255).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
-}
-export function contrast(a, b) {
-  const y = (hex) => { const [r, g, bl] = channels(hex).map(toLinear); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
-  const p = y(a), q = y(b);
-  return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05);
-}
-const apart = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+function rgbToOklab(r, g, b) {
+  const lr = srgbToLinear(r / 255);
+  const lg = srgbToLinear(g / 255);
+  const lb = srgbToLinear(b / 255);
 
-const NEUTRAL = ["ground", "surface", "recess", "well", "wellInk", "ink", "inkMuted", "inkGhost", "line", "frame"];
-const VIVID = 0.05;        // below this a colour is a grey with a cast
-const CRITICAL_GAP = 40;   // the accent must not read as an alarm
-const HUE_GAP = 45;        // how different magic, alt and info are from each other and the accent
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
 
-// Hues for the roles, from the picture's colours (each standing for about the same share of it).
-export function huesOf(colors, criticalHue, baseHues) {
-  const all = colors.map(toLch);
-  let x = 0, y = 0;
-  for (const k of all) { x += k.c * Math.cos(k.h * Math.PI / 180); y += k.c * Math.sin(k.h * Math.PI / 180); }
-  const cast = { h: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, c: all.length ? Math.hypot(x, y) / all.length : 0 };
-  // Vivid, neither near black nor near white, and not a speck: colours like it count for it.
-  const like = (k) => all.filter((o) => o.c >= VIVID && apart(o.h, k.h) < 25).length / all.length;
-  const ranked = all.filter((k) => k.c >= VIVID).map((k) => ({ h: k.h, c: k.c, score: k.c * (1 - Math.abs(k.l - 0.62)) * (0.5 + Math.sqrt(like(k))) }))
-    .sort((a, b) => b.score - a.score);
-  if (ranked.length === 0) return { cast, accent: null, others: [] };   // a grey picture: keep the design's own hues
-  let accent = ranked[0].h;
-  if (apart(accent, criticalHue) < CRITICAL_GAP) {
-    const up = (criticalHue + CRITICAL_GAP) % 360, down = (criticalHue - CRITICAL_GAP + 360) % 360;
-    accent = apart(accent, up) <= apart(accent, down) ? up : down;
+  return {
+    L: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  };
+}
+
+function oklabToLinearRgb(L, a, b) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+
+  return {
+    r: +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    b: -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+  };
+}
+
+function oklabToOklch({ L, a, b }) {
+  const C = Math.hypot(a, b);
+  const H = C < 1e-6 ? 0 : wrapHue((Math.atan2(b, a) * 180) / Math.PI);
+  return { L, C, H };
+}
+
+function oklchToOklab(L, C, H) {
+  const rad = (wrapHue(H) * Math.PI) / 180;
+  return { L, a: C * Math.cos(rad), b: C * Math.sin(rad) };
+}
+
+function inGamut({ r, g, b }) {
+  const eps = 1e-5;
+  return r >= -eps && r <= 1 + eps && g >= -eps && g <= 1 + eps && b >= -eps && b <= 1 + eps;
+}
+
+// Gamut-map OKLCH -> sRGB by reducing Chroma C while strictly preserving L and H.
+function oklchToRgb(L, C, H) {
+  const clampedL = clamp01(L);
+  const full = oklchToOklab(clampedL, C, H);
+  let lin = oklabToLinearRgb(full.L, full.a, full.b);
+  if (!inGamut(lin)) {
+    let lo = 0;
+    let hi = C;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) / 2;
+      const lab = oklchToOklab(clampedL, mid, H);
+      const test = oklabToLinearRgb(lab.L, lab.a, lab.b);
+      if (inGamut(test)) lo = mid;
+      else hi = mid;
+    }
+    const lab = oklchToOklab(clampedL, lo, H);
+    lin = oklabToLinearRgb(lab.L, lab.a, lab.b);
   }
-  const others = [];
-  const free = (h) => apart(h, accent) >= HUE_GAP && others.every((o) => apart(h, o) >= HUE_GAP) && apart(h, criticalHue) >= CRITICAL_GAP / 2;
-  for (const k of ranked) if (others.length < baseHues.length && free(k.h)) others.push(k.h);
-  // What the picture doesn't have comes from the design's own hue for it, else the nearest free one.
-  for (const want of baseHues.slice(others.length)) {
-    for (let d = 0; d <= 180; d += 5) {
-      const h = [want + d, want - d].map((v) => (v + 720) % 360).find(free);
-      if (h !== undefined) { others.push(h); break; }
-      if (d === 180) others.push(want);
+  return {
+    r: Math.round(clamp01(linearToSrgb(clamp01(lin.r))) * 255),
+    g: Math.round(clamp01(linearToSrgb(clamp01(lin.g))) * 255),
+    b: Math.round(clamp01(linearToSrgb(clamp01(lin.b))) * 255),
+  };
+}
+
+export function rgbToHex({ r, g, b }) {
+  const h = (n) => n.toString(16).padStart(2, "0").toUpperCase();
+  return `#${h(r)}${h(g)}${h(b)}`;
+}
+
+export function hexToRgb(hex) {
+  const clean = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) throw new Error(`Invalid hex color: ${hex}`);
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+export function oklchToHex(L, C, H) {
+  return rgbToHex(oklchToRgb(L, C, H));
+}
+
+export function hexToOklch(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  return oklabToOklch(rgbToOklab(r, g, b));
+}
+
+// The same hue and chroma, lighter or darker (foot's bright colours).
+export function shiftLightness(hex, by) {
+  const k = hexToOklch(hex);
+  return oklchToHex(k.L + by, k.C, k.H);
+}
+
+// ---------------------------------------------------------------------------
+// 2. WCAG 2.1 Relative Luminance & Contrast Solver
+// ---------------------------------------------------------------------------
+function relativeLuminance({ r, g, b }) {
+  return 0.2126 * srgbToLinear(r / 255) + 0.7152 * srgbToLinear(g / 255) + 0.0722 * srgbToLinear(b / 255);
+}
+
+function contrastRatio(rgbA, rgbB) {
+  const l1 = relativeLuminance(rgbA);
+  const l2 = relativeLuminance(rgbB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+export function contrast(hexA, hexB) {
+  return contrastRatio(hexToRgb(hexA), hexToRgb(hexB));
+}
+
+// Adjust Lightness L (keeping H strictly fixed) until contrast against bgRgb >= minRatio.
+function solveContrastL(startL, C, H, bgRgb, minRatio, direction) {
+  const initial = oklchToRgb(startL, C, H);
+  if (contrastRatio(initial, bgRgb) >= minRatio) return { L: startL, rgb: initial };
+
+  let lo = direction > 0 ? startL : 0.05;
+  let hi = direction > 0 ? 0.98 : startL;
+  let bestL = direction > 0 ? hi : lo;
+
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2;
+    const ratio = contrastRatio(oklchToRgb(mid, C, H), bgRgb);
+    if (ratio >= minRatio) {
+      bestL = mid;
+      if (direction > 0) hi = mid;
+      else lo = mid;
+    } else {
+      if (direction > 0) lo = mid;
+      else hi = mid;
     }
   }
-  return { cast, accent, others };
+  return { L: bestL, rgb: oklchToRgb(bestL, C, H) };
 }
 
-// Moves `ink` away from `on` in lightness until the two differ enough.
-function readable(ink, grounds, ratio) {
-  const ok = (hex) => grounds.every((g) => contrast(hex, g) >= ratio);
-  if (ok(ink)) return ink;
-  const k = toLch(ink);
-  for (const step of contrast("#FFFFFF", grounds[0]) > contrast("#000000", grounds[0]) ? [0.01, -0.01] : [-0.01, 0.01]) {
-    for (let l = k.l; l >= 0 && l <= 1; l += step) { const hex = toHex({ l, c: k.c, h: k.h }); if (ok(hex)) return hex; }
+// Choose best ink (dark vs light) on a saturated fill, nudging fill L if needed.
+function solveFillAndInk(targetL, C, H, darkInkRgb, lightInkRgb, minRatio = 4.5) {
+  const fillRgb = oklchToRgb(targetL, C, H);
+  const cDark = contrastRatio(fillRgb, darkInkRgb);
+  const cLight = contrastRatio(fillRgb, lightInkRgb);
+  if (Math.max(cDark, cLight) >= minRatio) {
+    return {
+      fillHex: rgbToHex(fillRgb),
+      inkHex: cDark >= cLight ? rgbToHex(darkInkRgb) : rgbToHex(lightInkRgb),
+    };
   }
-  return contrast("#FFFFFF", grounds[0]) > contrast("#000000", grounds[0]) ? "#FFFFFF" : "#000000";
+  // Nudge fill lightness away from the better ink until >= minRatio
+  const useLight = cLight >= cDark;
+  const solved = solveContrastL(targetL, C, H, useLight ? lightInkRgb : darkInkRgb, minRatio, useLight ? -1 : 1);
+  return {
+    fillHex: rgbToHex(solved.rgb),
+    inkHex: useLight ? rgbToHex(lightInkRgb) : rgbToHex(darkInkRgb),
+  };
 }
 
-function schemeColors(base, colors) {
-  const at = (r) => toLch(base[r]);
-  const hues = huesOf(colors, at("critical").h, [at("magic").h, at("alt").h, at("info").h]);
-  const out = Object.assign({}, base);
-  const tint = clamp(hues.cast.c * 0.45, 0, 0.022);
-  for (const r of NEUTRAL) { const k = at(r); out[r] = toHex({ l: k.l, c: Math.max(Math.min(k.c, 0.006), tint), h: tint > 0.004 ? hues.cast.h : k.h }); }
-  if (hues.accent !== null) {
-    const turn = { accent: hues.accent, magic: hues.others[0], alt: hues.others[1], info: hues.others[2] };
-    for (const r of Object.keys(turn)) { const k = at(r); out[r] = toHex({ l: k.l, c: k.c, h: turn[r] }); }
+// Deterministic k-means in OKLab space. pixels: [r, g, b] in 0..255.
+export function clusterWallpaper(pixels, k = 14) {
+  const labs = pixels.map(([r, g, b]) => rgbToOklab(r, g, b));
+  const n = labs.length;
+  if (n === 0) throw new Error("Empty image pixel buffer.");
+
+  // Seeds: the middle pixel, then always the one furthest from those chosen. No randomness, so the
+  // same picture always gives the same colours.
+  const centroids = [labs[Math.floor(n / 2)]];
+  while (centroids.length < Math.min(k, n)) {
+    let bestIdx = 0;
+    let bestDist = -1;
+    for (let i = 0; i < n; i++) {
+      let minD = Infinity;
+      for (const c of centroids) {
+        const dL = labs[i].L - c.L;
+        const da = labs[i].a - c.a;
+        const db = labs[i].b - c.b;
+        const d = dL * dL + da * da + db * db;
+        if (d < minD) minD = d;
+      }
+      if (minD > bestDist) {
+        bestDist = minD;
+        bestIdx = i;
+      }
+    }
+    centroids.push(labs[bestIdx]);
   }
-  const text = [out.ground, out.surface, out.recess];
-  out.ink = readable(out.ink, text, 7);
-  out.inkMuted = readable(out.inkMuted, text, 4.5);
-  out.wellInk = readable(out.wellInk, [out.well], 7);
-  for (const r of ["accent", "magic", "info", "ok", "critical"]) out[r] = readable(out[r], [out.surface], Math.min(3, contrast(base[r], base.surface)));
-  for (const [ink, on] of [["accentInk", "accent"], ["altInk", "alt"], ["criticalInk", "critical"]]) {
-    // As readable as the design has it, 4.5 at most.
-    const need = Math.min(4.5, contrast(base[ink], base[on]));
-    const best = contrast(out.ink, out[on]) > contrast(out.wellInk, out[on]) ? out.ink : out.wellInk;
-    out[ink] = readable(contrast(base[ink], out[on]) >= need - 0.01 ? base[ink] : best, [out[on]], need - 0.01);
+
+  const counts = new Array(centroids.length).fill(0);
+  for (let iter = 0; iter < 12; iter++) {
+    const sumL = new Array(centroids.length).fill(0);
+    const sumA = new Array(centroids.length).fill(0);
+    const sumB = new Array(centroids.length).fill(0);
+    counts.fill(0);
+
+    for (let i = 0; i < n; i++) {
+      const p = labs[i];
+      let best = 0;
+      let bestD = Infinity;
+      for (let j = 0; j < centroids.length; j++) {
+        const c = centroids[j];
+        const d = (p.L - c.L) ** 2 + (p.a - c.a) ** 2 + (p.b - c.b) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      }
+      sumL[best] += p.L;
+      sumA[best] += p.a;
+      sumB[best] += p.b;
+      counts[best]++;
+    }
+    for (let j = 0; j < centroids.length; j++) {
+      if (counts[j] > 0) {
+        centroids[j] = { L: sumL[j] / counts[j], a: sumA[j] / counts[j], b: sumB[j] / counts[j] };
+      }
+    }
   }
-  return out;
+
+  return centroids
+    .map((lab, j) => Object.assign(oklabToOklch(lab), { area: counts[j] / n }))
+    .filter((c) => c.area > 0.002)
+    .sort((a, b) => b.area - a.area);
 }
 
-// raw: tokens.json, parsed. colors: "#rrggbb" list from the picture. made: what to note about it.
-export function paletteTokens(raw, colors, made) {
-  const list = (colors ?? []).map((c) => String(c)).map((c) => (c.length === 9 ? `#${c.slice(3)}` : c)).filter((c) => /^#[0-9a-fA-F]{6}$/.test(c));
-  if (list.length === 0) return null;
+// ---------------------------------------------------------------------------
+// 3. Semantic Corridors & Color-Theory Derivation Engine
+// ---------------------------------------------------------------------------
+// Locked semantic tokens (also provide 1-to-1 hue-faithful backing for Foot ANSI):
+//   critical -> Red, ok -> Green, warn -> Yellow/Amber,
+//   notice -> Blue, magic -> Purple/Magenta, info -> Cyan/Teal
+export const LOCKED_CORRIDORS = {
+  critical: { min: 345, max: 25,  baseH: 358, darkL: 0.65, lightL: 0.48, minC: 0.17 },
+  ok:       { min: 135, max: 165, baseH: 148, darkL: 0.78, lightL: 0.47, minC: 0.11 },
+  warn:     { min: 75,  max: 105, baseH: 88,  darkL: 0.80, lightL: 0.50, minC: 0.13 },
+  notice:   { min: 245, max: 272, baseH: 262, darkL: 0.68, lightL: 0.48, minC: 0.16 },
+  magic:    { min: 295, max: 325, baseH: 308, darkL: 0.72, lightL: 0.47, minC: 0.17 },
+  info:     { min: 175, max: 205, baseH: 186, darkL: 0.76, lightL: 0.47, minC: 0.11 },
+};
+
+export function inCorridor(h, { min, max }) {
+  const hh = wrapHue(h);
+  return min <= max ? hh >= min && hh <= max : hh >= min || hh <= max;
+}
+
+function clampToCorridor(h, { min, max }) {
+  if (inCorridor(h, { min, max })) return wrapHue(h);
+  return hueDist(h, min) <= hueDist(h, max) ? min : max;
+}
+
+export function deriveSeeds(clusters, overrides = {}) {
+  // 1. Dominant background atmosphere hue (area-weighted circular mean)
+  let bgX = 0;
+  let bgY = 0;
+  for (const c of clusters) {
+    const w = c.area * (0.35 + Math.min(c.C, 0.12));
+    const rad = (c.H * Math.PI) / 180;
+    bgX += Math.cos(rad) * w;
+    bgY += Math.sin(rad) * w;
+  }
+  const bgHue = overrides.bgHex
+    ? hexToOklch(overrides.bgHex).H
+    : Math.hypot(bgX, bgY) < 1e-5
+      ? 60
+      : wrapHue((Math.atan2(bgY, bgX) * 180) / Math.PI);
+
+  // 2. Hero accent cluster (unrestricted hue: chroma^1.4 * sqrt(area) * mid-lightness preference)
+  const scored = clusters
+    .map((c) => Object.assign({}, c, {
+      score: Math.pow(Math.max(0, c.C - 0.03), 1.4) * Math.sqrt(c.area) * (1 - Math.abs(c.L - 0.56)),
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  let accentSeed;
+  if (overrides.seedHex) {
+    accentSeed = hexToOklch(overrides.seedHex);
+  } else if (scored[0] && scored[0].C >= 0.045) {
+    accentSeed = scored[0];
+  } else {
+    // Monochrome wallpaper fallback: warm Grimoire vermilion
+    accentSeed = { L: 0.67, C: 0.19, H: 42 };
+  }
+
+  // 3. Optional secondary distinct accent cluster (deltaH >= 45 deg)
+  const secondarySeed = scored.find((c) => c.C >= 0.05 && hueDist(c.H, accentSeed.H) >= 45) || null;
+
+  // 4. Wallpaper chroma mood (median chroma of chromatic clusters, clamped to [0.09, 0.21])
+  const chromas = clusters.filter((c) => c.C >= 0.04).map((c) => c.C).sort((a, b) => a - b);
+  const rawMood = chromas.length > 0 ? chromas[Math.floor(chromas.length / 2)] : accentSeed.C;
+  const moodChroma = Math.max(0.09, Math.min(0.21, rawMood));
+
+  return { bgHue, accentSeed, secondarySeed, moodChroma };
+}
+
+export const HARMONIES = ["split-comp", "complementary", "triadic", "analogous"];
+
+function computeAltHue(accentH, secondarySeed, harmony) {
+  if (harmony === "complementary") return wrapHue(accentH + 180);
+  if (harmony === "triadic") return wrapHue(accentH + 120);
+  if (harmony === "analogous") return wrapHue(accentH + 35);
+
+  // Default: split-complementary (+150° vs +210°).
+  // Prefer branch closer to wallpaper's natural secondary color; otherwise pick branch
+  // with cleaner separation from critical (358°) and magic (308°).
+  const b1 = wrapHue(accentH + 150);
+  const b2 = wrapHue(accentH + 210);
+  if (secondarySeed) {
+    return hueDist(b1, secondarySeed.H) <= hueDist(b2, secondarySeed.H) ? b1 : b2;
+  }
+  const sep1 = Math.min(hueDist(b1, 358), hueDist(b1, 308));
+  const sep2 = Math.min(hueDist(b2, 358), hueDist(b2, 308));
+  return sep1 >= sep2 ? b1 : b2;
+}
+
+export function buildScheme(mode, clusters, seeds, harmony) {
+  const isDark = mode === "dark";
+  const { bgHue, accentSeed, secondarySeed, moodChroma } = seeds;
+  const tintC = Math.max(0.004, Math.min(0.013, moodChroma * 0.065));
+
+  // 1. Tinted neutral surface & ink ladder (fixed perceptual lightness, subtle bgHue tint)
+  const neutralL = isDark
+    ? {
+        well: 0.14, ground: 0.175, recess: 0.195, surface: 0.225,
+        line: 0.305, frame: 0.35, inkGhost: 0.52, inkMuted: 0.68,
+        ink: 0.96, wellInk: 0.96,
+      }
+    : {
+        well: 0.19, ground: 0.935, recess: 0.895, surface: 0.962,
+        line: 0.82, frame: 0.72, inkGhost: 0.66, inkMuted: 0.49,
+        ink: 0.20, wellInk: 0.96,
+      };
+
+  const out = {};
+  for (const [k, L] of Object.entries(neutralL)) {
+    const c = k === "ink" || k === "wellInk" ? tintC * 0.4 : tintC;
+    out[k] = oklchToHex(L, c, bgHue);
+  }
+
+  // Text stands on ground, surface and recess: solve against the hardest, dark mode's lightest and
+  // light mode's darkest, and it holds on the others.
+  const hardestRgb = hexToRgb(isDark ? out.surface : out.recess);
+  const darkInkRgb = hexToRgb("#191715");
+  const lightInkRgb = hexToRgb("#F3F3F0");
+  const textDir = isDark ? 1 : -1;
+
+  // Enforce ink >= 7.0:1 and inkMuted >= 4.5:1 on all three
+  out.ink = rgbToHex(solveContrastL(neutralL.ink, tintC * 0.4, bgHue, hardestRgb, 7.0, textDir).rgb);
+  out.inkMuted = rgbToHex(solveContrastL(neutralL.inkMuted, tintC, bgHue, hardestRgb, 4.5, textDir).rgb);
+
+  // 2. Free wallpaper-driven `accent` + auto-contrast `accentInk`
+  const accC = Math.max(0.13, Math.min(0.23, Math.max(accentSeed.C, moodChroma * 1.15)));
+  const accL = isDark ? 0.69 : 0.60;
+  const accPair = solveFillAndInk(accL, accC, accentSeed.H, darkInkRgb, lightInkRgb, 4.5);
+  out.accent = accPair.fillHex;
+  out.accentInk = accPair.inkHex;
+
+  // 3. Free color-theory harmonic `alt` + auto-contrast `altInk`
+  const altH = computeAltHue(accentSeed.H, secondarySeed, harmony);
+  const altC = Math.max(0.15, Math.min(0.23, moodChroma * 1.2));
+  const altL = isDark ? 0.54 : 0.50;
+  const altPair = solveFillAndInk(altL, altC, altH, darkInkRgb, lightInkRgb, 4.5);
+  out.alt = altPair.fillHex;
+  out.altInk = altPair.inkHex;
+
+  // 4. Hue-locked semantic tokens (pull from wallpaper if in-corridor, else synthesize at moodChroma)
+  const sources = {};
+  for (const [name, spec] of Object.entries(LOCKED_CORRIDORS)) {
+    const match = clusters
+      .filter((c) => c.C >= 0.05 && inCorridor(c.H, spec))
+      .sort((a, b) => b.C * Math.sqrt(b.area) - a.C * Math.sqrt(a.area))[0];
+
+    let H;
+    if (match) {
+      H = clampToCorridor(match.H, spec);
+      sources[name] = `pulled (H=${Math.round(H)}°)`;
+    } else {
+      // Gentle ±8° temperature pull toward wallpaper bgHue, strictly clamped inside corridor
+      const nudge = Math.max(-8, Math.min(8, signedHueDelta(spec.baseH, bgHue) * 0.2));
+      H = clampToCorridor(spec.baseH + nudge, spec);
+      sources[name] = `synthesized (H=${Math.round(H)}°)`;
+    }
+
+    const C = Math.max(spec.minC, Math.min(0.22, moodChroma * 1.1));
+    const startL = isDark ? spec.darkL : spec.lightL;
+    const solved = solveContrastL(startL, C, H, hardestRgb, 4.5, textDir);
+    out[name] = rgbToHex(solved.rgb);
+
+    if (name === "critical") {
+      const critPair = solveFillAndInk(solved.L, C, H, darkInkRgb, hexToRgb("#FFFFFF"), 4.5);
+      out.critical = critPair.fillHex;
+      out.criticalInk = critPair.inkHex;
+    }
+  }
+
+  out.transparent = "#00000000";
+  return { color: out, meta: { altHue: Math.round(altH), sources } };
+}
+
+// Both schemes from a picture's clusters (or none, with overrides.seedHex).
+export function buildPalette(clusters, harmony, overrides) {
+  const seeds = deriveSeeds(clusters, overrides ?? {});
+  return { seeds, dark: buildScheme("dark", clusters, seeds, harmony), light: buildScheme("light", clusters, seeds, harmony) };
+}
+
+// tokens.json with these colours and everything else as it was.
+export function withPalette(raw, palette) {
   const out = JSON.parse(JSON.stringify(raw));
-  for (const s of Object.keys(out.schemes)) out.schemes[s].color = schemeColors(out.schemes[s].color, list);
-  out.generated = made;
+  out.schemes.light.color = palette.light.color;
+  out.schemes.dark.color = palette.dark.color;
   return out;
 }
 
-// A short fingerprint of the tokens a palette was made from: a new shellf's design makes a new one.
+// ---------------------------------------------------------------------------
+// 4. What a generated tokens.json was made from
+// ---------------------------------------------------------------------------
+// A short fingerprint of the design's text: a new shellf's design makes the file again.
 export function fingerprint(text) {
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
   return h.toString(16);
 }
 export function isCurrent(text, made) {
-  try { const g = JSON.parse(text).generated; return !!g && g.image === made.image && g.from === made.from; } catch (e) { return false; }
+  try {
+    const g = JSON.parse(text).generated;
+    return !!g && ["image", "harmony", "from"].every((k) => g[k] === made[k]);
+  } catch (e) {
+    return false;
+  }
 }

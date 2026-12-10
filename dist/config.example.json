@@ -35,10 +35,14 @@
     // notice). Allowed: "light" (the default) or "dark".
     "scheme": "light",
     // Where the colours come from. tokens: presentation/ui/tokens.json as it is. wallpaper:
-    // the same design in the current wallpaper's colours, made again whenever it changes
-    // (`shellf palette` does it by hand); every program that follows the theme follows.
-    // Allowed: "tokens" or "wallpaper".
+    // the same design with 21 colours made from the current wallpaper, again whenever it
+    // changes (docs/palette.md; needs nodejs and ffmpeg). Allowed: "tokens" or "wallpaper".
     "palette": "tokens",
+    // With the wallpaper palette: how the second colour (alt: workspaces, the Codex ribbon)
+    // is chosen from the accent. Across the wheel and a little aside, straight across, a
+    // third of the way, or close by. Allowed: "split-comp", "complementary", "triadic" or
+    // "analogous".
+    "harmony": "split-comp",
     // How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json.
     // reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none:
     // it changes at once. Allowed: "full", "reduced" or "none".

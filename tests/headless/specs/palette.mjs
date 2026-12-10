@@ -20,7 +20,7 @@ export default async function (t) {
   writeFileSync(join(bin, "awww"), `#!/bin/sh\ncase $1 in\n    query) echo "HEADLESS-1: 1280x720, scale: 1, currently displaying: image: $(cat "${now}" 2>/dev/null)" ;;\n    img) for a; do case $a in /*) echo "$a" > "${now}" ;; esac; done ;;\nesac\n`, { mode: 0o755 });
   let shipped = "", fromBlue = "";
 
-  await t.shell("palette", { config: off, env, path, expect: [/shellf (wallpaper|palette):/, /colorquantizer.*Failed to load image/] }, async (s) => {
+  await t.shell("palette", { config: off, env, path, expect: [/shellf (wallpaper|palette):/, /no-picture\.png/] }, async (s) => {
     const file = join(s.dir, "state/tokens.json"), accent = () => s.dump().tokens.accent;
     await t.test('"tokens": the design\'s own colours, nothing written, a request refused', () => {
       shipped = accent();
@@ -35,6 +35,13 @@ export default async function (t) {
     await t.test("another wallpaper, other colours, whatever is in its name", async () => {
       ok(s.act("wallpaper", "setWallpaper", { name: "b green & more #2.png" }) === "ok", "switched");
       await s.want("the green one's", (d) => ![shipped, fromBlue].includes(d.tokens.accent) && readJson(file).generated.image === green);
+    });
+    await t.test("appearance.harmony: made again by the new rule", async () => {
+      const was = readFileSync(file, "utf8");
+      s.writeConfig({ appearance: { palette: "wallpaper", harmony: "analogous" }, wallpaper: { dir } });
+      await s.want("made again", () => readFileSync(file, "utf8") !== was && readJson(file).generated.harmony === "analogous");
+      s.writeConfig(on);
+      await s.want("and back", () => readFileSync(file, "utf8") === was);
     });
     await t.test("the Codex's Illumination page switches the wallpaper, and light and dark; it has no toggle", async () => {
       s.ipc("codex", "illumination");

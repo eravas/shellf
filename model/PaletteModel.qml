@@ -4,15 +4,16 @@ import Quickshell.Io
 import "lib"
 import "palette.mjs" as P
 
-// appearance.palette "wallpaper": tokens.json with the wallpaper's colours, written to
-// $XDG_STATE_HOME/shellf/tokens.json, which TokenLoader then prefers and everything that follows
-// the theme is written from. Made again when the wallpaper or shellf's own tokens.json changes, or
-// on request (`shellf palette`). "tokens": that file is removed and the shipped colours are back.
-// Only a picture's colours are read (ColorQuantizer: 64 of about equal share), never its path's
-// meaning; palette.mjs decides what becomes of them.
+// appearance.palette "wallpaper": runs lib/gen-wallpaper-tokens.mjs on the wallpaper. It writes
+// $XDG_STATE_HOME/shellf/tokens.json, the design with the picture's colours, which TokenLoader then
+// uses and everything that follows the theme is written from. (An installed shellf's own tokens.json
+// is root's, so the one that changes with the wallpaper is the user's.) Made again when the wallpaper,
+// appearance.harmony or the design changes, or on request (`shellf palette`). "tokens": the file is
+// removed and the design's own colours are back.
 Scope {
     id: root
     required property string mode         // config.appearance.palette
+    required property string harmony      // config.appearance.harmony
     required property string basePath     // the design: shellf's tokens.json (or $SHELLF_TOKENS_PATH)
     required property string stateDir
     required property int processMs
@@ -21,29 +22,40 @@ Scope {
     signal changed()                      // the file has other colours now (or is gone)
 
     readonly property string path: stateDir !== "" ? `${stateDir}/tokens.json` : ""
+    readonly property string script: Qt.resolvedUrl("lib/gen-wallpaper-tokens.mjs").toString().replace(/^file:\/\//, "")
     readonly property bool on: mode === "wallpaper"
-    property string image: ""             // what is being read
+    property string image: ""             // what the colours are from, or are being made from
+    property string next: ""              // asked for while another was being made
     property string lastError: ""
     readonly property var value: ({ mode, image: on ? image : "", lastError })
 
-    function made() { return { image, from: P.fingerprint(base.text()) }; }
     // force: also when the file on disk was made from this very picture.
     function refresh(from, force) {
         if (!enabled || path === "") return "not ready yet";
         if (!on) return 'appearance.palette is "tokens"';
         const want = from || wallpaper;
         if (want === "") return "no wallpaper to take colours from";
+        if (gen.busy) { next = want; return ""; }
         image = want;
-        if (!force && P.isCurrent(out.text(), made())) return "";
+        if (!force && P.isCurrent(out.text(), { image, harmony, from: P.fingerprint(base.text()) })) return "";
         lastError = "";
-        quantizer.source = "";
-        quantizer.source = `file://${want.split("/").map(encodeURIComponent).join("/")}`;
-        deadline.restart();
+        gen.run(["node", script, want, "--harmony", harmony, "--from", basePath, "--tokens", path, "--write", "--json"], r => {
+            if (r.code !== 0) {
+                root.lastError = r.timedOut ? `no colours from ${want} within ${gen.ms} ms` : r.err.trim().split("\n").pop() || `no colours from ${want} (exit ${r.code})`;
+                console.warn(`shellf palette: ${root.lastError}`);
+            }
+            out.reload();
+            if (!root.on) { root.clear(); return; }   // switched off meanwhile
+            if (r.code === 0) root.changed();
+            const n = root.next;
+            root.next = "";
+            if (n !== "") root.refresh(n, true);
+        });
         return "";
     }
     function clear() {
-        deadline.stop();
-        if (out.text() === "") return;
+        next = "";
+        if (gen.busy || out.text() === "") return;   // busy: its end comes back here
         rm.run(["rm", "-f", "--", path], () => { out.reload(); root.changed(); });
     }
     function settle() {
@@ -54,37 +66,11 @@ Scope {
     // Deferred: a change handler runs before the bindings (`on`) that follow the same change.
     onEnabledChanged: Qt.callLater(settle)
     onModeChanged: Qt.callLater(settle)
+    onHarmonyChanged: Qt.callLater(settle)
     onWallpaperChanged: if (wallpaper !== "") Qt.callLater(settle)
 
-    ColorQuantizer {
-        id: quantizer
-        depth: 6
-        rescaleSize: 96
-        onColorsChanged: {
-            if (colors.length === 0 || !root.on) return;
-            deadline.stop();
-            let raw = null;
-            try { raw = JSON.parse(base.text()); } catch (e) { root.lastError = "tokens.json unreadable"; return; }
-            const t = P.paletteTokens(raw, Array.from(colors).map(String), root.made());
-            if (t === null) { root.lastError = `no colours in ${root.image}`; return; }
-            out.setText(JSON.stringify(t, null, 2) + "\n");
-        }
-    }
-    // The quantizer says nothing about a file it can't read.
-    Timer {
-        id: deadline
-        interval: root.processMs
-        onTriggered: { root.lastError = `no colours from ${root.image} within ${interval} ms`; console.warn(`shellf palette: ${root.lastError}`); }
-    }
     FileView { id: base; path: root.basePath; blockLoading: true; printErrors: false; watchChanges: true; onFileChanged: { reload(); Qt.callLater(root.settle); } }
-    FileView {
-        id: out
-        path: root.path
-        blockLoading: true
-        printErrors: false
-        atomicWrites: true
-        onSaved: root.changed()
-        onSaveFailed: (error) => { root.lastError = `cannot write ${path} (FileViewError ${error})`; console.warn(`shellf palette: ${root.lastError}`); }
-    }
+    FileView { id: out; path: root.path; blockLoading: true; printErrors: false }
+    Command { id: gen; ms: Math.max(root.processMs, 20000) }   // a large picture from a slow disk
     Command { id: rm; ms: root.processMs }
 }

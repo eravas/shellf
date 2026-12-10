@@ -1,62 +1,107 @@
-// A palette from any picture keeps what the design promises: everything stays readable, roles stay
-// apart, only colours change. Checked on made-up pictures, never against expected colours.
+// Colours from a wallpaper keep what docs/palette.md promises, whatever the picture: readable, state
+// colours in their own hue, nothing but colours changed. Never compared with expected colours.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { paletteTokens, toLch, toHex, contrast, isCurrent, fingerprint } from "../../model/palette.mjs";
-import { check } from "../../presentation/ui/tokens.mjs";
+import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, readdirSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { HARMONIES, LOCKED_CORRIDORS, buildPalette, clusterWallpaper, contrast, fingerprint, hexToOklch, hexToRgb, hueDist, isCurrent, oklchToHex, shiftLightness, withPalette } from "../../model/palette.mjs";
+import { ROLES, check } from "../../presentation/ui/tokens.mjs";
+import { encodePng } from "../../scripts/lib/png.mjs";
 
-const raw = JSON.parse(readFileSync(new URL("../../presentation/ui/tokens.json", import.meta.url), "utf8"));
+const DESIGN = fileURLToPath(new URL("../../presentation/ui/tokens.json", import.meta.url));
+const CLI = fileURLToPath(new URL("../../model/lib/gen-wallpaper-tokens.mjs", import.meta.url));
+const raw = JSON.parse(readFileSync(DESIGN, "utf8"));
 let seed = 7;
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-const hex = () => `#${Array.from({ length: 6 }, () => Math.floor(rnd() * 16).toString(16)).join("")}`;
-const around = (h, c, n = 32) => Array.from({ length: n }, (_, i) => toHex({ l: 0.15 + 0.75 * i / n, c, h }));
-const PICTURES = { black: ["#000000"], white: ["#ffffff"], grey: around(0, 0), red: around(20, 0.2), green: around(145, 0.18), blue: around(260, 0.2), yellow: around(100, 0.17), pink: around(0, 0.15) };
-for (let i = 0; i < 60; i++) PICTURES[`random ${i}`] = Array.from({ length: 1 + Math.floor(rnd() * 64) }, hex);
+const around = (h, c, n = 64) => Array.from({ length: n }, (_, i) => Object.values(hexToRgb(oklchToHex(0.15 + 0.75 * i / n, c, h))));
+const PICTURES = { black: [[0, 0, 0]], white: [[255, 255, 255]], grey: around(0, 0), red: around(20, 0.2), green: around(145, 0.18), blue: around(260, 0.2), yellow: around(100, 0.17), "blue and orange": around(260, 0.2).concat(around(50, 0.2)) };
+for (let i = 0; i < 60; i++) PICTURES[`random ${i}`] = Array.from({ length: 1 + Math.floor(rnd() * 80) }, () => [0, 0, 0].map(() => Math.floor(rnd() * 256)));
+const each = (f) => {
+  let n = 0;
+  for (const [name, pixels] of Object.entries(PICTURES)) {
+    const harmony = HARMONIES[n++ % HARMONIES.length], p = buildPalette(clusterWallpaper(pixels), harmony);
+    for (const s of ["light", "dark"]) f(p[s].color, `${name}, ${s}, ${harmony}`, p);
+  }
+};
+const CHROMATIC = Object.keys(LOCKED_CORRIDORS);
+const inside = (h, { min, max }, slack) => hueDist(h, min) <= slack || hueDist(h, max) <= slack || (min <= max ? h >= min && h <= max : h >= min || h <= max);
 
-test("OKLCH round trip; a colour no screen has keeps its lightness and hue", () => {
-  for (let i = 0; i < 200; i++) { const h = hex().toUpperCase(); assert.equal(toHex(toLch(h)), h); }
-  const k = toLch(toHex({ l: 0.7, c: 0.5, h: 150 }));
-  assert.ok(Math.abs(k.l - 0.7) < 0.02 && Math.abs(k.h - 150) < 6);
-});
-test("any picture gives valid tokens in which only colours differ", () => {
-  for (const [name, colors] of Object.entries(PICTURES)) {
-    const out = paletteTokens(raw, colors, { image: name });
+test("any picture gives every role, and valid tokens in which only colours differ", () => {
+  each((c, name, p) => {
+    assert.deepEqual(Object.keys(c).sort(), ROLES.slice().sort(), name);
+    const out = withPalette(raw, p), strip = (t) => Object.assign({}, t, { schemes: 0 });
     assert.deepEqual(check(out), [], name);
-    const strip = (t) => { const c = JSON.parse(JSON.stringify(t)); delete c.schemes; delete c.generated; return c; };
     assert.deepEqual(strip(out), strip(raw));
-  }
+  });
 });
-test("text is readable on what it is written on, in both schemes, whatever the picture", () => {
-  for (const [name, colors] of Object.entries(PICTURES)) {
-    for (const [s, { color: c }] of Object.entries(paletteTokens(raw, colors, {}).schemes)) {
-      for (const [ink, on, min] of [["ink", "ground", 7], ["ink", "surface", 7], ["ink", "recess", 7], ["inkMuted", "surface", 4.5], ["wellInk", "well", 7], ["accentInk", "accent", 4.5], ["altInk", "alt", 4.5], ["criticalInk", "critical", 4.5]]) {
-        const was = raw.schemes[s].color;
-        assert.ok(contrast(c[ink], c[on]) >= Math.min(min, contrast(was[ink], was[on])) - 0.02, `${name} ${s}: ${ink} on ${on} ${contrast(c[ink], c[on]).toFixed(2)}`);
-      }
+test("everything written is readable on everything it is written on", () => {
+  each((c, name) => {
+    const at = (ink, on, min) => assert.ok(contrast(c[ink], c[on]) >= min - 0.01, `${name}: ${ink} on ${on} is ${contrast(c[ink], c[on]).toFixed(2)}, not ${min}`);
+    for (const on of ["ground", "surface", "recess"]) {
+      at("ink", on, 7);
+      at("inkMuted", on, 4.5);
+      for (const r of CHROMATIC) at(r, on, 4.5);
     }
+    at("wellInk", "well", 7);
+    for (const r of ["accent", "alt", "critical"]) at(`${r}Ink`, r, 4.5);
+  });
+});
+test("state colours stay in their own hue: an alarm is red, ok is green, whatever the wallpaper", () => {
+  each((c, name) => { for (const r of CHROMATIC) assert.ok(inside(hexToOklch(c[r]).H, LOCKED_CORRIDORS[r], 4), `${name}: ${r} ${c[r]} at ${hexToOklch(c[r]).H.toFixed()}`); });
+});
+test("the accent follows the picture, the second colour follows the harmony", () => {
+  const hues = (p, harmony) => { const c = buildPalette(clusterWallpaper(PICTURES[p]), harmony).dark.color; return [hexToOklch(c.accent).H, hexToOklch(c.alt).H]; };
+  assert.ok(hueDist(hues("blue", "triadic")[0], 260) < 12 && hueDist(hues("green", "triadic")[0], 145) < 12);
+  for (const [harmony, apart] of [["complementary", 180], ["triadic", 120], ["analogous", 35], ["split-comp", 150]]) {
+    const [a, b] = hues("green", harmony);
+    assert.ok(Math.abs(hueDist(a, b) - apart) < 8, `${harmony}: ${hueDist(a, b).toFixed()} apart`);
   }
 });
-test("an alarm stays red, ok stays green, and the accent can't be taken for an alarm", () => {
-  const apart = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
-  for (const [name, colors] of Object.entries(PICTURES)) {
-    for (const s of ["light", "dark"]) {
-      const c = paletteTokens(raw, colors, {}).schemes[s].color, was = raw.schemes[s].color, h = (x) => toLch(x).h;
-      assert.ok(apart(h(c.critical), h(was.critical)) < 12 && apart(h(c.ok), h(was.ok)) < 12, `${name} ${s}`);
-      assert.ok(apart(h(c.accent), h(c.critical)) > 20, `${name} ${s}: accent ${c.accent} critical ${c.critical}`);
-    }
-  }
+test("the same picture always gives the same colours; lighter keeps the hue", () => {
+  const go = () => JSON.stringify(buildPalette(clusterWallpaper(PICTURES["random 5"]), "split-comp"));
+  assert.equal(go(), go());
+  const a = hexToOklch("#A5204F"), b = hexToOklch(shiftLightness("#A5204F", 0.1));
+  assert.ok(Math.abs(b.L - a.L - 0.1) < 0.01 && hueDist(a.H, b.H) < 2);
 });
-test("the accent follows a picture of one hue; a grey one keeps the design's", () => {
-  const h = (p) => toLch(paletteTokens(raw, PICTURES[p], {}).schemes.dark.color.accent).h;
-  assert.ok(Math.abs(h("blue") - 260) < 12);
-  assert.ok(Math.abs(h("green") - 145) < 12);
-  assert.ok(Math.abs(h("grey") - toLch(raw.schemes.dark.color.accent).h) < 5);
-});
-test("no colours, no palette; a palette knows the picture and design it came from", () => {
-  assert.equal(paletteTokens(raw, [], {}), null);
-  assert.equal(paletteTokens(raw, ["nonsense"], {}), null);
-  const made = { image: "/a.png", from: fingerprint("x") }, text = JSON.stringify(paletteTokens(raw, ["#123456"], made));
+test("a palette knows the picture, harmony and design it came from", () => {
+  const made = { image: "/a.png", harmony: "triadic", from: fingerprint("x") }, text = JSON.stringify({ generated: made });
   assert.ok(isCurrent(text, made));
-  assert.ok(!isCurrent(text, { image: "/b.png", from: made.from }) && !isCurrent(text, { image: "/a.png", from: fingerprint("y") }) && !isCurrent("{", made));
+  for (const other of [{ image: "/b.png" }, { harmony: "analogous" }, { from: fingerprint("y") }]) assert.ok(!isCurrent(text, Object.assign({}, made, other)));
+  assert.ok(!isCurrent("{", made) && !isCurrent("", made) && !isCurrent("{}", made));
+});
+
+const decoder = ["magick", "convert", "ffmpeg"].some((b) => !spawnSync(b, ["-version"], { stdio: "ignore" }).error);
+test("the script: shows, writes tokens.json whole, and leaves it alone when it can't", { skip: decoder ? false : "no image decoder here" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "palette-"));
+  try {
+    const pic = join(dir, "a b & #1 100%.png"), tokens = join(dir, "tokens.json"), bad = join(dir, "bad.png");
+    writeFileSync(pic, encodePng(64, 64, (x, y) => [40, 90, 255].map((v) => Math.round(v * (0.3 + 0.7 * ((x + y) / 126)))).concat([255])));
+    writeFileSync(bad, "not a picture");
+    copyFileSync(DESIGN, tokens);
+    const run = (...a) => spawnSync("node", [CLI, ...a], { encoding: "utf8", env: Object.assign({}, process.env, { SHELLF_TOKENS: tokens }) });
+    const before = readFileSync(tokens, "utf8");
+    assert.equal(run(pic).status, 0);
+    assert.equal(readFileSync(tokens, "utf8"), before, "showing writes nothing");
+    assert.equal(run(pic, "--write").status, 0);
+    const direct = JSON.parse(readFileSync(tokens, "utf8"));
+    assert.deepEqual(check(direct), []);
+    assert.ok(direct.schemes.dark.color.accent !== raw.schemes.dark.color.accent && direct.generated === undefined, "in place");
+    const copy = join(dir, "copy.json");
+    assert.equal(run(pic, "--write", "--from", DESIGN, "--tokens", copy, "--harmony", "triadic").status, 0);
+    assert.ok(isCurrent(readFileSync(copy, "utf8"), { image: pic, harmony: "triadic", from: fingerprint(readFileSync(DESIGN, "utf8")) }));
+    const good = readFileSync(tokens, "utf8");
+    for (const a of [[bad, "--write"], [join(dir, "none.png"), "--write"], [pic, "--write", "--harmony", "loud"], ["--seed", "red", "--write"], []]) {
+      const r = run(...a);
+      assert.ok(r.status === 1 && r.stderr.trim().split("\n").length === 1, `${a}: ${r.status} ${r.stderr}`);
+    }
+    assert.equal(readFileSync(tokens, "utf8"), good, "a failure changes nothing");
+    assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith(".new")), [], "nothing half-written is left");
+    assert.equal(spawnSync("node", [CLI, pic, "--write"], { env: Object.assign({}, process.env, { SHELLF_TOKENS: "" }) }).status, 1, "it must be told what to write");
+    assert.equal(run("--seed", "#3A7D44", "--bg", "#1B2420", "--json").status, 0, "without a picture");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

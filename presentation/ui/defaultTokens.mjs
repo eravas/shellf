@@ -1,7 +1,7 @@
 // Generated from tokens.json by scripts/gen-tokens.mjs: don't edit.
 export const DEFAULT_TOKENS = {
  "version": 1,
- "about": "shellf visual tokens: 19 semantic colours (light/dark) + opacity scale, typography, spacing, motion, patterns and decor defaults.",
+ "about": "shellf visual tokens: 21 semantic colours (light/dark) + opacity scale, typography, spacing, motion, patterns and decor defaults.",
  "schemes": {
   "light": {
    "color": {
@@ -22,6 +22,8 @@ export const DEFAULT_TOKENS = {
     "critical": "#CC0055",
     "criticalInk": "#FFFFFF",
     "ok": "#2D7A43",
+    "warn": "#755900",
+    "notice": "#2256BB",
     "magic": "#6D35B8",
     "info": "#2B8A78",
     "transparent": "#00000000"
@@ -46,6 +48,8 @@ export const DEFAULT_TOKENS = {
     "critical": "#FF1E7A",
     "criticalInk": "#FFFFFF",
     "ok": "#7ED48E",
+    "warn": "#E1B850",
+    "notice": "#5C94FF",
     "magic": "#C074FF",
     "info": "#4CC9B0",
     "transparent": "#00000000"
@@ -57,28 +61,27 @@ export const DEFAULT_TOKENS = {
    "black": "well",
    "red": "critical",
    "green": "ok",
-   "yellow": "#D9480F",
-   "blue": "#1F4BFF",
+   "yellow": "warn",
+   "blue": "notice",
    "magenta": "magic",
    "cyan": "info",
-   "white": "inkMuted",
+   "white": "ink",
    "brightBlack": "inkGhost",
-   "brightYellow": "accent",
    "brightWhite": "ink",
-   "brighten": 0.2
+   "bright": -0.08
   },
   "dark": {
    "black": "well",
    "red": "critical",
    "green": "ok",
-   "yellow": "accent",
-   "blue": "#3B7BFF",
+   "yellow": "warn",
+   "blue": "notice",
    "magenta": "magic",
    "cyan": "info",
    "white": "ink",
    "brightBlack": "inkGhost",
    "brightWhite": "#FFFFFF",
-   "brighten": 0.27
+   "bright": 0.1
   }
  },
  "opacity": {

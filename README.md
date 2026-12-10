@@ -63,13 +63,13 @@ leaves. In the Codex, 1–7 and J/K turn pages.
 It exits 0 if done, 1 if refused, 2 if there is no such thing, and 255 if shellf isn't running, so a
 bind can fall back: `timeout 1 shellf ipc call shellf key volume up || wpctl …`.
 
-Also `shellf palette [picture]` (colours from the wallpaper or a picture) and `shellf tokens` (which
+Also `shellf palette [picture]` (colours from the wallpaper or a picture; `--show` only shows them) and `shellf tokens` (which
 colour file is in use).
 
 ## Change
 
 - **What it does**: `~/.config/shellf/config.json`; every key is in [docs/config.md](docs/config.md).
-- **How it looks**: `presentation/ui/tokens.json`.
+- **How it looks**: `presentation/ui/tokens.json`, or your wallpaper: [docs/palette.md](docs/palette.md).
 
 ## Work on it
 

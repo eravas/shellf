@@ -145,6 +145,7 @@ Scope {
         id: paletteModel
         enabled: root.configReady && root.tokensReady && root.stateDirReady
         mode: root.cfg.appearance.palette
+        harmony: root.cfg.appearance.harmony
         basePath: root.designTokensPath
         wallpaper: wallpaperModel.enabled && wallpaperModel.listed && wallpaperModel.savedRead ? wallpaperModel.currentPath : ""
         stateDir: root.stateDir

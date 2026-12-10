@@ -73,13 +73,13 @@ Only one thing owns the keyboard. A password dialog closes the rest and keeps it
 
 ```
 tokens.json ─┬─────────────────────────────► TokenLoader ► Tokens (what views read)
-             └► PaletteModel + the wallpaper ► ~/.local/state/shellf/tokens.json ─┘ (used if it exists)
+             └► gen-wallpaper-tokens.mjs + the wallpaper ► ~/.local/state/shellf/tokens.json ─┘ (used if it exists)
 
 ThemeModel ► externalThemes.mjs ► sync-theme.sh ► the other programs' files, foot's open windows
 ```
 
-- `model/palette.mjs` keeps each role's lightness, takes its hue from the picture and then checks
-  contrast.
+- `PaletteModel` runs the generator when the wallpaper changes; [palette.md](palette.md) has the how and
+  the meaning of each colour.
 - `model/externalThemes.mjs` lists every file written for another program (`THEME_TARGETS`).
   `sync-theme.sh` and dotfiles' `install.sh` carry the same list; a test compares the three.
 - `presentation/ui/defaultTokens.mjs` is a built-in copy for when `tokens.json` can't be read.

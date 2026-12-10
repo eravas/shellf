@@ -41,7 +41,6 @@ until you know why.
   whatever its docs say.
 - **PolkitAgent** drops the first of two simultaneous requests, and can crash on an identity with no
   passwd entry. One reason lxqt-policykit is the agent by default.
-- **ColorQuantizer** says nothing when it can't read a picture; shellf puts a time limit on it.
 - There is no general D-Bus module. UDisks2 goes through `gdbus`.
 
 ## Windows

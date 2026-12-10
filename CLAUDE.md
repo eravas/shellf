@@ -19,7 +19,7 @@ changing code.
   (per component: `level`, `state`, `label`, `detail`, `actions`) → **presentation**.
   No presentation file may touch a service directly. Visual styling, patterns, and
   decor defaults live in `presentation/ui/tokens.json` (with built-in JS `DEFAULT_TOKENS`
-  fallback in `presentation/ui/tokens.mjs`): 19 colour roles per scheme plus an opacity
+  fallback in `presentation/ui/tokens.mjs`): 21 colour roles per scheme plus an opacity
   scale (`Tokens.alpha(colour, "tint")`). Views hard-code none (token lint). A change to
   the roles also changes `model/externalThemes.mjs` (theme sync) and dotfiles' generated
   files (`sync-themes.sh`).

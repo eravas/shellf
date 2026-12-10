@@ -16,7 +16,7 @@ export const ROLES = [
   "line", "frame",
   "accent", "accentInk",
   "critical", "criticalInk",
-  "ok", "magic", "info",
+  "ok", "warn", "notice", "magic", "info",
   "transparent",
 ];
 

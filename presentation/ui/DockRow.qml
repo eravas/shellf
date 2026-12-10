@@ -254,7 +254,7 @@ Item {
                             height: root.sp ? root.sp.miniTickH : 0
                             color: !root.c ? "transparent"
                                 : index < root.miniLit
-                                    ? (root.marked ? root.ink : root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.accent : root.ink)
+                                    ? (root.marked ? root.ink : root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.warn : root.ink)
                                     : Tokens.alpha(root.ink, "empty")
                         }
                     }

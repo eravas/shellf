@@ -528,13 +528,13 @@ test("serializeBundle accepts minimal skin-agnostic external-theme.json with zer
   const { serializeBundle, qt6ctScheme } = await import("../../model/externalThemes.mjs");
   const lightAccent = qt6ctScheme({
     ink: "#111111", plate: "#ffffff", plateHover: "#eeeeee", plateBorder: "#cccccc", divider: "#dddddd",
-    noticeInk: "#ffffff", bar: "#f5f5f5", shadow: "#33000000", notice: "#0055ff", warning: "#cc8800",
+    altInk: "#ffffff", bar: "#f5f5f5", shadow: "#33000000", notice: "#0055ff", magic: "#cc8800",
     plateRecess: "#f0f0f0", clock: "#111111", clockInk: "#ffffff", inkMuted: "#666666", inkGhost: "#999999",
     focus: "#112233", accentInk: "#ffffff", info: "#008877",
   }, "light").match(/^active_colors=(.+)$/m)[1].split(",")[21].trim();
   const darkAccent = qt6ctScheme({
     ink: "#eeeeee", plate: "#1e1e1e", plateHover: "#2a2a2a", plateBorder: "#333333", divider: "#444444",
-    noticeInk: "#000000", bar: "#121212", shadow: "#88000000", notice: "#4488ff", warning: "#eeaa22",
+    altInk: "#000000", bar: "#121212", shadow: "#88000000", notice: "#4488ff", magic: "#eeaa22",
     plateRecess: "#161616", clock: "#eeeeee", clockInk: "#111111", inkMuted: "#999999", inkGhost: "#666666",
     focus: "#ff5a1f", accentInk: "#000000", info: "#44ccbb",
   }, "dark").match(/^active_colors=(.+)$/m)[1].split(",")[21].trim();
@@ -672,7 +672,15 @@ test("renderSources: foot, Neovim, hyprlock and rofi's dots take every colour fr
   assert.match(by["init.lua"], /critical = "#123456"/);
   assert.match(by["hyprlock.conf"], /^\$critical = rgba\(123456ff\)$/m);
   assert.match(by["dots-light.svg"], /fill="#654321"/);
-  // Programs that ask for blue get the terminal's own, not the reserved alt of the dark scheme.
-  assert.equal(ansiColors(raw, "dark").regular[4], raw.terminal.dark.blue.slice(1).toLowerCase());
-  assert.equal(ansiColors(raw, "dark").bright[1], "526b84");   // 27 % towards white
+  // Every named colour is the role with that hue, never the wallpaper's accent or alt; the bright
+  // ones are the same hue, lighter on dark and darker on light.
+  const { hexToOklch, hueDist } = await import("../../model/palette.mjs");
+  for (const s of ["light", "dark"]) {
+    const a = ansiColors(raw, s), c = raw.schemes[s].color;
+    ["critical", "ok", "warn", "notice", "magic", "info"].forEach((role, i) => {
+      const was = hexToOklch(c[role]), now = hexToOklch(`#${a.bright[i + 1]}`);
+      assert.equal(a.regular[i + 1], c[role].slice(1).toLowerCase(), `${s} ${role}`);
+      assert.ok((s === "dark" ? now.L > was.L : now.L < was.L) && hueDist(now.H, was.H) < 6, `${s} bright ${role}`);
+    });
+  }
 });

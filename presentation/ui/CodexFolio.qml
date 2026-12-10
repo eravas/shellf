@@ -41,7 +41,7 @@ Item {
                 "Rofi (Invoke)  ·  DECOUPLED external daemon",
                 "Polkit Agent  ·  DECOUPLED external daemon",
                 "hyprlock / swayidle  ·  DECOUPLED external daemon",
-                "Foot + Neovim  ·  Synced 19-token semantic palette",
+                "Foot + Neovim  ·  Synced 21-token semantic palette",
             ] },
     ]
     property var barInfo: null   // () => the focused screen's bar, for Liber VI (BarPlate.qml)
