@@ -48,7 +48,7 @@ ShellRoot {
         property bool compact: false
         readonly property bool cfgCompact: shellRoot.cfg.bar.compact
         onCfgCompactChanged: if (cfgLoader.ready) compact = cfgCompact
-        readonly property string edge: shellRoot.cfg.bar.edge
+        readonly property string edge: shellRoot.barEdge
         readonly property bool horizontal: edge === "top" || edge === "bottom"
         readonly property int expandedThickness: shellRoot.cfg.bar.thickness > 0
             ? shellRoot.cfg.bar.thickness
@@ -134,9 +134,27 @@ ShellRoot {
     readonly property bool dialogUp: polkitDialogHost.open || storageUnlockHost.open || networkJoinHost.open
     onDialogUpChanged: if (dialogUp) closeOverlays("")
 
+    // The edge the bars are on. Turning from upright to level or back makes them again: changed in
+    // place, their sizes and anchors follow one after the other, and those that go first measure
+    // against the old shape and stay wrong. The old bars are gone before the edge changes.
+    property string barEdge: ""
+    property bool turning: false
+    readonly property string wantedEdge: cfg.bar.edge
+    onWantedEdgeChanged: {
+        const level = (e) => e === "top" || e === "bottom";
+        if (barEdge === "" || (!turning && level(barEdge) === level(wantedEdge))) { barEdge = wantedEdge; return; }
+        turning = true;
+        turned.restart();
+    }
+    Timer {
+        id: turned
+        interval: 1   // not callLater: that still runs before the old bars are destroyed
+        onTriggered: { shellRoot.barEdge = shellRoot.wantedEdge; shellRoot.turning = false; }
+    }
+
     Variants {
         id: barVariants
-        model: cfgLoader.ready && tokenLoaderObj.ready ? Quickshell.screens : []
+        model: cfgLoader.ready && tokenLoaderObj.ready && !shellRoot.turning ? Quickshell.screens : []
 
         Scope {
             id: perScreen
@@ -160,7 +178,7 @@ ShellRoot {
             Bar {
                 id: barWin
                 screen: perScreen.modelData
-                edge: shellRoot.cfg.bar.edge
+                edge: shellRoot.barEdge
                 barState: barStateObj
                 transitions: transitionHooks
                 contracts: [workspaceC].concat(contractsScope.sharedForBar)

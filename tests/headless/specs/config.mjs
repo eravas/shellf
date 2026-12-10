@@ -2,12 +2,11 @@
 import { writeFileSync, readFileSync, mkdirSync, rmSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { REPO, OUT, ok, same, sleep } from "../lib/spec.mjs";
-import { FLIP } from "../lib/rules.mjs";
 
 const TOKENS = join(REPO, "presentation/ui/tokens.json");
 
 export default async function (t) {
-  await t.shell("config", { config: { bar: { edge: "right" } }, expect: [/shellf config:/, FLIP] }, async (s) => {
+  await t.shell("config", { config: { bar: { edge: "right" } }, expect: [/shellf config:/] }, async (s) => {
     await t.test("invalid JSON shows an error and keeps the last good config", async () => {
       for (const broken of ['{ "bar": { "edge": "left" ', '{ /* comment */ "bar": { "edge": "left" } }']) {
         s.writeConfig(broken);
@@ -35,7 +34,7 @@ export default async function (t) {
   const put = (edge) => writeFileSync(real, JSON.stringify({ bar: { edge } }));
   put("right");
   symlinkSync(real, link);
-  await t.shell("linked", { config: null, cfgPath: link, expect: [FLIP] }, async (s) => {
+  await t.shell("linked", { config: null, cfgPath: link }, async (s) => {
     const edge = (e) => s.want(`the edge is ${e}`, (d) => d.config.state !== "error" && d.edge === e);
     await t.test("a linked config: its file can be edited, renamed over, or removed and written again", async () => {
       await edge("right");

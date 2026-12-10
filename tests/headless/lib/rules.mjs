@@ -4,10 +4,6 @@ import { ok, same } from "./core.mjs";
 import { key, screen, usable } from "./world.mjs";
 import { bar, panel } from "./shell.mjs";
 
-// Known and open: Plate.qml's body measures itself against the old orientation for a moment while
-// the edge flips live, and QML sometimes says so. The layout it settles on is what the rules check.
-export const FLIP = /Plate\.qml\[\d+:\d+\]: Binding loop detected for property "(width|height)"/;
-
 // A clock that never turns: a minute passing must not look like a panel moving the bar.
 export const STILL = { clock: { format: "'12:34'", dateFormat: "'Mon 1 Jan'" } };
 

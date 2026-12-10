@@ -99,6 +99,6 @@ export function picture() {
   const buf = readFileSync(file);
   const [, w] = buf.toString("latin1", 0, 64).split(/\s+/).map(Number);
   const start = buf.indexOf("255\n", 0, "latin1") + 4;
-  return { at: (p) => [0, 1, 2].map((i) => buf[start + (Math.round(p.y) * w + Math.round(p.x)) * 3 + i]).join() };
+  return { differsFrom: (o) => !buf.equals(o.buf), buf, at: (p) => [0, 1, 2].map((i) => buf[start + (Math.round(p.y) * w + Math.round(p.x)) * 3 + i]).join() };
 }
 export const snapshotPng = (name) => sh("grim", ["-o", OUTPUT, join(OUT, `${name}.png`)]);
