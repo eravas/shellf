@@ -173,10 +173,11 @@ export class Shell {
   closed(ms) { return this.want("no panel is open", (d) => panel(d).phase === undefined && bar(d).open === "", ms); }
   async reset() {
     const d = this.dump();
-    if (pointer.used) { await pointer.move(this.away(d)); pointer.used = false; }
     if (bar(d).open) this.ipc("popover", bar(d).open, OUTPUT);
     if (d.cheatsheet.open) this.ipc("cheatsheet");
     await this.closed();
+    // After closing: an open panel may cover the whole screen.
+    if (pointer.used) { await pointer.move(this.away()); pointer.used = false; }
     if (bar(this.dump()).focused) this.ipc("bar", "focus");
   }
 

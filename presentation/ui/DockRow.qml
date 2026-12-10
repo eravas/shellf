@@ -185,10 +185,14 @@ Item {
             : root.look === "unavailable" || root.look === "off" ? root.c.recess
             : root.look === "muted" ? Tokens.alpha(root.c.ink, "hover")
             : root.c.transparent
-        pattern: !root.tk || root.inlineOpen || root.marked ? "none"
+        // On the charger: dots behind the whole row, so the code stays centred over its gauge.
+        pattern: !root.tk || root.inlineOpen ? "none"
+            : root.isCharging ? root.tk.decor.indicator.charging
+            : root.marked ? "none"
             : root.look === "muted" ? "dots"
             : root.look === "unavailable" ? root.tk.decor.indicator.unavailable : "none"
         patternColor: !root.c ? "transparent"
+            : root.isCharging ? (root.marked ? root.ink : root.c.accent)
             : root.look === "muted" ? Tokens.alpha(root.c.ink, "dither")
             : root.look === "unavailable" ? root.c.inkMuted : root.c.ink
 
@@ -198,7 +202,7 @@ Item {
             anchors.fill: parent
             visible: !root.inlineOpen
 
-            // Left / Top lead: 3-letter mono code (with charging ember dot or muted strikethrough) OR vector icon.
+            // Left / Top lead: 3-letter mono code (with muted strikethrough) OR vector icon.
             Item {
                 id: lead
                 width: root.isTextCode ? codeRow.implicitWidth : ic.width
@@ -206,24 +210,17 @@ Item {
                 x: root.horizontal ? root.padX : (root.rowCompact || root.solo) ? (parent.width - width) / 2 : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
                 y: (root.rowCompact && !root.solo) ? (parent.height - height - valArea.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
 
-                Row {
+                Item {
                     id: codeRow
                     visible: root.isTextCode
-                    spacing: root.sp ? root.sp.dotGap : 0
+                    implicitWidth: codeLabel.implicitWidth
+                    implicitHeight: codeLabel.implicitHeight
                     BText {
                         id: codeLabel
                         role: "mono"; size: "rowState"; weight: "bold"
                         opacity: root.look === "muted" && root.tk ? root.tk.opacity.muted : 1
                         color: root.ink
                         text: root.codeText
-                    }
-                    Rectangle {
-                        visible: root.isCharging
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: root.sp ? root.sp.chargeDot : 0
-                        height: width
-                        radius: width
-                        color: !root.c ? "transparent" : root.marked ? root.ink : root.c.accent
                     }
                 }
                 Strike { over: codeLabel; visible: root.isTextCode && root.look === "muted" }

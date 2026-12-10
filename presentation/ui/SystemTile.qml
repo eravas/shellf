@@ -37,9 +37,9 @@ Item {
     }
     readonly property string stripIndex: stripCode ? stripCode[0] : ""
     readonly property string stripTag: stripCode ? stripCode[1] : ""
-    // The system tile: its header stays when compact, because it is the switch.
+    // The system tile's header always stays, because it is the switch; others as in Plate.qml.
     readonly property bool collapsible: contract !== null && contract.name === "system"
-    readonly property bool showStrip: (!compact || collapsible) && stripTag !== ""
+    readonly property bool showStrip: (!compact || collapsible || !horizontal) && stripTag !== ""
     readonly property real stripH: showStrip && !horizontal && spStrip ? spStrip.height : 0
     readonly property real stripW: showStrip && horizontal && spStrip ? spStrip.horizontalWidth : 0
     readonly property real stripLead: showStrip ? ((horizontal ? stripW : stripH) + divH) : 0

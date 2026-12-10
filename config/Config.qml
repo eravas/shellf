@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../model/lib"
 import "parse.mjs" as P
 import "defaults.mjs" as D
 
@@ -62,14 +63,44 @@ Scope {
         }
     }
 
+    // Where the path leads if it is a link (dotfiles links it into its repo). A FileView watches the
+    // link's own folder, so a file replaced at the other end (git checkout, an editor that renames)
+    // would go unseen: this one watches there.
+    property string target: ""
+    Command { id: resolve }
+    FileView {
+        path: root.target !== root.path ? root.target : ""
+        watchChanges: path !== ""
+        printErrors: false
+        onFileChanged: file.reload()
+    }
+    // A file being replaced is missing for a moment. One that was there gets a second look before
+    // the defaults apply, or the whole bar would jump to them and back.
+    Timer {
+        id: secondLook
+        interval: 500
+        onTriggered: file.reload()
+    }
+    property bool lookedTwice: false
+
     FileView {
         id: file
         path: root.path
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
-        onLoaded: root.apply(text())
+        onLoaded: {
+            secondLook.stop();
+            root.lookedTwice = false;
+            root.apply(text());
+            resolve.run(["readlink", "-f", "--", root.path], r => { if (r.code === 0) root.target = r.out.trim(); });
+        }
         onLoadFailed: error => {
+            if (error === FileViewError.FileNotFound && root.haveGood && !root.lookedTwice) {
+                root.lookedTwice = true;
+                secondLook.restart();
+                return;
+            }
             if (error === FileViewError.FileNotFound) {
                 root.values = D.DEFAULTS;
                 root.haveGood = false;

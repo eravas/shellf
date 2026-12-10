@@ -69,5 +69,11 @@ export default async function (t) {
         await s.want(`${percent} % is ${level}`, (d) => d.battery.detail.percent === percent && d.battery.level === level);
       }
     });
+    await t.test("battery: knows when it is charging", async () => {
+      for (const [state, want] of [[1, "charging"], [2, "discharging"]]) {
+        world.fakes.upower.tell(`state ${state}`);
+        await s.want(want, (d) => d.battery.state === want);
+      }
+    });
   });
 }

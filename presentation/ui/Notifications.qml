@@ -34,13 +34,13 @@ Item {
     readonly property real fullLen: horizontal
         ? Math.ceil(plate.inset + plate.inset + (compact ? 0 : stripExtra)
             + (compact ? countW + hPad : (sp ? sp.padLeft : 0) + labelW + hPad + countW) + hPad)
-        : Math.ceil(plate.inset + plate.inset + (compact ? 0 : stripExtra) + (sp ? sp.height : 0))
+        : Math.ceil(plate.inset + plate.inset + stripExtra + (sp ? sp.height : 0))
     readonly property real minLen: horizontal
         ? Math.ceil(plate.inset + plate.inset + countW + hPad + hPad)
         : Math.ceil(plate.inset + plate.inset + (sp ? sp.height : 0))
     readonly property real preferredLength: fullLen
     readonly property real minLength: minLen
-    readonly property bool condensed: !compact && maxLength > 0 && maxLength < preferredLength
+    readonly property bool condensed: maxLength > 0 && maxLength < preferredLength
     readonly property bool isCompact: compact || condensed
     implicitWidth: horizontal ? Math.ceil(plate.implicitWidth) : 0
     implicitHeight: horizontal ? 0 : Math.ceil(plate.implicitHeight)
@@ -68,6 +68,7 @@ Item {
         height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.isCompact
+        condensed: root.condensed
         tile: root.tile
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
@@ -100,7 +101,7 @@ Item {
                 }
                 width: root.horizontal
                     ? root.countW
-                    : Math.min(root.countW, parent.width)
+                    : Math.min(root.countW, parent.width - (plate.showStrip && root.sp ? root.sp.padRight + root.sp.padRight : 0))
                 height: count.implicitHeight + (root.sp ? root.sp.countPadY + root.sp.countPadY : 0)
                 radius: root.tk ? root.tk.radius.small : 0
                 color: !root.c ? "transparent" : plate.filled ? root.c.transparent : root.contract.state === "error" ? root.c.critical : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.recess : root.c.accent

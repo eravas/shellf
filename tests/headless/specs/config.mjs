@@ -1,7 +1,7 @@
 // The config file and the tokens file: live reload, mistakes, and what is kept when they break.
-import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync, rmSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { REPO, OUT, ok, same } from "../lib/spec.mjs";
+import { REPO, OUT, ok, same, sleep } from "../lib/spec.mjs";
 import { FLIP } from "../lib/rules.mjs";
 
 const TOKENS = join(REPO, "presentation/ui/tokens.json");
@@ -27,6 +27,38 @@ export default async function (t) {
       ok(d.edge === "left" && /^\d\d$/.test(d.clock.label), "the default edge, and the good value beside it", [d.edge, d.clock.label]);
       s.writeConfig({ bar: { edge: "right" } }, { atomic: true });
       await s.want("still watched after the rename", (x) => x.config.state === "ok" && x.edge === "right");
+    });
+  });
+
+  const real = join(OUT, "cfg-repo", "config.json"), link = join(OUT, "cfg-link", "config.json");
+  for (const f of [real, link]) mkdirSync(join(f, ".."), { recursive: true });
+  const put = (edge) => writeFileSync(real, JSON.stringify({ bar: { edge } }));
+  put("right");
+  symlinkSync(real, link);
+  await t.shell("linked", { config: null, cfgPath: link, expect: [FLIP] }, async (s) => {
+    const edge = (e) => s.want(`the edge is ${e}`, (d) => d.config.state !== "error" && d.edge === e);
+    await t.test("a linked config: its file can be edited, renamed over, or removed and written again", async () => {
+      await edge("right");
+      put("top");
+      await edge("top");
+      for (const e of ["bottom", "right"]) {   // twice: still watched after the first
+        writeFileSync(`${real}.new`, JSON.stringify({ bar: { edge: e } }));
+        renameSync(`${real}.new`, real);
+        await edge(e);
+      }
+      for (const e of ["bottom", "top"]) {     // what git checkout does
+        rmSync(real);
+        await sleep(100);
+        ok(s.dump().edge !== "left", "missing for a moment changes nothing");
+        put(e);
+        await edge(e);
+      }
+    });
+    await t.test("removed for good: the defaults; and picked up when it returns", async () => {
+      rmSync(real);
+      await edge("left");
+      put("right");
+      await edge("right");
     });
   });
 

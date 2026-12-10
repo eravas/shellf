@@ -49,9 +49,9 @@ Item {
         + (sp ? Tokens.pick(sp.padTop, true) + Tokens.pick(sp.padBottom, true) + Tokens.pick(sp.dateGap, true) + Tokens.pick(sp.datePad, true) : 0)
         + divW + vTimeCompactM.implicitHeight + hDateShortM.implicitHeight)
 
-    readonly property real preferredLength: horizontal ? (compact ? compactHorizLen : fullHorizLen) : (compact ? compactVertLen : fullVertLen)
+    readonly property real preferredLength: horizontal ? (compact ? compactHorizLen : fullHorizLen) : (compact ? compactVertLen + stripExtra : fullVertLen)
     readonly property real minLength: horizontal ? compactHorizLen : compactVertLen
-    readonly property bool condensed: !compact && maxLength > 0 && maxLength < preferredLength
+    readonly property bool condensed: maxLength > 0 && maxLength < preferredLength
     readonly property bool isCompact: compact || condensed
     readonly property string timeString: !horizontal && isCompact ? stackedTime : fullTime
     implicitWidth: horizontal ? Math.ceil(plate.implicitWidth) : 0
@@ -73,6 +73,7 @@ Item {
         height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.isCompact
+        condensed: root.condensed
         tile: root.tile
         fill: root.tk && root.tk.scheme === "light" ? "default" : "inverted"
         stripIndex: root.stripCode ? root.stripCode[0] : ""

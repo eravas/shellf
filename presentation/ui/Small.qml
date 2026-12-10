@@ -27,7 +27,7 @@ Item {
     readonly property real padX: sp ? sp.padX : 0
     readonly property var spStrip: tk ? tk.space.strip : null
     readonly property var stripCode: tk && tk.codes.strip ? (tk.codes.strip[name] ?? null) : null
-    readonly property real stripExtra: !compact && stripCode && spStrip ? (horizontal ? spStrip.horizontalWidth : spStrip.height) + tk.border.divider : 0
+    readonly property real stripExtra: (!compact || !horizontal) && stripCode && spStrip ? (horizontal ? spStrip.horizontalWidth : spStrip.height) + tk.border.divider : 0
     readonly property real iconW: tk ? tk.space.row.icon : 0
     readonly property bool unavailable: contract.state === "unavailable"
     readonly property bool error: contract.state === "error"
@@ -37,8 +37,8 @@ Item {
     readonly property real compactHorizLen: Math.ceil(plate.inset + plate.inset + iconW + padX + padX)
     readonly property real vertLen: Math.ceil(plate.inset + plate.inset + stripExtra + (sp ? sp.height : 0))
     readonly property real preferredLength: horizontal ? fullHorizLen : vertLen
-    readonly property real minLength: horizontal ? compactHorizLen : vertLen
-    readonly property bool condensed: horizontal && !compact && maxLength > 0 && maxLength < preferredLength
+    readonly property real minLength: horizontal ? compactHorizLen : vertLen - stripExtra
+    readonly property bool condensed: maxLength > 0 && maxLength < preferredLength
     readonly property bool iconOnly: compact || condensed
     implicitWidth: horizontal ? Math.ceil(plate.implicitWidth) : 0
     implicitHeight: horizontal ? 0 : Math.ceil(plate.implicitHeight)
@@ -60,6 +60,7 @@ Item {
         height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.iconOnly
+        condensed: root.condensed
         tile: root.tile
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""

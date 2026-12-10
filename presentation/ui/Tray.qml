@@ -41,17 +41,18 @@ Item {
             const moreW = hasMore ? trGap + moreMeasure.implicitWidth : 0;
             return Math.ceil(chrome + iconsW + moreW);
         }
-        return Math.ceil(chrome + Math.max(cellSz, hasMore ? moreMeasure.implicitHeight : 0));
+        const moreH = hasMore ? moreMeasure.implicitHeight : 0;
+        return Math.ceil(chrome + (compact ? cellSz + (hasMore ? trGap + moreH : 0) : Math.max(cellSz, moreH)));   // compact: the count goes under the icon
     }
 
-    readonly property real preferredLength: lengthFor(maxShown, !compact)
+    readonly property real preferredLength: lengthFor(maxShown, !compact || !horizontal)
     readonly property real minLength: items.length > 0 && !failed ? lengthFor(1, false) : lengthFor(maxShown, false)
-    readonly property bool condensed: !compact && maxLength > 0 && maxLength < preferredLength
+    readonly property bool condensed: maxLength > 0 && maxLength < preferredLength
     readonly property bool isCompact: compact || condensed
     readonly property int shown: {
         if (failed || maxShown <= 1 || maxLength <= 0) return maxShown;
         for (let k = maxShown; k >= 1; k--) {
-            if (lengthFor(k, !isCompact) <= maxLength) return k;
+            if (lengthFor(k, !condensed && (!compact || !horizontal)) <= maxLength) return k;
         }
         return 1;
     }
@@ -75,6 +76,7 @@ Item {
         height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.isCompact
+        condensed: root.condensed
         tile: root.tile
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
@@ -96,7 +98,7 @@ Item {
                 id: content
                 visible: !root.failed
                 anchors.centerIn: parent
-                columns: root.horizontal || !root.isCompact ? 2 : 1   // token-lint: allow (icons then count)
+                columns: root.horizontal || !root.compact ? 2 : 1   // token-lint: allow (icons then count)
                 spacing: root.trGap
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter

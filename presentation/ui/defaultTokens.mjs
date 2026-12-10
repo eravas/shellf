@@ -338,7 +338,7 @@ export const DEFAULT_TOKENS = {
    "horizontalGap": 6,
    "leadGap": 5,
    "horizontalExpandedWidth": 156,
-   "verticalExpandedHeight": 92,
+   "verticalExpandedHeight": 112,
    "miniTicks": 5,
    "miniTickW": 2,
    "miniTickH": 8,
@@ -348,8 +348,7 @@ export const DEFAULT_TOKENS = {
    "gaugeTickH": 10,
    "gaugeTickGap": 2,
    "gaugePadX": 6,
-   "gaugePadY": 5,
-   "chargeDot": 4
+   "gaugePadY": 5
   },
   "power": {
    "height": 26,
@@ -879,6 +878,7 @@ export const DEFAULT_TOKENS = {
   "decorText": "",
   "greeterBackdropPattern": "none",
   "indicator": {
+   "charging": "dots",
    "notice": "none",
    "warning": "none",
    "critical": "none",

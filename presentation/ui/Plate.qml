@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // A module plate: SurfaceFill with configurable fill ("default" | "alt" | "inverted" | hex | role),
-// optional CARGO header strip (tag + index, hidden in compact), pattern, border, and rounded corners.
+// optional CARGO header strip (tag + index), pattern, border, and rounded corners.
 SurfaceFill {
     id: root
     property bool compact: false
@@ -25,7 +25,10 @@ SurfaceFill {
     readonly property var spStrip: tk ? tk.space.strip : null
     readonly property real bw: tk ? tk.border.plate : 0
     readonly property int inset: Math.ceil(bw)
-    readonly property bool showStrip: !compact && stripTag !== ""
+    // A short wide header fits a narrow rail, a tall one doesn't fit a thin bar: compact drops it
+    // only on a horizontal bar. `condensed`: the tile was cut short for want of room.
+    property bool condensed: false
+    readonly property bool showStrip: !condensed && (!compact || !horizontal) && stripTag !== ""
     readonly property real stripH: showStrip && !horizontal && spStrip ? spStrip.height : 0
     readonly property real stripW: showStrip && horizontal && spStrip ? spStrip.horizontalWidth : 0
     readonly property real divSize: showStrip && tk ? tk.border.divider : 0
@@ -96,7 +99,7 @@ SurfaceFill {
             }
         }
         Row {
-            visible: !root.horizontal
+            visible: !root.horizontal && !root.compact   // no room beside the code
             anchors {
                 right: parent.right
                 rightMargin: root.spStrip ? root.spStrip.padX : 0

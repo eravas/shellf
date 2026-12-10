@@ -2,7 +2,7 @@
 """A stand-in UPower and power-profiles-daemon for the headless harness, on a *private* bus (it
 refuses to start without one), so tests see the same battery on every machine. One discharging
 laptop battery at 63 %, profile balanced. Read only: the instances run dry.
-  upower.py <ready-file>      Ends when stdin closes. On stdin: `charge <percent>`.
+  upower.py <ready-file>      Ends when stdin closes. On stdin: `charge <percent>`, `state <1 charging | 2 not>`.
 """
 import os
 import sys
@@ -70,11 +70,13 @@ def command(stream, _cond):
         loop.quit()
         return False
     verb, _, arg = line.strip().partition(" ")
-    if verb == "charge":
+    changed = {"charge": ("Percentage", "d", float), "state": ("State", "u", int)}.get(verb)
+    if changed:
+        name, kind, of = changed
         for path in (BAT, SHOWN):
-            objs[path][1]["Percentage"] = ("d", float(arg))
+            objs[path][1][name] = (kind, of(arg))
             conn.emit_signal(None, path, "org.freedesktop.DBus.Properties", "PropertiesChanged",
-                             GLib.Variant("(sa{sv}as)", (DEV, {"Percentage": GLib.Variant("d", float(arg))}, [])))
+                             GLib.Variant("(sa{sv}as)", (DEV, {name: GLib.Variant(kind, of(arg))}, [])))
     return True
 
 
