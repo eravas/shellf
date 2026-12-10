@@ -431,6 +431,15 @@ export const DEFAULT_TOKENS = {
    "gap": 6,
    "rotation": -90
   },
+  "scale": {
+   "pad": 10,
+   "tick": 4,
+   "month": 9,
+   "pointer": 12,
+   "pointerWidth": 3,
+   "named": 28,
+   "minLength": 190
+  },
   "strip": {
    "height": 15,
    "horizontalWidth": 16,

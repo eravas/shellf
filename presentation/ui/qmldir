@@ -32,6 +32,7 @@ Tray Tray.qml
 TrayGrid TrayGrid.qml
 Workspace Workspace.qml
 WorkspacePanel WorkspacePanel.qml
+YearScale YearScale.qml
 Astrolabe Astrolabe.qml
 BluetoothVolvelle BluetoothVolvelle.qml
 MixerPlate MixerPlate.qml

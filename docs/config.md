@@ -32,7 +32,7 @@ options. Anything can be left out, repeated or moved.
 | `tray` | icons of background apps | all of them, to click |
 | `storage` | removable drives (if `storage.enabled`) | mount, open, unlock, remove |
 | `config`, `polkit` | only when there is something to say | what it is |
-| `decor` | nothing: a spacer | – |
+| `decor` | takes the free room, with a scale of the year and today on it | – |
 
 Options:
 
@@ -40,7 +40,7 @@ Options:
 |---|---|---|
 | `items` | `system`, `network`, `audio`, `display`, `battery` | the rows in it, in order: any of `battery`, `volume`, `microphone`, `brightness`, `network`, `bluetooth` |
 | `weight`, `minLength` | `decor` | its share of the free room (default 1); the least it keeps, in px (0) |
-| `text` | `decor` | a label, shown if it fits |
+| `text` | `decor` | a label instead of the year, shown if it fits; `""` leaves it empty |
 | `fill` | any | `default`, `alt`, `inverted`, a colour role from tokens.json, or `#RRGGBB` |
 | `pattern`, `patternColor` | any | a pattern from tokens.json (`dots`, `stripes`, `checker`, `corners`…), and its colour |
 
