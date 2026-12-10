@@ -95,7 +95,7 @@ one is used. If not, the usual hue is nudged at most 8° towards the background'
 | `ok` | green, 135–165° | healthy, added | green |
 | `warn` | amber, 75–105° | low battery, offline, changed | yellow |
 | `notice` | blue, 245–272° | worth knowing, not urgent; folders | blue |
-| `magic` | purple, 295–325° | the launch flash, encrypted drives, keywords | magenta |
+| `magic` | purple, 295–325° | encrypted drives, keywords | magenta |
 | `info` | cyan, 175–205° | links, functions and types | cyan |
 
 The terminal's bright colours are the same hues, 0.10 lighter in dark and 0.08 darker in light

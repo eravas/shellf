@@ -72,7 +72,6 @@ Scope {
                 },
                 cheatsheet: s.cheatsheetWindow.snapshot(),
                 codex: s.bars.instances.length > 0 ? (s.bars.instances.find(i => i.bar.codexInfo().open) ?? s.barFor("")).bar.codexInfo() : { open: false, chapter: "", star: "" },
-                invokeFlash: s.invokeFlash.snapshot(),
                 transitions: s.hooks.log,
                 frames: FrameMeter.enabled ? FrameMeter.frames : null,
                 frameTimes: FrameMeter.enabled ? FrameMeter.recent : null,
@@ -141,20 +140,6 @@ Scope {
             s.closeOverlays("popover");
             b.bar.openCodex(ch);
             return "open";
-        }
-
-        function invokeFlash(): string {
-            const s = root.rootShell;
-            s.invokeFlash.trigger(null);
-            return "ok";
-        }
-        // box: "x y width height radius surfaceWidth surfaceHeight" (InvokeFlashWindow.qml)
-        function invokeFlashAt(box: string): string {
-            const s = root.rootShell;
-            const b = s.invokeFlash.parse(box);
-            if (!b) return "refused: want \"x y width height radius surfaceWidth surfaceHeight\"";
-            s.invokeFlash.trigger(b);
-            return "ok";
         }
 
         function bar(how: string): string {

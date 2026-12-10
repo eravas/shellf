@@ -1,5 +1,5 @@
-// The windows that aren't the bar: the cheat sheet and the launcher's flash.
-import { ok, same, key, sleep } from "../lib/spec.mjs";
+// The window that isn't the bar: the cheat sheet.
+import { ok, key, sleep } from "../lib/spec.mjs";
 import { bar } from "../lib/shell.mjs";
 
 export default async function (t) {
@@ -18,14 +18,6 @@ export default async function (t) {
       await s.want("the panel makes way", (d) => d.cheatsheet.open && bar(d).open === "");
       await s.open("battery");
       ok(!s.dump().cheatsheet.open, "and the cheat sheet for a panel");
-    });
-    await t.test("the flash runs once over the box it is given, then is gone; a malformed box is refused", async () => {
-      same([s.ipc("invokeFlashAt", "300 150 400 200 14 1280 680"), s.dump().invokeFlash.active], ["ok", true], "started");
-      await s.want("over", (d) => !d.invokeFlash.active, 3000);
-      ok(s.ipc("invokeFlash") === "ok", "without a box too");
-      await s.want("over", (d) => !d.invokeFlash.active, 3000);
-      for (const box of ["1 2 x", "0 0 0 0 0 0 0", ""]) ok(/^refused/.test(s.ipc("invokeFlashAt", box)), `"${box}" is refused`);
-      ok(!s.dump().invokeFlash.active, "and draws nothing");
     });
   });
 }

@@ -35,7 +35,6 @@ ShellRoot {
     readonly property alias networkJoin: networkJoinHost
     readonly property alias notificationPopups: notificationPopupsHost
     readonly property alias cheatsheetWindow: cheatsheetWindowHost
-    readonly property alias invokeFlash: invokeFlashHost
 
     TokenLoader {
         id: tokenLoaderObj
@@ -129,10 +128,6 @@ ShellRoot {
     CheatsheetWindow {
         id: cheatsheetWindowHost
         compositorKind: servicesScope.compositor.kind
-        screen: shellRoot.focusScreen
-    }
-    InvokeFlashWindow {
-        id: invokeFlashHost
         screen: shellRoot.focusScreen
     }
 

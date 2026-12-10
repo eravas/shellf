@@ -21,7 +21,7 @@ const RULES = [
   [/[Ww]orkspace|compositor|Layout|layout|Slot/, ["workspaces", ...LOOKS]],
   [/[Pp]alette|[Ww]allpaper/, ["palette", "codex", "smoke"]],
   [/[Tt]heme/, ["theme", "smoke"]],
-  [/InvokeFlash|[Cc]heatsheet|keybinds/, ["overlays", "smoke"]],
+  [/[Cc]heatsheet|keybinds/, ["overlays", "smoke"]],
   [/^config\/|TokenLoader/, ["config", ...LOOKS]],
   [/sessionenv|SessionEnv|scoped-launch/, ["degraded", "levels"]],
   [/Popover|Expan|DismissSurface|^presentation\/(Bar|common)/, ["panels", "levels", "overlays", "codex", ...LOOKS]],

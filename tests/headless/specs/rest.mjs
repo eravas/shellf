@@ -30,12 +30,11 @@ export default async function (t) {
       ok(woke <= WAKEUPS, `${what}: the process sleeps`, woke);
     };
     await t.test("idle", () => quiet("idle"));
-    await t.test("after the workspace, compact mode, a panel, a gauge and the flash have all moved", async () => {
+    await t.test("after the workspace, compact mode, a panel and a gauge have all moved", async () => {
       swaymsg("workspace", "2"); await sleep(300); swaymsg("workspace", "1");
       s.ipc("bar", "toggle"); await sleep(400); s.ipc("bar", "toggle");
       await s.open("battery"); await s.reset();
       s.ipc("key", "volume", "up");
-      s.ipc("invokeFlash");
       await sleep(3000);
       await quiet("after");
     });
