@@ -9,6 +9,8 @@ import "stepper.mjs" as Step
 // with the full name underneath. Keyboard as on the Astrolabe: step() and activate(), and in the
 // popover the plate is a tab stop. A click turns the disc to a device; a click on the one it
 // already points at (or on the disc), or Enter once one is selected, connects or disconnects.
+// With nothing paired the ring is blank, and off it is dim; the disc then does the one thing
+// there is to do: pair, or turn Bluetooth on.
 Item {
     id: root
 
@@ -31,6 +33,13 @@ Item {
         return sel >= 0 ? sel : Math.max(0, shown.findIndex(d => d.connected));
     }
     readonly property var device: shown[at] ?? null
+    readonly property var detail: contract ? contract.detail ?? ({}) : ({})
+    readonly property bool on: detail.enabled === true
+    // What a click on the disc does when it isn't about a device.
+    readonly property var idle: {
+        const id = !on ? "togglePower" : device === null ? "pair" : "";
+        return id === "" || !contract ? null : (contract.actions ?? []).find(a => a.id === id) ?? null;
+    }
     readonly property bool linked: !!device && device.connected === true
     readonly property bool moving: !!device && (device.state === "Connecting" || device.state === "Disconnecting")
     readonly property var r: V.radii(plateSize)
@@ -51,7 +60,9 @@ Item {
     }
     function pick(d) {
         if (!contract) return;
-        const a = (contract.actions ?? []).find(x => (x.id === "connect" || x.id === "disconnect") && x.arg && x.arg.address === d.address);
+        run((contract.actions ?? []).find(x => (x.id === "connect" || x.id === "disconnect") && x.arg && x.arg.address === d.address));
+    }
+    function run(a) {
         if (a && a.enabled && contract.invoke(a.id, a.arg)) picked(a);
     }
     Keys.onPressed: (e) => {
@@ -88,6 +99,7 @@ Item {
     onColChanged: { ring.requestPaint(); disc.requestPaint(); }
     onShownChanged: { ring.requestPaint(); disc.requestPaint(); }
     onAtChanged: { ring.requestPaint(); disc.requestPaint(); }
+    onOnChanged: { ring.requestPaint(); disc.requestPaint(); }
 
     Rectangle {
         anchors.fill: parent
@@ -105,7 +117,7 @@ Item {
         Canvas {
             id: ring
             anchors.fill: parent
-            onPaint: if (root.col) V.paintRing(getContext("2d"), width, root.col, root.shown.length, root.device ? root.at : -1)
+            onPaint: if (root.col) V.paintRing(getContext("2d"), width, root.col, root.shown.length, root.device && root.on ? root.at : -1)
         }
         Canvas {
             id: disc
@@ -122,7 +134,7 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property var spot: V.labelAt(index, root.shown.length, root.plateSize, implicitHeight)
-                readonly property bool chosen: index === root.at
+                readonly property bool chosen: index === root.at && root.on   // the sunk sector
                 x: spot.x - width / 2   // token-lint: allow (centred)
                 y: spot.y - height / 2   // token-lint: allow (centred)
                 width: spot.width
@@ -153,7 +165,6 @@ Item {
             readonly property real a: root.angle * Math.PI / 180   // token-lint: allow (degrees to radians)
             x: plate.width / 2 - Math.sin(a) * root.r.winAt - width / 2   // token-lint: allow (centred on the window)
             y: plate.height / 2 + Math.cos(a) * root.r.winAt - height / 2   // token-lint: allow (centred on the window)
-            visible: root.device !== null
             BText {
                 anchors.horizontalCenter: parent.horizontalCenter
                 role: "mono"; size: root.large ? "panelTitle" : "code"; weight: "bold"
@@ -164,16 +175,17 @@ Item {
 
         Rectangle {
             anchors.centerIn: parent
+            readonly property string hitRole: "volvelle:disc"
             width: root.r.rivet + root.r.rivet
             height: width
             radius: width
             color: root.col ? root.col.well : "transparent"
             border.width: root.tk ? root.tk.border.plate : 0
-            border.color: !root.col ? "transparent" : root.selected !== "" ? root.col.accent : root.col.info
+            border.color: !root.col ? "transparent" : root.selected !== "" ? root.col.accent : root.on ? root.col.info : root.col.inkGhost
             BText {
                 anchors.centerIn: parent
                 role: "mono"; size: root.large ? "clockStacked" : "rowValue"; weight: "bold"
-                color: root.col ? root.col.info : "transparent"
+                color: !root.col ? "transparent" : root.on ? root.col.info : root.col.inkGhost
                 text: "ᛒ"
             }
         }
@@ -183,7 +195,8 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: (m) => {
                 const hit = V.sectorAt(m.x, m.y, root.shown.length, root.plateSize);
-                if (hit === "disc" || hit === root.at) {
+                if (hit === "disc" && root.idle) root.run(root.idle);
+                else if (hit === "disc" || hit === root.at) {
                     if (!root.device) return;
                     root.selected = root.device.address;
                     root.pick(root.device);
@@ -199,6 +212,7 @@ Item {
         textFormat: Text.PlainText
         role: "mono"; size: root.large ? "panelBody" : "code"; weight: "bold"
         color: !root.col ? "transparent" : root.linked ? root.col.ink : root.col.inkMuted
-        text: !root.device ? "" : `${root.device.name} · ${root.moving ? root.device.state.toUpperCase() + "…" : root.linked ? "CONNECTED" : "PAIRED"}`
+        text: !root.on ? (root.detail.adapterState === "Blocked" ? "BLOCKED" : root.detail.adapterState === "Enabling" ? "TURNING ON…" : "BLUETOOTH IS OFF")
+            : !root.device ? "NOTHING PAIRED YET" : `${root.device.name} · ${root.moving ? root.device.state.toUpperCase() + "…" : root.linked ? "CONNECTED" : "PAIRED"}`
     }
 }

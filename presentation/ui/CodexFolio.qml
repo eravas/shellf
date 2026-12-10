@@ -473,7 +473,7 @@ Item {
         return c ?? null;
     }
     readonly property var chapterDetail: chapterContract ? chapterContract.detail ?? ({}) : ({})
-    readonly property bool hasFamiliars: !!chapterDetail.enabled && (chapterDetail.devices ?? []).length > 0
+    readonly property bool hasFamiliars: Array.isArray(chapterDetail.devices)   // an adapter, even if it is off or has nothing paired
     readonly property bool moving: !!barState && barState.motion === "full"
 
     readonly property string isoDate: contracts && contracts.clock ? contracts.clock.detail.isoDate ?? "" : ""
@@ -500,6 +500,7 @@ Item {
         BluetoothVolvelle {
             plateSize: plateArea.disc
             still: !root.moving
+            onPicked: (a) => { if (a.closes) root.closeRequested(); }
             contract: root.chapterContract
             devices: root.chapterDetail.devices ?? []
         }
@@ -509,7 +510,7 @@ Item {
         BText {
             role: "ui"; size: "cardSummary"; weight: "regular"
             color: root.col ? root.col.inkMuted : "transparent"
-            text: root.chapterDetail.enabled ? "No paired devices." : "Bluetooth is off or unavailable."
+            text: "No Bluetooth adapter."
         }
     }
     Component {

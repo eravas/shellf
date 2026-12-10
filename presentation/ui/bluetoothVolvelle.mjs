@@ -88,6 +88,18 @@ export function paintRing(ctx, size, col, count, chosen) {
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+  // Nothing paired: the sectors the plate has room for, dotted, waiting for a name.
+  for (let i = 0; count === 0 && i < MAX; i++) {
+    const a = rad((i + 0.5) * 360 / MAX);
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * r.disc, c + Math.sin(a) * r.disc);
+    ctx.lineTo(c + Math.cos(a) * r.ring, c + Math.sin(a) * r.ring);
+    ctx.setLineDash([1, 4]);
+    ctx.strokeStyle = col.frame;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   for (let i = 0; count > 1 && i < count; i++) {
     const a = rad(sectorDeg(i, count) - 180 / count);
     ctx.beginPath();

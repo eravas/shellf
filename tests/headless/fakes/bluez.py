@@ -2,7 +2,8 @@
 """A stand-in BlueZ for the headless harness, on a *private* bus (never the host's: it refuses to
 start without one; Quickshell follows DBUS_SYSTEM_BUS_ADDRESS). One powered adapter and five
 paired devices, read only: the instances run dry, so nothing is asked of it.
-  bluez-fake.py <ready-file>      Ends when stdin closes. On stdin: `unplug` takes the adapter away.
+  bluez-fake.py <ready-file>      Ends when stdin closes. On stdin: `unplug` takes the adapter away,
+`unpair` the devices; `power off` and `power on` switch the adapter.
 """
 import os
 import sys
@@ -64,6 +65,14 @@ def command(stream, _cond):
         for p in sorted(objs, reverse=True):
             conn.emit_signal(None, "/", "org.freedesktop.DBus.ObjectManager", "InterfacesRemoved", GLib.Variant("(oas)", (p, list(objs[p]))))
         objs.clear()
+    if line.strip() == "unpair":
+        for p in [x for x in objs if x != A]:
+            conn.emit_signal(None, "/", "org.freedesktop.DBus.ObjectManager", "InterfacesRemoved", GLib.Variant("(oas)", (p, list(objs.pop(p)))))
+    if line.startswith("power "):
+        on = line.split()[1] == "on"
+        ADAPTER["Powered"], ADAPTER["PowerState"] = ("b", on), ("s", "on" if on else "off")
+        conn.emit_signal(None, A, "org.freedesktop.DBus.Properties", "PropertiesChanged", GLib.Variant("(sa{sv}as)", (
+            "org.bluez.Adapter1", {k: GLib.Variant(*ADAPTER[k]) for k in ("Powered", "PowerState")}, [])))
     return True
 
 

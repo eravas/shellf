@@ -32,6 +32,22 @@ export default async function (t) {
       s.act("bluetooth", "pair");
       await eventually("blueman-manager starts", () => /^blueman-manager/m.test(s.calls()));
     });
+    await t.test("off, or with nothing paired, the plate is still there and its disc does what is left to do", async () => {
+      world.fakes.bluez.tell("power off");
+      await s.want("off", (x) => x.bluetooth.state === "off");
+      await s.open("bluetooth");
+      await s.click("volvelle:disc");
+      const d = await s.want("power, recorded", (x) => x.bluetooth.detail.last?.action === "togglePower");
+      ok(d.bluetooth.detail.last.dryRun === true, "dry", d.bluetooth.detail.last);
+      world.fakes.bluez.tell("power on");
+      await s.want("on again", (x) => x.bluetooth.detail.enabled === true);
+      world.fakes.bluez.tell("unpair");
+      await s.want("on, nothing paired", (x) => x.bluetooth.state === "on" && x.bluetooth.detail.devices.length === 0);
+      const before = s.calls().split("blueman-manager").length;
+      await s.click("volvelle:disc");
+      await eventually("pairing starts", () => s.calls().split("blueman-manager").length > before);
+      await s.closed();
+    });
     await t.test("an adapter that vanishes stays on the bar as a failure that says why; the network is unaffected", async () => {
       world.fakes.bluez.tell("unplug");
       await s.want("gone", (x) => x.bluetooth.state === "gone", 8000);
