@@ -30,7 +30,6 @@ ShellRoot {
     readonly property alias barPresentation: barStateObj
     readonly property alias hooks: transitionHooks
     readonly property alias bars: barVariants
-    readonly property alias lockScreen: lockScreenHost
     readonly property alias polkitDialog: polkitDialogHost
     readonly property alias storageUnlock: storageUnlockHost
     readonly property alias networkJoin: networkJoinHost
@@ -98,18 +97,6 @@ ShellRoot {
         if (except !== "codex") codexWindowHost.open = false;
     }
 
-    LockScreen {
-        id: lockScreenHost
-        contract: contractsScope.lock
-        clock: contractsScope.clock
-        transitions: transitionHooks
-        holdMaxMs: shellRoot.cfg.lock.transitionMaxMs
-        allowEmpty: shellRoot.cfg.lock.allowEmpty
-        focusName: servicesScope.compositor.value.focusedOutput || ""
-    }
-    readonly property bool locked: lockScreenHost.lockWanted
-    onLockedChanged: if (locked) closeOverlays("")
-
     readonly property var focusScreen: {
         const want = servicesScope.compositor.value.focusedOutput || "";
         const b = barVariants.instances.find(i => i.modelData.name === want) ?? barVariants.instances[0] ?? null;
@@ -126,7 +113,7 @@ ShellRoot {
         contract: contractsScope.notifications
         edge: shellRoot.cfg.bar.edge
         screen: shellRoot.focusScreen
-        suppressed: shellRoot.locked || barVariants.instances.some(i => i.bar.popoverName === "notifications")
+        suppressed: barVariants.instances.some(i => i.bar.popoverName === "notifications")
     }
     StorageUnlock {
         id: storageUnlockHost

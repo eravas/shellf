@@ -34,7 +34,6 @@ Scope {
     readonly property alias polkit: polkitModel
     readonly property alias notifications: notificationModel
     readonly property alias wallpaper: wallpaperModel
-    readonly property alias lock: lockModel
 
     property bool stateDirReady: stateDir === ""
     Command { id: stateDirCmd; ms: root.cfg.deadlines.processMs }
@@ -163,13 +162,5 @@ Scope {
         cfg: root.cfg.wallpaper
         stateDir: root.stateDir
         processMs: root.cfg.deadlines.processMs
-    }
-    LockModel {
-        id: lockModel
-        processMs: root.cfg.deadlines.processMs
-        compositorKind: compositorModel.kind
-        fallbackArgv: root.cfg.lock.fallback
-        allowEmpty: root.cfg.lock.allowEmpty
-        skipEnv: sessionEnvModel.skipEnv
     }
 }

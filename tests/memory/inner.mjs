@@ -43,7 +43,7 @@ async function one(spec, round) {
   writeFileSync(join(dir, "config.json"), JSON.stringify(cfg));
   const env = Object.assign({}, process.env, {
     SHELLF_CONFIG: join(dir, "config.json"), SHELLF_STUB_DIR: dir, SHELLF_STATE_DIR: join(dir, "state"),
-    SHELLF_RUNTIME_DIR: join(dir, "run"), SHELLF_STORAGE_BUS: "unix:path=/nonexistent/shellf-memory-no-udisks",
+    SHELLF_STORAGE_BUS: "unix:path=/nonexistent/shellf-memory-no-udisks",
     SHELLF_SKIN_DIRS: join(tree, "tests/skins"), PIPEWIRE_REMOTE: join(dir, "no-pipewire"),
     SHELLF_DRY_RUN: "1", SHELLF_POLKIT: "off", SHELLF_NOTIFICATIONS: "off",
     PATH: `${join(REPO, "tests/headless/stubs")}:${join(REPO, "tests/headless/stubs-handoff")}:${process.env.PATH}`,

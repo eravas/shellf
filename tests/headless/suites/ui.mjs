@@ -6,7 +6,7 @@ import { encodePng } from "../../../scripts/lib/png.mjs";
 import {
   REPO, OUT, state, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot,
   waitFor, ipc, inv, key, stubText, near, jsonLines, virtualPointer, STORAGE, fake,
-  lockFixture, popInfo, regionsOf, notifyClient, TOKENS, rgb, UICFG, geometry,
+  popInfo, regionsOf, notifyClient, TOKENS, rgb, UICFG, geometry,
 } from "../lib/harness.mjs";
 
 const EXPECTED_VIEW = {
@@ -404,17 +404,14 @@ export async function uiSurfaces() {
   const mock = spawn("python3", [join(REPO, "tests/headless/polkit-authority.py"), evFile],
     { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: state.privateSystemBus }) });
   await waitFor(() => jsonLines(evFile).some((e) => e.ev === "started"), 3000);
-  const fx = lockFixture();
   fake("add sdd luks");
   try {
     const cfg = UICFG({ appearance: { scheme: "light" }, deadlines: { serviceReadyMs: 3000, processMs: 3000 }, polkit: { enabled: true, timeoutMs: 60000 } });
     const s = new Shell("ui-surfaces", cfg, {
       HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_NOTIFICATIONS: "on", DBUS_SYSTEM_BUS_ADDRESS: state.privateSystemBus,
-      SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test", SHELLF_FAILLOCK_DIR: fx.tally,
-      SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run,
     });
     let r = await s.until((d) => d.tokens?.ok && !d.tokens?.fallback && regionsOf(d).length > 0 && d.polkit.state === "idle"
-      && d.notifications.state === "ok" && d.storage.detail.count >= 1 && d.lock.state === "unlocked", 10000);
+      && d.notifications.state === "ok" && d.storage.detail.count >= 1, 10000);
     check("ui surfaces: starts cleanly", r.ms !== null, JSON.stringify({ tokens: r.d?.tokens }));
 
     const nc = notifyClient("ui-surf");
@@ -453,13 +450,6 @@ export async function uiSurfaces() {
     check("ui surfaces: polkit dialog opens with Dialog.qml", r.ms !== null && r.d.windows.polkit.view === "Dialog.qml");
     inv(s, "polkit", "cancel");
     await s.until((d) => d.polkit.state === "idle", 4000);
-
-    ipc(s, "lock");
-    r = await s.until((d) => d.lock.state === "locked" && d.lockView.view === "Lock.qml", 4000);
-    await sleep(300);
-    sh("wtype", ["-s", "250", "test-pass", "-k", "Return"]);
-    const u = await s.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 5000);
-    check("ui surfaces: lock screen locks with Lock.qml and unlocks", r.ms !== null && u.ms !== null);
 
     const bad = s.badLogLines([/UPower/, /Network will not work/, /Ignoring unexpected wl_keyboard\.leave/]);
     check("ui surfaces: no unexpected warnings", bad.length === 0, bad.slice(0, 3).join(" | "));
@@ -575,7 +565,7 @@ export async function themePersist() {
   // it is the submodule, or $SHELLF_DOTFILES).
   const DOT = [process.env.SHELLF_DOTFILES, join(REPO, "..")].find((d) => d && existsSync(join(d, "stow")));
   if (!DOT) { check("ui theme persist: skipped (dotfiles repo not found; set SHELLF_DOTFILES)", true); return; }
-  for (const tool of ["qt6ct", "swaylock", "rofi", "waybar", "mango", "hypr"]) {
+  for (const tool of ["qt6ct", "rofi", "waybar", "mango", "hypr"]) {
     cpSync(join(DOT, "stow", tool, ".config", tool), join(cfgDir, tool), { recursive: true });
   }
   writeFileSync(join(fakeBin, "gsettings"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -592,7 +582,6 @@ export async function themePersist() {
       SHELLF_NOTIFICATIONS: "off",
       SHELLF_WALLPAPER_DIR: join(OUT, "no-wallpapers"),
       SHELLF_STORAGE_BUS: STORAGE.bus ?? "unix:path=/nonexistent/shellf-test-no-udisks",
-      SHELLF_RUNTIME_DIR: join(stateDir, "run"),
       PIPEWIRE_REMOTE: join(OUT, "no-pipewire"),
       PATH: `${fakeBin}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
     });
@@ -634,11 +623,11 @@ export async function themePersist() {
     let r = await t1.until((d) => d.tokens?.ok && d.theme?.detail?.scheme === "light", 8000);
     const ans = r.ms !== null ? t1.call("theme", "toggle") : "not-ready";
     r = await t1.until((d) => d.theme?.detail?.scheme === "dark" && d.tokens?.scheme === "dark" && existsSync(join(stateDir, "theme.json"))
-      && readlinkSync(join(cfgDir, "swaylock/config")) === "config-dark", 6000);
+      && readlinkSync(join(cfgDir, "hypr/hyprlock-colors.conf")) === "hyprlock-colors-dark.conf", 6000);
     const ex = await t1.quit();
     const bad = t1.badLogs();
     const stateObj = existsSync(join(stateDir, "theme.json")) ? JSON.parse(readFileSync(join(stateDir, "theme.json"), "utf8")) : null;
-    check("themePersist: toggle persists theme.json and syncs swaylock/rofi/waybar/mango/hypr symlinks",
+    check("themePersist: toggle persists theme.json and syncs rofi/waybar/mango/hypr/hyprlock symlinks",
       ans === "dark" && r.ms !== null && stateObj?.scheme === "dark"
       && readlinkSync(join(cfgDir, "rofi/colors.rasi")) === "colors-dark.rasi"
       && readlinkSync(join(cfgDir, "waybar/colors.css")) === "colors-dark.css"

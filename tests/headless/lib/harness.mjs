@@ -51,8 +51,6 @@ export class Shell {
       SHELLF_STATE_DIR: join(this.stubDir, "state"),
       // Storage reads and acts on the fake UDisks2 (udisks-fake.py), never the host's disks.
       SHELLF_STORAGE_BUS: STORAGE.bus ?? "unix:path=/nonexistent/shellf-test-no-udisks",
-      // The lock marker: never the real $XDG_RUNTIME_DIR/shellf, which the live shell reads.
-      SHELLF_RUNTIME_DIR: join(this.stubDir, "run"),
       // Wallpapers: never read the host's ~/.config/shellf/wallpapers in headless tests.
       SHELLF_WALLPAPER_DIR: join(OUT, "no-wallpapers"),
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
@@ -286,34 +284,6 @@ export const fakeEv = () => jsonLines(STORAGE.evFile);
 export const descendants = (pid) => { let kids = []; try { kids = sh("pgrep", ["-P", String(pid)]).trim().split("\n").filter(Boolean); } catch { /* none */ }
   return kids.flatMap((k) => [k, ...descendants(k)]); };
 export const cmdline = (pid) => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").join(" "); } catch { return ""; } };
-
-
-export function lockFixture() {
-  const root = join(OUT, "lock-fixture");
-  const pam = join(root, "pam.d"), tally = join(root, "tally"), run = join(root, "run");
-  for (const d of [pam, tally, run]) mkdirSync(d, { recursive: true });
-  const check = join(root, "check.sh");
-  writeFileSync(check, '#!/bin/sh\nread -r pw\n[ "$pw" = "test-pass" ]\n', { mode: 0o755 });
-  const fl = `dir=${tally} deny=3 unlock_time=6 fail_interval=900`;
-  writeFileSync(join(pam, "shellf-test"), [
-    `auth required pam_faillock.so preauth ${fl}`,
-    // As in Arch's system-auth, the first failure decides the result: a wrong password must be
-    // PAM_AUTH_ERR, as pam_unix returns it. pam_exec's own failure is a system error, so it is
-    // ignored and pam_deny (PAM_AUTH_ERR, "bad") fails first; success skips both.
-    `auth [success=2 default=ignore] pam_exec.so quiet expose_authtok ${check}`,
-    `auth [default=bad] pam_deny.so`,
-    `auth [default=die] pam_faillock.so authfail ${fl}`,
-    `auth required pam_faillock.so authsucc ${fl}`, ""].join("\n"));
-  const conf = join(root, "faillock.conf");
-  writeFileSync(conf, "deny = 3\nunlock_time = 6\nfail_interval = 900\n");
-  // A second lock client, to hold the lock when shellf asks for it.
-  const holder = join(root, "holder");
-  mkdirSync(holder, { recursive: true });
-  writeFileSync(join(holder, "shell.qml"), 'import QtQuick\nimport Quickshell\nimport Quickshell.Io\nimport Quickshell.Wayland\n'
-    + 'ShellRoot { WlSessionLock { id: l; WlSessionLockSurface { color: "#2040a0" } }\n'
-    + '  IpcHandler { target: "h"; function lock(): void { l.locked = true } function unlock(): void { l.locked = false } function secure(): bool { return l.secure } } }\n');
-  return { root, pam, tally, run, conf, holder };
-}
 
 
 export const popInfo = (d) => d?.popovers.find((p) => p.output === "HEADLESS-1") ?? {};

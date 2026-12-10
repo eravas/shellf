@@ -5,12 +5,12 @@ MangoWC-first desktop with Hyprland support. shellf is the bar and what opens fr
 one configurable bar on any screen edge, composable `bar.tiles`, quick controls (clock and
 calendar, battery and power profiles, network, Bluetooth, volume, microphone, brightness,
 workspaces/tags, a window strip, tray, storage, notifications, wallpaper switcher, light/dark
-toggle, power), notification popups, a keybind cheat sheet (`SUPER + /`), the Codex
-(`SUPER + ,`), and a lock screen that fails locked.
+toggle, power), notification popups, a keybind cheat sheet (`SUPER + /`), and the Codex
+(`SUPER + ,`).
 
 The rest of the desktop is standard tools, configured and installed by the
 [dotfiles](https://github.com/eravas/dotfiles) repo (which carries shellf as a submodule):
-rofi (launcher), swayidle + swaylock (idle, fallback locker), lxqt-policykit (polkit),
+rofi (launcher), swayidle + hyprlock (idle, lock), lxqt-policykit (polkit),
 pcmanfm-qt + udisksctl (files, drives), cliphist, mako (notification fallback) and waybar
 (crash-fallback bar). If shellf fails, the session still locks, authenticates, launches and
 shows a bar. shellf keeps those tools on its palette by generating their colour files.
@@ -35,12 +35,12 @@ What it installs, what a session must provide, and the dependency policy:
 ## Use
 - **IPC:** `shellf ipc call shellf <fn>`: `dump`, `popover <name> ''`, `powerMenu`,
   `cheatsheet`, `codex [chapter]`, `invokeFlash`, `invokeFlashAt "<x y w h radius surface-w surface-h>"`, `key volume|microphone|brightness <role or action>`, `bar compact|expand|toggle|focus`,
-  `theme toggle|light|dark|sync`, `lock`, `quit`.
+  `theme toggle|light|dark|sync`, `quit`.
 - **Theme:** the theme tile or `theme toggle` switches shellf live, sets `gsettings`
-  `color-scheme`, and switches the generated qt6ct, swaylock, rofi, waybar, mango and hypr
-  colour files.
+  `color-scheme`, and switches the generated qt6ct, rofi, waybar, mango, hypr and
+  hyprlock colour files.
 - **Wallpapers:** images in `~/.config/shellf/wallpapers`, switched from the wallpaper tile
-  (awww). With ffmpeg, a blurred copy is cached for swaylock.
+  (awww). With ffmpeg, a blurred copy is cached for hyprlock and the greeter.
 - `shellf tokens` prints the tokens.json in use, for programs that follow the palette.
 - Keybinds live in dotfiles (`keybinds.toml` → both compositors); the cheat sheet reads the
   live compositor config.
@@ -59,13 +59,12 @@ What it installs, what a session must provide, and the dependency policy:
   takes over while shellf is failed. After 5 crashes in 60 s:
   `systemctl --user reset-failed shellf && systemctl --user start shellf`. A bad config never
   stops it starting (defaults are used).
-- **Stuck at the lock screen:** from a TTY (`Ctrl+Alt+F3`):
-  `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 swaylock --daemonize`
-  (check the socket name with `ls /run/user/$(id -u)/wayland-*`), or
-  `systemctl --user restart shellf`. Last resort: `loginctl terminate-session <id>`.
+- **hyprlock died and the screen stays locked:** from a TTY (`Ctrl+Alt+F3`), start a new one:
+  `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 hyprlock`
+  (check the socket name with `ls /run/user/$(id -u)/wayland-*`). Last resort:
+  `loginctl terminate-session <id>`.
 - **Too many wrong passwords:** `pam_faillock` (by default 10 minutes after 3 failures in
   15); wait, or as root `faillock --user <you> --reset`.
-- **Stale lock marker** (locks right after login): `rm /run/user/$(id -u)/shellf/locked`.
 - **Notifications stopped:** `busctl --user status org.freedesktop.Notifications`. If
   another daemon owns the name, shellf stays in standby and says who.
 

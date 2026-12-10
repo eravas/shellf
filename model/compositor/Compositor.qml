@@ -36,7 +36,6 @@ Scope {
         workspaces: kind === "hyprland" || kind === "ext-workspace" || kind === "fixture",
         focusedOutput: kind === "hyprland" || kind === "fixture",
         layout: kind === "hyprland" || (kind === "ext-workspace" && (Quickshell.env("MANGO_INSTANCE_SIGNATURE") || "") !== ""),
-        capsLock: kind === "hyprland",
     })
 
     readonly property var value: {

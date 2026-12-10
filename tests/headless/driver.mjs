@@ -21,13 +21,13 @@ import {
 import {
   uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, uiTiles, uiHorizontal, themePersist,
 } from "./suites/ui.mjs";
-import { lockScreen, greeter } from "./suites/lock-greeter.mjs";
+import { greeter } from "./suites/greeter.mjs";
 import { frameEqualUpdate, motionPolicy } from "./suites/motion.mjs";
 
 const SECTIONS = {
   seeThrough, stage3b, wifiJoin, plates, missingTools, notificationsProbe,
   uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, uiTiles, uiHorizontal, greeter, themePersist,
-  tray, taskbar, main, controls, notificationsSaved, storage, lockScreen,
+  tray, taskbar, main, controls, notificationsSaved, storage,
   notifications, polkit,
   maskClickThrough, compositorNone, activeSlots, motionPolicy,
   frameEqualUpdate, levelSet, popoverCoreHost, inBarExpansion,
@@ -52,7 +52,7 @@ const ONLY = process.env.ONLY
 
 const SUITE_ORDER = [
   "main", "tray", "controls", "stage3b", "wifiJoin", "plates", "popoverCoreHost", "missingTools",
-  "notifications", "notificationsProbe", "notificationsSaved", "polkit", "taskbar", "storage", "lockScreen",
+  "notifications", "notificationsProbe", "notificationsSaved", "polkit", "taskbar", "storage",
   "frameEqualUpdate", "levelSet",
   "inBarExpansion", "seeThrough", "maskClickThrough", "activeSlots", "compositorNone",
   "uiBar", "uiExpand", "uiSurfaces", "uiDefault", "uiTray", "uiTiles", "uiHorizontal", "greeter", "themePersist",

@@ -21,19 +21,15 @@ behaviour come first; the look lives in one token file and the `presentation/ui/
   terminal configs, one install script) is the `dotfiles` repo, which carries shellf as a
   git submodule.
 - **Resilience first.** Anything the session needs to stay usable is a standard tool that
-  keeps working if shellf is down: rofi (launcher, clipboard picker), swaylock (fallback
-  locker), lxqt-policykit (polkit agent), pcmanfm-qt + udisksctl (files, removable drives),
+  keeps working if shellf is down: rofi (launcher, clipboard picker), hyprlock (the lock,
+  through swayidle), lxqt-policykit (polkit agent), pcmanfm-qt + udisksctl (files, removable drives),
   cliphist, mako (notification fallback, D-Bus-activated only when shellf doesn't hold the
   name), and waybar (crash-fallback bar via `OnFailure=`). This also keeps shellf's own scope
   small enough for one developer.
 - **What shellf owns:** the bar; its expanded panels and popovers; notifications
   (`org.freedesktop.Notifications`) and their popups; the SNI tray host; the keybind cheat
-  sheet; the Codex; the in-shell lock screen (`shellf lock`, used by swayidle and both
-  compositors, with swaylock as the fallback); and, off by default, its own polkit agent and
+  sheet; the Codex; the login greeter; and, off by default, its own polkit agent and
   storage UI (on for standalone configs).
-- **The lock fails locked.** A crash, restart or reload never unlocks; only PAM (`login`)
-  does. The presentation may delay a granted unlock (`lock.transitionMaxMs`, ≤ 3 s, off by
-  default) and never cause one.
 - **Bar:** one per output, on any edge (`left`, `right`, `top`, `bottom`), composed from
   `bar.tiles` (with collapsible `decor` fillers), expanded or compact width. An optional
   `windows` tile lists toplevels; tiling and workspaces remain the main way to switch.
@@ -52,8 +48,8 @@ behaviour come first; the look lives in one token file and the `presentation/ui/
   19 semantic colour roles per scheme (light "vellum", dark "obsidian"), an opacity scale,
   type (IBM Plex Sans Condensed, IBM Plex Mono, Germania One for display), spacing, motion,
   patterns, glyphs and icons. The views hard-code none of them (token lint).
-- External programs follow the same palette: shellf generates qt6ct, swaylock, rofi,
-  waybar, mango and hypr colour files from the tokens and switches them with the scheme.
+- External programs follow the same palette: shellf generates qt6ct, rofi,
+  waybar, mango, hypr and hyprlock colour files from the tokens and switches them with the scheme.
   foot and Neovim carry their own mapping of the same 19 roles.
 - Motifs: alchemical/manuscript naming (Codex chapters, Invoke), astrolabe network plate,
   tick gauges, swallowtail ribbon. Art the owner supplies; generated gradients and glows are

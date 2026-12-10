@@ -84,7 +84,7 @@ export function check(raw) {
         p.push(`${where}: unknown pattern "${val}"`);
       }
     };
-    for (const k of ["platePattern", "clockPattern", "workspacePattern", "dockPattern", "decorTilePattern", "lockBackdropPattern", "greeterBackdropPattern"]) {
+    for (const k of ["platePattern", "clockPattern", "workspacePattern", "dockPattern", "decorTilePattern", "greeterBackdropPattern"]) {
       if (raw.decor[k] !== undefined) checkPatName(`decor.${k}`, raw.decor[k]);
     }
     if (raw.decor.decorText !== undefined && typeof raw.decor.decorText !== "string") p.push("decor.decorText must be a string");
@@ -527,7 +527,6 @@ export const DEFAULT_TOKENS = {
       "fieldPadX": 10
     },
     "lock": {
-      "plateWidth": 420,
       "gap": 14,
       "pad": 18,
       "capsPadX": 6
@@ -978,7 +977,6 @@ export const DEFAULT_TOKENS = {
     "dockPattern": "none",
     "decorTilePattern": "none",
     "decorText": "",
-    "lockBackdropPattern": "none",
     "greeterBackdropPattern": "none",
     "indicator": {
       "notice": "none",

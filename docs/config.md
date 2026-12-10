@@ -159,16 +159,6 @@ Removable storage (UDisks2).
 | `storage.enabled` | `true` | true or false | Run the in-shell UDisks2 storage monitor and mount/unlock UI. Set false when offloading removable mounts and LUKS unlock to pcmanfm-qt + udisksctl. |
 | `storage.automount` | `false` | true or false | Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own. |
 
-## `lock`
-
-The session lock.
-
-| Key | Default | Allowed | Meaning |
-|---|---|---|---|
-| `lock.fallback` | `["swaylock"]` | a command (list of strings) | The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service). |
-| `lock.transitionMaxMs` | `0` | 0–3000 (ms; outside values are clamped, with a notice) | How long the lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one. |
-| `lock.allowEmpty` | `false` | true or false | Allow submitting an empty password on the lock screen (for pam_fprintd, pam_u2f or passwordless PAM stacks). Off by default so an accidental Enter never counts as a failed login. |
-
 ## `deadlines`
 
 Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine.
@@ -184,7 +174,7 @@ Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine
 
 - **Behaviour & tiles (`config.json`):** Read via `Config.qml` → `config/parse.mjs` (supports JSON + `//` line comments) and reloaded live on save. A parse error keeps the last good config; an invalid key falls back alone to `config/defaults.mjs` and reports its key on the bar's `config` tile.
 - **Visual tokens (`presentation/ui/tokens.json`, or `$SHELLF_TOKENS_PATH`):** Loaded by `presentation/ui/TokenLoader.qml` → `Tokens` singleton, checked by `presentation/ui/tokens.mjs` (falling back to built-in `DEFAULT_TOKENS` on error). Holds semantic light/dark color roles (`schemes.light|dark.color`), typography, spacing, auto-thickness defaults (`bar.expanded`: `96`, `bar.compact`: `56`, `bar.horizontal`: `44`, `bar.horizontalCompact`: `34`, `bar.panelWidth`: `268`), dynamic `Canvas` patterns (`none`, `dots`, `stripes`, `stripesReverse`, `horizontal`, `checker`, `dashed`, `corners`, `plusCorners`), and `decor` defaults (stripped by default: `"none"` patterns and empty `decorText`).
-- **Runtime theme sync:** Clicking the `theme` tile (or `shellf ipc call shellf theme toggle|light|dark|sync`) persists the scheme to `$XDG_STATE_HOME/shellf/theme.json` and regenerates external app theme files (`qt6ct`, `swaylock`, `rofi`, `waybar`) directly from the active `tokens.json`.
+- **Runtime theme sync:** Clicking the `theme` tile (or `shellf ipc call shellf theme toggle|light|dark|sync`) persists the scheme to `$XDG_STATE_HOME/shellf/theme.json` and regenerates external app theme files (`qt6ct`, `rofi`, `waybar`, `hyprlock`) directly from the active `tokens.json`.
 
 ## Bar tiles (`bar.tiles`) & 4-edge layout
 
@@ -236,7 +226,7 @@ cp dist/config.example.json ~/.config/shellf/config.json
 shellf ipc call shellf dump | jq .config
 ```
 
-4. **Customize colours, patterns, and decor defaults (`tokens.json`):** copy `presentation/ui/tokens.json` (or `/usr/share/shellf/presentation/ui/tokens.json` if packaged) and point `$SHELLF_TOKENS_PATH` at your copy (for example in `~/.config/environment.d/10-shellf.conf`), then sync external app themes (`qt6ct`, `swaylock`, `rofi`, `waybar`):
+4. **Customize colours, patterns, and decor defaults (`tokens.json`):** copy `presentation/ui/tokens.json` (or `/usr/share/shellf/presentation/ui/tokens.json` if packaged) and point `$SHELLF_TOKENS_PATH` at your copy (for example in `~/.config/environment.d/10-shellf.conf`), then sync external app themes (`qt6ct`, `rofi`, `waybar`, `hyprlock`):
 
 ```sh
 cp presentation/ui/tokens.json ~/.config/shellf/tokens.json

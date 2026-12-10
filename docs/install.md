@@ -24,7 +24,7 @@ systemctl --user enable --now shellf.service
 ```
 
 It installs the QML tree in `/usr/share/shellf/`, `/usr/bin/shellf` (start, or
-`shellf ipc …`, `shellf lock`, `shellf tokens` for this install), the user unit
+`shellf ipc …`, `shellf tokens` for this install), the user unit
 `/usr/lib/systemd/user/shellf.service` (`ConditionEnvironment=WAYLAND_DISPLAY`;
 `OnFailure=`/`Conflicts=waybar.service` for the crash-fallback bar), and docs in
 `/usr/share/doc/shellf/`. It never writes to a home directory, so config
@@ -37,8 +37,7 @@ sudo pacman -R shellf
 
 ### What a session must provide
 - A Wayland compositor with layer-shell that starts `graphical-session.target`. Workspaces
-  need Hyprland's IPC or `ext-workspace-v1` (MangoWC, Sway); the lock needs
-  `ext-session-lock-v1`; the `windows` tile needs `wlr-foreign-toplevel-management`.
+  need Hyprland's IPC or `ext-workspace-v1` (MangoWC, Sway); the `windows` tile needs `wlr-foreign-toplevel-management`.
 - The session environment in the systemd user manager, with real values:
   `WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP`
   (`dbus-update-activation-environment --systemd …` from the compositor's startup; mango
@@ -48,8 +47,8 @@ sudo pacman -R shellf
   (`model/lib/scoped-launch.sh`) and shellf re-reads it after start (5 tries, 2 s apart);
   a variable missing there too is warned about once and shown on the config tile.
 - logind and a session D-Bus.
-- Something that calls the lock: e.g. swayidle `lock` / `before-sleep` running
-  `shellf lock || ~/.config/swaylock/lock.sh`, and a bind for `loginctl lock-session`.
+- A locker that answers logind's Lock signal, which the power tile's lock sends: e.g. swayidle
+  running hyprlock on `lock` and `before-sleep`.
 - A polkit agent (lxqt-policykit in the session), unless `polkit.enabled` turns shellf's on.
 - No other notification daemon holding `org.freedesktop.Notifications` (shellf stays in
   standby and says who owns it; mako is fine as a D-Bus-activated fallback).
@@ -62,12 +61,12 @@ driven by the wallpaper tile (`~/.config/shellf/wallpapers`).
 ## Dependency policy
 - **`depends`**: only what shellf can't start or run its core without: Quickshell, the Qt
   modules it imports (`qt6-declarative`), D-Bus, the systemd tools it always calls
-  (`systemd-run` for every launch, `loginctl`, `busctl`), PAM (the lock), the shell
+  (`systemd-run` for every launch, `loginctl`, `busctl`), the shell
   utilities its scripts need, and `ttf-ibm-plex`.
 - **`optdepends`**, each with the model that degrades without it: UPower, NetworkManager,
   PipeWire/WirePlumber, BlueZ, UDisks2 and glib2's gdbus, power-profiles-daemon,
   brightnessctl, hyprctl, polkit, the hand-off programs (pavucontrol, blueman,
-  bluetoothctl, xdg-open), the terminal, swaylock (lock fallback), awww and ffmpeg (blurred
+  bluetoothctl, xdg-open), the terminal, awww and ffmpeg (blurred
   lock wallpaper), the icon theme.
 - **`shellf-session`** (dotfiles `packages/PKGBUILD`): the full set the desktop uses,
   including those optional ones. Nothing shellf already depends on is repeated.

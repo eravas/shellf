@@ -36,27 +36,18 @@ if [ -n "$hits" ]; then say "FAIL pure: object spread in .mjs:"; say "$hits"; fa
 hits=$(grep -rnE 'repeat:\s*true|loops:\s*Animation\.Infinite' --include='*.qml' . | grep -v 'rest-ok:' || true)
 if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:"; say "$hits"; fail=1; else say "ok   rest (no repeating timers/animations)"; fi
 
-# Lock screen: its presentation reads nothing from notifications, and never unlocks
-# by itself (only the model does, on PAM's Success; WlSessionLock follows the contract).
-lockfiles="presentation/LockScreen.qml presentation/ui/Lock.qml"
 uiqml=$(find presentation/ui -name '*.qml')
-hits=$(grep -niE 'notification' $lockfiles || true)
-if [ -n "$hits" ]; then say "FAIL lock: the lock screen mentions notifications:"; say "$hits"; fail=1; else say "ok   lock (no notification content on the lock screen)"; fi
-hits=$(grep -nE '\.unlock\(|locked\s*=\s*false|"unlock"' $lockfiles || true)
-if [ -n "$hits" ]; then say "FAIL lock: the lock presentation unlocks by itself:"; say "$hits"; fail=1; else say "ok   lock (presentation never unlocks)"; fi
-hits=$(grep -nE '\.unlock\(|\blocked\s*[:=]|"unlock"|SessionLock|\barmed\s*=|\bheld\s*[:=]' $uiqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
-if [ -n "$hits" ]; then say "FAIL lock: a ui view touches the session lock (only hold.release() is allowed):"; say "$hits"; fail=1; else say "ok   lock (no ui view can set locked or unlock)"; fi
 
 # Window/UI views draw only. No view reaches the polkit agent, PAM, an auth flow,
-# the polkit or lock models, or udisksctl (the hosts keep those).
-hits=$(grep -nE 'PamContext|PolkitAgent|AuthFlow|PolkitModel|LockModel|udisksctl' $uiqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
-if [ -n "$hits" ]; then say "FAIL views: a ui view reaches auth, the polkit or lock model, or udisksctl:"; say "$hits"; fail=1; else say "ok   views (no auth, polkit/lock model or udisksctl in ui views)"; fi
+# the polkit model, or udisksctl (the hosts keep those).
+hits=$(grep -nE 'PamContext|PolkitAgent|AuthFlow|PolkitModel|udisksctl' $uiqml | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then say "FAIL views: a ui view reaches auth, the polkit model, or udisksctl:"; say "$hits"; fail=1; else say "ok   views (no auth, polkit model or udisksctl in ui views)"; fi
 
 # Compositor-specific code (Quickshell.Hyprland, hyprctl, Hyprland.dispatch) lives only in
-# model/compositor/, LayoutModel, and LockModel.
+# model/compositor/ and LayoutModel.
 hits=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' presentation contract *.qml | grep -vE '^\S+:[0-9]+:\s*//' || true)
-hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --include='*.qml' --include='*.mjs' | grep -vE '^model/(compositor/|LayoutModel\.qml|LockModel\.qml)' | grep -vE '^\S+:[0-9]+:\s*//' || true)
-if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel, LockModel)"; fi
+hits2=$(grep -rnE 'Quickshell\.Hyprland|hyprctl|Hyprland\.dispatch' model --include='*.qml' --include='*.mjs' | grep -vE '^model/(compositor/|LayoutModel\.qml)' | grep -vE '^\S+:[0-9]+:\s*//' || true)
+if [ -n "$hits$hits2" ]; then say "FAIL compositor: Hyprland-specific code outside the adapters and the allowed models:"; say "$hits$hits2"; fail=1; else say "ok   compositor (Hyprland code only in model/compositor, LayoutModel)"; fi
 
 # Unit tests.
 tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-node-test.XXXXXX")
@@ -81,7 +72,7 @@ if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs (
 if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 if out=$(node tests/scripts/ui-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
-# The package (Stage 9): layout, wrapper, lock-cmd, and a makepkg build of HEAD.
+# The package (Stage 9): layout, wrapper, and a makepkg build of HEAD.
 tmp_out=$(mktemp "${TMPDIR:-/tmp}/shellf-package-test.XXXXXX")
 if sh tests/scripts/package.sh >"$tmp_out" 2>&1; then
     say "ok   package ($(tail -1 "$tmp_out"))"
@@ -104,7 +95,7 @@ else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi
 # shell scripts shellf ships. Skipped when shellcheck isn't installed.
 if command -v shellcheck >/dev/null 2>&1; then
     # SC3067: test -O is not POSIX, but every sh used here (bash, dash, busybox) has it.
-    if out=$(shellcheck -S warning -e SC3067 -x scripts/build-package scripts/lock-cmd dist/shellf dist/install-tree.sh \
+    if out=$(shellcheck -S warning -e SC3067 -x scripts/build-package dist/shellf dist/install-tree.sh \
             model/lib/*.sh tests/scripts/deps.sh \
             scripts/check-live scripts/promote scripts/rollback \
             scripts/lib/compositor.sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   shellcheck (package and shipped scripts)"

@@ -36,7 +36,6 @@ test("decor defaults are stripped (all patterns none, decorText empty)", () => {
   assert.equal(raw.decor.dockPattern, "none");
   assert.equal(raw.decor.decorTilePattern, "none");
   assert.equal(raw.decor.decorText, "");
-  assert.equal(raw.decor.lockBackdropPattern, "none");
   assert.equal(raw.decor.greeterBackdropPattern, "none");
   for (const v of Object.values(raw.decor.indicator)) assert.equal(v, "none");
 });

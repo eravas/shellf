@@ -2,7 +2,7 @@
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, mkdirSync, existsSync, symlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot, geometry, waitFor, redInBar, ipc, inv, key, stubText, focusedWs, TOKENS, rgb, near, count, light, fake, lockFixture, popInfo, UICFG, jsonLines, virtualPointer } from "../lib/harness.mjs";
+import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot, geometry, waitFor, redInBar, ipc, inv, key, stubText, focusedWs, TOKENS, rgb, near, count, light, fake, popInfo, UICFG, jsonLines, virtualPointer } from "../lib/harness.mjs";
 
 export async function main() {
   const base = { bar: { edge: "left", thickness: 40 } };
@@ -872,12 +872,10 @@ export async function missingTools() {
 }
 
 export async function compositorNone() {
-  const fx = lockFixture();
   const s = new Shell("comp-none", { compositor: "none", bar: { edge: "left" }, appearance: { scheme: "light" } }, {
-    HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
-    SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run
+    HYPRLAND_INSTANCE_SIGNATURE: undefined
   });
-  let r = await s.until((d) => d.compositor === "none" && d.lock.state === "unlocked"
+  let r = await s.until((d) => d.compositor === "none"
     && ["clock", "battery", "network", "config", "volume", "brightness", "storage", "taskbar"].every((k) => d[k].state !== "loading"), 10000);
   const d = r.d;
   check("compositor none: starts, workspace contract is unavailable and says why", d?.compositor === "none"
@@ -890,12 +888,6 @@ export async function compositorNone() {
   check("compositor none: in-bar expansion opens cleanly", r.ms !== null);
   ipc(s, "popover", "battery", "HEADLESS-1");
   await s.until((x) => popInfo(x).phase === undefined, 3000);
-  ipc(s, "lock");
-  r = await s.until((x) => x.lock.state === "locked", 4000);
-  await sleep(300);
-  sh("wtype", ["-s", "250", "test-pass", "-k", "Return"]);
-  const u = await s.until((x) => x.lock.state === "unlocked" && !x.lockView.locked, 5000);
-  check("compositor none: session lock locks and unlocks", r.ms !== null && u.ms !== null);
   const bad = s.badLogLines([/UPower/, /Network will not work/, /Ignoring unexpected wl_keyboard\.leave/]);
   check("compositor none: no unexpected warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
   await s.quit();

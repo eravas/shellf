@@ -11,7 +11,7 @@
 # On failure it prints a table: program or module → package → where it should go.
 # --tests also reports what the test-only code (FixtureAdapter) pulls in that the shipped code doesn't.
 # Shipped code = what dist/install-tree.sh installs: shell.qml, config, contract, model,
-# presentation, scripts/lock-cmd, dist/shellf. Dev scripts (scripts/promote …) and
+# presentation, dist/shellf. Dev scripts (scripts/promote …) and
 # tests aren't shipped, so they're not checked. Exit 0 = pass, 1 = fail, 2 = setup error.
 set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
@@ -50,8 +50,6 @@ OWNED='^org\.freedesktop\.(Notifications|DBus)|^org\.kde\.StatusNotifier'
 # Runtime files read from another package: file | where the code reads it (a fixed string
 # that must still be in that file, so this table can't go stale silently).
 RUNTIME=(
-    "/etc/pam.d/login|model/LockModel.qml|\"login\""
-    "/etc/security/faillock.conf|model/LockModel.qml|/etc/security/faillock.conf"
     "/usr/share/icons/Papirus/index.theme|shell.qml|IconTheme Papirus"
     "/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml|model/ThemeModel.qml|org.gnome.desktop.interface"
 )
@@ -65,7 +63,7 @@ for d in "${SHELLF_DOTFILES:-}" "$SRC/.."; do [ -n "$d" ] && [ -f "$d/packages/P
 )
 
 shipped_files() {
-    { find . -maxdepth 1 -type f -name '*.qml' | sed 's|^\./||'; echo scripts/lock-cmd; echo dist/shellf
+    { find . -maxdepth 1 -type f -name '*.qml' | sed 's|^\./||'; echo dist/shellf
       find config contract model presentation -type f \( -name '*.qml' -o -name '*.mjs' -o -name '*.sh' -o -name '*.json' \) \
         -not -name FixtureAdapter.qml; } | sort
 }

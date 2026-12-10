@@ -1,8 +1,8 @@
 #!/bin/sh
 # Lays out an installed shellf under <destdir> (the package's $pkgdir; any directory in tests):
 #   dist/install-tree.sh <source tree> <destdir>
-#   /usr/share/shellf/           the QML tree (shell.qml, config, contract, model, presentation)
-#                                and scripts/lock-cmd; nothing from tests/ or docs/
+#   /usr/share/shellf/           the QML tree (shell.qml, config, contract, model, presentation);
+#                                nothing from tests/ or docs/
 #   /usr/bin/shellf              the wrapper (dist/shellf)
 #   /usr/lib/systemd/user/shellf.service
 #   /usr/share/doc/shellf/       README.md, config.md, config.example.json, architecture.md
@@ -25,7 +25,6 @@ for dir in config contract model presentation; do
         install -Dm$mode "$SRC/$f" "$share/$f"
     done
 done
-install -Dm755 "$SRC/scripts/lock-cmd" "$share/scripts/lock-cmd"
 install -Dm755 "$SRC/dist/shellf" "$DEST/usr/bin/shellf"
 install -Dm644 "$SRC/dist/arch/shellf.service" "$DEST/usr/lib/systemd/user/shellf.service"
 for f in README.md docs/config.md dist/config.example.json docs/architecture.md; do

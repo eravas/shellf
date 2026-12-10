@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cache a slightly blurred copy of the active awww wallpaper for swaylock at
+# Cache a slightly blurred copy of the active awww wallpaper for hyprlock at
 # $XDG_CACHE_HOME/shellf/lock-wallpaper.png so locking on idle or suspend never blocks.
 # Usage:
 #   sync-lock-bg.sh <image-path>

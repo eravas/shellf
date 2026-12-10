@@ -43,7 +43,6 @@ Scope {
                 wallpaper: c.wallpaper.snapshot(),
                 notifications: c.notifications.snapshot(),
                 polkit: c.polkit.snapshot(),
-                lock: c.lock.snapshot(),
                 dryRun: s.dryRun,
                 tokens: {
                     ok: s.tokenLoader.ok,
@@ -60,7 +59,6 @@ Scope {
                     ground: s.barPresentation.ground,
                 },
                 regions: s.bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), tiles: i.bar.tileInfo() })),
-                lockView: s.lockScreen.snapshot(),
                 windows: {
                     polkit: s.polkitDialog.snapshot(),
                     storageUnlock: s.storageUnlock.snapshot(),
@@ -81,7 +79,6 @@ Scope {
         function invoke(component: string, action: string, arg: string): string {
             const s = root.rootShell;
             const [name, output] = component.split("@");
-            if (s.locked && name !== "lock") return "refused";
             const ws = name === "workspace" ? s.barFor(output ?? "") : null;
             const c = ws ? ws.workspace : (Object.prototype.hasOwnProperty.call(s.contracts.invokeMap, name) ? s.contracts.invokeMap[name] : null);
             if (!c) return "refused";
@@ -99,7 +96,7 @@ Scope {
             const b = s.barFor(output);
             if (!b) return "refused";
             if (b.bar.popoverName === component) { b.bar.closePopover(); return "closed"; }
-            if (s.dialogUp || s.locked) return "refused";
+            if (s.dialogUp) return "refused";
             s.closeOverlays("popover");
             return b.bar.openPopover(component) ? "open" : "refused";
         }
@@ -118,7 +115,7 @@ Scope {
         function cheatsheet(): string {
             const s = root.rootShell;
             if (s.cheatsheetWindow.open) { s.cheatsheetWindow.open = false; return "closed"; }
-            if (s.dialogUp || s.locked) return "refused";
+            if (s.dialogUp) return "refused";
             s.closeOverlays("cheatsheet");
             s.cheatsheetWindow.open = true;
             return "open";
@@ -131,7 +128,7 @@ Scope {
                 s.codexWindow.open = false;
                 return "closed";
             }
-            if (s.dialogUp || s.locked) return "refused";
+            if (s.dialogUp) return "refused";
             s.closeOverlays("codex");
             if (ch !== "") s.codexWindow.chapter = ch;
             s.codexWindow.open = true;
@@ -140,33 +137,23 @@ Scope {
 
         function invokeFlash(): string {
             const s = root.rootShell;
-            if (s.locked) return "refused";
             s.invokeFlash.trigger(null);
             return "ok";
         }
         // box: "x y width height radius surfaceWidth surfaceHeight" (InvokeFlashWindow.qml)
         function invokeFlashAt(box: string): string {
             const s = root.rootShell;
-            if (s.locked) return "refused";
             const b = s.invokeFlash.parse(box);
             if (!b) return "refused: want \"x y width height radius surfaceWidth surfaceHeight\"";
             s.invokeFlash.trigger(b);
             return "ok";
         }
 
-        function lock(): string { return root.rootShell.services.lock.lock(); }
-
-        function lockCheck(): string {
-            const lm = root.rootShell.services.lock;
-            if (lm.lockState !== "unlocked") return "locked";
-            return lm.pamReady ? "ready" : lm.pamProblem;
-        }
-
         function bar(how: string): string {
             const s = root.rootShell;
             const bp = s.barPresentation;
             if (how === "focus") {
-                if (s.dialogUp || s.locked) return "refused";
+                if (s.dialogUp) return "refused";
                 const b = s.barFor("");
                 if (!b) return "refused";
                 s.closeOverlays("barSwitch", b.bar);
@@ -189,7 +176,6 @@ Scope {
         }
 
         function quit(): string {
-            if (root.rootShell.locked) return "refused";
             Qt.callLater(Qt.quit);
             return "ok";
         }

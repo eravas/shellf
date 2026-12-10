@@ -2,7 +2,6 @@ singleton Tokens 1.0 Tokens.qml
 BText BText.qml
 Calendar Calendar.qml
 Clock Clock.qml
-ClockMonolith ClockMonolith.qml
 Decor Decor.qml
 Dialog Dialog.qml
 DockRow DockRow.qml
@@ -11,7 +10,6 @@ Greeter Greeter.qml
 GreeterScene GreeterScene.qml
 Icon Icon.qml
 Strike Strike.qml
-Lock Lock.qml
 NotificationCard NotificationCard.qml
 Notifications Notifications.qml
 Plate Plate.qml

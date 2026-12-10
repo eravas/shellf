@@ -1,7 +1,7 @@
 // Headless suite: motion.mjs
 import { writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { REPO, OUT, log, sleep, sh, check, Shell, waitFor, ipc, fake, fakeEv, lockFixture, popInfo, UICFG } from "../lib/harness.mjs";
+import { REPO, OUT, log, sleep, sh, check, Shell, waitFor, ipc, fake, fakeEv, popInfo, UICFG } from "../lib/harness.mjs";
 
 const KNOWN_UDISKS_REDRAW = 1;   // repaints
 // Repaints, not frames: each repaint here shows up as two frameSwapped in the same
@@ -72,10 +72,8 @@ export async function frameEqualUpdate() {
 }
 
 export async function motionPolicy() {
-  const fx = lockFixture();
   const baseEnv = {
-    HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_LOCK_PAM_DIR: fx.pam, SHELLF_LOCK_PAM_SERVICE: "shellf-test",
-    SHELLF_FAILLOCK_DIR: fx.tally, SHELLF_FAILLOCK_CONF: fx.conf, SHELLF_RUNTIME_DIR: fx.run,
+    HYPRLAND_INSTANCE_SIGNATURE: undefined,
   };
   const patPath = join(OUT, "motion-patterns-tokens.json");
   const tk = JSON.parse(readFileSync(join(REPO, "presentation/ui/tokens.json"), "utf8"));
@@ -106,9 +104,9 @@ export async function motionPolicy() {
   for (const name of variants) {
     const durMs = 10000;
     const extraEnv = name === "patterns" ? { SHELLF_TOKENS_PATH: patPath } : {};
-    const cfg = UICFG({ lock: { transitionMaxMs: 1000 } });
+    const cfg = UICFG();
     const s = new Shell(`motion-${name}`, cfg, Object.assign({ SHELLF_FRAME_METER: "1", DBUS_SYSTEM_BUS_ADDRESS: "unix:path=/nonexistent/shellf-motion-bus" }, baseEnv, extraEnv));
-    let r = await s.until((d) => d.tokens?.ok && d.lock.state === "unlocked" && d.volume.state === "ok" && d.network.state !== "loading" && d.battery.state !== "loading" && d.wallpaper.state === "unavailable", 15000);
+    const r = await s.until((d) => d.tokens?.ok && d.volume.state === "ok" && d.network.state !== "loading" && d.battery.state !== "loading" && d.wallpaper.state === "unavailable", 15000);
     if (!check(`motion ${name}: starts`, r.ms !== null)) { await s.quit(); continue; }
     sh("swaymsg", ["workspace", "1"]);
     await sleep(2000);
@@ -119,11 +117,6 @@ export async function motionPolicy() {
     ipc(s, "popover", "battery", "HEADLESS-1"); await sleep(600);
     check(`motion ${name}: battery opened in bar`, popInfo(s.dump()).mode === "inBar" && popInfo(s.dump()).phase === "open");
     ipc(s, "popover", "battery", "HEADLESS-1"); await sleep(400);
-    ipc(s, "lock");
-    await s.until((d) => d.lock.state === "locked", 4000);
-    await sleep(400);
-    sh("wtype", ["-s", "300", "test-pass", "-k", "Return"]);
-    r = await s.until((d) => d.lock.state === "unlocked" && !d.lockView.locked, 5000);
     await sleep(2000);
     const tAfter = Date.now();
     const m1 = await measure(s, durMs);
@@ -133,7 +126,7 @@ export async function motionPolicy() {
     const framesOk = m0.frames <= m0.allowed && m1.frames <= m1.allowed;
     log(`     motion ${name}: idle ${idle}, after transitions ${after} (tolerance +${MOTION_TOLERANCE}); repaints idle ${m0.frames}/${m0.allowed} [frames: ${m0.by}], after ${m1.frames}/${m1.allowed} [frames: ${m1.by}]`);
     check(`frames ${name}: nothing rendered at rest (idle ${m0.frames}, after ${m1.frames}; allowed ${m0.allowed}/${m1.allowed})`, framesOk);
-    check(`motion ${name}: quiet at idle (≤ ${MOTION_IDLE_CAP}) and back to it after every transition (${after} vs idle ${idle}, +${MOTION_TOLERANCE})`, r.ms !== null && pass);
+    check(`motion ${name}: quiet at idle (≤ ${MOTION_IDLE_CAP}) and back to it after every transition (${after} vs idle ${idle}, +${MOTION_TOLERANCE})`, pass);
     await s.quit();
   }
 }

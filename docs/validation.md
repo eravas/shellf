@@ -25,11 +25,10 @@ files; without it those tests are **skipped with a reason**, not passed.
 - **Pure modules:** no `Qt.*` or QML import in `.mjs`; no object spread (Qt 6.12's engine
   rejects it).
 - **Rest:** no `repeat: true` timer or `Animation.Infinite` without a `rest-ok:` comment.
-- **Lock:** the lock views mention no notifications, never unlock, and can't set `locked`;
-  no ui view reaches PAM, polkit, the lock/polkit models or udisksctl.
-- **Compositor code** only in `model/compositor/`, LayoutModel and LockModel.
+- **Views:** no ui view reaches PAM, polkit, the polkit model or udisksctl.
+- **Compositor code** only in `model/compositor/` and LayoutModel.
 - **Node tests** (`tests/{model,config,contract,presentation}/*.test.mjs`): contracts,
-  normalization, levels, clock ticks (fake clock, DST, suspend), lock-cmd, theme sync
+  normalization, levels, clock ticks (fake clock, DST, suspend), theme sync
   (generator output for all six targets, sync-theme.sh, lock-wallpaper cache; the
   stow-backed ones need the dotfiles repo), tokens (`check()`, `resolve()`, fills), keybind
   parsing (the generated keybinds.lua and mango formats), tiles, config parsing and docs.
@@ -39,7 +38,7 @@ files; without it those tests are **skipped with a reason**, not passed.
 - **Token lint** (`tests/scripts/ui-tokens.mjs`): no colour, number other than 0/1, curve
   or font-family literal in `presentation/ui/*.qml` unless the line says
   `// token-lint: allow (reason)`.
-- **Package** (`tests/scripts/package.sh`): the install layout, wrapper, lock-cmd, and a
+- **Package** (`tests/scripts/package.sh`): the install layout, wrapper, and a
   makepkg build of HEAD. **Deps** (`deps.sh`, Arch only). **shellcheck** on the shipped
   scripts, promote and rollback. **qmllint**: hard errors fail; warnings are counted.
 
@@ -50,8 +49,8 @@ loginctl/systemctl, a fake UDisks2 and polkitd, a test SNI item and notification
 a virtual pointer for real clicks. Every instance is dry-run and never touches the running
 session. `QUICK=1` skips the minute-boundary wait and the motion policy; `ONLY=a,b` runs just
 those sections; the run blocks idle and sleep while it lasts (`systemd-inhibit`); `HEADLESS_TIMEOUT` (default 2400 s) bounds the run. Each section's time is
-logged and saved to `timings.json`. The last full run on the Inspiron took 675 s
-(2026-12-10, 594 checks).
+logged and saved to `timings.json`. The last full run on the Inspiron took 617 s
+(2026-12-10, 564 checks).
 
 | Section | What it checks |
 |---|---|
@@ -62,7 +61,7 @@ logged and saved to `timings.json`. The last full run on the Inspiron took 675 s
 | `plates` | the Bluetooth volvelle by keyboard on a fake BlueZ (`bluez-fake.py`), every Codex plate, the accent strike on a muted row, the invoke flash over a given box |
 | `stage3b`, `missingTools` | network/Bluetooth/storage actions as dry runs; each missing tool gives a named `unavailable`/`error` |
 | `compositorNone`, `activeSlots` | no workspaces under `compositor: none`, everything else works; several active tags (`1+3`, `1+2+3`) |
-| `lockScreen`, `greeter` | PAM wrong/right, lockout, caps, kill and takeover, reload, lock-cmd waits for the compositor; IPC quit refused while locked; greeter preview, scheme toggle, IPC hooks refused on a live greetd, a typed login against a mock greetd |
+| `greeter` | preview, scheme toggle, IPC hooks refused on a live greetd, a typed login against a mock greetd |
 | `notifications`, `notificationsProbe`, `notificationsSaved` | owning the name, capabilities, actions, dnd, popups, ownership probe, saved history |
 | `polkit` | agent registration, request lifecycle, refusals while a request is up |
 | `taskbar` | toplevels appear, activate, close |
@@ -114,18 +113,14 @@ to requirements' open questions or a fix.
   `SHELLF_FRAME_METER=1` on a dev instance, then the dump's `frames` stay flat.
 - Canvas patterns at fractional scale (1.25, 1.5); expansion with patterns on: FrameMeter
   during the animation.
-- Theme toggle: shellf, rofi (next open), swaylock (next lock), waybar, qt6ct apps when
+- Theme toggle: shellf, rofi (next open), hyprlock (next lock), waybar, qt6ct apps when
   reopened, foot and Neovim follow their own mapping. `shellf ipc call shellf theme sync`
   after editing tokens.json regenerates them.
 - Tray with real apps (nm-applet, blueman-applet): preview, expand, activate, menu.
 
 **Lock and power**
 - Idle lock, `SUPER+L`, lid close (stop Remote Control first: its inhibitor blocks lid
-  suspend): locked before sleep; wrong then right password; Caps Lock.
-- Crash takeover: kill -9 shellf while locked. The compositor keeps the session locked and a
-  restarted shellf (or swaylock) takes over. If MangoWC unlocks or refuses the takeover, stop
-  using shellf as the locker there and record it.
-- `lock.transitionMaxMs` set: the unlock is held at most that long.
+  suspend): hyprlock is up before sleep; wrong then right password.
 - Polkit: `pkexec true` opens lxqt-policykit with the active palette; one agent only.
 - Removable drives and LUKS through pcmanfm-qt.
 
@@ -151,8 +146,7 @@ restart.
 **`scripts/promote` (owner runs it):** resolves `main` to one commit, runs `tests/static.sh`
 and `tests/headless/run.sh` in a throwaway worktree, and only if both pass runs
 `git merge --ff-only` in the live worktree. It refuses (exit 2) when that isn't a
-fast-forward, the live worktree has changes, `live` moved during the tests, or the session is
-locked. Test failure is exit 1, with the headless artifacts kept. Each promotion is appended
+fast-forward, the live worktree has changes, or `live` moved during the tests. Test failure is exit 1, with the headless artifacts kept. Each promotion is appended
 to `~/.local/share/shellf-live/.promote.log` (git-ignored).
 
 **`scripts/rollback` (owner runs it):** pops the newest promotion off that log with

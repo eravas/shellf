@@ -7,7 +7,7 @@ import Quickshell
 import Quickshell.Wayland
 
 // Notification popups on `screen`, at the bar's edge, while there are any; nothing exists
-// otherwise. Suppressed while locked or while notification history is open.
+// otherwise. Suppressed while notification history is open.
 Scope {
     id: root
     required property var contract   // notifications

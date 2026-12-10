@@ -4,8 +4,8 @@ Status: **the shell is the bar and its overlays; the rest of the desktop is stan
 shellf draws the bar (workspaces/tags, window strip, tray, storage, notifications, quick
 controls, clock/calendar, wallpaper switcher, light/dark toggle, power), its expanded panels
 and popovers, notification popups, the keybind cheat sheet (`SUPER + /`), the Codex
-(`SUPER + ,`), and the in-shell lock screen, polkit dialog and storage unlock when those are
-enabled. The launcher (rofi), lock (swaylock via swayidle), polkit agent (lxqt-policykit),
+(`SUPER + ,`), and the polkit dialog and storage unlock when those are
+enabled. The launcher (rofi), lock (hyprlock via swayidle), polkit agent (lxqt-policykit),
 file manager and removable drives (pcmanfm-qt + udisksctl), clipboard (cliphist) and
 crash-fallback bar (waybar) are separate programs configured in the **dotfiles** repo, which
 carries shellf as a git submodule. The reason is resilience and upkeep: if shellf fails, the
@@ -20,7 +20,7 @@ model/        state machines, bounded waits, no visual types
    │  plain values
 contract/     per component: level, state, label, detail, actions (pure derive())
    │  Contract objects only
-presentation/ hosts (Bar, Popover, Lock, Polkit, StorageUnlock, Greeter) + built-in `ui/`
+presentation/ hosts (Bar, Popover, Polkit, StorageUnlock, Greeter) + built-in `ui/`
 ```
 Rules:
 - `presentation/` imports nothing from `Quickshell.Services.*`, `Quickshell.Networking`,
@@ -42,7 +42,7 @@ Rules:
 shell.qml                     top-level wiring: Config, Services, ShellContracts, Variants(screens) → Bar,
                               overlay hosts, ShellIpc
 ShellIpc.qml                  IpcHandler "shellf" (dump, invoke, popover, powerMenu, key, cheatsheet,
-                              codex, invokeFlash, lock, lockCheck, bar, theme, quit)
+                              codex, invokeFlash, invokeFlashAt, bar, theme, quit)
 config/
   Config.qml                  FileView (text) → parse.mjs, last-good, `values` + `status`
   parse.mjs                   pure: JSON text → {config, errors}, per-key defaults
@@ -61,16 +61,14 @@ model/
   BluetoothModel.qml          BlueZ: busctl probe, then Quickshell.Bluetooth; act()
   StorageModel.qml            UDisks2 via gdbus call + gdbus monitor (backoff); actions; unlock via udisksctl stdin
   gvariant.mjs                pure: GVariant text (gdbus output) → JS values
-  LockModel.qml               the session lock's state machine: PAM, faillock, marker, fallback, caps
-  faillock.mjs                pure: faillock.conf and `faillock --user` output → attempts left, lockout end
   udisks.mjs                  pure: managed objects → removable volumes; error text → reason
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
   WallpaperModel.qml          awww wallpaper switcher (FolderListModel, awww query/img/clear) + lib/sync-lock-bg.sh
   lib/sync-lock-bg.sh         caches slightly blurred lock-wallpaper.png in $XDG_CACHE_HOME/shellf via ffmpeg (bounded, idempotent)
   ThemeModel.qml              light/dark scheme toggle + startup/reload external theme regen (externalThemes.mjs + sync-theme.sh)
   themeState.mjs              pure state reducer for ThemeModel lifecycle transitions
-  externalThemes.mjs          pure: renders qt6ct, swaylock, rofi, waybar, mango, and hypr configs from tokens.json for gen-themes & runtime sync
-  lib/sync-theme.sh           syncs qt6ct.conf, swaylock/config, rofi, waybar, mango/colors.conf, and hypr/colors.lua (+ --regen atomic update); no-ops if absent
+  externalThemes.mjs          pure: renders qt6ct, rofi, waybar, mango, hypr and hyprlock colours from tokens.json for gen-themes & runtime sync
+  lib/sync-theme.sh           syncs qt6ct.conf, rofi, waybar, mango/colors.conf, hypr/colors.lua and hypr/hyprlock-colors.conf (+ --regen atomic update); no-ops if absent
   GreeterModel.qml            greetd IPC, PAM auth planning, session/user discovery, and power actions for greeter.qml
   TaskbarModel.qml            toplevels (wlr-foreign-toplevel-management) for the `windows` tile
   SessionEnvModel.qml         warns once per missing WAYLAND_DISPLAY / XDG_SESSION_TYPE /
@@ -103,7 +101,7 @@ contract/
   level.mjs                   pure: the hidden `set {percent}` action and its validate() (Stage 10c)
   clock.mjs battery.mjs network.mjs workspace.mjs config.mjs tray.mjs
   volume.mjs (volume + microphone) brightness.mjs power.mjs
-  bluetooth.mjs storage.mjs layout.mjs lock.mjs taskbar.mjs theme.mjs wallpaper.mjs
+  bluetooth.mjs storage.mjs layout.mjs taskbar.mjs theme.mjs wallpaper.mjs
   notifications.mjs polkit.mjs                     pure derive() (+ tray, polkit validate())
   <Name>Contract.qml          one per component; TrayContract and PolkitContract keep their own validate()
 presentation/
@@ -113,7 +111,7 @@ presentation/
   ExpansionState.qml          in-bar expansion state machine, animations, and 500 ms widen deadline
   ExpandedPanel.qml           in-bar expanded shadow, growing panel, chrome, and PopoverCore
   common/regions.mjs          pure: `layoutTiles()`, `expandTiles()`, `lerpRect()`, `onEdge()`
-  common/Transitions.qml      the transition hooks (workspaceChanged, compactChanged, popover…, lock…)
+  common/Transitions.qml      the transition hooks (workspaceChanged, compactChanged, popover…)
   common/transitions.mjs      pure: `DEFAULT_MOTION`, `motionPlan()`, workspace change direction
   common/PopoverCore.qml      the popover's behaviour, an Item for any window, contract and view (Stage 10c)
   common/PopoverBehavior.qml  its layer-surface host (no colours or sizes)
@@ -129,13 +127,12 @@ presentation/
                               `Tokens.qml`, `patterns.mjs`, `SurfaceFill.qml`, `fonts/` (Germania One),
                               bar tiles (`Clock`, `Workspace`, `Taskbar`, `Storage`, `Tray`, `Notifications`,
                               `Decor`, `SystemTile`, `DockRow`, `Power`, `Theme`, `Small`), panels
-                              (`WorkspacePanel`, `TaskbarPanel`, `Calendar`, `Popover`), `Lock`, `Greeter`,
+                              (`WorkspacePanel`, `TaskbarPanel`, `Calendar`, `Popover`), `Greeter`,
                               `Dialog`, `NotificationCard`, `Astrolabe` + `astrolabe.mjs` (network plate),
                               `BluetoothVolvelle` + `bluetoothVolvelle.mjs`, `CodexFolio`
   PolkitDialog.qml            the polkit dialog's host while a request is open (`ui/Dialog.qml`)
   StorageUnlock.qml           the storage unlock's host while a prompt is open (`ui/Dialog.qml`)
   NetworkJoin.qml             the Wi-Fi password dialog's host while a join prompt is open (`ui/Dialog.qml`)
-  LockScreen.qml              WlSessionLock (always there) bound to the lock contract (`ui/Lock.qml`)
   NotificationPopups.qml      the popups' host at the bar's edge: stack, placement, every click (`ui/NotificationCard.qml`)
   DismissSurface.qml          shared top-layer outside-click catcher (popovers, cheat sheet)
   CheatsheetWindow.qml        SUPER+/ keybind cheat sheet overlay (LazyLoader, keybinds.mjs)
@@ -179,16 +176,15 @@ Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallbac
 - **Dev mode** (`install.sh --dev` in dotfiles): the session configs call only
   `shellf <subcommand>` on PATH, never a path inside a tree. `~/.local/bin/shellf`
   (dotfiles `dev/`) runs the live worktree's `dist/shellf` with `SHELLF_ROOT` set, so the same
-  configs serve a packaged and a development machine. `shellf lock` runs the tree's
-  lock-cmd; dotfiles `tests/session-env.sh` fails on any path inside a tree.
+  configs serve a packaged and a development machine; dotfiles `tests/session-env.sh` fails on any path inside a tree.
 - **Dependency policy:** shellf `depends` = what it can't start or run its core without
-  (quickshell, qt6-declarative, dbus, systemd, pam, the shell utilities). `optdepends` =
+  (quickshell, qt6-declarative, dbus, systemd, the shell utilities). `optdepends` =
   what it does without, showing a state or disabling an action, each with the model that
   degrades. `shellf-session` = the full set the desktop uses. `tests/scripts/deps.sh` maps
   every program, D-Bus service, QML import and runtime file of the shipped code to its
   package (`pacman -Qo`) and fails on an unlisted or a stale entry.
 - `dist/install-tree.sh <src> <destdir>` is the one place that decides the layout:
-  `/usr/share/shellf/` (the QML tree and `scripts/lock-cmd`), `/usr/bin/shellf` (`dist/shellf`:
+  `/usr/share/shellf/` (the QML tree), `/usr/bin/shellf` (`dist/shellf`:
   start, or `shellf ipc …` for this install), `/usr/lib/systemd/user/shellf.service`
   (`dist/arch/shellf.service`: ExecStart=/usr/bin/shellf), `/usr/share/doc/shellf/`.
 - `dist/arch/PKGBUILD` packages the committed HEAD (`git archive`), never uncommitted files;
@@ -200,8 +196,6 @@ Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallbac
   same name and takes precedence over the packaged one (user search path, checked with
   `systemd-analyze --user unit-paths`), so a package installed on the development machine
   doesn't change what runs.
-- `scripts/lock-cmd` asks the tree it lives in (`$(dirname $0)/..`): the live worktree or
-  `/usr/share/shellf`.
 - Config docs: `config/doc.mjs` describes every key; `scripts/gen-config.mjs` writes
   `docs/config.md` and the commented `dist/config.example.json` from it and `defaults.mjs`;
   static.sh fails when either is stale, and a unit test fails when a key has no
@@ -211,8 +205,8 @@ Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallbac
 - **Theme sync** (`model/externalThemes.mjs`, pure; `scripts/gen-themes.mjs`;
   `ThemeModel.qml` + `model/lib/sync-theme.sh`): from the 19 Grimoire roles in
   `tokens.json` it renders qt6ct (palette with QPalette `Accent` slot 21 + `palette(accent)`
-  QSS), swaylock, rofi (the 19 roles as rofi variables plus `header-dots`), waybar, mango
-  (`focus_color` = `accent`) and hypr (`active_border` = `accent`), light and dark.
+  QSS), rofi (the 19 roles as rofi variables plus `header-dots`), waybar, mango
+  (`focus_color` = `accent`) hypr (`active_border` = `accent`) and hyprlock (the colours its config uses), light and dark.
   `gen-themes.mjs [STOW_DIR]` writes them into the dotfiles `stow/` tree (default `../stow`,
   i.e. the repo around the submodule; dotfiles `sync-themes.sh` calls it, `--check` compares).
   At runtime ThemeModel re-renders into `$XDG_CONFIG_HOME` on start, restart, a scheme
@@ -225,10 +219,10 @@ Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallbac
   Portals: `org.freedesktop.impl.portal.Settings=gtk` lets the `gsettings` `color-scheme` that
   ThemeModel sets reach browsers, Electron and Flatpak apps. The lock wallpaper:
   `model/lib/sync-lock-bg.sh` caches a blurred copy of the awww wallpaper in
-  `~/.cache/shellf/lock-wallpaper.png` for dotfiles' `swaylock/lock.sh` (else `ground`).
+  `~/.cache/shellf/lock-wallpaper.png` for hyprlock and the greeter (else `ground`).
   `storage.enabled: false` turns StorageModel off when pcmanfm-qt + udisksctl handle drives.
 - `tests/scripts/package.sh`: the layout (nothing outside /usr, no tests or dev scripts, nothing
-  from the dotfiles repo, modes), the wrapper, lock-cmd, a real makepkg build whose files equal the
+  from the dotfiles repo, modes), the wrapper, a real makepkg build whose files equal the
   layout, and a `shellf-session` build with no files and no AUR package in `depends`.
   `scripts/build-package --session` builds the meta-package (same versioning, `r<count>.<hash>`).
 - The install sandbox (`install.sh --apply` twice, then `--remove --apply` twice, in a
@@ -487,57 +481,14 @@ read-only here.
   ticks over a further 60 s idle. It replaces two children (udevadm monitor, findmnt
   --poll). The fake's plug-to-contract latency: 73 ms.
 
-### Session lock (Stage 8)
-- **Rule: fail locked.** Nothing unlocks except PAM returning Success in the model. There is
-  no unlock action in the contract; the presentation binds `WlSessionLock.locked` to
-  `detail.wantLocked`, and a static check makes sure it never unlocks by itself.
-- **Model** (`model/LockModel.qml`): unlocked → locking (`lock()`) → locked (the presentation
-  reports the compositor's grant, `secured {ok: true}`) → checking (submit) → unlocked |
-  wrong | lockedOut | error. A lock not granted within 3 s, refused, or lost (`secured {ok:
-  false}`) hands over to `lock.fallback` (default `["swaylock"]`) through ScopedLaunch and
-  says so in `lastError`; it never carries on unlocked.
-- **PAM:** `PamContext` with the `login` service in /etc/pam.d (what swaylock's own PAM file
-  includes, faillock and all). Started only on Enter, the prompt answered at once, run to
-  its result: typing, clearing and Esc never touch PAM, so only a submitted wrong password
-  counts as a failed login. `abort()` is never used. PAM's other messages (faillock's "The
-  account is locked …", "(1 minute left …)") are shown, every line of the conversation. A
-  second prompt (not in the login stack) becomes the field's prompt. Preflight: shellf
-  refuses to lock (`refused: …`, so lock_cmd runs swaylock) when the PAM service file isn't
-  readable.
-- **faillock** (`model/faillock.mjs`): `faillock --user $USER` (bounded; the user's own tally
-  file is readable) plus faillock.conf (here all defaults: deny 3, fail_interval 900,
-  unlock_time 600) give the failures in the window, attempts left ("2 attempts left before a
-  10-minute lockout") and the lockout end. During a lockout submit is disabled ("Locked out
-  until 14:32"); a single-shot timer ends it, then the tally is read again. The count
-  includes failures from sudo and other logins, as faillock's own does.
-- **Marker** `$XDG_RUNTIME_DIR/shellf/locked` (tmpfs; `SHELLF_RUNTIME_DIR` overrides it and the
-  harness always sets it): written on lock. Since Stage 10c it is removed only when the
-  presentation reports that the compositor's lock has gone (`released`, a hidden action,
-  enabled while `releasePending`, which the model sets before it turns `unlocked`): so it
-  survives a held unlock, and a crash during the hold leaves it and the next start locks
-  again. Nothing else removes it (the old 5 s fallback is gone): a lost report fails locked.
-  A shellf that starts and finds
-  it locks again at once, before the config is read, taking the abandoned lock over
-  (Hyprland: `misc:allow_session_lock_restore`, set in the owner's config); without PAM it
-  starts the fallback instead. `scripts/promote` and `scripts/rollback` refuse while it
-  exists.
-- **Entry points:** all through `logind` (`loginctl lock-session`) and `swayidle` (`lock` and
-  `before-sleep`): SUPER+L, idle, and sleep/lid close. On MangoWC `swayidle` runs
-  `~/.config/swaylock/lock.sh` directly (immediate lock, cached blurred `awww` wallpaper when
-  available); on Hyprland it runs `shellf lock || ~/.config/swaylock/lock.sh` (`scripts/lock-cmd`
-  waits up to 1 s for `shellf lock` and confirms within `SHELLF_LOCK_TIMEOUT_MS`, default
-  `2000` ms, on `locking`/`already`). In-shell lock also falls back on missing PAM / refused lock.
-- **Caps lock:** on Hyprland `hyprctl devices -j` (main keyboard `capsLock`), read at lock
-  and 150 ms after a Caps Lock press; everywhere, inferred from typed letters (a capital
-  without Shift, or a small letter with it).
-- **Presentation** (`LockScreen.qml`): `WlSessionLock` is always instantiated (destroying it
-  while locked leaves the session locked with no client). One `WlSessionLockSurface` per
-  screen: time and date on each; the field, caps indicator, wrong/attempts, lockout, errors
-  and PAM's messages on the focused output (or the first). Enter submits, Esc clears the
-  field. It reads only the lock and clock contracts; popups are suppressed while locked (the
-  compositor hides every other surface anyway). Locking closes popovers and overlays. A
-  reload or a takeover finds the lock already secure: the presentation reports that when the
-  model asks (`locking`), not only on `secureChanged`.
+### Session lock (external since 2026-12-10)
+The in-shell lock (Stage 8: LockModel, `lock` contract, LockScreen, `shellf lock`, the
+`lock.*` config keys) was removed; hyprlock is the only lock, configured in dotfiles
+(`stow/hypr/.config/hypr/hyprlock.conf`). `loginctl lock-session` (SUPER+L, the power tile, the
+idle timeout) and sleep reach it through swayidle, whose `before-sleep` waits until the
+compositor confirms the lock. shellf supplies only its colours (theme sync) and the blurred
+wallpaper, and doesn't track whether the session is locked: the compositor hides its surfaces
+and keeps the keyboard from them. It is in the git history up to 6ac60bd.
 
 ### Launcher (external since the session split)
 The in-shell launcher (Stage 6: LauncherModel, `launcher` contract, fuzzy ranking,
@@ -625,11 +576,9 @@ fallback tiers.
     `scripts/gen-shadow.mjs`), crossfades `row`/`content` (`motion.crossfade`), and closes on
     header click or outside click. `NotificationPopups.qml` anchors popups to top/bottom right
     or left-edge top with zero exclusive zone.
-- **Built-in surfaces (`Lock.qml`, `Dialog.qml`, `NotificationCard.qml`, `Greeter.qml`):**
+- **Built-in surfaces (`Dialog.qml`, `NotificationCard.qml`, `Greeter.qml`):**
   - `PolkitDialog.qml` and `StorageUnlock.qml` (`common/SecretDialog.qml`) drive
-    `ui/Dialog.qml`; `LockScreen.qml` drives `ui/Lock.qml` (failing locked on reload/crash,
-    PAM `login`, optional `lock.transitionMaxMs` hold with strict single-path `locked`
-    binding verified by `static.sh`); `greeter.qml` drives `ui/Greeter.qml` (with
+    `ui/Dialog.qml`; `greeter.qml` drives `ui/Greeter.qml` (with
     `GreeterFallback.qml` if `SHELLF_GREETER_FALLBACK=1`).
 - **Grimoire v2 views:**
   - **Level rows** (`DockRow.qml`): battery, volume, microphone and brightness show a
@@ -675,7 +624,7 @@ fallback tiers.
     microphone), `PalettePlate` (the colour roles in use), `BarPlate` (the bar's layout to
     scale, from `Bar.tileInfo()`), `ColophonPlate` (the tokens' measures). Binding and
     Colophon's rows are static text (see Risks). Esc/Q closes, Up/Down or J/K and 1–6 change
-    chapter, Tab works a round plate. Refused while a dialog is up or locked; LazyLoader, so
+    chapter, Tab works a round plate. Refused while a dialog is up; LazyLoader, so
     nothing exists while closed.
   - **The `alt` role is reserved** (owner, 2026-12-10): it draws attention to deliberately
     chosen UI (the workspaces, waybar's included, Neovim's file tree, the Codex ribbon) and is
@@ -695,7 +644,7 @@ fallback tiers.
     frame of an expansion animation; check FrameMeter on the Inspiron.
 - **Motion policy & hooks (`Transitions.qml`, `FrameMeter.qml`, `FrameProbe.qml`):** nothing
   animates at rest (`idle 0` frames verified in `motionPolicy`); `Transitions.qml` logs
-  workspace direction, compact switches, popover open/close anchors, and lock events to the dump.
+  workspace direction, compact switches and popover open/close anchors to the dump.
 
 ### Launching programs (Stage 6)
 - **Why:** shellf runs as `shellf.service`, and the unit sets no `KillMode`, so systemd's
@@ -763,7 +712,7 @@ fallback tiers.
 - **Failed logins:** each wrong password *and each cancelled or timed-out prompt* counts
   toward `pam_faillock` (observed for uid 65534: one wrong password and two cancels → "The
   account is locked due to 3 failed logins"). Arch defaults: 3 in 15 min lock the account
-  for 10 min, swaylock included. Inherent to polkit with this PAM stack (the conversation
+  for 10 min, hyprlock included. Inherent to polkit with this PAM stack (the conversation
   starts with the request); README.md ("Recovery") explains how to unlock with `faillock --reset`.
 - `polkit.enabled` (default false) turns it on; `SHELLF_POLKIT=off` (env) forces it off
   whatever the config says: test instances (unless on the harness's private system bus) and
@@ -1112,14 +1061,12 @@ activate(output, slot) → "" | error       // Compositor.activate routes to the
   | `model/compositor/HyprlandAdapter.qml` | `Quickshell.Hyprland`: workspaces, focused monitor; `Hyprland.dispatch` (`hl.dsp.focus`, or `workspace N` on hyprlang) to switch | loaded | never loaded | never loaded |
   | `model/compositor/ExtWorkspaceAdapter.qml` | `Quickshell.WindowManager`: windowsets, `activate()` | never loaded | loaded | never loaded |
   | `model/LayoutModel.qml` | `Quickshell.Hyprland` events, `hyprctl -j activeworkspace` / `hl.workspace_rule`, `mmsg` (`get`/`watch`/`dispatch setlayout`) | per-workspace layout read and set | MangoWC (`MANGO_INSTANCE_SIGNATURE`): active layout read, watch, set; Sway: `unavailable` | `unavailable` |
-  | `model/LockModel.qml` | `hyprctl devices -j` for Caps Lock | read from the compositor | not run: the view infers Caps Lock from typed letters | not run: inferred |
   | `model/compositor/FixtureAdapter.qml` | tests only (`SHELLF_WORKSPACE_FIXTURE`) | — | — | — |
 
-  Everything else (contracts, presentation, skins, the four windows, the lock surfaces,
-  in-bar expansion) is compositor-neutral: layer-shell and session-lock only.
+  Everything else (contracts, presentation, skins, the four windows,
+  in-bar expansion) is compositor-neutral: layer-shell only.
   **Rule:** compositor-specific code lives only in `model/compositor/` and in models that
-  report `unavailable` without their compositor (`LayoutModel`, `LockModel`'s Caps Lock
-  read). No skin, view, presentation or contract file references `Quickshell.Hyprland`,
+  report `unavailable` without their compositor (`LayoutModel`). No skin, view, presentation or contract file references `Quickshell.Hyprland`,
   `hyprctl` or `Hyprland.dispatch` (static.sh). MangoWC is a full target for every skin;
   dwl is second class: the core must work through `none`, skins need not.
 
@@ -1458,9 +1405,6 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    synchronously recurses until `qs` crashes (reproduced on private buses with a uid that has
    no passwd entry and with a group identity). Upstream drafts: docs/upstream/. Mitigated by
    default since Stage 5x: shellf's agent is off and `lxqt-policykit` is the session's.
-6. **Lock-screen crash safety.** If the shell crashes while locked, the compositor decides
-   what happens. Hyprland's behaviour is unverified here; check it before the lock
-   replaces the current locker.
 7. **Video cost on weak hardware.** Decoding works, but CPU/GPU cost on HD 620 + HDD is
    unmeasured. Clips must stop after playing, and a paused `MediaPlayer` must leave no
    timers. A first measurement on the Inspiron is a manual check (validation, Tier B). The

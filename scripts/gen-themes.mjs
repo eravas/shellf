@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generates external theme files from presentation/ui/tokens.json (via model/externalThemes.mjs)
-// for qt6ct, swaylock, rofi, waybar, mango, and hypr (light and dark) into a stow tree.
+// for qt6ct, rofi, waybar, mango, hypr, and hyprlock (light and dark) into a stow tree.
 // Since the repo split that tree is the dotfiles repo's stow/ (its sync-themes.sh calls this).
 //   node scripts/gen-themes.mjs [STOW_DIR]           write them (default: the dotfiles repo
 //                                                    around this submodule, ../stow)
