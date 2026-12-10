@@ -3,11 +3,11 @@
 #   systemctl --user daemon-reload && systemctl --user enable --now shellf.service
 # Logs: journalctl --user -u shellf -f
 #
-# Runs the live worktree only, never ~/src/shellf (see docs/validation.md, Dogfooding).
+# Runs the live worktree only, never ~/src/shellf (see docs/development.md).
 
 [Unit]
 Description=shellf desktop shell (live worktree)
-Documentation=file://%h/src/shellf/docs/validation.md
+Documentation=file://%h/src/shellf/docs/development.md
 # Start with the session and stop with it. On this machine start-hyprland activates
 # graphical-session.target and imports WAYLAND_DISPLAY, HYPRLAND_INSTANCE_SIGNATURE and
 # XDG_CURRENT_DESKTOP into the user manager (checked read-only, Stage 1x).

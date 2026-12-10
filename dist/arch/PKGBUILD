@@ -12,7 +12,7 @@ url="https://github.com/eravas/shellf"
 license=('LGPL-3.0-only' 'OFL-1.1')    # as Quickshell; OFL-1.1: Germania One, vendored in presentation/ui/fonts
 # depends: what shellf can't start or run its core without. optdepends: what it does without,
 # showing unavailable/absent/error or disabling an action (the file that does so in brackets).
-# tests/scripts/deps.sh checks both lists against the code; docs/install.md has the policy.
+# tests/scripts/deps.sh checks both lists against the code; docs/development.md has the policy.
 depends=(
   quickshell qt6-declarative           # qs and every Quickshell module; QtQuick, QtQuick.Effects
   dbus                                 # the session bus; dbus-monitor (notification name owner)

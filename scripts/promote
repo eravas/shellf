@@ -34,7 +34,7 @@ restart_live() {
 }
 
 git -C "$REPO" rev-parse --verify -q refs/heads/live >/dev/null ||
-    die 3 "no 'live' branch. First-time setup is in docs/validation.md (Dogfooding)."
+    die 3 "no 'live' branch. First-time setup is in docs/development.md (Running your own build every day)."
 [ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
     die 3 "$LIVE is not a worktree on branch 'live'."
 # The live worktree must belong to this repo, not to some other clone. Absolute paths:

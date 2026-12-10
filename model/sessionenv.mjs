@@ -18,7 +18,7 @@ export const FORWARD = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XD
 
 const note = (n) => ({
   key: "session",
-  message: `${n} is not set in shellf's environment or the systemd user manager's: apps launched from shellf lack it. Import it in the compositor's session config (docs/install.md).`,
+  message: `${n} is not set in shellf's environment or the systemd user manager's: apps launched from shellf lack it. Import it in the compositor's session config (README.md).`,
 });
 
 // getenv(name) → string ("" or undefined/null when unset). The REQUIRED ones shellf's own

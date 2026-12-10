@@ -1,93 +1,83 @@
 # shellf
 
-A desktop shell for Wayland, built on [Quickshell](https://quickshell.org) (QML/JS), for a
-MangoWC-first desktop with Hyprland support. shellf is the bar and what opens from it:
-one configurable bar on any screen edge, composable `bar.tiles`, quick controls (clock and
-calendar, battery and power profiles, network, Bluetooth, volume, microphone, brightness,
-workspaces/tags, a window strip, tray, storage, notifications, wallpaper switcher, light/dark
-toggle, power), notification popups, a keybind cheat sheet (`SUPER + /`), and the Codex
-(the clock, or `SUPER + ,`): almanac, network, Bluetooth, sound, colours.
+A bar and its overlays for Wayland, drawn as a witch's field notes: built on
+[Quickshell](https://quickshell.org), made for MangoWC, at home on Hyprland.
 
-The rest of the desktop is standard tools, configured and installed by the
-[dotfiles](https://github.com/eravas/dotfiles) repo (which carries shellf as a submodule):
-rofi (launcher), swayidle + hyprlock (idle, lock), lxqt-policykit (polkit),
-pcmanfm-qt + udisksctl (files, drives), cliphist, mako (notification fallback) and waybar
-(crash-fallback bar). If shellf fails, the session still locks, authenticates, launches and
-shows a bar. shellf keeps those tools on its palette by generating their colour files.
+- **The bar**: one per screen, on any edge, made of tiles in the order you like. Tiles open in place.
+- **The Codex**: out of the clock, a book of seven chapters: calendar, network, Bluetooth, sound,
+  colours and wallpaper, the bar itself, the session.
+- **Also**: notifications, a keybind sheet, a login screen, and a palette taken from your wallpaper
+  that the rest of the desktop follows.
 
-Errors and missing services show as explicit states on the bar, never as blanks. Nothing
-animates at rest.
+It shows what is wrong instead of going blank, and draws nothing while nothing changes.
 
-## Install
-The whole desktop: see the dotfiles README (`./install.sh` dry run, `--apply`,
-`--dev` for a development machine). shellf alone, as an Arch package:
+It is one part of a desktop. The launcher, lock, file manager and configs around it are in
+[dotfiles](https://github.com/eravas/dotfiles), which installs everything. Start there unless you
+want only the bar.
+
+## Only the bar
 
 ```sh
-git clone https://github.com/eravas/shellf.git && cd shellf
-scripts/build-package                     # makepkg on the committed HEAD
+git clone https://github.com/eravas/shellf && cd shellf
+scripts/build-package                        # an Arch package, from the last commit
 sudo pacman -U shellf-*.pkg.tar.zst
 systemctl --user enable --now shellf.service
 ```
 
-What it installs, what a session must provide, and the dependency policy:
-[docs/install.md](docs/install.md).
+Your session has to:
+
+- run a compositor with layer-shell that starts `graphical-session.target` and hands
+  `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_TYPE` and `XDG_SESSION_DESKTOP` to systemd
+  (`dbus-update-activation-environment --systemd …` at its start);
+- have something that locks when logind asks (swayidle with a locker), and a polkit agent;
+- leave `org.freedesktop.Notifications` free, or set `notifications.enabled` to false.
+
+Everything else is optional: `pacman -Qi shellf` lists which package brings which tile to life.
+Without it the tile says what is missing.
+
+| Compositor | |
+|---|---|
+| MangoWC | everything |
+| Hyprland | everything |
+| others with `ext-workspace-v1` (Sway…) | all but the window layout switch |
+| the rest | `"compositor": "none"`: all but workspaces |
 
 ## Use
-- **IPC:** `shellf ipc call shellf <fn>`: `dump`, `popover <name> ''`, `powerMenu`,
-  `cheatsheet`, `codex [chapter]`, `invokeFlash`, `invokeFlashAt "<x y w h radius surface-w surface-h>"`, `key volume|microphone|brightness <role or action>`, `bar compact|expand|toggle|focus`,
-  `theme toggle|light|dark|sync`, `quit`.
-- **Theme:** the theme tile or `theme toggle` switches shellf live, sets `gsettings`
-  `color-scheme`, and switches the generated qt6ct, rofi, waybar, mango, hypr and
-  hyprlock colour files.
-- **Wallpapers:** images in `~/.config/shellf/wallpapers`, switched from the wallpaper tile
-  (awww). With ffmpeg, a blurred copy is cached for hyprlock and the greeter.
-- `shellf tokens` prints the tokens.json in use, for programs that follow the palette.
-- Keybinds live in dotfiles (`keybinds.toml` → both compositors); the cheat sheet reads the
-  live compositor config.
 
-## Configuration
-- **Behaviour** (`~/.config/shellf/config.json`, JSON with `//` comments, every key
-  optional, reloaded live): `bar.edge` (`left`, `right`, `top`, `bottom`), `bar.thickness`
-  (`0` = token default), `bar.tiles`, and the rest in [docs/config.md](docs/config.md)
-  (generated; example in [dist/config.example.json](dist/config.example.json)).
-- **Look** (`presentation/ui/tokens.json`, or `$SHELLF_TOKENS_PATH`): the Grimoire palette
-  (19 colour roles per scheme plus an opacity scale), type, spacing, motion, patterns,
-  glyphs and icons. Built-in fallback in `presentation/ui/tokens.mjs`.
+Click, scroll, or use the keyboard: after `bar focus`, arrows or Tab walk the bar, Enter opens, Esc
+leaves. In the Codex, 1–7 and J/K turn pages.
 
-## Recovery
-- **Bar gone:** `systemctl --user status shellf`, `journalctl --user -u shellf -b`. waybar
-  takes over while shellf is failed. After 5 crashes in 60 s:
-  `systemctl --user reset-failed shellf && systemctl --user start shellf`. A bad config never
-  stops it starting (defaults are used).
-- **hyprlock died and the screen stays locked:** from a TTY (`Ctrl+Alt+F3`), start a new one:
-  `XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-1 hyprlock`
-  (check the socket name with `ls /run/user/$(id -u)/wayland-*`). Last resort:
-  `loginctl terminate-session <id>`.
-- **Too many wrong passwords:** `pam_faillock` (by default 10 minutes after 3 failures in
-  15); wait, or as root `faillock --user <you> --reset`.
-- **Notifications stopped:** `busctl --user status org.freedesktop.Notifications`. If
-  another daemon owns the name, shellf stays in standby and says who.
+`shellf ipc call shellf <what>`, for key binds and scripts:
 
-## Development
-- Run a copy: `qs -p .` (or `SHELLF_ROOT=$PWD shellf`); talk to it by PID:
-  `qs ipc --pid <pid> call shellf dump`.
-- Layers: model → contract (per component: level, state, label, detail, actions) →
-  presentation (hosts + `presentation/ui/`). [docs/architecture.md](docs/architecture.md).
-- Tests: `tests/static.sh` and `tests/headless/run.sh` (headless Sway, private bus, fake
-  services). Set `SHELLF_DOTFILES` (or work inside dotfiles) for the checks against the
-  session's files. [docs/validation.md](docs/validation.md).
-- Generators: `node scripts/gen-config.mjs`, `node scripts/gen-shadow.mjs`,
-  `node scripts/gen-themes.mjs [STOW_DIR]` (dotfiles' `sync-themes.sh` runs it).
-- Dogfooding: the daily shell runs from a `live` worktree that only `scripts/promote` and
-  `scripts/rollback` move (docs/validation.md, "Dogfooding").
+| | |
+|---|---|
+| `popover <tile> ''` | open or close a tile's panel |
+| `codex ''`, `codex aether` | the Codex, where you left it or at a chapter: `almanac` `aether` `familiars` `resonance` `illumination` `binding` `colophon` |
+| `bar focus`, `bar toggle` | keyboard on the bar; compact or not |
+| `key volume up` | as a hardware key: `volume`, `microphone`, `brightness`; `up`, `down`, `toggleMute` |
+| `theme toggle` | or `light`, `dark`, `sync` (write the other programs' colours again) |
+| `cheatsheet`, `powerMenu` | |
+| `invoke <component> <action> '<json>'` | anything a button can do |
+| `dump` | everything the bar knows, as JSON |
 
-## Compositors
-- **MangoWC** (primary): workspaces through `ext-workspace`.
-- **Hyprland** (Lua config): workspaces through Hyprland IPC.
-- **dwl-class / none:** `compositor: "none"`, everything but workspaces.
-- Headless **Sway** runs the automatic tests.
+It exits 0 if done, 1 if refused, 2 if there is no such thing, and 255 if shellf isn't running, so a
+bind can fall back: `timeout 1 shellf ipc call shellf key volume up || wpctl …`.
+
+Also `shellf palette [picture]` (colours from the wallpaper or a picture) and `shellf tokens` (which
+colour file is in use).
+
+## Change
+
+- **What it does**: `~/.config/shellf/config.json`; every key is in [docs/config.md](docs/config.md).
+- **How it looks**: `presentation/ui/tokens.json`.
+
+## Work on it
+
+[docs/architecture.md](docs/architecture.md) · [docs/development.md](docs/development.md) ·
+[docs/quickshell.md](docs/quickshell.md) (what Quickshell and the compositors really do)
 
 ## Licence
-GNU LGPL 3.0 only, as Quickshell: [LICENSE](LICENSE), with the GNU GPL 3.0 text it builds on
-in [LICENSE-GPL](LICENSE-GPL). Germania One is vendored under its OFL
-([presentation/ui/fonts/OFL.txt](presentation/ui/fonts/OFL.txt)).
+
+LGPL-3.0-only, like Quickshell: [LICENSE](LICENSE), with the GPL text it builds on in
+[LICENSE-GPL](LICENSE-GPL). Germania One is included under its
+[OFL](presentation/ui/fonts/OFL.txt).
