@@ -92,7 +92,7 @@ Scope {
                     if (c.view) walk(c.view);
                     cards.push({ id: c.modelData.id, x: c.x, y: c.y, width: c.width, height: c.height, roles });
                 }
-                return { marginTop: win.marginTop, marginSide: win.marginSide, width: win.stackWidth, cards };
+                return { marginTop: win.marginTop, marginSide: win.marginSide, width: win.width, height: win.height, right: win.anchors.right, bottom: win.anchors.bottom, cards };
             }
 
             Flickable {

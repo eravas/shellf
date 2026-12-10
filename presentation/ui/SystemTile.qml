@@ -220,6 +220,7 @@ Item {
                 opacity,
                 view: root.isButton(row.name) ? "TileButton.qml" : "DockRow.qml",
                 peekWidth: 0,
+                gauge: !!(rowRep.itemAt(i) && rowRep.itemAt(i).item && rowRep.itemAt(i).item["inlineActive"]),
             });
         }
         return out;

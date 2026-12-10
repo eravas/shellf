@@ -1,0 +1,14 @@
+#!/bin/sh
+# Writes every generated file again: the config reference and example (config/), the built-in copy
+# of tokens.json, the shadow, and, with a dotfiles checkout, the other programs' theme files.
+# Run it after changing config/ or tokens.json. `--check` only says what is out of date.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+rc=0
+for gen in gen-config gen-tokens gen-shadow; do node "scripts/$gen.mjs" "$@" || rc=1; done
+for dot in "${SHELLF_DOTFILES:-}" ..; do
+    [ -n "$dot" ] && [ -d "$dot/stow" ] || continue
+    node scripts/gen-themes.mjs "$@" "$dot/stow" || rc=1
+    break
+done
+exit $rc

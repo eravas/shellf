@@ -1,7 +1,9 @@
 #!/bin/sh
-# Static checks (Tier A, "always"). Exit 0 = pass, 1 = a check failed.
-# Usage: tests/static.sh   (from anywhere)
+# Static checks, about 20 s. Exit 0 = pass, 1 = a check failed.
+#   tests/static.sh            while working: a generated file that is out of date is only mentioned
+#   tests/static.sh --strict   before a promotion: it fails
 cd "$(dirname "$0")/.." || exit 2
+STRICT=0; [ "${1:-}" = --strict ] && STRICT=1
 fail=0
 tmp_out=""
 rt=""
@@ -36,6 +38,11 @@ if [ -n "$hits" ]; then say "FAIL pure: object spread in .mjs:"; say "$hits"; fa
 hits=$(grep -rnE 'repeat:\s*true|loops:\s*Animation\.Infinite' --include='*.qml' . | grep -v 'rest-ok:' || true)
 if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:"; say "$hits"; fail=1; else say "ok   rest (no repeating timers/animations)"; fi
 
+# The headless specs say what they mean ("volume", "window:<key>"), never how it looks or where it is:
+# no tokens, no colours, no literal coordinates. `run.sh --restyle` is the proof; this is the reminder.
+hits=$(grep -nE 'tokens\.json|TOKENS\.|"#[0-9a-fA-F]{6}"|pointer\.(click|move)\(\{ *x: *[0-9]|tiles\[[0-9]|regions\[[0-9]' tests/headless/specs/*.mjs | grep -v '/config\.mjs:' || true)
+if [ -n "$hits" ]; then say "FAIL specs: a headless spec depends on looks or a layout:"; say "$hits"; fail=1; else say "ok   specs (no looks, no layout)"; fi
+
 uiqml=$(find presentation/ui -name '*.qml')
 
 # Window/UI views draw only. No view reaches the polkit agent, PAM, an auth flow,
@@ -67,13 +74,13 @@ else
 fi
 rm -f "$tmp_out"; tmp_out=""
 
-# The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
-if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
-if out=$(node scripts/gen-tokens.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+# Copies made from config/ and tokens.json. Being behind breaks nothing while a look is being tried.
+if out=$(scripts/refresh --check 2>&1); then say "ok   generated files are current"
+elif [ $STRICT = 1 ]; then say "FAIL generated files are out of date (run scripts/refresh):"; say "$out"; fail=1
+else say "info generated files are out of date: run scripts/refresh before committing"; fi
 # Colours are written once, in tokens.json (the greeter's black hand-off curtain aside).
 hits=$(grep -rnE '"#[0-9a-fA-F]{3,8}"|Qt\.(rgba|hsla)\(' --include='*.qml' . | grep -v '^./tests/' | grep -v 'DRM handoff curtain' || true)
 if [ -n "$hits" ]; then say "FAIL colours: written outside tokens.json:"; say "$hits"; fail=1; else say "ok   colours (none outside tokens.json)"; fi
-if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 if out=$(node tests/scripts/ui-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 
 # The package (Stage 9): layout, wrapper, and a makepkg build of HEAD.
@@ -99,7 +106,7 @@ else say "FAIL compositor lib:"; echo "$out" | grep '^FAIL'; fail=1; fi
 # shell scripts shellf ships. Skipped when shellcheck isn't installed.
 if command -v shellcheck >/dev/null 2>&1; then
     # SC3067: test -O is not POSIX, but every sh used here (bash, dash, busybox) has it.
-    if out=$(shellcheck -S warning -e SC3067 -x scripts/build-package dist/shellf dist/install-tree.sh \
+    if out=$(shellcheck -S warning -e SC3067 -x scripts/build-package scripts/refresh tests/headless/run.sh dist/shellf dist/install-tree.sh \
             model/lib/*.sh tests/scripts/deps.sh \
             scripts/check-live scripts/promote scripts/rollback \
             scripts/lib/compositor.sh tests/scripts/compositor-lib.sh 2>&1); then say "ok   shellcheck (package and shipped scripts)"

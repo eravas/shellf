@@ -125,6 +125,7 @@ FocusScope {
                 SurfaceFill {
                     id: card
                     required property var modelData
+                    readonly property string hitRole: `card:${modelData.key}`
                     required property int index
                     readonly property bool act: modelData.activated === true
                     readonly property bool min: modelData.minimized === true

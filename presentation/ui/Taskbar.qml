@@ -115,6 +115,7 @@ Item {
                         SurfaceFill {
                             id: cell
                             required property var modelData
+                            readonly property string hitRole: `window:${modelData.key}`
                             width: root.cellSize
                             height: root.cellSize
                             radius: Tokens.ok ? Tokens.t.radius.small : 0

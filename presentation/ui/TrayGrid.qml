@@ -89,6 +89,7 @@ FocusScope {
                 id: cellItem
                 required property var modelData
                 required property int index
+                readonly property string hitRole: root.interactive ? `tray:${modelData.key}` : ""
                 readonly property bool focusedCell: root.interactive && root.focus && root.selectedIndex === index
                 width: root.cell
                 height: width

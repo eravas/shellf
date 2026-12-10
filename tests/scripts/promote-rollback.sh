@@ -62,7 +62,7 @@ EOF
     cat > "$1/tests/headless/run.sh" <<'EOF'
 #!/bin/sh
 cd "$(dirname "$0")/../.." || exit 2
-mkdir -p "$1" && echo artifact > "$1/results.json"
+out=${1#--out=}; mkdir -p "$out" && echo artifact > "$out/results.json"
 [ ! -f FAIL_HEADLESS ]
 EOF
     chmod +x "$1/tests/static.sh" "$1/tests/headless/run.sh"

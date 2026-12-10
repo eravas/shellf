@@ -60,8 +60,8 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 git -C "$REPO" worktree add --detach -q "$TMP/tree" "$new" || die 3 "could not create the test worktree."
 
-"$TMP/tree/tests/static.sh" || die 1 "static checks failed; live unchanged."
-"$TMP/tree/tests/headless/run.sh" "$TMP/headless" ||
+"$TMP/tree/tests/static.sh" --strict || die 1 "static checks failed; live unchanged."
+"$TMP/tree/tests/headless/run.sh" --out="$TMP/headless" ||
     { rc=$?; keep=1; die 1 "headless suite failed (exit $rc); live unchanged. Artifacts: $TMP/headless"; }
 
 # Re-check: the live worktree may have changed while the tests ran (several minutes).

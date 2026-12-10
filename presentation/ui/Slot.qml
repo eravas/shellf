@@ -14,6 +14,7 @@ SurfaceFill {
     property bool focused: false
     property color focusColor: Tokens.ok ? Tokens.t.color.accent : "transparent"
     signal activated()
+    readonly property string hitRole: `slot:${number}`
 
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var c: tk ? tk.color : null

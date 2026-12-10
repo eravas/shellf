@@ -59,7 +59,8 @@ Scope {
                     compactThickness: s.barPresentation.compactThickness,
                     ground: s.barPresentation.ground,
                 },
-                regions: s.bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), tiles: i.bar.tileInfo() })),
+                regions: s.bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), tiles: i.bar.tileInfo(),
+                    targets: i.bar.targetInfo(), focused: i.bar.focusedItem ? i.bar.focusedItem.name : "" })),
                 windows: {
                     polkit: s.polkitDialog.snapshot(),
                     storageUnlock: s.storageUnlock.snapshot(),

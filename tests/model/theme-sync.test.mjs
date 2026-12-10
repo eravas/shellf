@@ -311,8 +311,11 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     mkdirSync(repoCopy, { recursive: true });
     mkdirSync(homeCfg, { recursive: true });
 
+    // A copy written from today's tokens: the checkout's own may be behind while a look is tried.
+    cpSync(STOW(), join(dir, "stow"), { recursive: true });
+    assert.equal(spawnSync("node", [join(ROOT, "scripts/gen-themes.mjs"), join(dir, "stow")]).status, 0);
     for (const tool of ["qt6ct", "rofi", "waybar", "mango", "hypr"]) {
-      cpSync(STOW(tool, ".config", tool), join(repoCopy, tool), { recursive: true });
+      cpSync(join(dir, "stow", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
     }
     mkdirSync(join(homeCfg, "qt6ct/colors"), { recursive: true });
     mkdirSync(join(homeCfg, "qt6ct/qss"), { recursive: true });

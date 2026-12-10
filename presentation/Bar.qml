@@ -138,7 +138,8 @@ PanelWindow {
     Component.onCompleted: if (barSettled && !introReady) introSettle.restart()
     readonly property bool needsCompact: barSettled && barState && !barState.compact
         && R.barNeedsCompact(tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal })
-    onNeedsCompactChanged: if (needsCompact && barState && !barState.compact) barState.compact = true
+    // Deferred: needsCompact itself reads barState.compact, so setting it here would be a binding loop.
+    onNeedsCompactChanged: if (needsCompact) Qt.callLater(() => { if (bar.needsCompact) bar.barState.compact = true; })
 
     function baseRect(tileId) {
         return defaultRects[tileId] ?? {
@@ -420,6 +421,21 @@ PanelWindow {
                 view: s && s.source ? s.source.toString().split("/").slice(-1)[0] : "",
             };
         });
+    }
+    // What can be clicked, by what it is: every visible item with a `hitRole` ("slot:2",
+    // "window:<key>"), in window coordinates. Tests aim with this, so no layout is assumed.
+    function targetInfo() {
+        const out = [];
+        const walk = (it) => {
+            if (!it.visible || it.opacity <= 0) return;
+            if (typeof it.hitRole === "string" && it.hitRole !== "" && it.width > 0 && it.height > 0) {
+                const p = it.mapToItem(null, 0, 0);
+                out.push({ role: it.hitRole, x: p.x, y: p.y, width: it.width, height: it.height });
+            }
+            for (const k of it.children) walk(k);
+        };
+        walk(regionLayer);
+        return out;
     }
     function regionInfo() {
         const out = [];
