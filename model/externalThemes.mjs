@@ -165,9 +165,9 @@ export function qt6ctScheme(colors, scheme) {
     q("plate"),        // 9  Base
     q("bar"),          // 10 Window
     q("shadow"),       // 11 Shadow
-    q("notice"),       // 12 Highlight
-    q("noticeInk"),    // 13 HighlightedText
-    q("notice"),       // 14 Link
+    q("focus"),        // 12 Highlight: accent (not alt, which is kept for chosen UI, not general accents)
+    q("accentInk"),    // 13 HighlightedText
+    q("info"),         // 14 Link
     q("warning"),      // 15 LinkVisited
     q("plateRecess"),  // 16 AlternateBase
     q("bar"),          // 17 NoRole

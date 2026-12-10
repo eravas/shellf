@@ -114,6 +114,10 @@ test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, waybar, mango, and
   const qtLight = files.get("qt6ct/.config/qt6ct/colors/shellf-light.conf");
   const lightCols = qtLight.match(/^active_colors=(.+)$/m)[1].split(",").map((s) => s.trim());
   assert.equal(lightCols[21].toLowerCase(), `#ff${hexRgb(rawTokens.schemes.light.color.accent)}`);
+  // alt is reserved for chosen UI: no Qt palette slot takes it (selection is accent, links info).
+  for (const [i, role] of [[12, "accent"], [13, "accentInk"], [14, "info"]])
+    assert.equal(lightCols[i].toLowerCase(), `#ff${hexRgb(rawTokens.schemes.light.color[role])}`);
+  assert.ok(!lightCols.some((c) => c.toLowerCase() === `#ff${hexRgb(rawTokens.schemes.light.color.alt)}`));
 });
 
 test("waybar: config.jsonc is valid JSONC with expected modules/handoffs and style.css parses cleanly in GTK3", NEED_DOTFILES, () => {
@@ -565,13 +569,13 @@ test("serializeBundle accepts minimal skin-agnostic external-theme.json with zer
     ink: "#111111", plate: "#ffffff", plateHover: "#eeeeee", plateBorder: "#cccccc", divider: "#dddddd",
     noticeInk: "#ffffff", bar: "#f5f5f5", shadow: "#33000000", notice: "#0055ff", warning: "#cc8800",
     plateRecess: "#f0f0f0", clock: "#111111", clockInk: "#ffffff", inkMuted: "#666666", inkGhost: "#999999",
-    focus: "#112233",
+    focus: "#112233", accentInk: "#ffffff", info: "#008877",
   }, "light").match(/^active_colors=(.+)$/m)[1].split(",")[21].trim();
   const darkAccent = qt6ctScheme({
     ink: "#eeeeee", plate: "#1e1e1e", plateHover: "#2a2a2a", plateBorder: "#333333", divider: "#444444",
     noticeInk: "#000000", bar: "#121212", shadow: "#88000000", notice: "#4488ff", warning: "#eeaa22",
     plateRecess: "#161616", clock: "#eeeeee", clockInk: "#111111", inkMuted: "#999999", inkGhost: "#666666",
-    focus: "#ff5a1f",
+    focus: "#ff5a1f", accentInk: "#000000", info: "#44ccbb",
   }, "dark").match(/^active_colors=(.+)$/m)[1].split(",")[21].trim();
   assert.equal(lightAccent, "#ff112233");
   assert.equal(darkAccent, "#ffff5a1f");
