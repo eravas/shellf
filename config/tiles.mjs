@@ -1,6 +1,12 @@
 // Pure: tile registry, aliases, validation, and normalization for bar.tiles.
 
 export const SYSTEM_ITEMS = ["battery", "volume", "microphone", "brightness", "network", "bluetooth"];
+// Tiles that hold rows, and the rows they hold unless `items` says otherwise. `system` itself is
+// the collapsible one (metrics, theme, power); given `items`, it is a plain group of those rows.
+export const GROUPS = {
+  battery: ["battery"], audio: ["volume", "microphone"], display: ["brightness"], network: ["network", "bluetooth"],
+  system: ["cpu", "memory", "disk", "theme", "power"],
+};
 
 export const TILE_CONTRACT = {
   clock: "clock",
@@ -24,13 +30,13 @@ export const TILE_CONTRACT = {
 };
 
 const _types = Object.keys(TILE_CONTRACT);
-_types.push("system", "decor");
+_types.push("audio", "display", "system", "decor");
 export const TILE_TYPES = _types;
 export const TILE_ALIASES = { buffer: "decor", workspace: "workspaces", taskbar: "windows" };
 
 export const DEFAULT_TILES = [
   "clock", "workspaces", "windows", "storage", "tray", "notifications",
-  "layout", "wallpaper", "polkit", "config", "decor", "system", "power", "theme",
+  "layout", "wallpaper", "polkit", "config", "decor", "battery", "audio", "display", "network", "system",
 ];
 
 export const DEFAULT_CONDENSE_ORDER = ["wallpaper", "notifications", "tray", "workspaces", "clock", "windows"];
@@ -88,7 +94,7 @@ export function validateTiles(v) {
       }
     }
     if (hasOwn(entry, "items")) {
-      if (ct !== "system") return `bar.tiles[${i}].items: only valid on system tiles`;
+      if (!hasOwn(GROUPS, ct)) return `bar.tiles[${i}].items: only valid on ${Object.keys(GROUPS).join(", ")} tiles`;
       if (!Array.isArray(entry.items) || entry.items.length === 0) {
         return `bar.tiles[${i}].items: must be a non-empty list of system item names`;
       }
@@ -114,14 +120,13 @@ export function normalizeTiles(rawTiles) {
     const type = canonicalType(obj.type);
     if (type === "") continue;
     const isDecor = type === "decor";
-    const items = type === "system"
-      ? (isList(obj.items) && obj.items.length > 0 ? toList(obj.items) : SYSTEM_ITEMS.slice())
-      : (SYSTEM_ITEMS.includes(type) ? [type] : []);
+    const chosen = hasOwn(GROUPS, type) && isList(obj.items) && obj.items.length > 0;
+    const items = chosen ? toList(obj.items) : hasOwn(GROUPS, type) ? GROUPS[type].slice() : SYSTEM_ITEMS.includes(type) ? [type] : [];
     out.push({
       id: `t${i}`,
       type,
       decor: isDecor,
-      contract: TILE_CONTRACT[type] ?? "",
+      contract: type === "system" && !chosen ? "system" : TILE_CONTRACT[type] ?? "",
       items,
       fill: typeof obj.fill === "string" && obj.fill !== "" ? obj.fill : "",
       pattern: hasOwn(obj, "pattern") ? (isObj(obj.pattern) ? Object.assign({}, obj.pattern) : obj.pattern) : null,

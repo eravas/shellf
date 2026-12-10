@@ -74,7 +74,7 @@ Scope {
                     topRightRadius: topLeftRadius
                     bottomLeftRadius: Math.max(0, frame.radius - (frame.height - y - height))
                     bottomRightRadius: bottomLeftRadius
-                    color: win.col ? win.col.magic : "#C074FF"
+                    color: win.col ? win.col.magic : "transparent"
                     opacity: 0.34
                 }
 

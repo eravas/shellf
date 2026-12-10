@@ -36,7 +36,7 @@ test("validateTiles rejects bad types, unknown keys, and mismatched options with
   assert.match(validateTiles([{ type: "clock", minLength: 10 }]), /bar\.tiles\[0\]\.minLength.*only valid on decor/);
   assert.match(validateTiles([{ type: "decor", weight: 0 }]), /bar\.tiles\[0\]\.weight.*positive/);
   assert.match(validateTiles([{ type: "decor", minLength: -1 }]), /bar\.tiles\[0\]\.minLength/);
-  assert.match(validateTiles([{ type: "clock", items: ["volume"] }]), /bar\.tiles\[0\]\.items.*only valid on system/);
+  assert.match(validateTiles([{ type: "clock", items: ["volume"] }]), /bar\.tiles\[0\]\.items.*only valid on battery, audio/);
   assert.match(validateTiles([{ type: "system", items: [] }]), /bar\.tiles\[0\]\.items.*non-empty/);
   assert.match(validateTiles([{ type: "system", items: ["battery", "clock"] }]), /bar\.tiles\[0\]\.items\[1\]/);
   assert.match(validateTiles([{ type: "clock", fill: "" }]), /bar\.tiles\[0\]\.fill/);
@@ -64,8 +64,14 @@ test("normalizeTiles expands aliases, system items, decor props, and unique ids"
   assert.equal(norm[1].minLength, 30);
   assert.deepEqual(norm[2].items, ["volume", "battery"]);
   assert.deepEqual(norm[3].items, ["volume"]);
-  const defSys = normalizeTiles(["system"])[0];
-  assert.deepEqual(defSys.items, SYSTEM_ITEMS);
+  // The groups and what they hold; `system` alone is the collapsible tile with a contract of its own.
+  const g = Object.fromEntries(normalizeTiles(["battery", "audio", "display", "network", "system"]).map((t) => [t.type, t]));
+  assert.deepEqual(g.audio.items, ["volume", "microphone"]);
+  assert.deepEqual(g.display.items, ["brightness"]);
+  assert.deepEqual(g.network.items, ["network", "bluetooth"]);
+  assert.deepEqual([g.battery.items, g.battery.contract], [["battery"], "battery"]);
+  assert.deepEqual([g.system.items, g.system.contract], [["cpu", "memory", "disk", "theme", "power"], "system"]);
+  assert.equal(norm[2].contract, "");
 });
 
 test("parseConfig validates bar.tiles and falls back per-key on error", () => {

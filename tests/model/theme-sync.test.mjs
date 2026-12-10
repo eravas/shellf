@@ -649,3 +649,19 @@ test("themeState reducer: startup ordering, saved state override, pre-startup us
   assert.equal(r.persist, "");
   assert.equal(r.submit, null);
 });
+
+test("renderSources: foot, Neovim, hyprlock and rofi's dots take every colour from the tokens", async () => {
+  const { renderSources, ansiColors } = await import("../../model/externalThemes.mjs");
+  const raw = JSON.parse(readFileSync(join(ROOT, "presentation/ui/tokens.json"), "utf8"));
+  raw.schemes.dark.color.critical = "#123456";
+  raw.schemes.light.color.ink = "#654321";
+  const by = Object.fromEntries(renderSources(raw).map((s) => [s.rel.split("/").pop(), s.text]));
+  assert.match(by["foot.ini"], /^\[colors-dark\][\s\S]*^regular1=123456$/m);
+  assert.match(by["foot.ini"], /^\[colors-light\][\s\S]*^foreground=654321$/m);
+  assert.match(by["init.lua"], /critical = "#123456"/);
+  assert.match(by["hyprlock.conf"], /^\$critical = rgba\(123456ff\)$/m);
+  assert.match(by["dots-light.svg"], /fill="#654321"/);
+  // Programs that ask for blue get the terminal's own, not the reserved alt of the dark scheme.
+  assert.equal(ansiColors(raw, "dark").regular[4], raw.terminal.dark.blue.slice(1).toLowerCase());
+  assert.equal(ansiColors(raw, "dark").bright[1], "526b84");   // 27 % towards white
+});

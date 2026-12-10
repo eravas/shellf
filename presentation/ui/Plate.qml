@@ -13,6 +13,7 @@ SurfaceFill {
     property string fallbackRole: "surface"
     property string stripTag: ""
     property string stripIndex: ""
+    property string mark: ""          // Tokens.markRole(): colours the header, or the plate when it has none
     property var basePattern: Tokens.ok ? Tokens.t.decor.platePattern : "none"
     property color basePatternColor: Tokens.ok ? Tokens.t.color.ink : "transparent"
     property color overrideBorderColor: "transparent"
@@ -29,24 +30,30 @@ SurfaceFill {
     readonly property real stripW: showStrip && horizontal && spStrip ? spStrip.horizontalWidth : 0
     readonly property real divSize: showStrip && tk ? tk.border.divider : 0
     readonly property string effectiveFill: tile && tile.fill ? tile.fill : fill
+    readonly property bool filled: mark !== "" && !showStrip
     readonly property color stripBg: !c ? "transparent"
+        : mark !== "" ? c[mark]
+        : effectiveFill === "alt" ? c.transparent
         : effectiveFill === "inverted" ? c.well
         : c.recess
     readonly property color stripInk: !c ? "transparent"
+        : mark !== "" ? Tokens.roleInk(mark)
+        : effectiveFill === "alt" ? c.altInk
         : effectiveFill === "inverted" ? c.wellInk
         : c.ink
     readonly property color stripDiv: !c ? "transparent"
         : effectiveFill === "inverted" ? Tokens.alpha(c.wellInk, "tint")
-        : effectiveFill === "alt" ? c.frame
+        : effectiveFill === "alt" ? Tokens.alpha(c.altInk, "tint")
         : c.line
     // What text and dividers on the plate itself use.
     readonly property color bodyInk: !c ? "transparent"
+        : filled ? Tokens.roleInk(mark)
         : effectiveFill === "inverted" ? c.wellInk
         : effectiveFill === "alt" ? c.altInk
         : c.ink
     readonly property real innerRadius: Math.max(0, radius - inset)
 
-    fillColor: Tokens.fillColor(effectiveFill, fallbackRole)
+    fillColor: filled && c ? c[mark] : Tokens.fillColor(effectiveFill, fallbackRole)
     pattern: tile && tile.pattern !== null && tile.pattern !== undefined ? tile.pattern : basePattern
     patternColor: tile && tile.patternColor ? Tokens.fillColor(tile.patternColor, "ink") : basePatternColor
     radius: tk ? tk.radius.plate : 0
@@ -79,7 +86,7 @@ SurfaceFill {
             BText {
                 visible: root.stripIndex !== ""
                 role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
-                color: root.c ? root.c.accent : "transparent"
+                color: !root.c ? "transparent" : root.mark !== "" || root.effectiveFill === "alt" ? root.stripInk : root.c.accent
                 text: root.stripIndex
             }
             BText {

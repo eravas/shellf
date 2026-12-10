@@ -540,13 +540,13 @@ export async function stage3b() {
   mkdirSync(mDir, { recursive: true });
   const mState = join(mDir, "layout.state");
   const mCalls = join(mDir, "mmsg.log");
-  writeFileSync(mState, "T");
+  writeFileSync(mState, "DW");
   writeFileSync(mCalls, "");
   writeFileSync(join(mDir, "mmsg"), `#!/bin/sh
 echo "$*" >> ${JSON.stringify(mCalls)}
-sym=$(cat ${JSON.stringify(mState)} 2>/dev/null || echo T)
+sym=$(cat ${JSON.stringify(mState)} 2>/dev/null || echo DW)
 if [ "$1" = "get" ] && [ "$2" = "layouts" ]; then
-  echo '{"layouts":[{"symbol":"T","name":"tile"},{"symbol":"S","name":"scroller"}]}'
+  echo '{"layouts":[{"symbol":"T","name":"tile"},{"symbol":"S","name":"scroller"},{"symbol":"DW","name":"dwindle"}]}'
 elif [ "$1" = "get" ] && [ "$2" = "all-monitors" ]; then
   echo '{"monitors":[{"name":"HEADLESS-1","active":true,"layout_symbol":"'"$sym"'"}]}'
 elif [ "$1" = "watch" ] && [ "$2" = "all-monitors" ]; then
@@ -557,7 +557,7 @@ elif [ "$1" = "watch" ] && [ "$2" = "all-monitors" ]; then
 elif [ "$1" = "dispatch" ]; then
   case "$2" in
     setlayout,scroller) echo S > ${JSON.stringify(mState)} ;;
-    setlayout,tile) echo T > ${JSON.stringify(mState)} ;;
+    setlayout,dwindle) echo DW > ${JSON.stringify(mState)} ;;
   esac
 fi
 `, { mode: 0o755 });
@@ -566,12 +566,12 @@ fi
     MANGO_INSTANCE_SIGNATURE: "stub-mango",
     PATH: `${mDir}:${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
   });
-  let mr = await ml.until((d) => d.layout.state === "ok" && d.layout.label === "tile", 8000);
-  check("layout (MangoWC): reads tile via mmsg and watches live switch to scroller",
-    mr.ms !== null && mr.d.layout.detail.backend === "mango" && (await ml.until((d) => d.layout.label === "scroller", 4000)).ms !== null,
+  let mr = await ml.until((d) => d.layout.state === "ok" && d.layout.label === "dwindle" && d.layout.detail.mode === "dwindle", 8000);
+  check("layout (MangoWC): reads dwindle via mmsg and watches a live switch to scroll",
+    mr.ms !== null && mr.d.layout.detail.backend === "mango" && (await ml.until((d) => d.layout.label === "scroll" && d.layout.detail.mode === "scroll", 4000)).ms !== null,
     JSON.stringify(mr.d?.layout));
-  const mAns = inv(ml, "layout", "setLayout", { layout: "tile" });
-  mr = await ml.until((d) => d.layout.detail?.last?.layout === "tile", 3000);
+  const mAns = inv(ml, "layout", "setLayout", { layout: "dwindle" });
+  mr = await ml.until((d) => d.layout.detail?.last?.layout === "dwindle", 3000);
   check("layout (MangoWC): setLayout is dry run (recorded, mmsg dispatch not called)",
     mAns === "ok" && mr.ms !== null && mr.d.layout.detail.last.dryRun === true && !/dispatch/.test(readFileSync(mCalls, "utf8")),
     JSON.stringify(mr.d?.layout.detail));
@@ -819,6 +819,79 @@ export async function plates() {
     const bad = c.badLogLines([/Ignoring unexpected wl_keyboard\.leave/, /UPower|login1|PowerProfiles|shellf monitor|gdbus|polkit|host portal|Network will not work/i, /shellf bluetooth: dry run/]);
     check("plates: no unexpected warnings", bad.length === 0, bad.slice(0, 5).join(" | "));
     await c.quit();
+  } finally {
+    if (c && c.proc.exitCode === null && c.proc.signalCode === null) await c.quit();
+    bz.kill();
+    try { process.kill(Number(bus[1])); } catch { /* gone */ }
+  }
+}
+
+// The split tiles: the system tile's header switches its metrics (the bar lays out again, nothing
+// closes it but the switch), and a lost Bluetooth adapter colours the NET header and its own row.
+export async function systemTile() {
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  const ready = join(OUT, "bluez-ready-2");
+  rmSync(ready, { force: true });
+  const bz = spawn("python3", [join(REPO, "tests/headless/bluez-fake.py"), ready],
+    { stdio: ["pipe", "ignore", "ignore"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: bus[0] }) });
+  let c = null;
+  try {
+    await waitFor(() => existsSync(ready), 5000);
+    c = new Shell("system-tile", { bar: { edge: "bottom" }, appearance: { scheme: "light" }, deadlines: { serviceReadyMs: 1500, processMs: 3000 } },
+      { HYPRLAND_INSTANCE_SIGNATURE: undefined, DBUS_SYSTEM_BUS_ADDRESS: bus[0] });
+    let r = await c.until((d) => d.bluetooth.state === "connected" && d.volume.state === "ok" && d.battery.state !== "loading", 12000);
+    if (!check("system tile: starts collapsed, no metrics read", r.ms !== null && r.d.system.state === "collapsed" && r.d.system.detail.cpu === null && r.d.system.detail.memory === null, JSON.stringify(r.d?.system))) return;
+    await sleep(800);
+    const info = (d) => d.regions.find((x) => x.output === "HEADLESS-1");
+    const tile = (d, k) => info(d).tiles.find((t) => t.type === k);
+    const reg = (d, n) => info(d).regions.find((x) => x.name === n);
+    const d0 = c.dump();
+    check("system tile: theme and power are in it; collapsed it shows no figures", ["theme", "power"].every((n) => reg(d0, n).tileId === tile(d0, "system").id && !reg(d0, n).hidden) && tile(d0, "system").width < 140, `${tile(d0, "system").width}`);
+
+    const vp = virtualPointer();
+    try {
+      await waitFor(() => /ready/.test(vp.out), 5000);
+      const h = reg(d0, "system");
+      await vp.click(Math.round(h.x + h.width / 2), Math.round(h.y + h.height / 2));
+      r = await c.until((d) => d.system.detail.expanded && typeof d.system.detail.cpu === "number" && typeof d.system.detail.memory === "number" && typeof d.system.detail.disk === "number", 5000);
+      check("system tile: a click on the header shows CPU, memory and disk", r.ms !== null, JSON.stringify(r.d?.system.detail));
+      await sleep(600);
+      const d1 = c.dump();
+      const grew = tile(d1, "system").width - tile(d0, "system").width, decor = info(d0).tiles.find((t) => t.decor).width - info(d1).tiles.find((t) => t.decor).width;
+      check("system tile: the bar lays out around it (decor gives the room, power stays at the end)", grew > 150 && Math.abs(decor - grew) <= 1
+        && Math.abs(reg(d1, "power").x - reg(d0, "power").x) <= 1 && tile(d1, "clock").x === tile(d0, "clock").x, `${grew} ${decor}`);
+      await vp.click(640, 300);
+      ipc(c, "popover", "battery", "HEADLESS-1");
+      await c.until((d) => popInfo(d).phase === "open", 3000);
+      key("Escape");
+      await c.until((d) => popInfo(d).phase === undefined, 3000);
+      check("system tile: clicks elsewhere and other panels leave it expanded", c.dump().system.detail.expanded === true);
+    } finally { vp.kill(); }
+
+    ipc(c, "bar", "focus");
+    await sleep(200);
+    key("End"); key("Left"); key("Left");
+    await sleep(150);
+    key("Return");
+    r = await c.until((d) => d.system.state === "collapsed", 2000);
+    check("system tile: the header is a keyboard focus target; Enter switches it", r.ms !== null);
+    key("Escape");
+    check("system tile: it has no panel of its own", ipc(c, "popover", "system", "HEADLESS-1") === "refused");
+
+    const critical = rgb(TOKENS.schemes.light.color.critical);
+    const share = (img, b) => { let n = 0, all = 0; for (let y = Math.ceil(b.y + 8); y < b.y + b.height - 8; y++) for (let x = Math.ceil(b.x + 4); x < b.x + b.width - 4; x++) { all++; if (near(img.px(x, y), critical, 8)) n++; } return n / all; };
+    const header = (d) => { const t = tile(d, "network"); return { x: t.x, y: t.y, width: TOKENS.space.strip.horizontalWidth + 4, height: t.height }; };
+    const img0 = shot("bt-there", "HEADLESS-1");
+    check("bluetooth: with its adapter there, nothing is marked", share(img0, header(c.dump())) === 0 && share(img0, reg(c.dump(), "bluetooth")) === 0);
+    bz.stdin.write("unplug\n");
+    r = await c.until((d) => d.bluetooth.state === "gone", 6000);
+    await sleep(500);
+    const dg = c.dump(), img1 = shot("bt-gone", "HEADLESS-1");
+    check("bluetooth: an adapter that vanishes stays on the bar, critical: NET header and its own row, not the network's", r.ms !== null
+      && !reg(dg, "bluetooth").hidden && share(img1, header(dg)) > 0.5 && share(img1, reg(dg, "bluetooth")) > 0.5 && share(img1, reg(dg, "network")) === 0,
+      `${share(img1, header(dg)).toFixed(2)} ${share(img1, reg(dg, "bluetooth")).toFixed(2)} ${share(img1, reg(dg, "network")).toFixed(2)}`);
+    const bad = c.badLogLines([/Ignoring unexpected wl_keyboard\.leave/, /UPower|login1|PowerProfiles|shellf monitor|gdbus|polkit|host portal|Network will not work/i]);
+    check("system tile: no unexpected warnings", bad.length === 0, bad.slice(0, 5).join(" | "));
   } finally {
     if (c && c.proc.exitCode === null && c.proc.signalCode === null) await c.quit();
     bz.kill();

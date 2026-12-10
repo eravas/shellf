@@ -17,12 +17,13 @@
     "compact": false,
     // Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace),
     // windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit,
-    // config, system, battery, volume, microphone, brightness, network, bluetooth, power,
-    // theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles
-    // share remaining bar space and collapse first when a module expands. Allowed: list of
-    // tile type strings or { type, fill, pattern, patternColor, text, weight, minLength,
-    // items } objects.
-    "tiles": ["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","system","power","theme"],
+    // config, battery, audio (volume and microphone), display (brightness), network (with
+    // Bluetooth), system (theme and power; its header shows CPU, memory and disk), volume,
+    // microphone, brightness, bluetooth, power, theme, and collapsible decor (alias
+    // buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse
+    // first when a module expands. Allowed: list of tile type strings or { type, fill,
+    // pattern, patternColor, text, weight, minLength, items } objects.
+    "tiles": ["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","battery","audio","display","network","system"],
     // Order in which tiles condense when the bar overflows after all decor tiles collapse
     // to 0 (before falling back to compact mode). Allowed: list of tile type names.
     "condenseOrder": ["wallpaper","notifications","tray","workspaces","clock","windows"]
@@ -89,9 +90,9 @@
     // The Hyprland window layouts the button switches between on the active workspace, in
     // order. Allowed: a list of Hyprland window layout names.
     "cycle": ["dwindle","scrolling"],
-    // The MangoWC layouts the button switches between, in order (e.g. tile, scroller).
+    // The MangoWC layouts the button switches between, in order (e.g. dwindle, scroller).
     // Allowed: a list of MangoWC layout names.
-    "mangoCycle": ["tile","scroller"]
+    "mangoCycle": ["dwindle","scroller"]
   },
 
   // The power menu (logout, reboot, power off).

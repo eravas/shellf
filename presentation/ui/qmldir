@@ -37,3 +37,5 @@ PalettePlate PalettePlate.qml
 BarPlate BarPlate.qml
 ColophonPlate ColophonPlate.qml
 CodexFolio CodexFolio.qml
+MetricRow MetricRow.qml
+TileButton TileButton.qml

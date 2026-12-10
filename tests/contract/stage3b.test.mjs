@@ -144,6 +144,10 @@ test("layout: click switches to the next in the cycle; Hyprland per-workspace an
   assert.deepEqual(parseHyprActiveWorkspace('{"id": -99, "name": "special:magic"}'), { id: -99, name: "special:magic", layout: null });
   assert.equal(parseHyprActiveWorkspace("bad"), null);
 
+  assert.deepEqual([c.label, c.detail.mode], ["dwindle", "dwindle"]);
+  const sc = layout.derive({ status: "ready", backend: "mango", layout: "scroller", lastError: "" }, cfg);
+  assert.deepEqual([sc.label, sc.detail.mode, sc.detail.layout], ["scroll", "scroll", "scroller"]);
+  assert.equal(layout.derive({ status: "ready", backend: "mango", layout: "grid" }, cfg).detail.mode, "other");
   const mc = layout.derive({ status: "ready", backend: "mango", layout: "tile", lastError: "" }, cfg);
   assert.equal(mc.label, "tile");
   assert.equal(mc.detail.backend, "mango");

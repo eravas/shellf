@@ -34,6 +34,7 @@ Scope {
     readonly property alias polkit: polkitModel
     readonly property alias notifications: notificationModel
     readonly property alias wallpaper: wallpaperModel
+    readonly property alias system: systemModel
 
     property bool stateDirReady: stateDir === ""
     Command { id: stateDirCmd; ms: root.cfg.deadlines.processMs }
@@ -54,6 +55,13 @@ Scope {
     }
 
     ClockModel { id: clockModel }
+    SystemModel {
+        id: systemModel
+        processMs: root.cfg.deadlines.processMs
+        stateDir: root.stateDir
+        stateDirReady: root.stateDirReady
+        dryRun: root.dryRun
+    }
     BatteryModel { id: batteryModel; readyMs: root.cfg.deadlines.serviceReadyMs }
     ProfileModel { id: profileModel; processMs: root.cfg.deadlines.processMs; dryRun: root.dryRun }
     NetworkModel {

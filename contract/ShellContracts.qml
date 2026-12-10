@@ -19,6 +19,7 @@ import "tray.mjs" as TrayC
 import "polkit.mjs" as PolkitC
 import "notifications.mjs" as NotificationsC
 import "wallpaper.mjs" as WallpaperC
+import "system.mjs" as SystemC
 
 // Shared Contract instances derived from model outputs (WorkspaceContract stays per-bar).
 Scope {
@@ -45,10 +46,11 @@ Scope {
     readonly property alias polkit: polkitC
     readonly property alias notifications: notificationsC
     readonly property alias wallpaper: wallpaperC
+    readonly property alias system: systemC
 
     readonly property var sharedForBar: [
         clockC, notificationsC, taskbarC, layoutC, volumeC, micC, brightnessC, batteryC,
-        networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC
+        networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC, systemC
     ]
 
     readonly property var invokeMap: {
@@ -145,5 +147,6 @@ Scope {
         handler: root.services.notifications
         out: NotificationsC.derive(root.services.notifications.value, root.cfg.notifications)
     }
+    Contract { id: systemC; name: "system"; handler: root.services.system; out: SystemC.derive(root.services.system.value) }
     Contract { id: wallpaperC; name: "wallpaper"; handler: root.services.wallpaper; out: WallpaperC.derive(root.services.wallpaper.value) }
 }

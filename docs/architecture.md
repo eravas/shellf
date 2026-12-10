@@ -63,6 +63,7 @@ model/
   gvariant.mjs                pure: GVariant text (gdbus output) → JS values
   udisks.mjs                  pure: managed objects → removable volumes; error text → reason
   LayoutModel.qml             Hyprland general:layout via hyprctl getoption / eval; act()
+  SystemModel.qml             the system tile: expanded or not; CPU, memory, disk while it is (metrics.mjs, pure)
   WallpaperModel.qml          awww wallpaper switcher (FolderListModel, awww query/img/clear) + lib/sync-lock-bg.sh
   lib/sync-lock-bg.sh         caches slightly blurred lock-wallpaper.png in $XDG_CACHE_HOME/shellf via ffmpeg (bounded, idempotent)
   ThemeModel.qml              light/dark scheme toggle + startup/reload external theme regen (externalThemes.mjs + sync-theme.sh)
@@ -126,7 +127,7 @@ presentation/
   ui/                         built-in UI: `tokens.json`, `tokens.mjs` (`DEFAULT_TOKENS`), `TokenLoader.qml`,
                               `Tokens.qml`, `patterns.mjs`, `SurfaceFill.qml`, `fonts/` (Germania One),
                               bar tiles (`Clock`, `Workspace`, `Taskbar`, `Storage`, `Tray`, `Notifications`,
-                              `Decor`, `SystemTile`, `DockRow`, `Power`, `Theme`, `Small`), panels
+                              `Decor`, `SystemTile`, `DockRow`, `TileButton`, `MetricRow`, `Power`, `Theme`, `Small`), panels
                               (`WorkspacePanel`, `TaskbarPanel`, `Calendar`, `Popover`), `Greeter`,
                               `Dialog`, `NotificationCard`, `Astrolabe` + `astrolabe.mjs` (network plate),
                               `BluetoothVolvelle` + `bluetoothVolvelle.mjs`, `CodexFolio`
@@ -160,7 +161,7 @@ tests/
 Every model and contract exposes one plain `value`/`out` object, so a binding re-derives
 the whole contract on any change. Changes are event-driven and rare, so this is cheap.
 Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallback
-(`DEFAULT_TOKENS` in `presentation/ui/tokens.mjs`).
+(`DEFAULT_TOKENS`, generated into `presentation/ui/defaultTokens.mjs`).
 
 ## Packaging
 - **An Arch package (PKGBUILD) for shellf:** pacman owns every installed file, so removal is
@@ -214,8 +215,13 @@ Visual styling lives in `presentation/ui/tokens.json` with a built-in JS fallbac
   atomically without writing through stow links, reloading MangoWC/Hyprland/waybar and
   `try-restart`ing lxqt-policykit only when qt6ct files changed (never in dry run).
   `normalizeSchemeColors` reads the Grimoire role first and the pre-v2 names after it, so a
-  hand-written external theme file keeps working. foot and Neovim are not generated: foot.ini
-  carries its own ANSI mapping of the palette, and init.lua reads tokens.json directly.
+  hand-written external theme file keeps working.
+  **`tokens.json` is the only place a colour is edited.** dotfiles' `sync-themes.sh` writes every
+  copy: the built-in fallback (`defaultTokens.mjs`, `scripts/gen-tokens.mjs`), the files above,
+  and through `renderSources()` the marked parts of foot.ini (ANSI colours from `terminal` in
+  tokens.json: a role or a hex each, bright ones mixed from the normal ones), init.lua's fallback
+  and hyprlock.conf's defaults, and rofi's dots. static.sh fails on a colour literal in QML and
+  on a stale copy. Neovim otherwise reads tokens.json itself.
   Portals: `org.freedesktop.impl.portal.Settings=gtk` lets the `gsettings` `color-scheme` that
   ThemeModel sets reach browsers, Electron and Flatpak apps. The lock wallpaper:
   `model/lib/sync-lock-bg.sh` caches a blurred copy of the awww wallpaper in
@@ -547,12 +553,20 @@ fallback tiers.
   - Users can reorder, duplicate, or omit tiles via `bar.tiles` (strings, aliases
     `workspace`/`taskbar`/`buffer`, or objects with per-tile `fill`, `pattern`, `patternColor`,
     `text`, `weight`, `minLength`, and `system.items`).
-  - `SystemTile.qml` renders any subset of `battery`, `volume`, `microphone`, `brightness`,
-    `network`, and `bluetooth` (`DockRow.qml` inside one shared `surface` plate with
-    crisp 1 px dividers), reporting both flat `regions` (`DockRow.qml` sub-rects) and `tiles`
-    in the IPC dump. `Power.qml` and `Theme.qml` are standalone button tiles (`Theme` toggles
-    light/dark via `theme` contract without a popover). `Decor.qml` renders optional pattern
-    fills and rotated vertical / inline horizontal labels when sized above `space.rail.minLength`.
+  - `SystemTile.qml` draws every tile that holds rows under one header: `battery` (PWR), `audio`
+    (AUD: volume, microphone), `display` (DSP: brightness), `network` (NET: network, Bluetooth),
+    with `DockRow.qml` rows, and `system` (SYS: `TileButton.qml` for the theme switcher and the
+    power menu, `MetricRow.qml` for CPU, memory and disk). It reports `regions` (one per row) and
+    `tiles`. The SYS header is a switch (click, bar focus + Enter, `invoke system toggle`): the
+    `system` contract's `expanded`, saved in `stateDir/system.json`, shows the metrics until it is
+    switched again. The tile's reported length follows `openness`, so the bar lays out again
+    (decor, then condensing; it may be shrunk to its collapsed length) instead of being pushed.
+    `SystemModel` reads /proc and `df` only while expanded.
+  - **State colours** are on the header, never a bar inside the tile: a tile gives `Plate.mark`
+    (`Tokens.markRole()` of its contract; critical for a failure, accent for attention, magic for
+    an encrypted volume; the strongest wins). A tile without a header (compact, condensed) is
+    filled instead. In a shared tile the row it comes from is filled too. A Bluetooth adapter
+    that was there and vanished is `gone`, critical; one that never was is `absent`, hidden.
 - **Four-edge bar geometry & collapsible reflow (`presentation/common/regions.mjs`, `Bar.qml`,
   `BarRegionSlot.qml`, `ExpandedPanel.qml`, `NotificationPopups.qml`):**
   - `bar.edge` selects `"left"`, `"right"`, `"top"`, or `"bottom"`. `bar.thickness: 0`

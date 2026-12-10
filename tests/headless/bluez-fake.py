@@ -2,7 +2,7 @@
 """A stand-in BlueZ for the headless harness, on a *private* bus (never the host's: it refuses to
 start without one; Quickshell follows DBUS_SYSTEM_BUS_ADDRESS). One powered adapter and five
 paired devices, read only: the instances run dry, so nothing is asked of it.
-  bluez-fake.py <ready-file>      Ends when stdin closes.
+  bluez-fake.py <ready-file>      Ends when stdin closes. On stdin: `unplug` takes the adapter away.
 """
 import os
 import sys
@@ -53,5 +53,19 @@ for path, o in objs.items():
                              lambda _c, _s, p, i, k: GLib.Variant(objs[p][i][k][0], objs[p][i][k][1]), lambda *_: True)
 loop = GLib.MainLoop()
 Gio.bus_own_name_on_connection(conn, "org.bluez", Gio.BusNameOwnerFlags.NONE, lambda *_: open(sys.argv[1], "w").close(), lambda *_: loop.quit())
-GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, lambda s, _c: bool(s.readline()) or loop.quit())
+
+
+def command(stream, _cond):
+    line = stream.readline()
+    if not line:
+        loop.quit()
+        return False
+    if line.strip() == "unplug":
+        for p in sorted(objs, reverse=True):
+            conn.emit_signal(None, "/", "org.freedesktop.DBus.ObjectManager", "InterfacesRemoved", GLib.Variant("(oas)", (p, list(objs[p]))))
+        objs.clear()
+    return True
+
+
+GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, command)
 loop.run()

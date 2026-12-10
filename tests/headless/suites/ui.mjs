@@ -14,7 +14,7 @@ const EXPECTED_VIEW = {
   storage: "Storage.qml", tray: "Tray.qml", notifications: "Notifications.qml",
   battery: "DockRow.qml", volume: "DockRow.qml", microphone: "DockRow.qml",
   brightness: "DockRow.qml", network: "DockRow.qml", bluetooth: "DockRow.qml",
-  power: "Power.qml", theme: "Theme.qml", layout: "Small.qml", wallpaper: "Small.qml",
+  power: "TileButton.qml", theme: "TileButton.qml", system: "header", layout: "Small.qml", wallpaper: "Small.qml",
   polkit: "Small.qml", config: "Small.qml",
 };
 
@@ -54,12 +54,10 @@ export async function uiBar() {
 
         const info = d.regions.find((x) => x.output === "HEADLESS-1");
         const decTile = (info.tiles ?? []).find((t) => t.decor);
-        const sysTile = (info.tiles ?? []).find((t) => t.type === "system");
-        const powTile = (info.tiles ?? []).find((t) => t.type === "power");
-        const thmTile = (info.tiles ?? []).find((t) => t.type === "theme");
-        check(`${tag}: system, standalone power/theme, and collapsible decor tile rendered between regions`,
-          Boolean(sysTile && sysTile.view === "SystemTile.qml" && powTile?.view === "Power.qml" && thmTile?.view === "Theme.qml"
-            && decTile && !decTile.hidden && decTile.height > 0 && sysTile.y >= decTile.y + decTile.height),
+        const groups = ["battery", "audio", "display", "network", "system"].map((k) => (info.tiles ?? []).find((t) => t.type === k));
+        check(`${tag}: battery, audio, display, network and system tiles in order after the decor`,
+          groups.every((t, i) => t && t.view === "SystemTile.qml" && (t.hidden || t.y >= (i ? groups[i - 1].y : decTile.y + decTile.height)))
+            && decTile && !decTile.hidden && decTile.height > 0,
           JSON.stringify({ tiles: (info.tiles ?? []).map((t) => [t.id, t.type, t.view, t.y, t.height, t.hidden]) }));
 
         const img = shot(`ui-${scheme}-${T}-${edge}`, "HEADLESS-1");
@@ -88,8 +86,8 @@ export async function uiBar() {
           JSON.stringify({ ground, wantGround, wsBgPx, glyphPx, clockFill }));
         if (!compact) {
           const strip = Object.assign({}, reg("workspace"), { height: TOKENS.space.strip.height });
-          const stripPx = scanBox(strip, rgb(C.recess), 4) / (strip.width * strip.height);
-          check(`${tag}: the WRK strip is the scheme's recess`, stripPx > 0.4, stripPx.toFixed(2));
+          const stripPx = scanBox(strip, rgb(C.alt), 4) / (strip.width * strip.height);
+          check(`${tag}: the WRK header has the tile's own fill`, stripPx > 0.4, stripPx.toFixed(2));
         }
       }
       const bad = s.badLogLines(allow);

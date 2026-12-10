@@ -69,6 +69,10 @@ rm -f "$tmp_out"; tmp_out=""
 
 # The config reference and example are generated from defaults.mjs + doc.mjs (Stage 9).
 if out=$(node scripts/gen-config.mjs --check 2>&1); then say "ok   config docs ($out)"; else say "FAIL config docs: $out"; fail=1; fi
+if out=$(node scripts/gen-tokens.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
+# Colours are written once, in tokens.json (the greeter's black hand-off curtain aside).
+hits=$(grep -rnE '"#[0-9a-fA-F]{3,8}"|Qt\.(rgba|hsla)\(' --include='*.qml' . | grep -v '^./tests/' | grep -v 'DRM handoff curtain' || true)
+if [ -n "$hits" ]; then say "FAIL colours: written outside tokens.json:"; say "$hits"; fail=1; else say "ok   colours (none outside tokens.json)"; fi
 if out=$(node scripts/gen-shadow.mjs --check 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 if out=$(node tests/scripts/ui-tokens.mjs 2>&1); then say "ok   $out"; else say "FAIL $out"; fail=1; fi
 

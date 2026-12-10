@@ -33,10 +33,10 @@ Item {
     readonly property real stripExtra: spStrip && tk ? ((horizontal ? spStrip.horizontalWidth : spStrip.height) + tk.border.divider) : 0
     readonly property real fullLen: horizontal
         ? Math.ceil(plate.inset + plate.inset + (compact ? 0 : stripExtra)
-            + (compact ? (tk ? Tokens.pick(tk.edge, true) : 0) + countW + hPad : (sp ? sp.padLeft : 0) + labelW + hPad + countW) + hPad)
+            + (compact ? countW + hPad : (sp ? sp.padLeft : 0) + labelW + hPad + countW) + hPad)
         : Math.ceil(plate.inset + plate.inset + (compact ? 0 : stripExtra) + (sp ? sp.height : 0))
     readonly property real minLen: horizontal
-        ? Math.ceil(plate.inset + plate.inset + (tk ? Tokens.pick(tk.edge, true) : 0) + countW + hPad + hPad)
+        ? Math.ceil(plate.inset + plate.inset + countW + hPad + hPad)
         : Math.ceil(plate.inset + plate.inset + (sp ? sp.height : 0))
     readonly property real preferredLength: fullLen
     readonly property real minLength: minLen
@@ -71,25 +71,17 @@ Item {
         tile: root.tile
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
+        // Orange while there is something to read; quiet with none, or on do-not-disturb.
+        mark: Tokens.strongest([Tokens.markRole(root.contract), (root.d.count ?? 0) > 0 && !root.d.dnd ? "accent" : ""])
         clip: true
         Item {
-            readonly property real edgeW: root.tk ? Tokens.pick(root.tk.edge, root.isCompact) : 0
             readonly property real hPad: root.hPad
             implicitWidth: root.horizontal
-                ? Math.ceil((root.isCompact ? edgeW + root.countW + hPad : (root.sp ? root.sp.padLeft : 0) + labelRow.implicitWidth + hPad + root.countW) + hPad)
+                ? Math.ceil((root.isCompact ? root.countW + hPad : (root.sp ? root.sp.padLeft : 0) + labelRow.implicitWidth + hPad + root.countW) + hPad)
                 : 0
             implicitHeight: root.horizontal ? 0 : (root.sp ? root.sp.height : 0)
             width: root.horizontal ? implicitWidth : parent.width
             height: root.horizontal ? parent.height : (root.sp ? root.sp.height : 0)
-            SurfaceFill {
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: parent.edgeW
-                topLeftRadius: plate.radius
-                bottomLeftRadius: plate.radius
-                fillColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : root.c.accent
-                pattern: !root.tk ? "none" : root.contract.state === "error" ? root.tk.decor.indicator.error : root.tk.decor.indicator.notice
-                patternColor: !root.c ? "transparent" : root.contract.state === "error" ? root.c.criticalInk : root.c.accentInk
-            }
             Row {
                 id: labelRow
                 visible: !root.isCompact
@@ -100,26 +92,24 @@ Item {
             }
             Rectangle {
                 id: countBox
-                readonly property real edgeW: parent.edgeW
                 anchors {
                     verticalCenter: parent.verticalCenter
                     right: root.isCompact ? undefined : parent.right
                     rightMargin: root.horizontal ? parent.hPad : (root.sp ? root.sp.padRight : 0)
                     horizontalCenter: root.isCompact ? parent.horizontalCenter : undefined
-                    horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
                 }
                 width: root.horizontal
                     ? root.countW
-                    : Math.min(root.countW, Math.max(0, parent.width - edgeW - edgeW))
+                    : Math.min(root.countW, parent.width)
                 height: count.implicitHeight + (root.sp ? root.sp.countPadY + root.sp.countPadY : 0)
                 radius: root.tk ? root.tk.radius.small : 0
-                color: !root.c ? "transparent" : root.contract.state === "error" ? root.c.critical : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.recess : root.c.accent
+                color: !root.c ? "transparent" : plate.filled ? root.c.transparent : root.contract.state === "error" ? root.c.critical : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.recess : root.c.accent
                 BText {
                     id: count
                     anchors.centerIn: parent
                     role: root.tag === String(root.d.count ?? 0).padStart(2, "0") ? "ui" : "mono"   // token-lint: allow (two digits)
                     size: root.tag === String(root.d.count ?? 0).padStart(2, "0") ? "count" : "rowTag"   // token-lint: allow (two digits)
-                    color: !root.c ? "transparent" : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.inkMuted : root.c.accentInk
+                    color: !root.c ? "transparent" : plate.filled ? plate.bodyInk : (root.contract.state === "off" || root.contract.state === "unavailable") ? root.c.inkMuted : root.c.accentInk
                     text: root.tag
                 }
             }

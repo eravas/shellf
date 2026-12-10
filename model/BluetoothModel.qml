@@ -29,6 +29,12 @@ Scope {
     readonly property var adapter: bt ? bt.adapter : null
     readonly property var devices: adapter ? Array.from(adapter.devices.values) : []
 
+    property bool seen: false
+    onAdapterChanged: {
+        if (adapter) seen = true;
+        else if (seen) deadline.arm();
+    }
+
     // Adapter and device enums, in order (types file, 0.3.2).
     readonly property var adapterStates: ["Disabled", "Enabled", "Enabling", "Disabling", "Blocked"]
     readonly property var deviceStates: ["Disconnected", "Connected", "Disconnecting", "Connecting"]
@@ -42,7 +48,8 @@ Scope {
         if (probe === "loading") return { status: "loading" };
         if (probe === "absent") return { status: "unavailable", error: probeError };
         // BlueZ runs but lists no adapter (yet): loading until the deadline, then absent.
-        if (!adapter) return deadline.expired ? { status: "absent" } : { status: "loading" };
+        // One that was there and is gone (a USB chip that didn't come back from suspend) is a failure.
+        if (!adapter) return !deadline.expired ? { status: "loading" } : { status: seen ? "gone" : "absent" };
         return {
             status: "ready",
             enabled: adapter.enabled,

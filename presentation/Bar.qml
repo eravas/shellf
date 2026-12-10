@@ -240,7 +240,7 @@ PanelWindow {
     function openPopover(name, tileId) {
         const c = byName[name];
         if (!c) return false;
-        if (name === "volume" || name === "microphone" || name === "brightness" || name === "theme") return false;
+        if (name === "volume" || name === "microphone" || name === "brightness" || name === "theme" || name === "system") return false;
         const s = regionFor(name, tileId ?? "");
         if (s && s.item) {
             if (typeof s.item.isExpandable === "function" && s.item.isExpandable(name) === false) return false;
@@ -311,7 +311,7 @@ PanelWindow {
         if (!it) return;
         const c = byName[it.name];
         if (!c) return;
-        if (it.name === "theme") {
+        if (it.name === "theme" || it.name === "system") {
             c.invoke("toggle", {});
             return;
         }
@@ -484,8 +484,8 @@ PanelWindow {
             readonly property var fi: bar.focusedItem
             readonly property bool darkTile: fi !== null && fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "light"
             readonly property bool lightTileInDark: fi !== null && fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "dark"
-            readonly property color tint: !Tokens.ok ? "#191715" : (darkTile ? Tokens.t.color.wellInk : lightTileInDark ? Tokens.t.color.well : Tokens.t.color.ink)
-            readonly property real r: Tokens.ok ? (fi && fi.view === "DockRow.qml" ? Tokens.t.radius.small : Tokens.t.radius.plate) : 4
+            readonly property color tint: !Tokens.ok ? "transparent" : (darkTile ? Tokens.t.color.wellInk : lightTileInDark ? Tokens.t.color.well : Tokens.t.color.ink)
+            readonly property real r: Tokens.ok ? (fi && ["DockRow.qml", "TileButton.qml", "header"].includes(fi.view) ? Tokens.t.radius.small : Tokens.t.radius.plate) : 4
             x: !fi ? 0 : (bar.horizontal ? fi.x : fi.x + bar.padding)
             y: !fi ? 0 : (bar.horizontal ? fi.y + bar.padding : fi.y)
             width: !fi ? 0 : (bar.horizontal ? fi.width : Math.max(0, fi.width - bar.padding - bar.padding))

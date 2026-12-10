@@ -20,7 +20,7 @@ The bar: one per screen, on the left, right, top, or bottom edge.
 | `bar.edge` | `"left"` | "left", "right", "top", or "bottom" | The screen edge the bar sits on. |
 | `bar.thickness` | `0` | 0 or 8–400 (px) | The bar's width (left/right) or height (top/bottom); 0 uses the token default for the edge. |
 | `bar.compact` | `false` | true or false | Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
-| `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","system","power","theme"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, system, battery, volume, microphone, brightness, network, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |
+| `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","battery","audio","display","network","system"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, battery, audio (volume and microphone), display (brightness), network (with Bluetooth), system (theme and power; its header shows CPU, memory and disk), volume, microphone, brightness, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |
 | `bar.condenseOrder` | `["wallpaper","notifications","tray","workspaces","clock","windows"]` | list of tile type names | Order in which tiles condense when the bar overflows after all decor tiles collapse to 0 (before falling back to compact mode). |
 
 ## `appearance`
@@ -90,7 +90,7 @@ Window layout switcher (Hyprland per-workspace and MangoWC active layout).
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `layout.cycle` | `["dwindle","scrolling"]` | a list of Hyprland window layout names | The Hyprland window layouts the button switches between on the active workspace, in order. |
-| `layout.mangoCycle` | `["tile","scroller"]` | a list of MangoWC layout names | The MangoWC layouts the button switches between, in order (e.g. tile, scroller). |
+| `layout.mangoCycle` | `["dwindle","scroller"]` | a list of MangoWC layout names | The MangoWC layouts the button switches between, in order (e.g. dwindle, scroller). |
 
 ## `power`
 
@@ -180,10 +180,11 @@ Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine
 
 Each entry in `bar.tiles` is either a tile type string or an object (`{ "type": ... }`), rendered in order along `bar.edge` (`"left"`, `"right"`, `"top"`, or `"bottom"`). Set `bar.thickness: 0` (the default) to use the orientation-appropriate token thickness automatically (`96`/`56` vertical, `44`/`34` horizontal).
 
-- **Tile types:** `clock`, `workspaces` (alias `workspace`), `windows` (alias `taskbar`), `storage`, `tray`, `notifications`, `layout`, `wallpaper`, `polkit`, `config`, `system`, `battery`, `volume`, `microphone`, `brightness`, `network`, `bluetooth`, `power`, `theme`, and `decor` (alias `buffer`). Duplicate tiles are supported.
+- **Tile types:** `clock`, `workspaces` (alias `workspace`), `windows` (alias `taskbar`), `storage`, `tray`, `notifications`, `layout`, `wallpaper`, `polkit`, `config`, the groups `battery`, `audio`, `display`, `network` and `system`, single rows `volume`, `microphone`, `brightness`, `bluetooth`, the buttons `power`, `theme`, and `decor` (alias `buffer`). Duplicate tiles are supported.
 - **Per-tile options:**
   - Any tile: `fill` (`"default"` = surface, `"alt"`, `"inverted"` = well, one of the 19 colour roles such as `"ground"` or `"recess"`, or `#RRGGBB`/`#AARRGGBB`), `pattern` (pattern name or inline spec), `patternColor` (role or hex).
-  - `system` tile: `items` list choosing any ordered subset of `["battery", "volume", "microphone", "brightness", "network", "bluetooth"]` (all six by default).
+  - Groups (`battery`, `audio` = volume and microphone, `display` = brightness, `network` = network and Bluetooth): `items` picks other rows, any ordered subset of `["battery", "volume", "microphone", "brightness", "network", "bluetooth"]`. A group's header takes the colour of its strongest state.
+  - `system`: the theme switcher and power menu; its header (or `shellf ipc call shellf invoke system toggle '{}'`) shows or hides CPU, memory and root disk use, which are read only while shown. With `items` it is a plain group instead.
   - `decor` tile: `text` (label shown when large enough), `weight` (share of free bar space, default `1`), `minLength` (minimum px before extra space distribution, default `0`).
 - **Collapsible decor reflow:** `decor` tiles expand to fill free space along the bar and collapse first when a module expands in-bar (`layoutTiles()` / `expandTiles()` in `presentation/common/regions.mjs`). Non-decor tiles shift only after reachable `decor` tiles have collapsed cleanly.
 

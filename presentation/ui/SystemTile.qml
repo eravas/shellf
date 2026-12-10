@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Grouped or single-item system tile: renders a theme-aware plate with an optional CARGO
-// header strip behind configurable DockRow items with crisp dividers. Supports axis-symmetric
+// A tile of rows under one header (battery, audio, display, network), or the system tile: CPU,
+// memory and disk (only while expanded; its header is the switch), the theme switcher and power. Supports axis-symmetric
 // inline gauge expansion (horizontally on top/bottom bars, vertically on left/right bars).
 Item {
     id: root
@@ -34,14 +34,17 @@ Item {
     readonly property var stripCode: {
         if (!tk || !tk.codes.strip) return null;
         const key = tile && tile.type ? tile.type : (contract ? contract.name : "system");
-        return tk.codes.strip[key] ?? tk.codes.strip.system ?? null;
+        return tk.codes.group[key] ?? tk.codes.strip[key] ?? tk.codes.strip.system ?? null;
     }
     readonly property string stripIndex: stripCode ? stripCode[0] : ""
     readonly property string stripTag: stripCode ? stripCode[1] : ""
-    readonly property bool showStrip: !compact && stripTag !== ""
+    // The system tile: its header stays when compact, because it is the switch.
+    readonly property bool collapsible: contract !== null && contract.name === "system"
+    readonly property bool showStrip: (!compact || collapsible) && stripTag !== ""
     readonly property real stripH: showStrip && !horizontal && spStrip ? spStrip.height : 0
     readonly property real stripW: showStrip && horizontal && spStrip ? spStrip.horizontalWidth : 0
     readonly property real stripLead: showStrip ? ((horizontal ? stripW : stripH) + divH) : 0
+    readonly property color stripInk: !c ? "transparent" : mark !== "" ? Tokens.roleInk(mark) : c.ink
     readonly property real innerRadius: Math.max(0, (tk ? tk.radius.plate : 0) - inset)
 
     readonly property var itemList: {
@@ -73,15 +76,74 @@ Item {
         restLengths = next;
     }
 
+    // ---- the system tile's metrics. `openness` (0–1) is how far they are out: the tile's length
+    // follows it and the bar lays out again around it (decor first, then condensing), as for any
+    // tile that changes size. With too little room (maxLength) the last ones are left out.
+    readonly property var metricNames: ["cpu", "memory", "disk"]
+    function isMetric(name) { return metricNames.includes(name); }
+    readonly property bool metricsOpen: collapsible && contract.detail.expanded === true
+    property real openness: 0
+    property bool opened: false
+    Component.onCompleted: { openness = metricsOpen ? 1 : 0; opened = true; }
+    onMetricsOpenChanged: if (opened) openAnim.go(metricsOpen)
+    NumberAnimation {
+        id: openAnim
+        target: root
+        property: "openness"
+        function go(open) {
+            stop();
+            const m = root.tk ? root.tk.motion : null;
+            if (!m || (root.bar && root.bar.barState.motion !== "full")) { root.openness = open ? 1 : 0; return; }
+            from = root.openness;
+            to = open ? 1 : 0;
+            duration = open ? m.expandMs : m.collapseMs;
+            easing.type = Easing.BezierSpline;   // token-lint: allow (BezierSpline wrapper for token curve)
+            easing.bezierCurve = (open ? m.expandCurve : m.collapseCurve).concat([1, 1]);
+            start();
+        }
+    }
+    property real maxLength: 0
+    property var metricLengths: ({})
+    function setMetricLength(name, len) {
+        if (!(len > 0) || metricLengths[name] === len) return;
+        const next = Object.assign({}, metricLengths);
+        next[name] = len;
+        metricLengths = next;
+    }
+    readonly property real dividerLen: divH + halfGap + halfGap
+    function metricsLength(names) {
+        return names.reduce((sum, n) => sum + Math.round((metricLengths[n] ?? itemLen) * openness) + dividerLen, 0);
+    }
+    readonly property var metricsThatFit: {
+        const all = itemList.filter(isMetric);
+        if (maxLength <= 0) return all;
+        let n = all.length;
+        while (n > 0 && minLength + metricsLength(all.slice(0, n)) > maxLength) n--;
+        return all.slice(0, n);
+    }
+    // Without the metrics: what the bar may shrink the tile to.
+    readonly property real minLength: !collapsible ? -1 : Math.ceil(inset + inset + stripLead
+        + itemList.filter(n => !isMetric(n) && isRowVisible(n)).reduce((sum, n) => sum + (restLengths[n] ?? itemLen) + dividerLen, 0) - dividerLen)
+
     function isRowVisible(name) {
         const ct = contracts ? contracts[name] : null;
+        if (isMetric(name)) return openness > 0 && metricsThatFit.includes(name);
         if (!ct) return false;
         const d = ct.detail ?? ({});
         return !(ct.state === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0));
     }
 
+    // The header shows the strongest state of the rows; the row it comes from is filled as well
+    // where the header alone doesn't say which (several rows, or no header).
+    function rowMark(name) {
+        const ct = isMetric(name) ? contract : isRowVisible(name) ? contracts[name] : null;
+        return ct && ct.state !== "unavailable" ? Tokens.markRole(ct) : "";
+    }
+    readonly property string mark: Tokens.strongest(itemList.map(rowMark))
+    readonly property bool marksRows: !showStrip || layoutData.count > 1
+
     function isExpandable(name) {
-        return name !== "volume" && name !== "microphone" && name !== "brightness";
+        return !["volume", "microphone", "brightness", "theme"].includes(name) && !isMetric(name);
     }
 
     // Inline growth is laid out in whole pixels, rounded on the running total: the bar shifts the
@@ -111,7 +173,8 @@ Item {
             extras += root.inlineExtras[nm] ?? 0;
             const extra = Math.round(extras) - grown;
             grown += extra;
-            const len = (root.restLengths[nm] ?? root.itemLen) + extra;
+            const len = root.isMetric(nm) ? Math.round((root.metricLengths[nm] ?? root.itemLen) * root.openness)
+                : (root.restLengths[nm] ?? root.itemLen) + extra;
             rows.push({ name: nm, pos, len, visible: true, afterExp, visIdx: vis });
             pos += len;
             vis++;
@@ -122,7 +185,7 @@ Item {
     readonly property bool hidden: layoutData.count === 0
     readonly property real preferredLength: layoutData.length
     // Without the inline gauge: what the bar lays out; it pushes for the rest (Bar.qml, inlineExtras).
-    readonly property real restLength: layoutData.restLength
+    readonly property real restLength: collapsible ? minLength + (openness > 0 ? metricsLength(itemList.filter(isMetric)) : 0) : layoutData.restLength
     readonly property real inlineExtra: layoutData.length - layoutData.restLength
     implicitWidth: horizontal ? preferredLength : 0
     implicitHeight: horizontal ? 0 : preferredLength
@@ -140,8 +203,15 @@ Item {
 
     function subRegions(tileX, tileY) {
         const out = [];
+        if (root.collapsible && showStrip) out.push({
+            name: "system", tileId: root.tile ? root.tile.id : "", x: tileX, y: tileY,
+            width: root.horizontal ? root.inset + root.stripW : root.width,
+            height: root.horizontal ? root.height : root.inset + root.stripH,
+            hidden: false, opacity: 1, view: "header", peekWidth: 0,
+        });
         for (let i = 0; i < layoutData.rows.length; i++) {
             const row = layoutData.rows[i];
+            if (root.isMetric(row.name)) continue;   // nothing to press
             const rpos = row.pos + (row.afterExp ? root.expandDelta : 0);
             const isExp = row.name === root.expandedItem;
             out.push({
@@ -153,7 +223,7 @@ Item {
                 height: row.visible ? (root.horizontal ? root.height : row.len) : 0,
                 hidden: !row.visible,
                 opacity: isExp ? root.expandedRowOpacity : 1,
-                view: "DockRow.qml",
+                view: root.collapsible ? "TileButton.qml" : "DockRow.qml",
                 peekWidth: 0,
             });
         }
@@ -184,8 +254,15 @@ Item {
             topLeftRadius: root.innerRadius
             topRightRadius: root.horizontal ? 0 : root.innerRadius
             bottomLeftRadius: root.horizontal ? root.innerRadius : 0
-            color: root.c ? root.c.recess : "transparent"
+            color: !root.c ? "transparent" : root.mark !== "" ? root.c[root.mark] : root.c.recess
             clip: true
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: root.collapsible
+                cursorShape: root.collapsible ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.contract.invoke("toggle", {})
+            }
 
             Row {
                 visible: !root.horizontal
@@ -198,12 +275,12 @@ Item {
                 BText {
                     visible: root.stripIndex !== ""
                     role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
-                    color: root.c ? root.c.accent : "transparent"
+                    color: !root.c ? "transparent" : root.mark !== "" ? root.stripInk : root.c.accent
                     text: root.stripIndex
                 }
                 BText {
                     role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
-                    color: root.c ? root.c.ink : "transparent"
+                    color: root.stripInk
                     text: root.stripTag
                 }
             }
@@ -221,7 +298,7 @@ Item {
                         required property int index
                         width: root.spStrip ? (index === 1 ? root.spStrip.barW : Math.max(1, root.spStrip.barW - 1)) : 0
                         height: root.spStrip ? root.spStrip.barH : 0
-                        color: root.c ? root.c.ink : "transparent"
+                        color: root.stripInk
                     }
                 }
             }
@@ -230,7 +307,7 @@ Item {
                 anchors.centerIn: parent
                 rotation: root.tk ? root.tk.space.rail.rotation : 0
                 role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
-                color: root.c ? root.c.ink : "transparent"
+                color: root.stripInk
                 text: root.stripTag
             }
         }
@@ -265,7 +342,7 @@ Item {
             required property int index
             readonly property string itemName: root.itemList[index]
             readonly property var rowMeta: root.layoutData.rows[index]
-            readonly property var rowContract: root.contracts ? (root.contracts[itemName] ?? null) : null
+            readonly property var rowContract: root.isMetric(itemName) ? root.contract : root.contracts ? (root.contracts[itemName] ?? null) : null
             readonly property real rowLen: rowMeta ? rowMeta.len : root.itemLen
             active: rowContract !== null
             visible: !!(rowMeta && rowMeta.visible)
@@ -275,7 +352,38 @@ Item {
             height: root.horizontal ? root.height : rowLen
             opacity: itemName === root.expandedItem ? root.expandedRowOpacity : 1
 
-            sourceComponent: DockRow {
+            sourceComponent: root.isMetric(itemName) ? metric : root.collapsible ? button : row
+            Component {
+                id: metric
+                MetricRow {
+                    code: root.tk ? root.tk.codes.metric[rowLoader.itemName] : ""
+                    percent: root.contract.detail[rowLoader.itemName]
+                    edge: root.edge
+                    compact: root.compact
+                    width: root.horizontal ? rowLoader.rowLen : root.width
+                    height: root.horizontal ? root.height : rowLoader.rowLen
+                    onFullLengthChanged: Qt.callLater(() => root.setMetricLength(rowLoader.itemName, fullLength))
+                    Component.onCompleted: root.setMetricLength(rowLoader.itemName, fullLength)
+                }
+            }
+            Component {
+                id: button
+                TileButton {
+                    contract: rowLoader.rowContract
+                    bar: root.bar
+                    tileId: root.tile ? root.tile.id : ""
+                    edge: root.edge
+                    compact: root.compact
+                    mark: root.marksRows ? root.rowMark(rowLoader.itemName) : ""
+                    width: root.horizontal ? rowLoader.rowLen : root.width
+                    height: root.horizontal ? root.height : rowLoader.rowLen
+                    onFullLengthChanged: Qt.callLater(() => root.setRestLength(rowLoader.itemName, fullLength))
+                    Component.onCompleted: root.setRestLength(rowLoader.itemName, fullLength)
+                }
+            }
+            Component {
+              id: row
+              DockRow {
                 contract: rowLoader.rowContract
                 tileId: root.tile ? root.tile.id : ""
                 parentFillColor: plate.fillColor
@@ -286,6 +394,7 @@ Item {
                 expanded: root.expanded && root.expandedItem === rowLoader.itemName
                 width: root.horizontal ? rowLoader.rowLen : root.width
                 height: root.horizontal ? root.height : rowLoader.rowLen
+              }
             }
         }
     }

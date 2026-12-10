@@ -115,7 +115,7 @@ Item {
     readonly property real inset: tk ? Tokens.pick(tk.space.barPad, compact) + Math.ceil(tk.border.plate) : 0
 
     readonly property string look: st === "error" ? "error" : st === "unavailable" ? "unavailable"
-        : d.muted === true ? "muted" : ["off", "radioOff", "blocked", "offline"].includes(st) ? "off" : "on"
+        : d.muted === true ? "muted" : ["off", "radioOff", "blocked", "offline", "gone"].includes(st) ? "off" : "on"
     readonly property bool isCharging: name === "battery" && (st === "charging" || d.onAC === true)
     readonly property bool wifi: name === "network" && d.kind === "wifi" && typeof d.signal === "number"
     readonly property int steps: sp ? sp.signalSteps : 1
@@ -144,9 +144,11 @@ Item {
         ? (look === "off" ? "networkOff" : d.kind === "wired" ? "networkWired" : "network")
         : name === "bluetooth" && look === "off" ? "bluetoothOff"
         : name
-    readonly property string tagLook: look === "error" ? "error" : look === "muted" ? "muted"
-        : look === "on" && contract.level !== "normal" ? contract.level : ""
+    // The colour of a state worth showing (Tokens.markRole), and whether this row is filled with it.
+    readonly property string mark: systemTile && systemTile.rowMark ? systemTile.rowMark(name) : ""
+    readonly property bool marked: mark !== "" && systemTile.marksRows && !inlineOpen
     readonly property color ink: !c ? "transparent"
+        : marked ? Tokens.roleInk(mark)
         : look === "muted" ? c.inkGhost
         : look === "off" || look === "unavailable" ? c.inkMuted
         : c.ink
@@ -172,47 +174,16 @@ Item {
         clip: true
         fillColor: !root.c ? "transparent"
             : root.inlineOpen ? root.c.well
-            : root.look === "error" || root.contract.level === "critical" ? Tokens.alpha(root.c.critical, "tint")
+            : root.marked ? root.c[root.mark]
             : root.look === "unavailable" || root.look === "off" ? root.c.recess
             : root.look === "muted" ? Tokens.alpha(root.c.ink, "hover")
-            : root.contract.level === "warning" ? Tokens.alpha(root.c.accent, "tint")
             : root.c.transparent
-        pattern: !root.tk || root.inlineOpen ? "none"
+        pattern: !root.tk || root.inlineOpen || root.marked ? "none"
             : root.look === "muted" ? "dots"
             : root.look === "unavailable" ? root.tk.decor.indicator.unavailable : "none"
         patternColor: !root.c ? "transparent"
             : root.look === "muted" ? Tokens.alpha(root.c.ink, "dither")
             : root.look === "unavailable" ? root.c.inkMuted : root.c.ink
-
-        // Left state indicator bar when not in inline expanded well.
-        Item {
-            visible: !root.inlineOpen && (root.tagLook !== "" && root.look !== "muted")
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: root.tk ? Tokens.pick(root.tk.edge, root.rowCompact) : 0
-            SurfaceFill {
-                anchors.fill: parent
-                topLeftRadius: bg.radius
-                bottomLeftRadius: bg.radius
-                fillColor: !root.c ? "transparent"
-                    : root.tagLook === "error" || root.tagLook === "critical" ? root.c.critical
-                    : root.tagLook === "warning" ? root.c.accent
-                    : Tokens.mark(root.contract)
-                pattern: !root.tk ? "none"
-                    : root.tagLook === "error" ? root.tk.decor.indicator.error
-                    : root.tagLook === "critical" ? root.tk.decor.indicator.critical
-                    : root.tagLook === "warning" ? root.tk.decor.indicator.warning
-                    : root.tk.decor.indicator.notice
-                patternColor: !root.c ? "transparent"
-                    : root.tagLook === "error" || root.tagLook === "critical" ? root.c.criticalInk
-                    : root.tagLook === "warning" ? root.c.accentInk
-                    : Tokens.markInk(root.contract)
-            }
-            Rectangle {
-                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-                width: root.tk ? root.tk.border.row : 0
-                color: root.c ? root.c.frame : "transparent"
-            }
-        }
 
         // Resting state: 3-letter mono code (BAT/VOL/MIC/BRI) or Icon (Air/Earth/Bluetooth) + mini-gauge / value.
         Item {
@@ -245,7 +216,7 @@ Item {
                         width: root.sp ? root.sp.chargeDot : 0
                         height: width
                         radius: width
-                        color: root.c ? root.c.accent : "transparent"
+                        color: !root.c ? "transparent" : root.marked ? root.ink : root.c.accent
                     }
                 }
                 Strike { over: codeLabel; visible: root.isTextCode && root.look === "muted" }
@@ -279,7 +250,7 @@ Item {
                             height: root.sp ? root.sp.miniTickH : 0
                             color: !root.c ? "transparent"
                                 : index < root.miniLit
-                                    ? (root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.accent : root.ink)
+                                    ? (root.marked ? root.ink : root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.accent : root.ink)
                                     : Tokens.alpha(root.ink, "empty")
                         }
                     }
@@ -288,19 +259,10 @@ Item {
                 Rectangle {
                     id: val
                     visible: !root.showMiniGauge
-                    readonly property bool tagged: root.tagLook !== "" && root.look !== "muted"
-                    readonly property real px: tagged && root.sp ? root.sp.tagPadX : 0
-                    readonly property real py: tagged && root.sp ? root.sp.tagPadY : 0
-                    width: (root.dots ? dotRow.implicitWidth : txt.implicitWidth) + px + px
-                    height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
+                    width: root.dots ? dotRow.implicitWidth : txt.implicitWidth
+                    height: root.dots ? dotRow.implicitHeight : txt.implicitHeight
                     radius: root.tk ? root.tk.radius.small : 0
-                    color: !root.c || !tagged ? (root.c ? root.c.transparent : "transparent")
-                        : root.tagLook === "notice" ? Tokens.mark(root.contract)
-                        : root.tagLook === "warning" ? root.c.accent
-                        : root.tagLook === "critical" ? root.c.critical
-                        : root.c.surface
-                    border.width: tagged && root.tagLook === "critical" && root.tk ? root.tk.border.tag : 0
-                    border.color: !root.c ? "transparent" : root.c.wellInk
+                    color: root.c ? root.c.transparent : "transparent"
                     Row {
                         id: dotRow
                         visible: root.dots
@@ -313,7 +275,7 @@ Item {
                                 width: root.sp ? root.sp.dot : 0
                                 height: width
                                 radius: root.tk ? root.tk.radius.small : 0
-                                color: !root.c ? "transparent" : index < root.signal ? root.ink : root.c.inkMuted
+                                color: !root.c ? "transparent" : index < root.signal ? root.ink : root.marked ? Tokens.alpha(root.ink, "empty") : root.c.inkMuted
                             }
                         }
                     }
@@ -327,10 +289,7 @@ Item {
                         spacing: word ? "" : "rowValue"
                         opacity: root.look === "muted" && root.tk ? root.tk.opacity.muted : 1
                         color: !root.c ? "transparent"
-                            : root.tagLook === "notice" ? Tokens.markInk(root.contract)
-                            : root.tagLook === "warning" ? root.c.accentInk
-                            : root.tagLook === "critical" ? root.c.criticalInk
-                            : root.tagLook === "error" ? root.c.critical
+                            : root.look === "error" && !root.marked ? root.c.critical
                             : root.ink
                         text: root.value
                     }
@@ -369,7 +328,7 @@ Item {
                             height: root.sp ? root.sp.gaugeTickH : 0
                             color: !root.c ? "transparent"
                                 : root.look !== "muted" && index < root.gaugeLit
-                                    ? (root.contract.level === "critical" ? root.c.critical : root.c.accent)
+                                    ? (root.marked ? root.ink : root.contract.level === "critical" ? root.c.critical : root.c.accent)
                                     : Tokens.alpha(root.c.wellInk, "empty")
                         }
                     }
@@ -407,7 +366,7 @@ Item {
                             readonly property int fromBottom: root.gaugeTicks - 1 - index
                             color: !root.c ? "transparent"
                                 : root.look !== "muted" && fromBottom < root.gaugeLit
-                                    ? (root.contract.level === "critical" ? root.c.critical : root.c.accent)
+                                    ? (root.marked ? root.ink : root.contract.level === "critical" ? root.c.critical : root.c.accent)
                                     : Tokens.alpha(root.c.wellInk, "empty")
                         }
                     }

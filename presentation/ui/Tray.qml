@@ -31,7 +31,6 @@ Item {
     readonly property var stripCode: tk && tk.codes.strip ? (tk.codes.strip.tray ?? null) : null
     readonly property int maxShown: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : 0
     readonly property real stripExtra: spStrip && tk ? ((horizontal ? spStrip.horizontalWidth : spStrip.height) + tk.border.divider) : 0
-    readonly property real edgeW: !failed && contract.level !== "normal" && tk ? Tokens.pick(tk.edge, compact) : 0
 
     function lengthFor(n, withStrip) {
         const chrome = plate.inset + plate.inset + (withStrip ? stripExtra : 0) + trPad + trPad;
@@ -40,7 +39,7 @@ Item {
         if (horizontal) {
             const iconsW = n * cellSz + Math.max(0, n - 1) * trGap;
             const moreW = hasMore ? trGap + moreMeasure.implicitWidth : 0;
-            return Math.ceil(chrome + edgeW + iconsW + moreW);
+            return Math.ceil(chrome + iconsW + moreW);
         }
         return Math.ceil(chrome + Math.max(cellSz, hasMore ? moreMeasure.implicitHeight : 0));
     }
@@ -79,35 +78,24 @@ Item {
         tile: root.tile
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
+        mark: Tokens.markRole(root.contract)
         Item {
             implicitWidth: root.horizontal ? Math.ceil((root.failed ? why.implicitWidth : content.implicitWidth) + root.trPad + root.trPad) : 0
             implicitHeight: root.horizontal ? 0 : Math.ceil((root.failed ? why.implicitHeight : content.implicitHeight) + root.trPad + root.trPad)
             width: root.horizontal ? implicitWidth : parent.width
             height: root.horizontal ? parent.height : implicitHeight
-            SurfaceFill {
-                visible: !root.failed && root.contract.level !== "normal"
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: root.tk ? Tokens.pick(root.tk.edge, root.isCompact) : 0
-                topLeftRadius: plate.radius
-                bottomLeftRadius: plate.radius
-                fillColor: Tokens.mark(root.contract)
-                pattern: root.tk ? root.tk.decor.indicator.notice : "none"
-                patternColor: Tokens.markInk(root.contract)
-            }
             BText {
                 id: why
                 visible: root.failed
                 anchors.centerIn: parent
                 role: "mono"; size: "code"
-                color: root.c ? root.c.critical : "transparent"
+                color: !root.c ? "transparent" : plate.filled ? plate.bodyInk : root.c.critical
                 text: root.tk ? (root.contract.state === "error" ? root.tk.codes.words.error : root.tk.codes.words.unavailable) : ""
             }
             Grid {
                 id: content
-                readonly property real edgeW: root.contract.level !== "normal" && root.tk ? Tokens.pick(root.tk.edge, root.isCompact) : 0
                 visible: !root.failed
                 anchors.centerIn: parent
-                anchors.horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
                 columns: root.horizontal || !root.isCompact ? 2 : 1   // token-lint: allow (icons then count)
                 spacing: root.trGap
                 horizontalItemAlignment: Grid.AlignHCenter
@@ -124,7 +112,7 @@ Item {
                 BText {
                     visible: root.more > 0
                     role: "mono"; size: "code"; weight: "bold"
-                    color: root.c ? root.c.ink : "transparent"
+                    color: plate.bodyInk
                     text: `+${root.more}`
                 }
             }

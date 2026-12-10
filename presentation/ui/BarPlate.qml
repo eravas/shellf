@@ -14,7 +14,7 @@ Column {
     readonly property var tiles: info ? info.tiles.filter(t => !t.hidden && t.width > 0 && t.height > 0) : []
     readonly property real k: info && info.width > 0 ? Math.min(width / info.width, 260 / info.height) : 0   // token-lint: allow (the screen's height on the page)
     function code(t) {
-        const s = tk ? tk.codes.strip[t.type] : null;
+        const s = tk ? tk.codes.group[t.type] ?? tk.codes.strip[t.type] : null;
         return s ? s[1] : tk && tk.codes.plain && tk.codes.plain[t.type] ? tk.codes.plain[t.type] : t.type.slice(0, 3).toUpperCase();   // token-lint: allow (three-letter code)
     }
     spacing: tk ? tk.space.lock.gap : 0

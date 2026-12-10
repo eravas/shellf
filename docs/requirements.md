@@ -50,7 +50,7 @@ behaviour come first; the look lives in one token file and the `presentation/ui/
   patterns, glyphs and icons. The views hard-code none of them (token lint).
 - External programs follow the same palette: shellf generates qt6ct, rofi,
   waybar, mango, hypr and hyprlock colour files from the tokens and switches them with the scheme.
-  foot and Neovim carry their own mapping of the same 19 roles.
+  foot and Neovim get theirs from the same file (`sync-themes.sh`); no colour is edited elsewhere.
 - Motifs: alchemical/manuscript naming (Codex chapters, Invoke), astrolabe network plate,
   tick gauges, swallowtail ribbon. Art the owner supplies; generated gradients and glows are
   fine.

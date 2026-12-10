@@ -59,6 +59,7 @@ logged and saved to `timings.json`. The last full run on the Inspiron took 617 s
 | `controls`, `levelSet` | volume/mic/brightness/profile through stubs, dry run forced, `key` IPC, `set {percent}` validation and coalescing |
 | `wifiJoin` | joining Wi-Fi on a fake NetworkManager (`nm-fake.py`, private bus): short, wrong and right passwords, cancel forgets the profile, stale saved password, open network; star keyboard navigation in the popover and Codex |
 | `plates` | the Bluetooth volvelle by keyboard on a fake BlueZ (`bluez-fake.py`), every Codex plate, the accent strike on a muted row, the invoke flash over a given box |
+| `systemTile` | the SYS header switches CPU/memory/disk by click and keyboard, the bar lays out around it, nothing else closes it; a Bluetooth adapter that vanishes colours the NET header and its own row |
 | `stage3b`, `missingTools` | network/Bluetooth/storage actions as dry runs; each missing tool gives a named `unavailable`/`error` |
 | `compositorNone`, `activeSlots` | no workspaces under `compositor: none`, everything else works; several active tags (`1+3`, `1+2+3`) |
 | `greeter` | preview, scheme toggle, IPC hooks refused on a live greetd, a typed login against a mock greetd |
@@ -105,6 +106,7 @@ to requirements' open questions or a fix.
   known networks connect, the connected one disconnects, a new one asks for its password.
 - Join a real new WPA network: wrong password, then the right one (tests use a fake
   NetworkManager). Also worth one try: a WPA3 network.
+- Suspend and resume: Bluetooth comes back; if it does not, NET turns pink and says why.
 - Bluetooth volvelle: connect/disconnect a real device; the disc turns smoothly.
 - Rofi: the flash covers its box after narrowing the list, and follows `border-radius`.
 - Codex: every chapter shows its plate; the left page's rows work. Check every glyph renders
@@ -114,7 +116,7 @@ to requirements' open questions or a fix.
 - Canvas patterns at fractional scale (1.25, 1.5); expansion with patterns on: FrameMeter
   during the animation.
 - Theme toggle: shellf, rofi (next open), hyprlock (next lock), waybar, qt6ct apps when
-  reopened, foot and Neovim follow their own mapping. `shellf ipc call shellf theme sync`
+  reopened, foot and Neovim follow. `shellf ipc call shellf theme sync`
   after editing tokens.json regenerates them.
 - Tray with real apps (nm-applet, blueman-applet): preview, expand, activate, menu.
 

@@ -26,6 +26,8 @@ Loader {
         theme: "ui/Theme.qml",
         decor: "ui/Decor.qml",
         system: "ui/SystemTile.qml",
+        audio: "ui/SystemTile.qml",
+        display: "ui/SystemTile.qml",
         battery: "ui/SystemTile.qml",
         volume: "ui/SystemTile.qml",
         microphone: "ui/SystemTile.qml",

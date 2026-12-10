@@ -41,6 +41,7 @@ Scope {
                 taskbar: c.taskbar.snapshot(),
                 layout: c.layout.snapshot(),
                 wallpaper: c.wallpaper.snapshot(),
+                system: c.system.snapshot(),
                 notifications: c.notifications.snapshot(),
                 polkit: c.polkit.snapshot(),
                 dryRun: s.dryRun,
