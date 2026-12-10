@@ -122,11 +122,16 @@ export async function lockScreen() {
   await sleep(400);
   check("lock: the restarted shellf locks again from the marker (takes the abandoned lock over)", r.ms !== null && near(px("lock-7-retaken"), BG)
     && /started while the session was locked/.test(l2.logText));
-  // A clean quit while locked: stays locked too.
-  ipc(l2, "quit");
+  // IPC quit is refused while locked: shellf keeps running and the lock surface stays up.
+  const quitReply = ipc(l2, "quit");
   await sleep(1500);
   writeFileSync(l2.logPath, l2.logText);
-  check("lock: a clean quit while locked → still locked", near(px("lock-8-quit"), [255, 0, 0]) && /destroyed without unlocking/.test(l2.logText));
+  check("lock: quit while locked is refused → still running, still locked", /refused/.test(quitReply) && l2.proc.exitCode === null
+    && l2.proc.signalCode === null && near(px("lock-8-quit"), BG), JSON.stringify(quitReply));
+  const l2kids = descendants(l2.proc.pid);
+  l2.proc.kill("SIGKILL");   // so the next instance can take the lock over
+  for (const k of l2kids) { try { process.kill(Number(k), "SIGTERM"); } catch { /* gone */ } }
+  await sleep(800);
   // A live reload while locked (a copy of the repo, so the working tree isn't touched).
   const copy = join(OUT, "repo-copy");
   rmSync(copy, { recursive: true, force: true });
@@ -200,7 +205,8 @@ export async function greeter() {
     };
     const badLogs = (allow = []) => logText.split("\n")
       .filter((l) => /\b(WARN|ERROR|CRIT)\b/.test(l))
-      .filter((l) => ![/built against Qt/, /register with host portal/, /Failed to connect pipewire context/, ...allow].some((re) => re.test(l)));
+      // wtype's keyboard comes and goes: Sway sends a stray leave (as in the ui suite); the test dir has no wallpaper.
+      .filter((l) => ![/built against Qt/, /register with host portal/, /Ignoring unexpected wl_keyboard\.leave/, /GreeterScene\.qml.*Cannot open: .*wallpaper\.png/, /Failed to connect pipewire context/, ...allow].some((re) => re.test(l)));
     const finish = async (expectQuit = true) => {
       if (expectQuit) {
         try { call("quit"); } catch { /* already gone */ }
@@ -330,35 +336,41 @@ export async function greeter() {
   await new Promise((resolve) => srv.listen(sockPath, resolve));
 
   try {
-    // 3a. Guard check without SHELLF_GREETER_TEST: test/scheme/quit hooks must refuse when Greetd.available is true.
-    const gProd = spawnGreeter("greeter-prod-guard", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: undefined });
-    try {
-      const r = await gProd.until((d) => d.available === true && d.skinLoaded === true, 8000);
-      const qAns = r.ms !== null ? gProd.call("quit") : "no-ipc";
-      const sAns = r.ms !== null ? gProd.call("submitTest", "harsh", "good") : "no-ipc";
-      const thAns = r.ms !== null ? gProd.call("setScheme", "dark") : "no-ipc";
-      await gProd.finish(false);
-      const bad = gProd.badLogs();
-      check("greeter guard: refuses submitTest, setScheme, and IPC quit when GREETD_SOCK is live without test flag",
-        r.ms !== null && qAns === "refused" && sAns === "refused" && thAns === "refused" && bad.length === 0,
-        `ready=${r.ms !== null} quit=${qAns} submit=${sAns} scheme=${thAns} warn=${JSON.stringify(bad.slice(0, 3))}`);
-    } finally {
-      try { gProd.proc.kill("SIGKILL"); } catch { /* gone */ }
+    // With a greetd socket the IPC hooks refuse everything, SHELLF_GREETER_TEST or not (a login
+    // screen must not be scriptable), so these runs type like a person and watch the mock greetd.
+    const connected = (g) => waitFor(() => /Connected to greetd socket/.test(g.logText) && /Configuration Loaded/.test(g.logText), 8000);
+    const answered = (response) => events.some((e) => e.type === "post_auth_message_response" && e.response === response);
+    const login = async (password) => { sh("wtype", ["-s", "400", "-d", "40", password, "-k", "Return"], 8000); await waitFor(() => answered(password), 4000); };
+
+    // 3a. Guard: every hook refuses while greetd is live, even with the test flag set.
+    for (const flag of [undefined, "1"]) {
+      const gProd = spawnGreeter("greeter-prod-guard", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: flag });
+      try {
+        const up = await connected(gProd);
+        await sleep(1000);
+        const ans = up ? [gProd.call("status"), gProd.call("quit"), gProd.call("submitTest", "harsh", "good"), gProd.call("setScheme", "dark")] : ["not connected"];
+        await gProd.finish(false);
+        const bad = gProd.badLogs();
+        check(`greeter guard (test flag ${flag ?? "unset"}): status, quit, submitTest and setScheme refuse when GREETD_SOCK is live`,
+          ans.length === 4 && ans.every((a) => a === "refused") && events.length === 0 && bad.length === 0,
+          `${JSON.stringify(ans)} events=${events.length} warn=${JSON.stringify(bad.slice(0, 3))}`);
+      } finally {
+        try { gProd.proc.kill("SIGKILL"); } catch { /* gone */ }
+      }
     }
 
-    // 3b. End-to-end wrong password -> good password -> close transition completes BEFORE Greetd.launch().
+    // 3b. Typed wrong password -> typed good password -> close transition completes BEFORE Greetd.launch().
     events.length = 0;
-    const gLive = spawnGreeter("greeter-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_TEST: "1" });
+    const gLive = spawnGreeter("greeter-live", { GREETD_SOCK: sockPath });
     try {
-      let r = await gLive.until((d) => d.available === true && d.skinLoaded === true && d.sessions.length > 0, 8000);
-      check("greeter live: connects to GREETD_SOCK with UI and sessions ready", r.ms !== null, JSON.stringify(r.d));
-
-      gLive.call("submitTest", "harsh", "wrong");
-      r = await gLive.until((d) => d.phase === "wrong", 4000);
-      check("greeter live: wrong password lands in wrong state", r.ms !== null && /Bad password/.test(r.d.message), JSON.stringify(r.d));
+      check("greeter live: connects to GREETD_SOCK", !!(await connected(gLive)));
+      await sleep(1500);
+      await login("wrong");
+      check("greeter live: a wrong password reaches greetd and starts no session", answered("wrong") && launchedReq === null && gLive.proc.exitCode === null);
+      await sleep(1000);
 
       tReady = 0; tLaunch = 0; launchedReq = null;
-      gLive.call("submitTest", "harsh", "good");
+      await login("good");
       const ex = await Promise.race([gLive.exited, sleep(6000).then(() => null)]);
       const delayMs = tLaunch - tReady;
       const env = launchedReq?.env ?? [];
@@ -366,7 +378,7 @@ export async function greeter() {
       // then logs this single message when the spec-compliant daemon replies {"type":"success"}.
       const bad = gLive.badLogs([/quickshell\.service\.greetd: Received unexpected greetd response "\{\\"type\\":\\"success\\"\}"/]);
       writeFileSync(join(OUT, "greeter-live.qs.log"), gLive.logText ?? "");
-      const hasUserCreate = events.some((e) => e.type === "create_session" && e.username === "harsh");
+      const hasUserCreate = events.some((e) => e.type === "create_session" && !!e.username);
       const leakedSecret = /"response":"(wrong|good)"/.test(gLive.logText) || gLive.logText.includes("good");
       check("greeter live: waits for UI close transition before Greetd.launch(), passes user+env, and hides secrets",
         ex !== null && ex.code === 0 && hasUserCreate && !leakedSecret
@@ -379,18 +391,19 @@ export async function greeter() {
       try { gLive.proc.kill("SIGKILL"); } catch { /* gone */ }
     }
 
-    // 3c. Fallback end-to-end login with mock GREETD_SOCK.
+    // 3c. Fallback view end-to-end login, typed, with mock GREETD_SOCK.
     events.length = 0; tReady = 0; tLaunch = 0; launchedReq = null;
-    const gFbLive = spawnGreeter("greeter-fb-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_FALLBACK: "1", SHELLF_GREETER_TEST: "1" });
+    const gFbLive = spawnGreeter("greeter-fb-live", { GREETD_SOCK: sockPath, SHELLF_GREETER_FALLBACK: "1" });
     try {
-      const r = await gFbLive.until((d) => d.available === true && d.fallback === true && d.sessions.length > 0, 8000);
-      if (r.ms !== null) gFbLive.call("submitTest", "harsh", "good");
+      const up = await connected(gFbLive);
+      await sleep(1500);
+      if (up) await login("good");
       const ex = await Promise.race([gFbLive.exited, sleep(6000).then(() => null)]);
       const bad = gFbLive.badLogs();
       writeFileSync(join(OUT, "greeter-fb-live.qs.log"), gFbLive.logText ?? "");
       check("greeter fallback live: authenticates and launches session cleanly via mock GREETD_SOCK",
-        r.ms !== null && ex !== null && ex.code === 0 && Array.isArray(launchedReq?.cmd) && launchedReq.cmd.length > 0 && bad.length === 0,
-        JSON.stringify({ ready: r.ms !== null, ex, req: launchedReq, warn: bad.slice(0, 3) }));
+        up && ex !== null && ex.code === 0 && Array.isArray(launchedReq?.cmd) && launchedReq.cmd.length > 0 && bad.length === 0,
+        JSON.stringify({ up: !!up, ex, req: launchedReq, warn: bad.slice(0, 3) }));
     } finally {
       try { gFbLive.proc.kill("SIGKILL"); } catch { /* gone */ }
     }

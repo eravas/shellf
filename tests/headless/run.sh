@@ -16,6 +16,8 @@ exec sh -c 'REPO="$REPO" OUT="$OUT" QUICK="${QUICK:-0}" ONLY="${ONLY:-}" node "$
 EOF
 
 rm -f "$OUT/driver.rc"
+# The real login screen's theme and wallpaper are neither read nor written.
+export SHELLF_GREETER_DIR="$OUT/greeter" SHELLF_GREETER_THEME_FILE="$OUT/greeter/theme" SHELLF_GREETER_BG="$OUT/greeter/wallpaper.png"
 env -u HYPRLAND_INSTANCE_SIGNATURE -u MANGO_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u SWAYSOCK -u DISPLAY \
     dbus-run-session -- env WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
     XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway \

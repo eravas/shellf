@@ -43,7 +43,7 @@ optdepends=(
   'xdg-utils: open removable volumes (xdg-open) [StorageModel]'
   'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl)'
   'pavucontrol-qt: the mixer hand-off [AudioModel]'
-  'adwaita-icon-theme: desktop and notification theme icons'
+  'papirus-icon-theme: desktop and notification icons [shell.qml]'
 )
 makedepends=(git)
 install=shellf.install

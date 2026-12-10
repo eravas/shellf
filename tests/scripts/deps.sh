@@ -52,9 +52,16 @@ OWNED='^org\.freedesktop\.(Notifications|DBus)|^org\.kde\.StatusNotifier'
 RUNTIME=(
     "/etc/pam.d/login|model/LockModel.qml|\"login\""
     "/etc/security/faillock.conf|model/LockModel.qml|/etc/security/faillock.conf"
-    "/usr/share/icons/Adwaita/index.theme|shell.qml|IconTheme Adwaita"
+    "/usr/share/icons/Papirus/index.theme|shell.qml|IconTheme Papirus"
     "/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml|model/ThemeModel.qml|org.gnome.desktop.interface"
-    "/usr/share/xdg-desktop-portal/portals/gtk.portal|session/config/xdg-desktop-portal/.config/xdg-desktop-portal/portals.conf|org.freedesktop.impl.portal.Settings=gtk"
+)
+
+# The session (dotfiles repo, around this submodule or $SHELLF_DOTFILES): its package list and
+# portals.conf. Without it, what only the session provides is reported, not failed.
+DOTFILES=
+for d in "${SHELLF_DOTFILES:-}" "$SRC/.."; do [ -n "$d" ] && [ -f "$d/packages/PKGBUILD" ] && [ -d "$d/stow" ] && { DOTFILES=$(cd "$d" && pwd); break; }; done
+[ -z "$DOTFILES" ] || RUNTIME+=(
+    "/usr/share/xdg-desktop-portal/portals/gtk.portal|$DOTFILES/stow/xdg-desktop-portal/.config/xdg-desktop-portal/portals.conf|org.freedesktop.impl.portal.Settings=gtk"
 )
 
 shipped_files() {
@@ -133,13 +140,14 @@ pkgarr() {
 }
 S_DEP=$(pkgarr dist/arch/PKGBUILD depends); S_OPT=$(pkgarr dist/arch/PKGBUILD optdepends); S_MAKE=$(pkgarr dist/arch/PKGBUILD makedepends)
 M_DEP=""; M_OPT=""
-if [ -f dist/arch/session/PKGBUILD ]; then M_DEP=$(pkgarr dist/arch/session/PKGBUILD depends); M_OPT=$(pkgarr dist/arch/session/PKGBUILD optdepends); fi
+if [ -n "$DOTFILES" ]; then M_DEP=$(pkgarr "$DOTFILES/packages/PKGBUILD" depends); M_OPT=$(pkgarr "$DOTFILES/packages/PKGBUILD" optdepends); fi
 [ -n "$S_DEP" ] || { echo "deps: can't read dist/arch/PKGBUILD's depends" >&2; exit 2; }
 inlist() { grep -qxF "$1" <<<"$2"; }
 
 where() {   # package → where it is listed now
     local p=$1
-    if inlist "$p" "$S_DEP"; then echo "shellf depends"
+    if [ "$p" = shellf ]; then echo "shellf itself"
+    elif inlist "$p" "$S_DEP"; then echo "shellf depends"
     elif inlist "$p" "$S_OPT"; then echo "shellf optdepends"
     elif inlist "$p" "$S_MAKE"; then echo "shellf makedepends"
     elif inlist "$p" "$M_DEP"; then echo "shellf-session depends"
@@ -189,6 +197,7 @@ fail=0
 while IFS=$'\t' read -r kind name pkg; do
     w=$( [ "$pkg" = "?" ] || where "$pkg")
     if [ "$pkg" = "?" ]; then note="UNRESOLVED: install it, or add it to NOT_HERE/RUNTIME"; fail=1
+    elif [ -z "$w" ] && [ -z "$DOTFILES" ]; then note="NOT CHECKED: not in shellf's lists; set SHELLF_DOTFILES to check the session's"
     elif [ -z "$w" ]; then note="MISSING: add to shellf depends (can't run without it) or optdepends (degrades), or shellf-session"; fail=1
     else note=$w; fi
     printf '%-8s %-58s %-24s %s\n' "$kind" "$name" "$pkg" "$note" >> "$T/table"
@@ -216,6 +225,6 @@ if [ $tests = 1 ]; then
 fi
 
 n=$(wc -l < "$T/used")
-if [ $fail = 0 ]; then echo "deps: $n programs, modules, services and files, each in a package list (pass)"
+if [ $fail = 0 ]; then echo "deps: $n programs, modules, services and files, each in a package list$([ -n "$DOTFILES" ] || echo "; session-only ones not checked, set SHELLF_DOTFILES") (pass)"
 else echo "deps: FAIL (see the table)"; fi
 exit $fail

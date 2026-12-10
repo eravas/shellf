@@ -163,10 +163,12 @@ export async function geometry(sh1, edge, thickness, label) {
   const W = out.rect.width, H = out.rect.height;
   const r = usableRect("HEADLESS-1");
   const horiz = edge === "top" || edge === "bottom";
+  // The bar reserves its thickness less its inner padding, so the gap to a window isn't doubled.
+  const zone = thickness - (d?.bar.compact ? TOKENS.space.barPad.compact : TOKENS.space.barPad.expanded);
   const wantRectOk = horiz
-    ? (r && r.y === (edge === "top" ? thickness : 0) && r.height === H - thickness)
-    : (r && r.x === (edge === "left" ? thickness : 0) && r.width === W - thickness);
-  check(`${label}: exclusive zone (${edge}, ${thickness}px)`, wantRectOk, `usable rect ${JSON.stringify(r)}`);
+    ? (r && r.y === (edge === "top" ? zone : 0) && r.height === H - zone)
+    : (r && r.x === (edge === "left" ? zone : 0) && r.width === W - zone);
+  check(`${label}: exclusive zone (${edge}, ${thickness}px bar, ${zone}px reserved)`, wantRectOk, `usable rect ${JSON.stringify(r)}`);
   const img = shot(`bar-${label}`, "HEADLESS-1");
   if (horiz) {
     const inBar = edge === "top" ? Math.floor(thickness / 2) : H - Math.floor(thickness / 2);

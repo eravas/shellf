@@ -195,7 +195,7 @@ if [ -f "$th_cfg/hypr/colors-$th_scheme.lua" ] && th_can_repoint "$th_cfg/hypr/c
 fi
 
 # greeter: sync active light/dark scheme into /var/cache/shellf-greeter/theme when user-owned.
-th_greeter_dir=/var/cache/shellf-greeter
+th_greeter_dir=${SHELLF_GREETER_DIR:-/var/cache/shellf-greeter}   # overridden by tests only
 if [ "${SHELLF_DRY_RUN:-0}" != "1" ] && [ -d "$th_greeter_dir" ] && [ ! -L "$th_greeter_dir" ] && [ -O "$th_greeter_dir" ] && [ -w "$th_greeter_dir" ]; then
     if th_greeter_tmp=$(mktemp "$th_greeter_dir/.theme.XXXXXX" 2>/dev/null); then
         if printf '%s\n' "$th_scheme" > "$th_greeter_tmp" && chmod 644 "$th_greeter_tmp" && mv -f -- "$th_greeter_tmp" "$th_greeter_dir/theme"; then

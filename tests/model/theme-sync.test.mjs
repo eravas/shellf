@@ -15,6 +15,8 @@ import { stripComments } from "../../config/parse.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const SYNC_SH = join(ROOT, "model/lib/sync-theme.sh");
 const SYNC_LOCK_BG_SH = join(ROOT, "model/lib/sync-lock-bg.sh");
+// The scripts also update the real login screen's cache; keep the tests out of it.
+process.env.SHELLF_GREETER_DIR = join(tmpdir(), "shellf-test-no-greeter");
 // Since the repo split the session configs (stow/<tool>/...) and install.sh live in the
 // dotfiles repo. Tests that check shellf's generator and scripts against them find it as
 // shellf's parent (shellf is its submodule) or through $SHELLF_DOTFILES; without it they
@@ -287,7 +289,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     const emptyCfg = join(dir, "empty-cfg");
     mkdirSync(emptyCfg);
     r = spawnSync("sh", [SYNC_SH, "dark"], {
-      env: { PATH: process.env.PATH, XDG_CONFIG_HOME: emptyCfg },
+      env: { PATH: process.env.PATH, XDG_CONFIG_HOME: emptyCfg, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
       encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
@@ -439,7 +441,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
 
     // Missing source image -> exit 0, no cache created.
     let r = spawnSync("sh", [SYNC_LOCK_BG_SH, join(dir, "nope.png")], {
-      env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir },
+      env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
       encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
@@ -447,7 +449,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
 
     // Clear when already empty -> exit 0.
     r = spawnSync("sh", [SYNC_LOCK_BG_SH, "--clear"], {
-      env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir },
+      env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
       encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
@@ -455,9 +457,9 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
     // Leading-dash filename without ffmpeg still exits 0 safely, and directory arg is ignored.
     const dashImg = join(dir, "-odd.png");
     writeFileSync(dashImg, "not-an-image");
-    r = spawnSync("sh", [SYNC_LOCK_BG_SH, dashImg], { env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir }, encoding: "utf8" });
+    r = spawnSync("sh", [SYNC_LOCK_BG_SH, dashImg], { env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR }, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-    r = spawnSync("sh", [SYNC_LOCK_BG_SH, dir], { env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir }, encoding: "utf8" });
+    r = spawnSync("sh", [SYNC_LOCK_BG_SH, dir], { env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR }, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
 
     // Always test lock.sh with stub swaylock/pgrep even if ffmpeg is absent.
@@ -477,7 +479,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
 
       // Missing ffmpeg on PATH -> graceful exit 0, no cache created.
       r = spawnSync("sh", [SYNC_LOCK_BG_SH, srcImg], {
-        env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir },
+        env: { PATH: minBin, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
         encoding: "utf8",
       });
       assert.equal(r.status, 0, r.stderr);
@@ -485,7 +487,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
 
       // With ffmpeg -> renders cached PNG and stamp, including leading-dash path.
       r = spawnSync("sh", [SYNC_LOCK_BG_SH, srcImg], {
-        env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir },
+        env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
         encoding: "utf8",
       });
       assert.equal(r.status, 0, r.stderr);
@@ -494,7 +496,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
 
       // Second run with unchanged image is a cache hit (mtime unchanged).
       r = spawnSync("sh", [SYNC_LOCK_BG_SH, srcImg], {
-        env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir },
+        env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
         encoding: "utf8",
       });
       assert.equal(r.status, 0, r.stderr);
@@ -503,7 +505,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
       const dashReal = join(dir, "-real.png");
       cpSync(srcImg, dashReal);
       r = spawnSync("sh", [SYNC_LOCK_BG_SH, dashReal], {
-        env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir },
+        env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
         encoding: "utf8",
       });
       assert.equal(r.status, 0, r.stderr);
@@ -513,7 +515,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
     }
 
     r = spawnSync("sh", [LOCK_SH], {
-      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
+      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
       encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
@@ -521,7 +523,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
 
     // --clear deletes cache, and lock.sh falls back to --daemonize.
     r = spawnSync("sh", [SYNC_LOCK_BG_SH, "--clear"], {
-      env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir },
+      env: { PATH: process.env.PATH, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
       encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
@@ -529,7 +531,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
 
     writeFileSync(lockLog, "");
     r = spawnSync("sh", [LOCK_SH], {
-      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
+      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
       encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
@@ -539,7 +541,7 @@ test("sync-lock-bg.sh & lock.sh: blur-cache lifecycle, no-op without ffmpeg, and
     writeFileSync(join(lockBin, "pgrep"), "#!/bin/sh\nexit 0\n");
     writeFileSync(lockLog, "");
     r = spawnSync("sh", [LOCK_SH], {
-      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir },
+      env: { PATH: `${lockBin}:${process.env.PATH}`, XDG_CACHE_HOME: cache, HOME: dir, SHELLF_GREETER_DIR: process.env.SHELLF_GREETER_DIR },
       encoding: "utf8",
     });
     assert.equal(r.status, 0, r.stderr);
