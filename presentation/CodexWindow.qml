@@ -15,9 +15,10 @@ Scope {
     property var contracts: null
     property var barState: null
     property var screen: null
+    property string star: ""   // chapter I's selected star (dump)
 
     function snapshot() {
-        return { open, chapter };
+        return { open, chapter, star };
     }
 
     LazyLoader {
@@ -53,6 +54,12 @@ Scope {
                     } else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) {
                         folio.stepChapter(1);
                         e.accepted = true;
+                    } else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Right) {
+                        e.accepted = folio.stepStar(1);
+                    } else if (e.key === Qt.Key_Backtab || e.key === Qt.Key_Left) {
+                        e.accepted = folio.stepStar(-1);
+                    } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) {
+                        e.accepted = folio.pickStar();
                     } else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_6) {
                         const idx = e.key - Qt.Key_1;
                         if (folio.chapters[idx]) root.chapter = folio.chapters[idx].id;
@@ -65,6 +72,7 @@ Scope {
                     anchors.fill: parent
                     contracts: root.contracts
                     barState: root.barState
+                    onStarChanged: root.star = star
                     chapter: root.chapter
                     onChapterChanged: root.chapter = chapter
                     onCloseRequested: root.open = false

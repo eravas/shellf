@@ -49,15 +49,16 @@ variables unset), with stubs for wpctl/brightnessctl (fake state) and refusing
 loginctl/systemctl, a fake UDisks2 and polkitd, a test SNI item and notification client, and
 a virtual pointer for real clicks. Every instance is dry-run and never touches the running
 session. `QUICK=1` skips the minute-boundary wait and the motion policy; `ONLY=a,b` runs just
-those sections; `HEADLESS_TIMEOUT` (default 2400 s) bounds the run. Each section's time is
-logged and saved to `timings.json`. The last full run on the Inspiron took 610 s
-(2026-12-10, 540 checks).
+those sections; the run blocks idle and sleep while it lasts (`systemd-inhibit`); `HEADLESS_TIMEOUT` (default 2400 s) bounds the run. Each section's time is
+logged and saved to `timings.json`. The last full run on the Inspiron took 660 s
+(2026-12-10, 577 checks).
 
 | Section | What it checks |
 |---|---|
 | `main` | starts, answers IPC, picks ext-workspace, every component non-blank; the clock flips within 1.5 s of the minute (warns over 0.5 s) |
 | `tray` | SNI registration order, item fields, activate/menu/scroll |
 | `controls`, `levelSet` | volume/mic/brightness/profile through stubs, dry run forced, `key` IPC, `set {percent}` validation and coalescing |
+| `wifiJoin` | joining Wi-Fi on a fake NetworkManager (`nm-fake.py`, private bus): short, wrong and right passwords, cancel forgets the profile, stale saved password, open network; star keyboard navigation in the popover and Codex |
 | `stage3b`, `missingTools` | network/Bluetooth/storage actions as dry runs; each missing tool gives a named `unavailable`/`error` |
 | `compositorNone`, `activeSlots` | no workspaces under `compositor: none`, everything else works; several active tags (`1+3`, `1+2+3`) |
 | `lockScreen`, `greeter` | PAM wrong/right, lockout, caps, kill and takeover, reload, lock-cmd waits for the compositor; IPC quit refused while locked; greeter preview, scheme toggle, IPC hooks refused on a live greetd, a typed login against a mock greetd |
@@ -98,8 +99,13 @@ to requirements' open questions or a fix.
   Hover and wheel grow VOL/MIC/BRI inline into the 15-tick gauge on each edge; it settles
   back. Judge whether hover-to-grow feels like jitter (architecture, Risks).
 - Each module expands in place and back on all four edges, smoothly; decor collapses first.
-- Network popover: the astrolabe sweeps once and stops; clicking a known network connects,
-  the connected one disconnects, a new one opens setup. Bluetooth graph: connect/disconnect.
+- Network popover: only the astrolabe, Wi-Fi on/off and nmtui; the rete keeps turning
+  smoothly (also in Codex chapter I), no label touches another; Tab and Enter work the stars; a
+  selected or hovered star shows its whole name and the other labels hide;
+  known networks connect, the connected one disconnects, a new one asks for its password.
+- Join a real new WPA network: wrong password, then the right one (tests use a fake
+  NetworkManager). Also worth one try: a WPA3 network.
+- Bluetooth graph: connect/disconnect.
 - Codex: chapters I–II show live plates; recto actions work. Check every glyph renders
   (🜁 ᛒ ♫ ☼ ⊞ ❖) rather than a box.
 - Idle check with a panel and the Codex open:

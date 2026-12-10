@@ -91,7 +91,13 @@ Scope {
     }
     Contract { id: powerC; name: "power"; handler: root.services.power; out: PowerC.derive(root.services.power.value) }
     Contract { id: themeC; name: "theme"; handler: root.services.theme; out: ThemeC.derive(root.services.theme.value) }
-    Contract { id: networkC; name: "network"; handler: root.services.network; out: NetworkC.derive(root.services.network.value) }
+    Contract {
+        id: networkC
+        name: "network"
+        handler: root.services.network
+        out: NetworkC.derive(root.services.network.value)
+        validateFn: NetworkC.validate
+    }
     Contract { id: bluetoothC; name: "bluetooth"; handler: root.services.bluetooth; out: BluetoothC.derive(root.services.bluetooth.value) }
     Contract {
         id: storageC

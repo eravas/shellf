@@ -33,6 +33,7 @@ ShellRoot {
     readonly property alias lockScreen: lockScreenHost
     readonly property alias polkitDialog: polkitDialogHost
     readonly property alias storageUnlock: storageUnlockHost
+    readonly property alias networkJoin: networkJoinHost
     readonly property alias notificationPopups: notificationPopupsHost
     readonly property alias cheatsheetWindow: cheatsheetWindowHost
     readonly property alias codexWindow: codexWindowHost
@@ -132,6 +133,11 @@ ShellRoot {
         contract: contractsScope.storage
         screen: shellRoot.focusScreen
     }
+    NetworkJoin {
+        id: networkJoinHost
+        contract: contractsScope.network
+        screen: shellRoot.focusScreen
+    }
     CheatsheetWindow {
         id: cheatsheetWindowHost
         compositorKind: servicesScope.compositor.kind
@@ -148,7 +154,7 @@ ShellRoot {
         screen: shellRoot.focusScreen
     }
 
-    readonly property bool dialogUp: polkitDialogHost.open || storageUnlockHost.open
+    readonly property bool dialogUp: polkitDialogHost.open || storageUnlockHost.open || networkJoinHost.open
     onDialogUpChanged: if (dialogUp) closeOverlays("")
 
     Variants {

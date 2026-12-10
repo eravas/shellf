@@ -26,7 +26,8 @@ How each stage is checked is in `docs/validation.md`. Read all three before chan
   compositor IPC). Wrap them; don't reimplement them.
 - One user config file drives behaviour. Bar edge may be `left`, `right`, `top`, or `bottom`.
 - Nothing animates at rest. No per-frame timers, no infinite animations (an open panel or
-  the Codex counts as rest). One-shot transitions that settle are fine. The clock ticks
+  the Codex counts as rest). One exception: an open astrolabe turns (network popover,
+  Codex chapter I; owner, 2026-12-10). One-shot transitions that settle are fine. The clock ticks
   once a minute, aligned to the minute boundary.
 - Errors and unavailable services are explicit contract states (`unavailable`,
   `error` + detail), never silent blanks. Every wait (IPC, D-Bus, process) is bounded.

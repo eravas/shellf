@@ -2,7 +2,7 @@
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync, readFileSync, mkdirSync, existsSync, symlinkSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot, geometry, waitFor, redInBar, ipc, inv, key, stubText, focusedWs, TOKENS, rgb, near, count, light, fake, lockFixture, popInfo, UICFG } from "../lib/harness.mjs";
+import { state, REPO, OUT, log, sleep, sh, swaymsg, QS, STUBS, STUBS_HANDOFF, check, Shell, ws, shot, geometry, waitFor, redInBar, ipc, inv, key, stubText, focusedWs, TOKENS, rgb, near, count, light, fake, lockFixture, popInfo, UICFG, jsonLines, virtualPointer } from "../lib/harness.mjs";
 
 export async function main() {
   const base = { bar: { edge: "left", thickness: 40 } };
@@ -576,6 +576,166 @@ fi
     mAns === "ok" && mr.ms !== null && mr.d.layout.detail.last.dryRun === true && !/dispatch/.test(readFileSync(mCalls, "utf8")),
     JSON.stringify(mr.d?.layout.detail));
   await ml.quit();
+}
+
+// Joining Wi-Fi networks against a fake NetworkManager on a private bus (nm-fake.py): the one
+// place the real connect path runs. Keyboard only, through the astrolabe and the dialog.
+export async function wifiJoin() {
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  state.nmBus = bus[0];
+  const evFile = join(OUT, "nm-fake.log");
+  writeFileSync(evFile, "");
+  const nm = spawn("python3", [join(REPO, "tests/headless/nm-fake.py"), evFile],
+    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: state.nmBus }) });
+  let err = "";
+  nm.stderr.on("data", (x) => { err += x; });
+  const ev = (k) => jsonLines(evFile).filter((e) => e.ev === k);
+  let c = null;
+  try {
+    if (!check("wifi: fake NetworkManager started", await waitFor(() => ev("started").length > 0, 5000) !== null, err)) return;
+    c = new Shell("wifi-join", { bar: { edge: "bottom" }, deadlines: { serviceReadyMs: 3000, processMs: 3000 } },
+      { HYPRLAND_INSTANCE_SIGNATURE: undefined, DBUS_SYSTEM_BUS_ADDRESS: state.nmBus });
+    let r = await c.until((d) => d.network.label === "Home", 12000);
+    check("wifi: connected to Home", r.ms !== null, JSON.stringify(r.d?.network ?? {}).slice(0, 300));
+    const pop = (d) => d.popovers.find((p) => p.output === "HEADLESS-1");
+    const join_ = (d) => d.network.detail.join;
+    const net = (d, n) => d.network.detail.networks.find((x) => x.name === n);
+    const open = async () => {
+      ipc(c, "popover", "network", "HEADLESS-1");
+      const o = await c.until((d) => pop(d)?.phase === "open" && d.network.detail.networks.length === 6, 5000);
+      await sleep(300);
+      return o;
+    };
+    const select = async (name) => {
+      for (let i = 0; i < 7; i++) {
+        key("Tab");
+        await sleep(80);
+        if (pop(c.dump())?.bodySelected === name) return true;
+      }
+      return false;
+    };
+
+    r = await open();
+    check("wifi: the popover starts on the astrolabe with no star selected", pop(r.d)?.bodyFocus === true && pop(r.d)?.bodySelected === "", JSON.stringify(pop(r.d)).slice(0, 300));
+    const ids = Object.fromEntries(r.d.network.actions.filter((a) => a.arg?.name).map((a) => [a.arg.name, a.id]));
+    check("wifi: each network gets its action", JSON.stringify(Object.entries(ids).sort())
+      === JSON.stringify([["Cafe", "join"], ["Corp", "setup"], ["Home", "disconnect"], ["Neighbour", "join"], ["New-WPA3", "join"], ["Stale", "connect"]]), JSON.stringify(ids));
+    const seen = [];
+    for (let i = 0; i < 6; i++) { key("Tab"); await sleep(80); seen.push(pop(c.dump()).bodySelected); }
+    check("wifi: Tab visits every star once", new Set(seen).size === 6 && !seen.includes(""), seen.join(","));
+    shot("wifi-star", "HEADLESS-1");
+    const shown = (d) => (pop(d)?.bodyLabels ?? []).filter((l) => l.shown).map((l) => l.name);
+    check("wifi: a selected star's is the only label shown", JSON.stringify(shown(c.dump())) === JSON.stringify([seen[5]]), shown(c.dump()).join(","));
+    // Hover another star's (hidden) label: its name takes over; leaving gives the selected one back.
+    const vp = virtualPointer();
+    try {
+      await waitFor(() => /ready/.test(vp.out), 5000);
+      const l = pop(c.dump()).bodyLabels.find((x) => x.name === seen[0]);
+      await vp.move(Math.round(l.x + l.width / 2), Math.round(l.y + l.height / 2));
+      r = await c.until((d) => shown(d).join() === seen[0], 2000);
+      check("wifi: a hovered star's label replaces the selected one's", r.ms !== null, shown(r.d).join(","));
+      await vp.move(300, 200);
+      r = await c.until((d) => shown(d).join() === seen[5], 2000);
+      check("wifi: the selected label comes back when the pointer leaves", r.ms !== null, shown(r.d).join(","));
+    } finally { vp.kill(); }
+    key("Tab");
+    await sleep(80);
+    let p = pop(c.dump());
+    check("wifi: with no star selected every label shows", p.bodyLabels.length === 6 && p.bodyLabels.every((l) => l.shown));
+    check("wifi: Tab after the last star moves on to the buttons", p.bodySelected === "" && p.focus === "toggleWifi", `${p.bodySelected}/${p.focus}`);
+    key("Tab"); key("Tab");
+    await sleep(80);
+    p = pop(c.dump());
+    check("wifi: Tab after the last button comes back to the plate", p.focus === "" || p.bodySelected !== "", `${p.bodySelected}/${p.focus}`);
+    key("Escape");
+    await c.until((d) => !pop(d)?.open, 3000);
+
+    // Cancel before any password: nothing reached NetworkManager.
+    await open();
+    check("wifi: Tab reaches Neighbour", await select("Neighbour"));
+    key("Return");
+    r = await c.until((d) => join_(d)?.state === "prompt" && d.windows.networkJoin.open && !pop(d)?.open, 3000);
+    check("wifi: Enter on a new network opens the password dialog and closes the popover", r.ms !== null, JSON.stringify(join_(r.d)));
+    await sleep(2500);
+    check("wifi: the network stays listed while the dialog is open", !!net(c.dump(), "Neighbour"));
+    shot("wifi-dialog", "HEADLESS-1");
+    key("Escape");
+    r = await c.until((d) => !join_(d), 3000);
+    check("wifi: Esc cancels; nothing was sent", r.ms !== null && ev("add").length === 0);
+
+    // Too short, wrong, cancelled: the profile the failed try left is forgotten.
+    await open();
+    await select("Neighbour");
+    key("Return");
+    await c.until((d) => join_(d)?.state === "prompt", 3000);
+    await sleep(400);
+    sh("wtype", ["-s", "300", "short", "-k", "Return"]);
+    r = await c.until((d) => join_(d)?.state === "retry", 3000);
+    check("wifi: a short password is refused here, with the reason", r.ms !== null && /at least 8/.test(join_(r.d).error) && ev("add").length === 0, JSON.stringify(join_(r.d)));
+    sh("wtype", ["-s", "300", "wrong-pass-xyz", "-k", "Return"]);
+    r = await c.until((d) => join_(d)?.state === "checking", 2000);
+    check("wifi: connecting shows as such", r.ms !== null);
+    r = await c.until((d) => join_(d)?.state === "retry", 6000);
+    check("wifi: a wrong password asks again", r.ms !== null && join_(r.d).error === "wrong password", JSON.stringify(join_(r.d)));
+    await sleep(300);
+    shot("wifi-retry", "HEADLESS-1");
+    key("Escape");
+    const gone = await waitFor(() => ev("delete").some((e) => e.ssid === "Neighbour"), 3000);
+    check("wifi: cancelling forgets the profile with the wrong password", gone !== null);
+    await sleep(500);
+
+    // Wrong, then right.
+    await open();
+    await select("Neighbour");
+    key("Return");
+    await c.until((d) => join_(d)?.state === "prompt", 3000);
+    await sleep(400);
+    sh("wtype", ["-s", "300", "wrong-pass-xyz", "-k", "Return"]);
+    await c.until((d) => join_(d)?.state === "retry", 6000);
+    await sleep(300);
+    sh("wtype", ["-s", "300", "correct horse", "-k", "Return"]);
+    r = await c.until((d) => d.network.label === "Neighbour" && !join_(d), 6000);
+    check("wifi: the right password connects and closes the dialog", r.ms !== null, JSON.stringify({ l: r.d?.network.label, j: join_(r.d) }));
+
+    // A saved password that no longer works asks for the new one; cancelling keeps the profile.
+    const deletes = ev("delete").length;
+    inv(c, "network", "connect", { name: "Stale" });
+    r = await c.until((d) => join_(d)?.name === "Stale" && join_(d).state === "retry", 6000);
+    check("wifi: a known network with a stale password asks for the new one", r.ms !== null, JSON.stringify(join_(r.d)));
+    inv(c, "network", "joinSubmit", { name: "Stale", password: "correct horse" });
+    r = await c.until((d) => d.network.label === "Stale" && !join_(d), 6000);
+    check("wifi: the new password is saved over the old one", r.ms !== null && ev("update").some((e) => e.ssid === "Stale" && e.right) && ev("delete").length === deletes);
+
+    // Open network, from the Codex.
+    ipc(c, "codex", "aether");
+    r = await c.until((d) => d.codex.open && !!net(d, "Cafe"), 4000);
+    check("wifi: the Codex scans, so new networks show there", r.ms !== null);
+    await sleep(1200);
+    const px = (img) => { let h = 0; for (let y = 100; y < 520; y++) for (let x = 170; x < 620; x++) { const [a, b, q] = img.px(x, y); h = (h * 31 + a + b * 3 + q * 7) >>> 0; } return h; };
+    const a = px(shot("wifi-codex-1", "HEADLESS-1"));
+    await sleep(1500);
+    check("wifi: the Codex astrolabe turns", a !== px(shot("wifi-codex-2", "HEADLESS-1")));
+    for (let i = 0; i < 7 && c.dump().codex.star !== "Cafe"; i++) { key("Tab"); await sleep(80); }
+    shot("wifi-codex-star", "HEADLESS-1");
+    check("wifi: Tab reaches Cafe in the Codex", c.dump().codex.star === "Cafe", c.dump().codex.star);
+    key("Return");
+    r = await c.until((d) => d.network.label === "Cafe", 5000);
+    check("wifi: Enter joins an open network at once, no dialog", r.ms !== null && !join_(r.d));
+    key("Escape");
+    r = await c.until((d) => !d.codex.open, 3000);
+    check("wifi: Esc still closes the Codex", r.ms !== null);
+
+    const text = JSON.stringify(c.dump()) + c.logText;
+    check("wifi: no password in the dump or the log", !text.includes("correct horse") && !text.includes("wrong-pass-xyz"));
+    const bad = c.badLogLines([/Ignoring unexpected wl_keyboard\.leave/, /UPower|Bluez|bluez|login1|PowerProfiles|shellf monitor|gdbus|polkit/i]);
+    check("wifi: no unexpected warnings", bad.length === 0, bad.slice(0, 5).join(" | "));
+    await c.quit();
+  } finally {
+    if (c && c.proc.exitCode === null && c.proc.signalCode === null) await c.quit();
+    nm.kill();
+    try { process.kill(Number(bus[1])); } catch { /* gone */ }
+    state.nmBus = null;
+  }
 }
 
 export async function missingTools() {

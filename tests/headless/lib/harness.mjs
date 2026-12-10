@@ -3,7 +3,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { writeFileSync, readFileSync, renameSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-export const state = { comp: null, privateSystemBus: null, udevBefore: "0" };
+export const state = { comp: null, privateSystemBus: null, nmBus: null, udevBefore: "0" };
 
 
 
@@ -57,7 +57,10 @@ export class Shell {
       SHELLF_WALLPAPER_DIR: join(OUT, "no-wallpapers"),
       PATH: `${STUBS}:${STUBS_HANDOFF}:${process.env.PATH}`,
     }, env, {
+      // Always dry: a test that turned it off would also sync its theme into the real ~/.config.
       SHELLF_DRY_RUN: "1",
+      // Network actions alone run for real, only where the system bus is the fake NetworkManager's (wifiJoin).
+      SHELLF_NETWORK_FAKE: state.nmBus && env.DBUS_SYSTEM_BUS_ADDRESS === state.nmBus ? "1" : "0",
       SHELLF_POLKIT: state.privateSystemBus && env.DBUS_SYSTEM_BUS_ADDRESS === state.privateSystemBus ? "on" : "off",
       SHELLF_NOTIFICATIONS: env.SHELLF_NOTIFICATIONS === "on" ? "on" : "off",
     });

@@ -2,10 +2,10 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Polkit and storage-unlock dialog view (host SecretDialog keeps window, keys, and SecretField).
+// Polkit, storage-unlock and Wi-Fi password dialog view (host SecretDialog keeps window, keys, and SecretField).
 Item {
     id: dlg
-    required property var contract   // polkit or storage (facade: no invoke)
+    required property var contract   // polkit, storage or network (facade: no invoke)
     required property var ui
     required property var handle
     readonly property var tk: Tokens.ok ? Tokens.t : null
@@ -13,10 +13,18 @@ Item {
     readonly property var c: tk ? tk.color : null
     readonly property bool storage: contract.name === "storage"
     readonly property var d: contract.detail ?? ({})
-    readonly property var u: storage ? d.unlock ?? { key: "", state: "", error: "" } : null
+    readonly property bool network: contract.name === "network"
+    // The open prompt of storage or network ({ state, error }, plus key or name); polkit has none.
+    readonly property var u: storage ? d.unlock ?? { key: "", state: "", error: "" } : network ? d.join ?? { name: "", state: "", error: "" } : null
+    readonly property var words: storage
+        ? { title: "Unlock volume", field: "PASSPHRASE", busy: "CHECKING…", submit: "UNLOCK", hint: "ENTER UNLOCKS AND MOUNTS · ESC CANCELS" }
+        : network
+        ? { title: "Join network", field: "PASSWORD", busy: "CONNECTING…", submit: "CONNECT", hint: "ENTER CONNECTS · ESC CANCELS" }
+        : { title: "Authenticate", field: (d.prompt || "PASSWORD").toUpperCase(), busy: "CHECKING…", submit: "AUTHENTICATE",
+            hint: `ENTER AUTHENTICATES · ESC CANCELS · ${Math.round((d.timeoutMs ?? 0) / 1000)} S` }   // token-lint: allow (ms to s)
     readonly property var vol: storage ? (d.volumes ?? []).find(v => v.key === u.key) ?? null : null
-    readonly property bool retry: storage ? (u.error ?? "") !== "" : contract.state === "retry"
-    readonly property bool checking: storage ? u.state === "checking" : contract.state === "checking"
+    readonly property bool retry: u ? (u.error ?? "") !== "" : contract.state === "retry"
+    readonly property bool checking: u ? u.state === "checking" : contract.state === "checking"
     readonly property Item secretSlot: fieldSlot
     readonly property var secretStyle: ({
         color: c ? c.ink : "transparent",
@@ -58,7 +66,7 @@ Item {
                 BText {
                     role: "display"; size: "dialogTitle"; weight: "regular"
                     color: dlg.c ? dlg.c.ink : "transparent"
-                    text: dlg.storage ? "Unlock volume" : "Authenticate"
+                    text: dlg.words.title
                 }
                 BText {
                     width: col.width
@@ -66,15 +74,15 @@ Item {
                     textFormat: Text.PlainText
                     role: "ui"; size: "panelBody"; weight: "medium"
                     color: dlg.c ? dlg.c.ink : "transparent"
-                    text: dlg.storage ? (dlg.vol ? `${dlg.vol.label} · ${dlg.vol.sizeText} · LUKS` : dlg.u.key) : (dlg.d.message || "(no message)")
+                    text: dlg.storage ? (dlg.vol ? `${dlg.vol.label} · ${dlg.vol.sizeText} · LUKS` : dlg.u.key) : dlg.network ? dlg.u.name : (dlg.d.message || "(no message)")
                 }
                 BText {
-                    visible: !dlg.storage && text !== ""
+                    visible: !dlg.u && text !== ""
                     width: col.width
                     elide: Text.ElideMiddle
                     role: "mono"; size: "code"
                     color: dlg.c ? dlg.c.inkMuted : "transparent"
-                    text: dlg.storage ? "" : dlg.d.actionId ?? ""
+                    text: dlg.u ? "" : dlg.d.actionId ?? ""
                 }
                 BText {
                     visible: dlg.retry
@@ -82,11 +90,11 @@ Item {
                     wrapMode: Text.Wrap
                     role: "mono"; size: "code"; weight: "bold"
                     color: dlg.c ? dlg.c.critical : "transparent"
-                    text: dlg.storage ? `${(dlg.u.error ?? "").toUpperCase()}. TRY AGAIN.`
+                    text: dlg.u ? `${(dlg.u.error ?? "").toUpperCase()}. TRY AGAIN.`
                         : dlg.d.failures > 1 ? `WRONG PASSWORD (${dlg.d.failures} TRIES). TRY AGAIN.` : "WRONG PASSWORD. TRY AGAIN."
                 }
                 BText {
-                    visible: !dlg.storage && (dlg.d.info ?? "") !== ""
+                    visible: !dlg.u && (dlg.d.info ?? "") !== ""
                     width: col.width
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
@@ -108,13 +116,13 @@ Item {
                         anchors { left: parent.left; leftMargin: dlg.sp ? dlg.sp.fieldPadX : 0; verticalCenter: parent.verticalCenter }
                         role: "mono"; size: "code"
                         color: dlg.c ? dlg.c.inkMuted : "transparent"
-                        text: dlg.checking ? "CHECKING…" : dlg.storage ? "PASSPHRASE" : !dlg.storage && dlg.contract.state === "waiting" ? "STARTING…" : (dlg.d.prompt || "PASSWORD").toUpperCase()
+                        text: dlg.checking ? dlg.words.busy : !dlg.u && dlg.contract.state === "waiting" ? "STARTING…" : dlg.words.field
                     }
                 }
                 Row {
                     spacing: dlg.sp ? dlg.sp.gap : 0
                     Repeater {
-                        model: [{ id: "cancel", label: "CANCEL" }, { id: "submit", label: dlg.storage ? "UNLOCK" : "AUTHENTICATE" }]
+                        model: [{ id: "cancel", label: "CANCEL" }, { id: "submit", label: dlg.words.submit }]
                         Rectangle {
                             id: btn
                             required property var modelData
@@ -147,8 +155,7 @@ Item {
                     wrapMode: Text.Wrap
                     role: "mono"; size: "code"
                     color: dlg.c ? dlg.c.inkMuted : "transparent"
-                    text: dlg.storage ? "ENTER UNLOCKS AND MOUNTS · ESC CANCELS"
-                        : `ENTER AUTHENTICATES · ESC CANCELS · ${Math.round((dlg.d.timeoutMs ?? 0) / 1000)} S`   // token-lint: allow (ms to s)
+                    text: dlg.words.hint
                 }
             }
         }

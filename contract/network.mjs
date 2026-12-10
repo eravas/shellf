@@ -1,4 +1,4 @@
-import { make, loading, errorState, unavailable, action } from "./shape.mjs";
+import { make, loading, errorState, unavailable, action, validate as exact } from "./shape.mjs";
 
 // Connectivity of a connected device, from NM's global Connectivity value.
 const ONLINE = { Full: "online", Limited: "limited", Portal: "portal", None: "offline", Unknown: "online" };
@@ -6,7 +6,8 @@ const ONLINE = { Full: "online", Limited: "limited", Portal: "portal", None: "of
 const MAX_LISTED = 10;
 
 // input: { status: "loading" | "ready" | "error", error, ...normalizeNetwork() fields,
-//          terminal: "loading" | "ok" | "absent" (for the nmtui hand-off), lastError, last }
+//          terminal: "loading" | "ok" | "absent" (for the nmtui hand-off), lastError, last,
+//          joining: { name, state: "prompt" | "checking" | "retry", error, tries } | null }
 export function derive(input) {
   const c = status(input);
   if (!input || input.status !== "ready" || input.backend !== "NetworkManager") return c;
@@ -14,7 +15,9 @@ export function derive(input) {
 }
 
 // The Wi-Fi part (Stage 3b). Known networks connect directly (NetworkManager's saved
-// settings); new ones hand off to nmtui in a terminal, which asks for the password.
+// settings). `join` connects a new one: an open network at once, a WPA one through the password
+// dialog (detail.join, joinSubmit, joinCancel). Enterprise and WEP need more than a password, so
+// `setup` hands those to nmtui in a terminal.
 function withWifi(c, input) {
   const devs = input.devices ?? [];
   const wifi = devs.some((d) => d.kind === "wifi");
@@ -23,6 +26,7 @@ function withWifi(c, input) {
   const termWhy = input.terminal === "absent" ? "no terminal (apps.terminal) found" : input.terminal === "loading" ? "checking for a terminal" : "";
   c.detail = Object.assign({}, c.detail, {
     wifiEnabled: input.wifiEnabled, networks: nets, lastError: input.lastError ?? "", last: input.last ?? null,
+    join: input.joining ?? null,
   });
   if (input.lastError && c.level === "normal") c.level = "notice";
   const acts = [];
@@ -37,13 +41,32 @@ function withWifi(c, input) {
         const busy = n.state === "Connecting" || n.state === "Disconnecting";
         if (n.connected) acts.push(action("disconnect", `disconnect ${n.name}`, !busy, { arg: { name: n.name }, reason: busy ? n.state.toLowerCase() : "" }));
         else if (n.known) acts.push(action("connect", `${n.name}${sig}`, !busy, { arg: { name: n.name }, reason: busy ? n.state.toLowerCase() : "" }));
-        else acts.push(action("setup", `${n.name}${sig}${n.secure ? " (new)" : " (new, open)"}`, term, { arg: { name: n.name }, closes: true, reason: termWhy }));
+        else if (n.auth !== "other") acts.push(action("join", `${n.name}${sig}${n.auth === "open" ? " (new, open)" : " (new)"}`, !busy, { arg: { name: n.name }, reason: busy ? n.state.toLowerCase() : "" }));
+        else acts.push(action("setup", `${n.name}${sig} (new, nmtui)`, term, { arg: { name: n.name }, closes: true, reason: termWhy }));
       }
     }
   }
   acts.push(action("nmtui", "nmtui", term, { closes: true, reason: termWhy }));
+  const j = input.joining;
+  if (j) {
+    const checking = j.state === "checking";
+    acts.push(action("joinSubmit", "connect", !checking, { arg: { name: j.name }, hidden: true, reason: checking ? "connecting" : "" }));
+    acts.push(action("joinCancel", "cancel", true, { arg: { name: j.name }, hidden: true }));
+  }
   c.actions = acts;
   return c;
+}
+
+// invoke() check: joinSubmit carries the password (free text, never echoed in a reason);
+// everything else must match a listed action exactly (shape.validate).
+export function validate(c, id, arg) {
+  if (id !== "joinSubmit") return exact("network", c, id, arg);
+  const a = (c.actions ?? []).find((x) => x.id === id);
+  if (!a) return "network has no password prompt open";
+  if (!a.enabled) return `network joinSubmit is disabled: ${a.reason}`;
+  if (!(arg && arg.name === a.arg.name)) return "joinSubmit is for the network whose prompt is open";
+  if (!(typeof arg.password === "string" && arg.password.length > 0 && arg.password.length <= 1024)) return "joinSubmit needs a password";
+  return "";
 }
 
 function status(input) {

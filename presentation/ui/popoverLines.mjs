@@ -13,10 +13,8 @@ export function linesFor(c) {
     add("LIMIT", typeof d.chargeLimit === "number" ? `${d.chargeLimit}%` : "");
     if (d.profileError) add("PROFILE", d.profileError);
   } else if (n === "network") {
-    add("LINK", d.kind === "wifi" ? d.ssid : d.kind === "wired" ? d.interface : c.state);
-    add("SIGNAL", d.kind === "wifi" && typeof d.signal === "number" ? `${d.signal}%` : "");
-    add("DEVICE", d.interface);
-    add("STATUS", d.connectivity);
+    // The astrolabe says the rest; without it (loading, unavailable) the state is named.
+    if (c.state === "loading" || c.state === "unavailable") add("LINK", c.state);
     if (d.lastError) add("LAST", d.lastError);
   } else if (n === "bluetooth") {
     const devs = d.devices ?? [];

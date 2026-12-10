@@ -64,6 +64,7 @@ Scope {
                 windows: {
                     polkit: s.polkitDialog.snapshot(),
                     storageUnlock: s.storageUnlock.snapshot(),
+                    networkJoin: s.networkJoin.snapshot(),
                     notificationPopups: s.notificationPopups.snapshot(),
                 },
                 cheatsheet: s.cheatsheetWindow.snapshot(),

@@ -134,6 +134,7 @@ presentation/
                               `BluetoothGraph` + `bluetoothGraph.mjs` (device graph), `CodexFolio`
   PolkitDialog.qml            the polkit dialog's host while a request is open (`ui/Dialog.qml`)
   StorageUnlock.qml           the storage unlock's host while a prompt is open (`ui/Dialog.qml`)
+  NetworkJoin.qml             the Wi-Fi password dialog's host while a join prompt is open (`ui/Dialog.qml`)
   LockScreen.qml              WlSessionLock (always there) bound to the lock contract (`ui/Lock.qml`)
   NotificationPopups.qml      the popups' host at the bar's edge: stack, placement, every click (`ui/NotificationCard.qml`)
   DismissSurface.qml          shared top-layer outside-click catcher (popovers, cheat sheet)
@@ -371,9 +372,18 @@ should close after it; `hidden` means no button (only its role runs it: network 
   dropped, sorted connected → known → signal: `{name, connected, known, signal, secure, state}`.
   The connection fields of Stage 1 are unchanged.
 - **Actions:** `toggleWifi` (dry), `disconnect {name}` (current), `connect {name}` (known),
-  `setup {name}` (new: `nmtui connect <ssid>` in the terminal, which asks for the
-  password), `nmtui`, and hidden `scan {on}` with roles `open`/`dismiss`: the Wi-Fi device
-  scans (`scannerEnabled`) only while the popover shows the list. Up to 10 networks listed.
+  `join {name}` (new: an open network at once, a WPA one through the password dialog),
+  `setup {name}` (new enterprise or WEP network, which needs more than a password: `nmtui
+  connect <ssid>` in the terminal), `nmtui`, and hidden `scan {on}` with roles
+  `open`/`dismiss`: the Wi-Fi device scans (`scannerEnabled`) only while the popover or the
+  Codex shows the networks, or a join is open. Up to 10 networks listed.
+- **Joining:** `detail.join` = `{name, state: prompt | checking | retry, error, tries}` while
+  the dialog is open (`NetworkJoin.qml` hosting `ui/Dialog.qml`, as for storage unlock), with
+  hidden `joinSubmit {name, password}` and `joinCancel {name}`. The password goes only to
+  `WifiNetwork.connectWithPsk()`; it is never in the dump or the log. At most 60 s, then
+  `retry`. A wrong password leaves the profile NetworkManager made; cancelling forgets it.
+  Connecting by hand to a known network whose saved password fails opens the same dialog,
+  and cancelling that one keeps the profile.
 
 ### Bluetooth (Stage 3b)
 - **What 0.3.2 offers** (types file, source): `Bluetooth.defaultAdapter` (`enabled` rw →
@@ -630,6 +640,8 @@ fallback tiers.
     15-tick gauge. The growth is transient, so it is kept out of the length the tile reports
     (`restLength`) and goes to `Bar.reportInline()`, which pushes the neighbours through
     `expandTiles()` as an opened tile does: decor first, then they move; nothing condenses.
+    SystemTile rounds the growth to whole pixels on its running total, the same amount the bar
+    shifts the tile by, so the rows past the growing one hold still.
     On a horizontal bar a row at rest is only as long as its content (`space.row.leadGap`
     between code and gauge; muted shows the code alone; Bluetooth on/off is the icon alone).
     It settles back on leave or `motion.peek.holdMs` after the last wheel step. This
@@ -637,8 +649,17 @@ fallback tiers.
     SystemTile's `peeking`/`peekWidth: 0` are now unused).
   - **Network plate** (`Astrolabe.qml`, `astrolabe.mjs`) in the network popover and Codex
     Liber I: up to six networks placed by name hash (angle) and signal (radius); click
-    invokes the contract's `connect`/`disconnect`/`setup {name}`. The rete sweeps into place
-    once when shown (900 ms) and then stops, so an open popover renders no frames.
+    (star or label) invokes the contract's `connect`/`disconnect`/`join`/`setup {name}`. `layout()`
+    moves a star round its ring until its label clears every other label, star and the hub;
+    long names are elided in the middle. In the popover the plate replaces the network list and
+    detail rows: only Wi-Fi on/off and nmtui are buttons, and only an error adds a line. There
+    and in the Codex the rete turns for as long as the plate is open (`orbit`, with
+    `appearance.motion: full`; the popover closes itself after 30 s idle, the Codex doesn't).
+    The rete is its own Canvas, painted once and turned as a texture, so a frame repaints
+    nothing. Keyboard: the popover starts on the plate with no star selected; Tab/Shift+Tab go
+    star to star, clockwise, then on to the buttons (Left/Right stay on the stars), Enter
+    connects, disconnects or joins. In the Codex Tab cycles the stars. The selected or hovered
+    star shows its whole name, and every other label hides while it does.
   - **Bluetooth graph** (`BluetoothGraph.qml`, `bluetoothGraph.mjs`): up to four devices
     around a host node, 5-tick battery, click → `connect`/`disconnect {address}`.
   - **Codex** (`CodexWindow.qml` → `ui/CodexFolio.qml`; `shellf ipc call shellf codex
@@ -1329,6 +1350,7 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
 | `pragma ComponentBehavior: Bound` | **used** | Used in files whose nested components (delegates, LazyLoader contents) use outer IDs. It makes the scoping explicit and clears qmllint's `unqualified` warnings. |
 | `WindowManager.windowsets` | **verified** (types file; headless run) | Bindable property with **no notify signal**: `Connections { onWindowsetsChanged }` never fires, but a QML binding does follow it. |
 | `Socket` failure timing | **verified** (headless run) | ServerNotFound is emitted **synchronously** inside `connected = true`. |
+| `WifiNetwork.connectWithPsk(psk)`, network visibility | **verified in source** ([nm/network.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/nm/network.cpp), [nm/wireless.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/nm/wireless.cpp)); run against a fake NetworkManager (`wifiJoin`) | WpaPsk, Wpa2Psk and Sae only. Unknown network: `AddAndActivateConnection`; known: `Update` the profile, then activate. A wrong password gives `connectionFailed(NoSecrets)` and the profile stays. An error reply (a WPA password under 8 characters) is only logged, no signal. Unknown networks are in `device.networks` only while `scannerEnabled`. |
 | `Networking.backend` | **verified** ([qml.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/network/qml.cpp)) | Chosen synchronously at construction (`nm->isAvailable()`); devices arrive later. |
 | `LazyLoader` | **verified** (types file; used) | Non-visual loader (`active`, `item`, default `component`), so model files stay free of `Item`s. |
 | `qs ipc --pid <pid> call <target> <fn>` + `IpcHandler` | **verified** (headless runs, live check) | Typed functions (`function dump(): string`) are callable from the CLI. Used by the harness. |

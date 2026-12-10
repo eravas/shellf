@@ -19,6 +19,29 @@ export const WIFI_SECURITY = ["Wpa3SuiteB192", "Sae", "Wpa2Eap", "Wpa2Psk", "Wpa
 export const NM_FAIL_REASONS = ["Unknown", "NoSecrets", "WifiClientDisconnected", "WifiClientFailed",
   "WifiAuthTimeout", "WifiNetworkLost"];
 
+// How a new network is joined: "open" (no password), "psk" / "sae" (one password, which
+// WifiNetwork.connectWithPsk takes), "other" (enterprise, WEP: more than a password).
+export function wifiAuth(security) {
+  const s = enumName(WIFI_SECURITY, security);
+  return s === "Open" || s === "Owe" ? "open" : s === "Wpa2Psk" || s === "WpaPsk" ? "psk" : s === "Sae" ? "sae" : "other";
+}
+
+// Why NetworkManager would refuse this password outright ("" = it wouldn't). It must be caught
+// here: Quickshell only logs that refusal, so the dialog would wait for nothing. WPA takes 8 to
+// 63 bytes or 64 hex digits; SAE takes anything.
+export function pskProblem(auth, text) {
+  if (text === "") return "enter the password";
+  if (auth !== "psk" || /^[0-9a-fA-F]{64}$/.test(text)) return "";
+  const n = encodeURIComponent(text).replace(/%../g, "x").length;   // UTF-8 bytes
+  return n < 8 ? "a WPA password has at least 8 characters" : n > 63 ? "a WPA password has at most 63 characters" : "";
+}
+
+// What a failed join says in the dialog (NM_FAIL_REASONS by number).
+export function joinFailText(reason) {
+  return { NoSecrets: "wrong password", WifiAuthTimeout: "the access point did not answer",
+    WifiNetworkLost: "the network went out of range" }[NM_FAIL_REASONS[reason]] ?? "could not connect, check the password";
+}
+
 function enumName(table, n) {
   return table[n] ?? "Unknown";
 }
@@ -71,6 +94,7 @@ export function normalizeNetwork(raw) {
         name: n.name, connected: n.connected === true, known: n.known === true,
         signal: typeof n.signalStrength === "number" ? Math.round(n.signalStrength * 100) : null,
         secure: enumName(WIFI_SECURITY, n.security) !== "Open",
+        auth: wifiAuth(n.security),
         state: enumName(NM_CONNECTION_STATES, n.state),
       };
       const old = byName.get(e.name);

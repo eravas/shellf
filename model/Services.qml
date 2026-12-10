@@ -60,7 +60,9 @@ Scope {
     NetworkModel {
         id: networkModel
         readyMs: root.cfg.deadlines.serviceReadyMs
-        dryRun: root.dryRun
+        // Tests only: joining runs for real against a fake NetworkManager (nm-fake.py) while
+        // everything else stays dry. The harness sets it only with a private system bus.
+        dryRun: root.dryRun && Quickshell.env("SHELLF_NETWORK_FAKE") !== "1"
         terminal: root.cfg.apps.terminal
         skipEnv: sessionEnvModel.skipEnv
         sharedTerminal: sharedTerminalTool

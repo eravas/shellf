@@ -13,7 +13,7 @@ PopoverBehavior {
     function pal(c) {
         if (!tk) return null;
         const kind = c ? (tk.panelKind[c.name] ?? "default") : "default";
-        const roles = tk.panels[kind];
+        const roles = tk.panels[`${kind}.${tk.scheme}`] ?? tk.panels[kind];   // "clock.light": one scheme's own roles
         const out = {};
         for (const k of Object.keys(roles)) out[k] = tk.color[roles[k]];
         return out;
@@ -28,8 +28,10 @@ PopoverBehavior {
     rowSpacing: sp ? sp.rowSpacing : 0
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
-    omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
-    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
+    // Network: the plate's stars are the list (click one to connect); only the other actions get buttons.
+    omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"
+        || (c.name === "network" && ["connect", "disconnect", "join", "setup"].includes(a.id))))
+    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && c.name === "network") || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
     panelWidth: (c, maxWidth) => {
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
         const n = c.detail && Array.isArray(c.detail.items) ? c.detail.items.length : 0;
@@ -89,7 +91,7 @@ PopoverBehavior {
             readonly property string n: c ? c.name : ""
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
-            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : null
+            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : astroLd.item && astroLd.item["stars"].length > 0 ? astroLd.item : null
             readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
@@ -146,11 +148,15 @@ PopoverBehavior {
                 }
             }
             Loader {
+                id: astroLd
                 active: body.n === "network" && body.c !== null && body.c.state !== "loading" && body.c.state !== "unavailable"
                 visible: active
-                anchors.horizontalCenter: parent.horizontalCenter
                 sourceComponent: Astrolabe {
-                    plateSize: Math.min(220, body.w)   // token-lint: allow (fit astrolabe to popover width)
+                    plateSize: body.w
+                    activeFocusOnTab: stars.length > 0
+                    onUsed: if (body.ctx) body.ctx.touch()
+                    onPicked: (a) => { if (a.closes) pop.host.closePopover(); }
+                    orbit: !!pop.host && !!pop.host.barState && pop.host.barState.motion === "full"
                     contract: body.c
                     networks: body.d.networks ?? []
                     activeSsid: body.d.ssid ?? ""
@@ -259,7 +265,7 @@ PopoverBehavior {
             readonly property var a: ctx ? ctx.action : null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool list: a !== null && ["setDevice", "connect", "disconnect", "setup", "setProfile", "setWallpaper", "setLayout"].includes(a.id)
+            readonly property bool list: a !== null && ["setDevice", "connect", "disconnect", "join", "setup", "setProfile", "setWallpaper", "setLayout"].includes(a.id)
             readonly property bool power: c !== null && c.name === "power" && pop.tk !== null && pop.tk.powerButtons[a.id] !== undefined
             readonly property bool selected: ctx !== null && ctx.current
             readonly property real half: ctx ? (ctx.width - pop.buttonSpacing) / 2 : 0   // token-lint: allow (power's buttons, two per row)

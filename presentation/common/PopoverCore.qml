@@ -21,7 +21,8 @@ import "popover.mjs" as P
 // Delegates: each root declares `property var ctx`, which this sets (and keeps current):
 //   frame          { contract }            behind everything, fills the core; optional
 //   header         { contract, width }
-//   body           { contract, width }     detail lines, meter, a slider
+//   body           { contract, width, touch }  detail lines, meter, a slider; touch(): the body
+//                                          handled a key itself, so restart the idle timer
 //   sectionHeader  { head, index, width, contract }  head: one of detail.sections
 //   button         { action, label, enabled, focused, pressed, reason, current, width, contract }
 //                  current: disabled with reason "current" (the selected entry)
@@ -118,7 +119,13 @@ Item {
         // slider's own `set` re-derives the contract on every step. `focus`, not activeFocus
         // (the window loses the keyboard briefly; see info()).
         if (same && bodyLd.focus) return;
-        if (active) Qt.callLater(() => { if (core.active) focusRow(P.focusAfter(ordered, same, focusIndex)); });
+        // Looked at again when it runs: an update while opening (scan results) queues this ahead
+        // of onActiveChanged's focusBody(), and would then take the focus off the body. A new
+        // list starts where the popover does, in the body if the look asks.
+        if (active) Qt.callLater(() => {
+            if (!core.active || (same && bodyLd.focus) || (!same && focusBody())) return;
+            focusRow(P.focusAfter(ordered, same, focusIndex));
+        });
     }
     onActiveChanged: {
         if (active) {
@@ -154,6 +161,9 @@ Item {
             focusInView: focused !== null && y >= flick.contentY && y + b.height <= flick.contentY + flick.height,
             // The look's body focus target (a slider) holds the focus (Stage 10e: bodyFirst).
             bodyFocus: !!(core.opt(bodyLd.item, "focusTarget") && core.opt(bodyLd.item, "focusTarget").focus),
+            // What the body's own keyboard selection is on (the network plate's star).
+            bodySelected: core.opt(core.opt(bodyLd.item, "focusTarget"), "selected") ?? "",
+            bodyLabels: typeof core.opt(core.opt(bodyLd.item, "focusTarget"), "labels") === "function" ? bodyLd.item.focusTarget.labels() : [],
         };
     }
 
@@ -226,7 +236,7 @@ Item {
                     width: col.width
                     active: core.contract !== null
                     sourceComponent: core.body
-                    Binding { target: bodyLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width }); when: bodyLd.status === Loader.Ready }
+                    Binding { target: bodyLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width, touch: () => idle.restart() }); when: bodyLd.status === Loader.Ready }
                 }
                 Flow {
                     width: col.width

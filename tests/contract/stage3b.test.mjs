@@ -4,7 +4,7 @@ import { validate } from "../../contract/shape.mjs";
 import * as network from "../../contract/network.mjs";
 import * as bluetooth from "../../contract/bluetooth.mjs";
 import * as layout from "../../contract/layout.mjs";
-import { normalizeNetwork, parseHyprLayout, parseHyprActiveWorkspace, parseMangoLayouts, parseMangoLayout } from "../../model/normalize.mjs";
+import { normalizeNetwork, pskProblem, joinFailText, wifiAuth, parseHyprLayout, parseHyprActiveWorkspace, parseMangoLayouts, parseMangoLayout } from "../../model/normalize.mjs";
 
 const ids = (c) => c.actions.map((a) => a.id + (a.arg ? JSON.stringify(a.arg) : "") + (a.enabled ? "" : "-"));
 
@@ -35,13 +35,12 @@ test("network: connect known, hand off new, disconnect current, toggle, scan whi
   assert.equal(c.state, "online");
   assert.equal(c.label, "Home");
   assert.deepEqual(ids(c), ["toggleWifi", 'scan{"on":true}', 'scan{"on":false}', 'disconnect{"name":"Home"}',
-    'connect{"name":"Office"}', 'setup{"name":"Cafe"}', 'setup{"name":"Neighbour"}', "nmtui"]);
+    'connect{"name":"Office"}', 'join{"name":"Cafe"}', 'join{"name":"Neighbour"}', "nmtui"]);
   const scanOn = c.actions[1];
   assert.equal(scanOn.role, "open");
   assert.equal(scanOn.hidden, true);
   assert.equal(c.actions[2].role, "dismiss");
   assert.match(c.actions[5].label, /Cafe 80% \(new, open\)/);
-  assert.equal(c.actions[5].closes, true);
   assert.match(validate("network", c, "connect", { name: "Cafe" }), /does not take/); // unknown: no direct connect
   assert.equal(c.detail.networks.length, 4);
 });
@@ -50,11 +49,38 @@ test("network: Wi-Fi off lists no networks; no terminal disables the hand-offs",
   const off = network.derive(net({ wifiEnabled: false }));
   assert.deepEqual(ids(off), ["toggleWifi", "nmtui"]);
   assert.equal(off.actions[0].label, "Wi-Fi on");
-  const noTerm = network.derive(net({}, { terminal: "absent" }));
+  const corp = raw(); corp.devices[0].networks[4].security = 2;   // Wpa2Eap: more than a password
+  const noTerm = network.derive(Object.assign(net({}, { terminal: "absent" }), { networks: normalizeNetwork(corp).networks }));
   const setup = noTerm.actions.find((a) => a.id === "setup");
   assert.equal(setup.enabled, false);
   assert.match(setup.reason, /no terminal/);
   assert.equal(network.derive(net({}, { lastError: "connect Office: NoSecrets" })).level, "notice");
+});
+
+test("network: the join prompt takes a password for its own network only, and never echoes it", () => {
+  const at = (state) => network.derive(net({}, { joining: { name: "Neighbour", state, error: "", tries: 0 } }));
+  const c = at("prompt"), v = (x, arg) => network.validate(x, "joinSubmit", arg);
+  assert.equal(c.detail.join.name, "Neighbour");
+  assert.equal(v(c, { name: "Neighbour", password: "hunter2hunter2" }), "");
+  assert.match(v(c, { name: "Cafe", password: "hunter2hunter2" }), /prompt is open/);
+  assert.match(v(c, { name: "Neighbour", password: "" }), /needs a password/);
+  assert.match(v(at("checking"), { name: "Neighbour", password: "hunter2hunter2" }), /disabled: connecting/);
+  assert.match(v(network.derive(net()), { name: "Neighbour", password: "hunter2hunter2" }), /no password prompt/);
+  for (const x of [{ name: "Cafe", password: "hunter2" }, { name: "Neighbour", password: 5 }]) assert.doesNotMatch(v(c, x), /hunter2/);
+  assert.equal(network.validate(at("checking"), "joinCancel", { name: "Neighbour" }), "");
+});
+
+test("network: passwords NetworkManager would refuse are caught first", () => {
+  assert.deepEqual([3, 5, 1, 10, 9, 2, 6, 11].map(wifiAuth), ["psk", "psk", "sae", "open", "open", "other", "other", "other"]);
+  assert.match(pskProblem("psk", "1234567"), /at least 8/);
+  assert.equal(pskProblem("psk", "12345678"), "");
+  assert.equal(pskProblem("psk", "a".repeat(63)), "");
+  assert.match(pskProblem("psk", "z".repeat(64)), /at most 63/);
+  assert.equal(pskProblem("psk", "a".repeat(64)), "");   // 64 hex digits: the key itself
+  assert.equal(pskProblem("psk", "пароль12"), "");
+  assert.equal(pskProblem("sae", "abc"), "");
+  assert.equal(joinFailText(1), "wrong password");
+  assert.match(joinFailText(0), /could not connect/);
 });
 
 test("network: no actions while loading, without NM, or in error", () => {

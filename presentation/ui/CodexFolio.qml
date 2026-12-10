@@ -30,6 +30,24 @@ Item {
         return chapters[0];
     }
 
+    readonly property string star: plateLd.item ? plateLd.item.selected : ""
+    // Chapter I from the keyboard (CodexWindow.qml): false when there is no plate or no star.
+    function stepStar(delta) { return plateLd.item ? plateLd.item.step(delta, true) : false; }
+    function pickStar() { return plateLd.item ? plateLd.item.activate() : false; }
+
+    // Scan while the plate is shown, as the popover does: without it only known networks are listed.
+    property bool scanning: false
+    function scan(on) {
+        const c = contracts ? contracts.network : null;
+        if (!c || on === scanning) return;
+        const a = c.actions.find(x => x.role === (on ? "open" : "dismiss") && x.enabled);
+        if (a) c.invoke(a.id, a.arg);
+        scanning = on && !!a;
+    }
+    onChapterChanged: scan(chapter === "aether")
+    Component.onCompleted: scan(chapter === "aether")
+    Component.onDestruction: scan(false)
+
     function stepChapter(delta) {
         let idx = 0;
         for (let i = 0; i < chapters.length; i++) {
@@ -313,11 +331,14 @@ Item {
 
                         // Chapter I: Live Astrolabe Plate
                         Loader {
+                            id: plateLd
                             active: root.chapter === "aether"
                             visible: active
                             anchors.horizontalCenter: parent.horizontalCenter
                             sourceComponent: Astrolabe {
                                 plateSize: Math.min(290, versoPage.width - 210)   // token-lint: allow (responsive codex plate size)
+                                orbit: !!root.barState && root.barState.motion === "full"
+                                onPicked: (a) => { if (a.closes) root.closeRequested(); }
                                 contract: root.contracts ? root.contracts.network : null
                                 networks: contract && contract.detail ? (contract.detail.networks ?? []) : []
                                 activeSsid: contract && contract.detail ? (contract.detail.ssid ?? "") : ""
