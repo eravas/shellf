@@ -18,6 +18,11 @@ on `main`'s committed tree. Set `SHELLF_DOTFILES=<dotfiles checkout>` (or work i
 dotfiles repo, where shellf is the submodule) to include the checks against the session's
 files; without it those tests are **skipped with a reason**, not passed.
 
+**Tests cover function and safety, not looks** (owner, 2026-12-10): behaviour, input, focus,
+click-through, refusals, secrets, nothing running at rest, no warnings, things staying on the
+screen. No expected colours, sizes or view files: those change often. Looks are judged from the
+screenshots a run leaves in its artifacts.
+
 ### `tests/static.sh`
 - **Layers:** `presentation/` imports no service module and nothing from `model/`;
   `model/` names no presentation path; `presentation/common/` imports no ui/model and has
@@ -49,8 +54,8 @@ loginctl/systemctl, a fake UDisks2 and polkitd, a test SNI item and notification
 a virtual pointer for real clicks. Every instance is dry-run and never touches the running
 session. `QUICK=1` skips the minute-boundary wait and the motion policy; `ONLY=a,b` runs just
 those sections; the run blocks idle and sleep while it lasts (`systemd-inhibit`); `HEADLESS_TIMEOUT` (default 2400 s) bounds the run. Each section's time is
-logged and saved to `timings.json`. The last full run on the Inspiron took 617 s
-(2026-12-10, 564 checks).
+logged and saved to `timings.json`. The last full run on the Inspiron took 452 s
+(2026-12-10, 466 checks).
 
 | Section | What it checks |
 |---|---|
@@ -58,8 +63,8 @@ logged and saved to `timings.json`. The last full run on the Inspiron took 617 s
 | `tray` | SNI registration order, item fields, activate/menu/scroll |
 | `controls`, `levelSet` | volume/mic/brightness/profile through stubs, dry run forced, `key` IPC, `set {percent}` validation and coalescing |
 | `wifiJoin` | joining Wi-Fi on a fake NetworkManager (`nm-fake.py`, private bus): short, wrong and right passwords, cancel forgets the profile, stale saved password, open network; star keyboard navigation in the popover and Codex |
-| `plates` | the Bluetooth volvelle by keyboard on a fake BlueZ (`bluez-fake.py`), every Codex plate, the accent strike on a muted row, the invoke flash over a given box |
-| `systemTile` | the SYS header switches CPU/memory/disk by click and keyboard, the bar lays out around it, nothing else closes it; a Bluetooth adapter that vanishes colours the NET header and its own row |
+| `plates` | the Bluetooth volvelle by keyboard on a fake BlueZ (`bluez-fake.py`), every Codex chapter, the Codex rising from the clock without moving a tile, "open in codex", and refusals of a malformed flash box |
+| `systemTile` | the SYS header switches CPU/memory/disk by click and keyboard, the bar lays out around it, nothing else closes it; a Bluetooth adapter that vanishes stays on the bar as a failure |
 | `stage3b`, `missingTools` | network/Bluetooth/storage actions as dry runs; each missing tool gives a named `unavailable`/`error` |
 | `compositorNone`, `activeSlots` | no workspaces under `compositor: none`, everything else works; several active tags (`1+3`, `1+2+3`) |
 | `greeter` | preview, scheme toggle, IPC hooks refused on a live greetd, a typed login against a mock greetd |
@@ -69,7 +74,7 @@ logged and saved to `timings.json`. The last full run on the Inspiron took 617 s
 | `storage` | fake UDisks2: kinds, LUKS, hot-plug, mount/unlock |
 | `inBarExpansion`, `seeThrough`, `maskClickThrough`, `popoverCoreHost` | expansion in the bar's window, click-through outside it, outside click closes, popover focus and roles |
 | `frameEqualUpdate`, `motionPolicy` | frames only on change; nothing rendered at rest, idle and after each transition |
-| `uiBar`, `uiTiles`, `uiHorizontal`, `uiDefault` | tokens load without fallback, thickness and views per edge, custom tiles and decor, no-config defaults, the externalized session config; a level row's inline gauge pushes a crowded bar without condensing it, a muted row shrinks |
+| `uiBar`, `uiTiles`, `uiHorizontal`, `uiDefault` | tokens load without fallback, every region on every edge, custom tiles and decor, no-config defaults, the externalized session config; a level row's inline gauge pushes a crowded bar without condensing it, a muted row shrinks |
 | `uiExpand` | every module expands in place on each edge and width; the level row's inline gauge (wheel grows it, it settles on leave and after `holdMs`) |
 | `uiSurfaces`, `uiTray` | notification card, cheat sheet, Codex (open on a chapter, Down, Esc), invokeFlash, theme toggle, dialogs; tray collapsed/expanded |
 | `themePersist` | the scheme toggle persists and switches the stowed theme links (needs the dotfiles repo) |
@@ -90,7 +95,7 @@ to requirements' open questions or a fix.
   (`tr '\0' '\n' < /proc/$(pgrep -xo mango)/environ | grep ^PATH=`), set in `~/.bash_profile`.
 - Binds: SUPER+SPACE opens rofi (Invoke header); accepting an app flashes and launches it,
   including an app whose Exec line has quotes; with shellf stopped it still launches.
-  SUPER+, opens the Codex (Esc, J/K, 1–6). SUPER+/ shows the cheat sheet with real binds
+  SUPER+, opens the Codex (Esc, J/K, 1–7), above the bar, the tiles unmoved. SUPER+/ shows the cheat sheet with real binds
   (one row for SUPER+1..0, no raw `hl.dsp…` text). SUPER+SHIFT+Q opens the power module.
   Hardware keys change shellf's rows, and work with shellf stopped.
 - Exiting the compositor stops shellf; nothing left (`pgrep -a qs`).
@@ -101,7 +106,7 @@ to requirements' open questions or a fix.
   back. Judge whether hover-to-grow feels like jitter (architecture, Risks).
 - Each module expands in place and back on all four edges, smoothly; decor collapses first.
 - Network popover: only the astrolabe, Wi-Fi on/off and nmtui; the rete keeps turning
-  smoothly (also in Codex chapter I), no label touches another; Tab and Enter work the stars; a
+  smoothly (also in Codex chapter II), no label touches another; Tab and Enter work the stars; a
   selected or hovered star shows its whole name and the other labels hide;
   known networks connect, the connected one disconnects, a new one asks for its password.
 - Join a real new WPA network: wrong password, then the right one (tests use a fake
