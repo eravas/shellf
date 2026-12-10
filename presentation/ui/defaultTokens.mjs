@@ -132,6 +132,7 @@ export const DEFAULT_TOKENS = {
    "dialogTitle": 22,
    "query": 18,
    "prose": 18,
+   "ornament": 14,
    "cardSummary": 13,
    "cardBody": 12,
    "cardApp": 10
@@ -443,15 +444,6 @@ export const DEFAULT_TOKENS = {
    "minLength": 60,
    "gap": 6,
    "rotation": -90
-  },
-  "scale": {
-   "pad": 10,
-   "tick": 4,
-   "month": 9,
-   "pointer": 12,
-   "pointerWidth": 3,
-   "named": 28,
-   "minLength": 190
   },
   "strip": {
    "height": 15,
