@@ -54,7 +54,8 @@ if [ "$th_mode" = "--regen" ]; then
                 rofi/colors-light.rasi|rofi/colors-dark.rasi|\
                 waybar/colors-light.css|waybar/colors-dark.css|\
                 mango/colors-light.conf|mango/colors-dark.conf|\
-                hypr/colors-light.lua|hypr/colors-dark.lua)
+                hypr/colors-light.lua|hypr/colors-dark.lua|\
+                hypr/hyprlock-colors-light.conf|hypr/hyprlock-colors-dark.conf)
                     ;;
                 *)
                     th_rel=""
@@ -192,6 +193,11 @@ if [ -f "$th_cfg/hypr/colors-$th_scheme.lua" ] && th_can_repoint "$th_cfg/hypr/c
                 || hyprctl keyword "general:col.active_border" "$th_hypr_border" >/dev/null 2>&1 || true
         fi
     fi
+fi
+
+# hyprlock: repoint its colours; read when it next locks.
+if [ -f "$th_cfg/hypr/hyprlock-colors-$th_scheme.conf" ] && th_can_repoint "$th_cfg/hypr/hyprlock-colors.conf" hyprlock-colors-light.conf hyprlock-colors-dark.conf; then
+    ln -sfn "hyprlock-colors-$th_scheme.conf" "$th_cfg/hypr/hyprlock-colors.conf"
 fi
 
 # greeter: sync active light/dark scheme into /var/cache/shellf-greeter/theme when user-owned.

@@ -89,6 +89,10 @@ test("gen-themes: generates valid qt6ct, qss, swaylock, rofi, waybar, mango, and
     const hl = files.get(`hypr/.config/hypr/colors-${scheme}.lua`);
     assert.ok(hl, `missing hypr ${scheme}`);
     assert.ok(hl.includes(`active_border = "rgba(${focusHex}ff)"`));
+
+    const lk = files.get(`hypr/.config/hypr/hyprlock-colors-${scheme}.conf`);
+    for (const role of ["ground", "surface", "frame", "ink", "accent", "critical"])
+      assert.ok(lk.includes(`$${role} = rgba(${hexRgb(rawTokens.schemes[scheme].color[role])}ff)\n`), `hyprlock ${scheme} ${role}`);
   }
 
   if (DOTFILES && hasBin("rofi")) {
@@ -228,6 +232,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     assert.match(readFileSync(sysCalls, "utf8"), /--user try-restart lxqt-policykit\.service/);
     assert.match(readFileSync(compCalls, "utf8"), /^mmsg dispatch reload_config$/m);
     const tokensNow = JSON.parse(readFileSync(join(ROOT, "presentation/ui/tokens.json"), "utf8"));
+    assert.equal(readlinkSync(join(homeCfg, "hypr/hyprlock-colors.conf")), "hyprlock-colors-dark.conf");
     const darkFocusHex = hexRgb(tokensNow.schemes.dark.color.accent);
     assert.ok(readFileSync(compCalls, "utf8").split("\n").includes(`hyprctl eval hl.config({ general = { col = { active_border = 'rgba(${darkFocusHex}ff)' } } })`));
 
