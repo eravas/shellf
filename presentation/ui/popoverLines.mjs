@@ -17,16 +17,11 @@ export function linesFor(c) {
     if (c.state === "loading" || c.state === "unavailable") add("LINK", c.state);
     if (d.lastError) add("LAST", d.lastError);
   } else if (n === "bluetooth") {
-    const devs = d.devices ?? [];
-    // With paired devices the volvelle says the rest.
-    if (!d.enabled || devs.length === 0) {
-      add("ADAPTER", d.adapterState);
-      if (devs.length === 0) add("DEVICES", "none paired");
-    }
+    // The volvelle says the rest, also that it is off or that nothing is paired.
+    if (!Array.isArray(d.devices)) add("ADAPTER", c.state);
     if (d.lastError) add("LAST", d.lastError);
   } else if (n === "notifications") {
     const inactive = c.state === "off" || c.state === "unavailable";
-    if (!inactive) add("COUNT", String(d.count ?? 0));
     add("POPUPS", d.dnd ? "do not disturb" : "");
     if (inactive) add("", `shellf isn't the notification service${d.owner ? ` (${d.owner} is)` : ""}`);
     if (d.storeError) add("SAVED", d.storeError);

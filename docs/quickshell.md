@@ -16,6 +16,7 @@ until you know why.
 - A `var` holding an array of QObjects can read back as a single object. Build such arrays where you
   use them.
 - `Item.focus` survives the window losing the keyboard; `activeFocus` doesn't.
+- Setting `activeFocusOnTab` to false on the item that has the focus is refused with a warning.
 - A `Timer` that is waiting costs nothing; it costs one wake-up each time it fires. So one-shot
   deadlines are free, and repeating timers are what the "nothing at rest" rule is about. A running
   animation costs hundreds of wake-ups a second.
@@ -28,6 +29,8 @@ until you know why.
   text, unless `blockAllReads` is set (`blockLoading` covers only the first load). It survives rename-over writes. It doesn't
   notice a folder that is created later. For a link it watches the link's folder, not where the link
   leads: a target replaced by `git checkout` goes unseen. `config/Config.qml` watches both.
+- **ScriptModel** over a list of ids keeps the delegates of those that stay, so deleting one leaves the
+  scroll position alone (`ui/NotificationHistory.qml`). A plain JS array as `model` rebuilds them all.
 - **IpcHandler** functions must be typed. `qs ipc` exits 0 even for a refused call and 255 when nothing
   is running; `dist/shellf` sorts that out. A frozen shell never answers: wrap binds in `timeout 1`.
 - **Reload** on any change to a loaded file, at once, without waiting for you to finish saving.

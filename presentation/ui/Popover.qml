@@ -28,9 +28,10 @@ PopoverBehavior {
     rowSpacing: sp ? sp.rowSpacing : 0
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
-    // Network and Bluetooth: the plate is the list (its stars, its sectors); only the other
-    // actions get buttons.
+    // Network and Bluetooth: the plate is the list (its stars, its sectors); notifications have
+    // a list of their own. Only the other actions get buttons.
     omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"
+        || (c.name === "notifications" && !!a.section)
         || (c.name === "bluetooth" && (a.id === "connect" || a.id === "disconnect"))
         || (c.name === "network" && ["connect", "disconnect", "join", "setup"].includes(a.id))))
     // Wi-Fi and Bluetooth have a chapter each: this closes the panel and opens the Codex there.
@@ -38,8 +39,9 @@ PopoverBehavior {
         const chapter = !c ? "" : c.name === "network" ? "aether" : c.name === "bluetooth" ? "familiars" : "";
         return chapter === "" ? [] : [{ id: "openCodex", label: "open in codex", enabled: true, run: () => pop.host.openCodex(chapter) }];
     }
-    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "network" || c.name === "bluetooth")) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
+    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && ["network", "bluetooth", "notifications"].includes(c.name)) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
     panelWidth: (c, maxWidth) => {
+        if (c && c.name === "notifications" && tk && tk.space.history) return Math.min(maxWidth, tk.space.history.width + pop.padding + pop.padding);
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
         const n = c.detail && Array.isArray(c.detail.items) ? c.detail.items.length : 0;
         if (n <= 0) return null;
@@ -98,8 +100,8 @@ PopoverBehavior {
             readonly property string n: c ? c.name : ""
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
-            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : astroLd.item && astroLd.item["stars"].length > 0 ? astroLd.item : volvelleLd.item
-            readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
+            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : historyLd.item ? (historyLd.item["items"].length > 0 ? historyLd.item : null) : astroLd.item && astroLd.item["stars"].length > 0 ? astroLd.item : volvelleLd.item && volvelleLd.item["stars"].length > 0 ? volvelleLd.item : null
+            readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : historyLd.item ? historyLd.item["scrollInfo"] : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
@@ -162,15 +164,32 @@ PopoverBehavior {
             }
             Loader {
                 id: volvelleLd
-                active: body.n === "bluetooth" && body.c !== null && !!body.d.enabled && Array.isArray(body.d.devices) && body.d.devices.length > 0
+                active: body.n === "bluetooth" && body.c !== null && Array.isArray(body.d.devices)   // none without an adapter
                 visible: active
                 sourceComponent: BluetoothVolvelle {
                     plateSize: body.w
-                    activeFocusOnTab: true
+                    activeFocusOnTab: stars.length > 0 || activeFocus   // as for the list below
+                    onPicked: (a) => { if (a.closes) pop.host.closePopover(); }
                     still: !pop.host || !pop.host.barState || pop.host.barState.motion !== "full"
                     onUsed: if (body.ctx) body.ctx.touch()
                     contract: body.c
                     devices: body.d.devices ?? []
+                }
+            }
+            Loader {
+                id: historyLd
+                active: body.n === "notifications" && body.c !== null && (body.c.state === "ok" || body.c.state === "dnd")
+                visible: active
+                width: body.w
+                sourceComponent: NotificationHistory {
+                    width: body.w
+                    activeFocusOnTab: items.length > 0 || activeFocus   // Qt objects to taking it from the focused item
+                    contract: body.c
+                    colors: body.p
+                    items: body.d.items ?? []
+                    maxHeight: pop.tk && pop.tk.space.history ? Math.min(pop.tk.space.history.maxHeight, pop.host.height * pop.tk.space.history.share) : 0
+                    onUsed: if (body.ctx) body.ctx.touch()
+                    onPicked: (a) => { if (a.closes) pop.host.closePopover(); }
                 }
             }
             Repeater {
@@ -205,9 +224,8 @@ PopoverBehavior {
             readonly property var head: ctx ? ctx.head : null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool card: c !== null && c.name === "notifications"
             readonly property var vol: c && c.name === "storage" && head ? (c.detail.volumes ?? []).find(v => v.key === head.key) ?? null : null
-            readonly property bool striped: card || (vol !== null && vol.encrypted === true)
+            readonly property bool striped: vol !== null && vol.encrypted === true
             width: ctx ? ctx.width : 0
             height: col.implicitHeight + (pop.sp ? pop.sp.cardPadY + pop.sp.cardPadY : 0) + (sec.ctx && sec.ctx.index > 0 && pop.sp ? pop.sp.rowSpacing : 0)
             Rectangle {
@@ -225,9 +243,9 @@ PopoverBehavior {
                     width: pop.tk ? pop.tk.edge.expanded : 0
                     topLeftRadius: secBox.radius
                     bottomLeftRadius: secBox.radius
-                    fillColor: !pop.tk ? "transparent" : sec.card ? (sec.head && sec.head.level === "critical" ? pop.tk.color.critical : pop.tk.color.accent) : pop.tk.color.magic
-                    pattern: !pop.tk ? "none" : sec.card ? (sec.head && sec.head.level === "critical" ? pop.tk.decor.indicator.critical : pop.tk.decor.indicator.notice) : pop.tk.decor.indicator.encrypted
-                    patternColor: !pop.tk ? "transparent" : sec.card && sec.head && sec.head.level === "critical" ? pop.tk.color.criticalInk : pop.tk.color.accentInk
+                    fillColor: pop.tk ? pop.tk.color.magic : "transparent"
+                    pattern: pop.tk ? pop.tk.decor.indicator.encrypted : "none"
+                    patternColor: pop.tk ? pop.tk.color.accentInk : "transparent"
                 }
             }
             Column {

@@ -13,6 +13,7 @@ Icon Icon.qml
 Strike Strike.qml
 NotificationCard NotificationCard.qml
 Notifications Notifications.qml
+NotificationHistory NotificationHistory.qml
 Plate Plate.qml
 Popover Popover.qml
 Power Power.qml

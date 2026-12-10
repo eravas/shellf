@@ -110,7 +110,7 @@ Rectangle {
         }
     }
     Item {
-        readonly property string hitRole: "dismiss"
+        readonly property string hitRole: "hide"
         anchors { top: parent.top; right: parent.right; margins: card.sp ? card.sp.gap : 0 }
         width: card.sp ? card.sp.close : 0
         height: width
@@ -118,7 +118,7 @@ Rectangle {
             anchors.centerIn: parent
             name: "close"
             size: parent.width
-            ink: !card.c ? "transparent" : card.ui.hoverRole === "dismiss" ? card.c.critical : card.c.inkMuted
+            ink: !card.c ? "transparent" : card.ui.hoverRole === "hide" ? card.c.critical : card.c.inkMuted
         }
     }
 }

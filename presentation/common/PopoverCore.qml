@@ -156,7 +156,8 @@ Item {
         const bs = core.opt(bodyLd.item, "scrollInfo") ?? null;
         return {
             contentHeight: col.implicitHeight, viewHeight: flick.height, scrollY: flick.contentY,
-            scrollX: bs ? bs.scrollX : 0, contentWidth: bs ? bs.contentWidth : 0, viewWidth: bs ? bs.viewWidth : 0,
+            scrollX: bs ? bs.scrollX ?? 0 : 0, contentWidth: bs ? bs.contentWidth ?? 0 : 0, viewWidth: bs ? bs.viewWidth ?? 0 : 0,
+            bodyScroll: bs && bs.scrollY !== undefined ? bs : null,   // a list that scrolls inside the body
             // The body delegate's rect in window coordinates (tests: where a look put a slider).
             body: { x: bp.x, y: bp.y, width: bodyLd.width, height: bodyLd.height },
             focus: focused ? focused.id + (focused.arg !== undefined ? " " + JSON.stringify(focused.arg) : "") : "",

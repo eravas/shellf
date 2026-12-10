@@ -7,7 +7,8 @@ import Quickshell
 import Quickshell.Wayland
 
 // Notification popups on `screen`, at the bar's edge, while there are any; nothing exists
-// otherwise. Suppressed while notification history is open.
+// otherwise. Suppressed while notification history is open. Nothing here deletes: closing a
+// popup leaves it in the history (ui/NotificationHistory.qml), which does.
 Scope {
     id: root
     required property var contract   // notifications
@@ -31,14 +32,13 @@ Scope {
         return typeof own === "string" ? own : "";
     }
     function click(n, button, role) {
-        if (button === Qt.RightButton) return run("hide", { id: n.id });
-        if (role === "dismiss") return run("dismiss", { id: n.id });
+        if (button === Qt.RightButton || role === "hide") return run("hide", { id: n.id });
         if (role.startsWith("action:")) {
             const a = role.slice(7);
             if (a !== "default" && n.actions.some(x => x.id === a)) return run("invoke", { id: n.id, action: a });
         }
         if (n.actions.some(x => x.id === "default")) run("invoke", { id: n.id, action: "default" });
-        else run("dismiss", { id: n.id });
+        else run("hide", { id: n.id });
     }
 
     LazyLoader {

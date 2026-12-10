@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { REPO, OUT, ok, same, sh, sleep, eventually, jsonLines, readJson, key, child, pointer } from "../lib/spec.mjs";
+import { panel } from "../lib/shell.mjs";
 
 const NAME = "org.freedesktop.Notifications";
 const EXPIRED = 1, DISMISSED = 2, CLOSED = 3;   // NotificationClosed reasons
@@ -117,19 +118,24 @@ export default async function (t) {
       await c.closed(ids[0], EXPIRED);
       await clear();
     });
-    await t.test("on the popup: left click is the default action, a button its own, × dismisses, right click only hides", async () => {
+    await t.test("on the popup: left click is the default action, a button its own; however it goes, the history keeps it", async () => {
       const actions = ["default", "Open", "other", "Other"];
       const press = async (id, role, button) => pointer.click(await s.findOnPopup(id, role), button);
-      for (const [role, button, sent] of [["card", "left", ["default"]], ["action:other", "left", ["other"]], ["dismiss", "left", []]]) {
+      for (const [role, button, sent] of [["card", "left", ["default"]], ["action:other", "left", ["other"]]]) {
         const id = await c.notify({ summary: `click ${role}`, actions, timeout: 0 });
         await press(id, role, button);
         await c.closed(id, DISMISSED);
         same(c.actions(id), sent, `${role}: actions sent`);
+        const d = await s.want("still in the history, without its actions", (x) => items(x).some((n) => n.summary === `click ${role}`));
+        same(items(d).find((n) => n.summary === `click ${role}`).actions, [], "its app no longer listens");
       }
-      const id = await c.notify({ summary: "hide me", actions, timeout: 0 });
-      await press(id, "card", "right");
-      await s.want("hidden, kept", (d) => item(d, id) && !item(d, id).popup);
-      ok(!c.wasClosed(id) && c.actions(id).length === 0, "the app hears nothing");
+      for (const [role, button, acts] of [["hide", "left", actions], ["card", "right", actions], ["card", "left", []]]) {
+        const id = await c.notify({ summary: `close by ${role} ${button}`, actions: acts, timeout: 0, hints: { urgency: 2 } });
+        await press(id, role, button);
+        const d = await s.want("its popup is gone, it is kept", (x) => item(x, id) && !item(x, id).popup);
+        ok(!c.wasClosed(id) && c.actions(id).length === 0, "the app hears nothing");
+        ok(d.notifications.level === "normal", "a critical one put away is no longer loud", d.notifications.level);
+      }
       await clear();
     });
     await t.test("the history panel takes the popups' place; its first button is do not disturb", async () => {
@@ -145,6 +151,31 @@ export default async function (t) {
       await clear();
     });
 
+    await t.test("the history panel: by pointer, × deletes one for good and leaves the rest", async () => {
+      const a = await c.notify({ summary: "stays", timeout: 0 }), b = await c.notify({ summary: "goes", timeout: 0 });
+      await here(b);
+      await s.open("notifications");
+      await s.click(`delete:${b}`);
+      await c.closed(b, DISMISSED);
+      const d = await s.want("one left", (x) => items(x).length === 1);
+      ok(item(d, a) && panel(d).phase === "open", "the other one, panel still open");
+      await clear();
+    });
+    await t.test("the history panel: one whose action ran can be deleted too, and stays deleted", async () => {
+      const id = await c.notify({ summary: "answered", actions: ["yes", "Yes"], timeout: 0 });
+      await here(id);
+      await s.open("notifications");
+      await s.click(`noteaction:${id}:yes`);
+      await c.closed(id, DISMISSED);
+      same(c.actions(id), ["yes"], "what the app got");
+      await s.closed();
+      const kept = items(await s.want("kept", (d) => items(d).length === 1 && items(d)[0].summary === "answered"))[0];
+      await s.open("notifications");
+      await s.click(`delete:${kept.id}`);
+      await s.want("deleted", (d) => items(d).length === 0);
+      await s.never("it comes back", (d) => items(d).length > 0);
+    });
+
     // A second server waits while the name is taken, and takes over when it is free.
     await t.shell("standby", { config: cfg, notifications: true, expect: [/Could not register notification server/, /Registration will be attempted again/] }, async (two) => {
       await t.test("a second server says who owns the name, and takes over once it is free", async () => {
@@ -154,6 +185,39 @@ export default async function (t) {
         await s.proc.gone;
         await two.want("it is the server now", (d) => d.notifications.state === "ok" && owner() === two.proc.pid, 8000);
       });
+    });
+  });
+
+  await t.shell("long-history", { config: { bar: { tiles }, notifications: { historyMax: 40 } }, notifications: true }, async (s) => {
+    await t.test("a long history scrolls inside its panel; the buttons stay in view", async () => {
+      for (let i = 0; i < 40; i++) c.tell(`notify ${JSON.stringify({ tag: `long${i}`, summary: `long ${i}`, body: "some words ".repeat(20) })}`);
+      await s.want("forty kept", (d) => items(d).length === 40);
+      const d = await s.open("notifications"), p = panel(d);
+      ok(p.bodyScroll.contentHeight > p.bodyScroll.viewHeight && p.contentHeight <= p.viewHeight + 1, "only the list scrolls", [p.bodyScroll, p.contentHeight, p.viewHeight]);
+      ok(p.panel.y >= 0 && p.panel.x >= 0, "on the screen", p.panel);
+      await pointer.wheel(await s.find(`delete:${items(d)[0].id}`), -5);
+      await s.want("the wheel scrolls it", (x) => panel(x).bodyScroll.scrollY > 0);
+    });
+    await t.test("by keyboard: End and Up walk the list and scroll to it, Delete deletes and goes on, Tab leaves for the buttons", async () => {
+      const ids = items(await s.open("notifications")).map((n) => String(n.id));
+      const on = (id) => s.want(`on ${id}`, (d) => panel(d).bodySelected === id);
+      await key("Down");
+      await on(ids[0]);
+      await key("End");
+      await on(ids[39]);
+      await s.want("scrolled to the end", (d) => { const b = panel(d).bodyScroll; return Math.abs(b.scrollY + b.viewHeight - b.contentHeight) < 2; });
+      await key("Up");
+      await on(ids[38]);
+      const at = panel(await s.settled()).bodyScroll.scrollY;
+      await key("Delete");
+      await on(ids[39]);
+      const d = await s.want("one fewer", (x) => items(x).length === 39 && !items(x).some((n) => String(n.id) === ids[38]));
+      ok(at > 0 && panel(d).bodyScroll.scrollY > 0, "the list didn't jump back to the top", panel(d).bodyScroll);
+      await s.toButton("clear");
+      await key("Return");
+      await s.want("cleared", (x) => items(x).length === 0);
+      await key("Escape");
+      await s.closed();
     });
   });
 

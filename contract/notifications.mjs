@@ -4,10 +4,10 @@ import { make, action, loading, errorState, unavailable } from "./shape.mjs";
 //   { status: "off" | "loading" | "ready" | "standby" | "error", error, owner, dnd,
 //     live: false when dbus-monitor is missing (ownership is then read once, not followed),
 //     items: [{ id, app, summary, bodyRich, bodyText, urgency: "low"|"normal"|"critical",
-//               icon, image, actions: [{ id, label }], resident, time, popup, restored? }],
+//               icon, image, actions: [{ id, label }], resident, time, popup, seen, restored? }],
 //     storeError: the saved-history file couldn't be read or written ("" = fine) }
 // Restored items (from the saved history, negative ids) have no actions and never pop up:
-// only dismiss applies to them.
+// only dismiss applies to them. A critical one is loud until it is `seen`: its popup put away.
 // cfg: { popupsMax }
 //
 // History is every notification the server still tracks (newest first); popups are the ids
@@ -26,7 +26,7 @@ export function derive(input, cfg = {}) {
   if (input.status === "error") return errorState(input.error, empty(live));
 
   const items = [...(input.items ?? [])].sort((a, b) => b.time - a.time || b.id - a.id);
-  const critical = items.filter((n) => n.urgency === "critical").length;
+  const critical = items.filter((n) => n.urgency === "critical" && !n.seen).length;
   const dnd = !!input.dnd;
   const popups = items.filter((n) => n.popup).slice(0, max).map((n) => n.id);
   const count = items.length;
@@ -55,7 +55,7 @@ export function derive(input, cfg = {}) {
         { arg: { id: n.id, action: a.id }, section, closes: true }));
     }
     c.actions.push(action("dismiss", "dismiss", true, { arg: { id: n.id }, section }));
-    // A popup's own close-to-history; no button in a list (only popups run it).
+    // What closing a popup does: it stays in the history, where dismiss deletes it.
     if (n.popup) c.actions.push(action("hide", "hide", true, { arg: { id: n.id }, section, hidden: true }));
   }
   return c;

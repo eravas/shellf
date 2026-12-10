@@ -130,7 +130,7 @@ export class Shell {
     const points = [0.5, 0.25, 0.75, 0.08, 0.92, 0.03, 0.97].flatMap((u) => [0.5, 0.25, 0.75, 0.08, 0.92, 0.03, 0.97].map((v) => ({ x: r.x + r.width * u, y: r.y + r.height * v })));
     return points.find((p) => !b.targets.some((x) => inside(p, x, 1))) ?? centre(r);
   }
-  // Where a part of a popup is: "card", "dismiss", "action:<id>". Its surface hugs a corner of the
+  // Where a part of a popup is: "card", "hide", "action:<id>". Its surface hugs a corner of the
   // room the bar leaves, which only the compositor knows.
   async findOnPopup(id, role) {
     const card = (d) => d.windows.notificationPopups.layout?.cards.find((c) => c.id === id);
