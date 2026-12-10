@@ -40,7 +40,7 @@ if [ -n "$hits" ]; then say "FAIL rest: repeating timer or infinite animation:";
 
 # The headless specs say what they mean ("volume", "window:<key>"), never how it looks or where it is:
 # no tokens, no colours, no literal coordinates. `run.sh --restyle` is the proof; this is the reminder.
-hits=$(grep -nE 'tokens\.json|TOKENS\.|"#[0-9a-fA-F]{6}"|pointer\.(click|move)\(\{ *x: *[0-9]|tiles\[[0-9]|regions\[[0-9]' tests/headless/specs/*.mjs | grep -v '/config\.mjs:' || true)
+hits=$(grep -nE 'tokens\.json|TOKENS\.|"#[0-9a-fA-F]{6}"|pointer\.(click|move)\(\{ *x: *[0-9]|tiles\[[0-9]|regions\[[0-9]' tests/headless/specs/*.mjs | grep -vE '/(config|palette)\.mjs:' || true)
 if [ -n "$hits" ]; then say "FAIL specs: a headless spec depends on looks or a layout:"; say "$hits"; fail=1; else say "ok   specs (no looks, no layout)"; fi
 
 uiqml=$(find presentation/ui -name '*.qml')

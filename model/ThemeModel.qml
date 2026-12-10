@@ -225,6 +225,7 @@ Scope {
                 }
                 finishOne();
             })) finishOne();
+            argv = ["env", `SHELLF_TOKENS_FILE=${root.externalThemePath}`].concat(argv);
             if (!syncCmd.run(argv, sr => {
                 sErr = (sr.code === 0 && !sr.timedOut) ? ""
                     : (sr.timedOut ? `sync-theme timed out after ${root.processMs} ms`

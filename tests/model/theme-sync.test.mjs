@@ -17,6 +17,8 @@ const SYNC_SH = join(ROOT, "model/lib/sync-theme.sh");
 const SYNC_LOCK_BG_SH = join(ROOT, "model/lib/sync-lock-bg.sh");
 // The scripts also update the real login screen's cache; keep the tests out of it.
 process.env.SHELLF_GREETER_DIR = join(tmpdir(), "shellf-test-no-greeter");
+// sync-foot.sh recolours the terminals of $WAYLAND_DISPLAY's session: never the one these tests run in.
+process.env.WAYLAND_DISPLAY = "shellf-test-none";
 // Since the repo split the session configs (stow/<tool>/...) and install.sh live in the
 // dotfiles repo. Tests that check shellf's generator and scripts against them find it as
 // shellf's parent (shellf is its submodule) or through $SHELLF_DOTFILES; without it they
@@ -163,7 +165,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     mkdirSync(homeCfg, { recursive: true });
 
     // Copy generated configs into a simulated stow source so we verify targets stay untouched.
-    for (const tool of ["qt6ct", "rofi", "waybar", "mango", "hypr"]) {
+    for (const tool of ["qt6ct", "rofi", "waybar", "mango", "hypr", "foot"]) {
       cpSync(STOW(tool, ".config", tool), join(repoCopy, tool), { recursive: true });
     }
     const qtBaseline = readFileSync(join(repoCopy, "qt6ct/qt6ct.conf"), "utf8");
@@ -175,6 +177,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     mkdirSync(join(homeCfg, "waybar"), { recursive: true });
     mkdirSync(join(homeCfg, "mango"), { recursive: true });
     mkdirSync(join(homeCfg, "hypr"), { recursive: true });
+    mkdirSync(join(homeCfg, "foot"), { recursive: true });
     const symlinkAll = (srcDir, dstDir) => {
       spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
     };
@@ -185,6 +188,7 @@ test("sync-theme.sh: switches dark/light without mutating stow targets, leaves c
     symlinkAll(join(repoCopy, "waybar"), join(homeCfg, "waybar"));
     symlinkAll(join(repoCopy, "mango"), join(homeCfg, "mango"));
     symlinkAll(join(repoCopy, "hypr"), join(homeCfg, "hypr"));
+    symlinkAll(join(repoCopy, "foot"), join(homeCfg, "foot"));
 
     const fakeBin = join(dir, "fakebin");
     const sysCalls = join(dir, "systemctl.calls");
@@ -314,7 +318,7 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     // A copy written from today's tokens: the checkout's own may be behind while a look is tried.
     cpSync(STOW(), join(dir, "stow"), { recursive: true });
     assert.equal(spawnSync("node", [join(ROOT, "scripts/gen-themes.mjs"), join(dir, "stow")]).status, 0);
-    for (const tool of ["qt6ct", "rofi", "waybar", "mango", "hypr"]) {
+    for (const tool of ["qt6ct", "rofi", "waybar", "mango", "hypr", "foot"]) {
       cpSync(join(dir, "stow", tool, ".config", tool), join(repoCopy, tool), { recursive: true });
     }
     mkdirSync(join(homeCfg, "qt6ct/colors"), { recursive: true });
@@ -323,6 +327,7 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     mkdirSync(join(homeCfg, "waybar"), { recursive: true });
     mkdirSync(join(homeCfg, "mango"), { recursive: true });
     mkdirSync(join(homeCfg, "hypr"), { recursive: true });
+    mkdirSync(join(homeCfg, "foot"), { recursive: true });
     const symlinkAll = (srcDir, dstDir) => {
       spawnSync("sh", ["-c", `for f in "$1"/*; do [ -f "$f" ] && ln -s "$f" "$2/$(basename "$f")"; done`, "sh", srcDir, dstDir]);
     };
@@ -333,6 +338,7 @@ test("externalThemes & sync-theme.sh --regen: preserves symlinks when unchanged,
     symlinkAll(join(repoCopy, "waybar"), join(homeCfg, "waybar"));
     symlinkAll(join(repoCopy, "mango"), join(homeCfg, "mango"));
     symlinkAll(join(repoCopy, "hypr"), join(homeCfg, "hypr"));
+    symlinkAll(join(repoCopy, "foot"), join(homeCfg, "foot"));
 
     const fakeBin = join(dir, "fakebin");
     mkdirSync(fakeBin, { recursive: true });
@@ -654,13 +660,15 @@ test("themeState reducer: startup ordering, saved state override, pre-startup us
 });
 
 test("renderSources: foot, Neovim, hyprlock and rofi's dots take every colour from the tokens", async () => {
-  const { renderSources, ansiColors } = await import("../../model/externalThemes.mjs");
+  const { renderSources, ansiColors, footColorsIni } = await import("../../model/externalThemes.mjs");
   const raw = JSON.parse(readFileSync(join(ROOT, "presentation/ui/tokens.json"), "utf8"));
   raw.schemes.dark.color.critical = "#123456";
   raw.schemes.light.color.ink = "#654321";
   const by = Object.fromEntries(renderSources(raw).map((s) => [s.rel.split("/").pop(), s.text]));
-  assert.match(by["foot.ini"], /^\[colors-dark\][\s\S]*^regular1=123456$/m);
-  assert.match(by["foot.ini"], /^\[colors-light\][\s\S]*^foreground=654321$/m);
+  const foot = footColorsIni(raw, "light");
+  assert.match(foot, /^initial-color-theme=light$/m);
+  assert.match(foot, /^\[colors-dark\][\s\S]*^regular1=123456$/m);
+  assert.match(foot, /^\[colors-light\][\s\S]*^foreground=654321$/m);
   assert.match(by["init.lua"], /critical = "#123456"/);
   assert.match(by["hyprlock.conf"], /^\$critical = rgba\(123456ff\)$/m);
   assert.match(by["dots-light.svg"], /fill="#654321"/);

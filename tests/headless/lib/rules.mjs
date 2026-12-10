@@ -11,7 +11,7 @@ export const FLIP = /Plate\.qml\[\d+:\d+\]: Binding loop detected for property "
 // A clock that never turns: a minute passing must not look like a panel moving the bar.
 export const STILL = { clock: { format: "'12:34'", dateFormat: "'Mon 1 Jan'" } };
 
-export const PANELS = ["clock", "workspace", "notifications", "storage", "layout", "config", "battery", "network", "bluetooth", "power"];
+export const PANELS = ["clock", "workspace", "notifications", "storage", "config", "battery", "network", "bluetooth", "power"];
 const on = (r, s) => r.x >= -0.5 && r.y >= -0.5 && r.x + r.width <= s.width + 0.5 && r.y + r.height <= s.height + 0.5;
 const overlap = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 0.5;
 const geometry = (d) => bar(d).regions.map((r) => JSON.stringify([r.name, r.tileId, r.x, r.y, r.width, r.height, r.hidden, r.opacity]));

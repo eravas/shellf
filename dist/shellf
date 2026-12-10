@@ -1,8 +1,11 @@
 #!/bin/sh
 # shellf: start the shell, or talk to the running one (installed as /usr/bin/shellf).
 #   shellf                  start (what the user unit runs); exits at once if already running
-#   shellf tokens           print the tokens.json this install uses ($SHELLF_TOKENS_PATH if set),
-#                           for programs that follow the palette (e.g. Neovim)
+#   shellf tokens           print the tokens.json in use: the one made from the wallpaper if there
+#                           is one, else $SHELLF_TOKENS_PATH, else this install's; for programs
+#                           that follow the palette (e.g. Neovim)
+#   shellf palette [image]  make the colours again from the current wallpaper, or from an image
+#                           (needs the running shell and appearance.palette "wallpaper")
 #   shellf ipc <args…>      `qs ipc` for this install, e.g.
 #                             shellf ipc call shellf cheatsheet      (a SUPER+/ bind)
 #                             shellf ipc call shellf key volume up   (a hardware key)
@@ -22,7 +25,14 @@ ipc() {
 }
 case "${1:-}" in
     "") exec qs -n --no-color -p "$ROOT" ;;
-    tokens) printf '%s\n' "${SHELLF_TOKENS_PATH:-$ROOT/presentation/ui/tokens.json}"; exit 0 ;;
+    tokens)
+        made=${SHELLF_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/shellf}/tokens.json
+        [ -s "$made" ] && { printf '%s\n' "$made"; exit 0; }
+        printf '%s\n' "${SHELLF_TOKENS_PATH:-$ROOT/presentation/ui/tokens.json}"; exit 0 ;;
+    palette)
+        img=${2:-}
+        [ -z "$img" ] || img=$(realpath -e -- "$img") || exit 2
+        exec "$0" ipc call shellf palette "$img" ;;
     ipc)
         shift
         [ "${1:-}" = call ] || { ipc "$@"; exit $?; }
@@ -36,6 +46,6 @@ case "${1:-}" in
             "Target not found."|"Function not found."|"Too few arguments provided"*|"Too many arguments provided"*) exit 2 ;;
         esac
         exit 0 ;;
-    -h|--help) sed -n '2,18s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "shellf: unknown argument '$1' (shellf --help)" >&2; exit 2 ;;
 esac

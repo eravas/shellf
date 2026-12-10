@@ -26,7 +26,7 @@ Item {
         { id: "resonance", num: "IV", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live 15-tick mixers",
             intro: "Output and input levels. Click a tick to set a level, scroll to step it, click the code to mute." },
         { id: "illumination", num: "V", name: "Illumination", head: "INK, VELLUM & PLATES", plate: "Colour roles in use",
-            intro: "The colour roles everything here is drawn with, in the scheme now in use. External programs follow the same palette." },
+            intro: "The colour roles everything here is drawn with, in the scheme now in use, and the wallpaper. Other programs follow the same palette." },
         { id: "binding", num: "VI", name: "Binding", head: "FOLIO BINDING & EDGE", plate: "The bar, to scale",
             intro: "How the bar is laid out on this screen now. A tile that opens takes the decor's room first, then pushes its neighbours.",
             ledger: [
@@ -335,39 +335,28 @@ Item {
                         }
 
                         // The chapter's contract actions; what is on now (connected, current) is sunk.
-                        Repeater {
-                            model: {
-                                const c = root.chapterContract;
-                                return c && Array.isArray(c.actions) ? c.actions.filter(a => !a.hidden) : [];
-                            }
-                            Rectangle {
-                                id: actRow
-                                required property var modelData
-                                readonly property bool on: modelData.id === "disconnect" || modelData.reason === "current"
-                                width: words.width
-                                height: 32   // token-lint: allow (inscription row height)
-                                radius: root.tk ? root.tk.radius.small : 0
-                                color: !root.col ? "transparent" : on ? root.col.well : root.col.recess
-                                border.width: root.tk ? root.tk.border.hairline : 1
-                                border.color: !root.col ? "transparent" : on ? root.col.accent : root.col.line
-                                BText {
-                                    anchors { left: parent.left; right: parent.right; leftMargin: 10; rightMargin: 10; verticalCenter: parent.verticalCenter }   // token-lint: allow (row text inset)
-                                    elide: Text.ElideRight
-                                    textFormat: Text.PlainText
-                                    role: "mono"; size: "code"; weight: "bold"
-                                    color: !root.col ? "transparent" : actRow.on ? root.col.wellInk : actRow.modelData.enabled ? root.col.ink : root.col.inkGhost
-                                    text: actRow.modelData.label ?? actRow.modelData.id
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    enabled: !!actRow.modelData.enabled
-                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                    onClicked: {
-                                        const a = actRow.modelData;
-                                        if (root.chapterContract && root.chapterContract.invoke(a.id, a.arg ?? {}) && a.closes) root.closeRequested();
-                                    }
-                                }
-                            }
+                        ActionRows {
+                            contract: root.chapterContract
+                            // Light and Dark are each listed: a switch between them says nothing more.
+                            actions: root.rowsOf(contract).filter(a => !(root.chapter === "illumination" && a.id === "toggle"))
+                        }
+                        BText {
+                            visible: wallpapers.visible
+                            topPadding: 8   // token-lint: allow (a new part of the page)
+                            role: "mono"; size: "code"; weight: "medium"
+                            color: root.col ? root.col.inkMuted : "transparent"
+                            // With nothing to choose from, why.
+                            text: !wallpapers.contract ? "" : wallpapers.contract.state === "ok" ? "WALLPAPER"
+                                : `WALLPAPER · ${wallpapers.contract.state === "empty" ? `no pictures in ${wallpapers.contract.detail.dir}` : wallpapers.contract.detail.error || wallpapers.contract.label}`
+                            width: words.width
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                        }
+                        ActionRows {
+                            id: wallpapers
+                            visible: root.chapter === "illumination" && contract !== null
+                            contract: root.contracts ? root.contracts.wallpaper ?? null : null
+                            actions: visible ? root.rowsOf(contract) : []
                         }
                         // Chapters without a contract: static lines
                         Repeater {
@@ -431,6 +420,47 @@ Item {
                             : root.chapter === "resonance" ? resonancePlate
                             : root.chapter === "illumination" ? illuminationPlate
                             : root.chapter === "binding" ? bindingPlate : colophonPlate
+                    }
+                }
+            }
+        }
+    }
+
+    function rowsOf(c) { return c && Array.isArray(c.actions) ? c.actions.filter(a => !a.hidden) : []; }
+    component ActionRows: Column {
+        id: rows
+        property var contract: null
+        property var actions: []
+        width: parent.width
+        spacing: parent.spacing
+        Repeater {
+            model: rows.actions
+            Rectangle {
+                id: actRow
+                required property var modelData
+                readonly property string hitRole: `do:${modelData.id}${modelData.arg !== undefined ? " " + JSON.stringify(modelData.arg) : ""}`
+                readonly property bool on: modelData.id === "disconnect" || modelData.reason === "current"
+                width: rows.width
+                height: 32   // token-lint: allow (inscription row height)
+                radius: root.tk ? root.tk.radius.small : 0
+                color: !root.col ? "transparent" : on ? root.col.well : root.col.recess
+                border.width: root.tk ? root.tk.border.hairline : 1
+                border.color: !root.col ? "transparent" : on ? root.col.accent : root.col.line
+                BText {
+                    anchors { left: parent.left; right: parent.right; leftMargin: 10; rightMargin: 10; verticalCenter: parent.verticalCenter }   // token-lint: allow (row text inset)
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    role: "mono"; size: "code"; weight: "bold"
+                    color: !root.col ? "transparent" : actRow.on ? root.col.wellInk : actRow.modelData.enabled ? root.col.ink : root.col.inkGhost
+                    text: actRow.modelData.label ?? actRow.modelData.id
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !!actRow.modelData.enabled
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        const a = actRow.modelData;
+                        if (rows.contract && rows.contract.invoke(a.id, a.arg ?? {}) && a.closes) root.closeRequested();
                     }
                 }
             }

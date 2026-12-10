@@ -19,6 +19,7 @@ const RULES = [
   [/Audio|[Vv]olume|[Bb]rightness|[Ll]evel|DockRow|Mixer/, ["levels", ...LOOKS]],
   [/Power|power|[Bb]attery|Profile|SystemModel|SystemTile|[Mm]etric|contract\/system/, ["power", "system", ...LOOKS]],
   [/[Ww]orkspace|compositor|Layout|layout|Slot/, ["workspaces", ...LOOKS]],
+  [/[Pp]alette|[Ww]allpaper/, ["palette", "codex", "smoke"]],
   [/[Tt]heme/, ["theme", "smoke"]],
   [/InvokeFlash|[Cc]heatsheet|keybinds/, ["overlays", "smoke"]],
   [/^config\/|TokenLoader/, ["config", ...LOOKS]],

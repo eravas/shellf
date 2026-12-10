@@ -1,14 +1,17 @@
 import { make, action } from "./shape.mjs";
 
 // Light / dark colour scheme contract.
-// input (ThemeModel.value): { scheme: "light" | "dark", lastError, last, dryRun }
+// input (ThemeModel.value, and PaletteModel.value as palette): { scheme: "light" | "dark", lastError,
+// last, dryRun, palette: { mode: "tokens" | "wallpaper", image, lastError } }
 export function derive(input) {
   const scheme = input && input.scheme === "dark" ? "dark" : "light";
   const next = scheme === "dark" ? "light" : "dark";
-  const lastError = (input && input.lastError) || "";
+  const palette = (input && input.palette) || { mode: "tokens", image: "", lastError: "" };
+  const lastError = [(input && input.lastError) || "", palette.lastError].filter(Boolean).join("; ");
   const c = make(scheme, lastError ? "notice" : "normal", scheme, {
     scheme,
     lastError,
+    palette: { mode: palette.mode, image: palette.image },
     last: (input && input.last) || null,
     dryRun: !!(input && input.dryRun),
   });

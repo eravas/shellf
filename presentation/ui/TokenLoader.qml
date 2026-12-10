@@ -6,13 +6,18 @@ import "tokens.mjs" as K
 // Loads presentation/ui/tokens.json (or SHELLF_TOKENS_PATH) synchronously at start, validates
 // it via tokens.mjs, resolves `scheme`, and populates the Tokens singleton. If tokens.json is
 // missing or invalid, falls back to K.DEFAULT_TOKENS and emits a notice rather than failing blank.
+// `generatedPath`: a tokens.json made from the wallpaper, used instead while it exists and is valid
+// (written by PaletteModel for the shell, by sync-theme.sh for the greeter).
 Scope {
     id: root
     required property string scheme
 
     readonly property string dir: Qt.resolvedUrl(".").toString()
     readonly property string envTokensPath: Quickshell.env("SHELLF_TOKENS_PATH") || ""
-    readonly property string tokensPath: envTokensPath !== "" ? envTokensPath : `${dir.replace(/^file:\/\//, "")}tokens.json`
+    property string generatedPath: ""
+    property bool generatedUsed: false
+    readonly property string tokensPath: generatedUsed ? generatedPath : designPath
+    readonly property string designPath: envTokensPath !== "" ? envTokensPath : `${dir.replace(/^file:\/\//, "")}tokens.json`
 
     property bool ok: false
     property bool ready: false
@@ -32,11 +37,10 @@ Scope {
     }
 
     function update() {
-        let raw = null;
-        const txt = file.text();
-        if (txt !== "") {
-            try { raw = JSON.parse(txt); } catch (e) { raw = null; }
-        }
+        const parse = (txt) => { try { return txt !== "" ? JSON.parse(txt) : null; } catch (e) { return null; } };
+        let raw = generatedPath !== "" ? parse(generated.text()) : null;
+        generatedUsed = raw !== null && K.check(raw).length === 0;
+        if (!generatedUsed) raw = parse(file.text());
         const problems = raw ? K.check(raw) : ["tokens.json unreadable"];
         let activeRaw = raw;
         let usedFallback = false;
@@ -81,7 +85,7 @@ Scope {
 
     FileView {
         id: file
-        path: root.tokensPath
+        path: root.designPath
         blockLoading: true
         watchChanges: true
         printErrors: false
@@ -89,6 +93,18 @@ Scope {
         onLoaded: if (root.loadedOnce) root.update()
         onLoadFailed: if (root.loadedOnce) root.update()
     }
+
+    FileView {
+        id: generated
+        path: root.generatedPath
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: if (root.loadedOnce) root.update()
+        onLoadFailed: if (root.loadedOnce) root.update()
+    }
+    function reloadGenerated() { generated.reload(); }   // a file that appears or goes isn't always noticed
 
     Component.onCompleted: { loadedOnce = true; update(); }
     Component.onDestruction: if (Tokens.owner === root) Tokens.owner = null

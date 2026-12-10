@@ -90,7 +90,7 @@ Scope {
         validateFn: (o, id, arg) => LevelV.validate(name, o, id, arg)
     }
     Contract { id: powerC; name: "power"; handler: root.services.power; out: PowerC.derive(root.services.power.value) }
-    Contract { id: themeC; name: "theme"; handler: root.services.theme; out: ThemeC.derive(root.services.theme.value) }
+    Contract { id: themeC; name: "theme"; handler: root.services.theme; out: ThemeC.derive(Object.assign({ palette: root.services.palette.value }, root.services.theme.value)) }
     Contract {
         id: networkC
         name: "network"

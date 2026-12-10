@@ -264,7 +264,9 @@ PanelWindow {
         const c = byName[name];
         if (!c) return false;
         if (name === "clock" && !resume) codexChapter = "almanac";
-        if (name === "volume" || name === "microphone" || name === "brightness" || name === "theme" || name === "system") return false;
+        // No panel of their own: levels and switches act in the bar; layout is in the workspaces panel,
+        // the wallpaper in the Codex (Illumination).
+        if (["volume", "microphone", "brightness", "theme", "system", "layout", "wallpaper"].includes(name)) return false;
         const s = regionFor(name, tileId ?? "");
         if (s && s.item) {
             if (typeof s.item.isExpandable === "function" && s.item.isExpandable(name) === false) return false;
@@ -350,10 +352,6 @@ PanelWindow {
             return;
         }
         if (it.name === "brightness") return;
-        if (it.name === "layout" && !secondary) {
-            const a = (c.actions ?? []).find(x => x.role === "primary" && x.enabled);
-            if (a) { c.invoke(a.id, a.arg ?? {}); return; }
-        }
         openPopover(it.name, it.tileId);
     }
     function stepFocusedLevel(role) {

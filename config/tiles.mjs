@@ -15,8 +15,6 @@ export const TILE_CONTRACT = {
   storage: "storage",
   tray: "tray",
   notifications: "notifications",
-  layout: "layout",
-  wallpaper: "wallpaper",
   polkit: "polkit",
   config: "config",
   power: "power",
@@ -36,10 +34,10 @@ export const TILE_ALIASES = { buffer: "decor", workspace: "workspaces", taskbar:
 
 export const DEFAULT_TILES = [
   "clock", "workspaces", "windows", "storage", "tray", "notifications",
-  "layout", "wallpaper", "polkit", "config", "decor", "display", "audio", "network", "system",
+  "polkit", "config", "decor", "display", "audio", "network", "system",
 ];
 
-export const DEFAULT_CONDENSE_ORDER = ["wallpaper", "notifications", "tray", "workspaces", "clock", "windows"];
+export const DEFAULT_CONDENSE_ORDER = ["notifications", "tray", "workspaces", "clock", "windows"];
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);

@@ -20,7 +20,7 @@ const centre = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
 const live = new Set();
 onFail.push((name) => {
-  for (const s of live) writeFileSync(join(OUT, `FAILED-${name}.${s.tag}.json`), JSON.stringify(s.last, null, 1));
+  for (const s of live) { try { s.dump(); } catch { /* the last one, then */ } writeFileSync(join(OUT, `FAILED-${name}.${s.tag}.json`), JSON.stringify(s.last, null, 1)); }
   snapshotPng(`FAILED-${name}`);
 });
 // Each test starts from a bar at rest, whatever the one before left open.
@@ -83,7 +83,7 @@ export class Shell {
       let d = null;
       try { d = this.dump(); } catch { /* not answering yet */ }
       if (d) { const v = pred(d); if (v) return d; }
-      if (this.proc.exitCode !== null) throw new Failure(`${what}: the shell exited (${this.proc.exitCode}): ${brief(this.log.slice(-400))}`);
+      if (this.proc.exitCode !== null) throw new Failure(`${what}: the shell exited (${this.proc.exitCode}): ${this.log.split("\n").filter((l) => /ERROR/.test(l)).slice(-2).map((l) => l.replace(/\x1b\[\d*m/g, "").trim()).join(" ")}`);
       if (Date.now() > end) throw new Failure(`${what} (not within ${ms} ms)`);
       await sleep(60);
     }

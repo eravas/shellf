@@ -1,7 +1,7 @@
 // Which compositor is driven, what it says, and switching through it.
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { OUT, ok, same, key, swaymsg, focusedWorkspace, appWindow, OUTPUT } from "../lib/spec.mjs";
+import { OUT, ok, same, key, swaymsg, focusedWorkspace, appWindow, eventually, OUTPUT } from "../lib/spec.mjs";
 import { workspace, stubPath, panel, components } from "../lib/shell.mjs";
 
 const TILES = ["workspaces", "decor", "clock", "battery"];
@@ -111,5 +111,18 @@ esac
       await s.want("recorded as a dry run", (d) => d.layout.detail.last?.layout === "dwindle" && d.layout.detail.last.dryRun === true);
       ok(!/dispatch/.test(readFileSync(calls, "utf8")), "mmsg dispatch was not called");
     });
+    await t.test("the workspaces panel has the switch: by click, by L, and by Tab and Enter; it stays open", async () => {
+      writeFileSync(state, "DW");
+      await s.want("dwindle", (d) => d.layout.detail.mode === "dwindle");
+      const asked = () => (s.log.match(/shellf layout: dry run.*scroller/g) ?? []).length;
+      await s.open("workspace");
+      for (const how of [() => s.click("layout:switch"), () => key("l"), async () => { await s.toItem("layout"); await key("Return"); }]) {
+        const n = asked();
+        await how();
+        await eventually("the next layout is asked for", () => asked() === n + 1);
+        ok(panel(s.dump()).component === "workspace", "the panel stays");
+      }
+    });
+    await t.test("it is no tile and has no panel", () => ok(s.ipc("popover", "layout", "") === "refused", "refused"));
   });
 }

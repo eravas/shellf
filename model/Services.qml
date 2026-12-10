@@ -29,6 +29,9 @@ Scope {
     readonly property alias brightness: brightnessModel
     readonly property alias power: powerModel
     readonly property alias theme: themeModel
+    readonly property alias palette: paletteModel
+    property string designTokensPath: ""
+    signal paletteMade()
     readonly property alias sessionEnv: sessionEnvModel
     readonly property alias tray: trayModel
     readonly property alias polkit: polkitModel
@@ -137,6 +140,17 @@ Scope {
         stateDir: root.stateDir
         stateDirReady: root.stateDirReady
         dryRun: root.dryRun
+    }
+    PaletteModel {
+        id: paletteModel
+        enabled: root.configReady && root.tokensReady && root.stateDirReady
+        mode: root.cfg.appearance.palette
+        basePath: root.designTokensPath
+        wallpaper: wallpaperModel.enabled && wallpaperModel.listed && wallpaperModel.savedRead ? wallpaperModel.currentPath : ""
+        stateDir: root.stateDir
+        processMs: root.cfg.deadlines.processMs
+        // The loader first, so the programs that follow are written from the new colours.
+        onChanged: { root.paletteMade(); Qt.callLater(themeModel.resync); }
     }
     SessionEnvModel { id: sessionEnvModel; processMs: root.cfg.deadlines.processMs }
     TrayModel {

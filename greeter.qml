@@ -34,6 +34,7 @@ ShellRoot {
     TokenLoader {
         id: tokenLoader
         scheme: gm.scheme
+        generatedPath: `${Quickshell.env("SHELLF_GREETER_DIR") || "/var/cache/shellf-greeter"}/tokens.json`
     }
 
     FloatingWindow {

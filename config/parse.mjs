@@ -37,6 +37,7 @@ export const SCHEMA = {
   "power.confirmMs": intIn(1000, 120000),
   "dryRun": bool,
   // A scheme names a colour scheme in presentation/ui/tokens.json (light or dark).
+  "appearance.palette": oneOf("tokens", "wallpaper"),
   "appearance.motion": (v) => ["full", "reduced", "none"].includes(v) ? null : 'must be "full", "reduced" or "none"',
   "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"light\")",
   "apps.terminal": argv,

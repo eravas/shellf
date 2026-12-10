@@ -27,6 +27,7 @@ optdepends=(
   'wireplumber: the default audio device; wpctl for mute and volume [AudioModel]'
   'brightnessctl: screen brightness [BrightnessModel]'
   'awww: the wallpaper switcher (awww-daemon displays, awww img switches) [WallpaperModel]'
+  'procps-ng: open foot windows take a new theme at once [sync-foot.sh]'
   'ffmpeg: blurred lockscreen wallpaper cache for hyprlock and the greeter [WallpaperModel]'
   'networkmanager: network status, Wi-Fi, the nmtui hand-off [NetworkModel]'
   'bluez: Bluetooth [BluetoothModel]'

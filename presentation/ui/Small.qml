@@ -1,6 +1,6 @@
 import QtQuick
 
-// A small plate for utility/status tiles (layout, wallpaper, polkit, config):
+// A small plate for utility/status tiles (polkit, config):
 // header, icon and label; the header takes the colour of a level that isn't normal. Hides when
 // quiet/empty/absent. Collapses to icon-only (no header) in horizontal mode when budgeted by bar overflow.
 Item {
@@ -17,7 +17,6 @@ Item {
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property string name: contract.name
     readonly property bool quiet: (name === "polkit" && (contract.state === "off" || contract.state === "idle"))
-        || (name === "layout" && contract.state === "unavailable")
         || (name === "config" && contract.level === "normal")
     readonly property bool hidden: contract.state === "absent" || contract.state === "empty" || quiet
     visible: !hidden
@@ -52,21 +51,7 @@ Item {
     }
 
     readonly property var host: root.bar
-    readonly property bool primaryLeft: root.name === "layout"
-    Press { visible: !root.primaryLeft; enabled: !root.primaryLeft && root.host !== null; host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
-    MouseArea {
-        anchors.fill: parent
-        visible: root.primaryLeft
-        enabled: root.primaryLeft && root.host !== null
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: (m) => {
-            const a = (root.contract.actions ?? []).find(x => x.role === "primary" && x.enabled);
-            if (m.button === Qt.LeftButton && a) root.contract.invoke(a.id, a.arg);
-            else root.host.togglePopover(root.contract.name, root.tile ? root.tile.id : "");
-        }
-    }
+    Press { host: root.host; contract: root.contract; tileId: root.tile ? root.tile.id : "" }
     Plate {
         id: plate
         x: root.horizontal ? 0 : root.pad
@@ -95,7 +80,7 @@ Item {
                 id: smallRow
                 anchors.centerIn: parent
                 spacing: root.padX
-                Icon { anchors.verticalCenter: parent.verticalCenter; name: root.name !== "layout" ? root.name : ({ dwindle: "layoutDwindle", scroll: "layoutScroll" })[root.contract.detail.mode] ?? "layout"; ink: plate.bodyInk }
+                Icon { anchors.verticalCenter: parent.verticalCenter; name: root.name; ink: plate.bodyInk }
                 BText {
                     visible: !root.iconOnly
                     width: root.horizontal ? implicitWidth : Math.min(implicitWidth, Math.max(0, plate.width - (root.sp ? root.sp.padX * 4 : 0) - root.iconW))   // token-lint: allow (icon, gap and both pads)

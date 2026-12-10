@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "presentation/common"
+import "presentation/ui"
 
 // IPC endpoint (`qs ipc ... call shellf <fn>`) separated from top-level shell.qml wiring.
 // Wrapped in a Scope so `rootShell` is not declared on IpcHandler itself (Quickshell 0.3.2
@@ -49,6 +50,8 @@ Scope {
                     ok: s.tokenLoader.ok,
                     fallback: s.tokenLoader.fallbackActive,
                     scheme: sv.theme.scheme,
+                    path: s.tokenLoader.tokensPath,
+                    accent: Tokens.ok ? String(Tokens.t.color.accent) : "",
                     notices: s.tokenLoader.notices,
                     error: s.tokenLoader.error,
                 },
@@ -178,6 +181,12 @@ Scope {
             if (how === "light" || how === "dark") return tc.invoke("set", { scheme: how }) ? tm.scheme : "refused";
             if (how === "sync") return tm.resync() ? tm.scheme : "refused";
             return "refused: use toggle, light, dark or sync";
+        }
+
+        // Colours from `image` (a path; "": the current wallpaper) again, though it hasn't changed.
+        function palette(image: string): string {
+            const why = root.rootShell.services.palette.refresh(image, true);
+            return why === "" ? "ok" : `refused: ${why}`;
         }
 
         function quit(): string {

@@ -77,7 +77,7 @@ export const DEFAULT_TOKENS = {
    "cyan": "info",
    "white": "ink",
    "brightBlack": "inkGhost",
-   "brightWhite": "criticalInk",
+   "brightWhite": "#FFFFFF",
    "brighten": 0.27
   }
  },
@@ -651,14 +651,12 @@ export const DEFAULT_TOKENS = {
    "bluetooth": "Bluetooth",
    "power": "Power",
    "taskbar": "Windows",
-   "layout": "Layout",
    "polkit": "Authentication",
    "config": "Configuration",
    "volume": "Volume",
    "microphone": "Microphone",
    "brightness": "Brightness",
-   "tray": "Tray",
-   "wallpaper": "Wallpaper"
+   "tray": "Tray"
   },
   "group": {
    "battery": [
@@ -744,14 +742,6 @@ export const DEFAULT_TOKENS = {
    "notifications": [
     "06",
     "NTF"
-   ],
-   "layout": [
-    "07",
-    "LAY"
-   ],
-   "wallpaper": [
-    "08",
-    "WLP"
    ],
    "polkit": [
     "09",

@@ -9,7 +9,7 @@ const SHAPES = {
   "the same tile twice": ["power", "clock", "decor", "power", "battery"],
   "spacers of different weight": ["clock", { type: "decor", weight: 3 }, "power", { type: "decor", weight: 1 }, { type: "system", items: ["battery", "volume"] }],
   "a group with its own rows": ["decor", { type: "system", items: ["bluetooth", "battery", "network", "microphone", "volume"] }, "clock"],
-  "everything backwards": ["system", "network", "audio", "display", "decor", "config", "layout", "notifications", "tray", "storage", "windows", "workspaces", "clock"],
+  "everything backwards": ["system", "network", "audio", "display", "decor", "config", "notifications", "tray", "storage", "windows", "workspaces", "clock"],
 };
 
 export default async function (t) {

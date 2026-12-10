@@ -20,8 +20,8 @@ The bar: one per screen, on the left, right, top, or bottom edge.
 | `bar.edge` | `"left"` | "left", "right", "top", or "bottom" | The screen edge the bar sits on. |
 | `bar.thickness` | `0` | 0 or 8–400 (px) | The bar's width (left/right) or height (top/bottom); 0 uses the token default for the edge. |
 | `bar.compact` | `false` | true or false | Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
-| `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","display","audio","network","system"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, battery, audio (volume and microphone), display (brightness), network (with Bluetooth), system (battery, theme and power; its header shows CPU, memory and disk), volume, microphone, brightness, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |
-| `bar.condenseOrder` | `["wallpaper","notifications","tray","workspaces","clock","windows"]` | list of tile type names | Order in which tiles condense when the bar overflows after all decor tiles collapse to 0 (before falling back to compact mode). |
+| `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","polkit","config","decor","display","audio","network","system"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, battery, audio (volume and microphone), display (brightness), network (with Bluetooth), system (battery, theme and power; its header shows CPU, memory and disk), volume, microphone, brightness, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |
+| `bar.condenseOrder` | `["notifications","tray","workspaces","clock","windows"]` | list of tile type names | Order in which tiles condense when the bar overflows after all decor tiles collapse to 0 (before falling back to compact mode). |
 
 ## `appearance`
 
@@ -30,6 +30,7 @@ Colour scheme and how much moves.
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `appearance.scheme` | `"light"` | "light" (the default) or "dark" | The colour scheme in presentation/ui/tokens.json (anything else uses light, with a notice). |
+| `appearance.palette` | `"tokens"` | "tokens" or "wallpaper" | Where the colours come from. tokens: presentation/ui/tokens.json as it is. wallpaper: the same design in the current wallpaper's colours, made again whenever it changes (`shellf palette` does it by hand); every program that follows the theme follows. |
 | `appearance.motion` | `"full"` | "full", "reduced" or "none" | How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json. reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none: it changes at once. |
 
 ## `compositor`
@@ -85,7 +86,7 @@ Brightness buttons and scroll.
 
 ## `layout`
 
-Window layout switcher (Hyprland per-workspace and MangoWC active layout).
+The layout button in the workspaces panel (Hyprland: the active workspace's layout; MangoWC: the active one).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
@@ -141,7 +142,7 @@ The polkit authentication agent.
 
 ## `wallpaper`
 
-The wallpaper switcher: every image in one folder is an option, shown by awww (awww-daemon, the session's awww.service).
+The wallpapers listed in the Codex under Illumination: every image in one folder, shown by awww (awww-daemon, the session's awww.service).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|

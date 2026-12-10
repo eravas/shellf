@@ -40,6 +40,7 @@ ShellRoot {
     TokenLoader {
         id: tokenLoaderObj
         scheme: servicesScope.theme.scheme
+        generatedPath: shellRoot.stateDir !== "" ? `${shellRoot.stateDir}/tokens.json` : ""
     }
     Transitions { id: transitionHooks; motion: shellRoot.cfg.appearance.motion }
 
@@ -79,6 +80,8 @@ ShellRoot {
         dryRun: shellRoot.dryRun
         stateDir: shellRoot.stateDir
         externalThemePath: tokenLoaderObj.tokensPath
+        designTokensPath: tokenLoaderObj.designPath
+        onPaletteMade: tokenLoaderObj.reloadGenerated()
         tokensReady: tokenLoaderObj.ready
     }
 
