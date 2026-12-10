@@ -94,7 +94,7 @@ export function hint(s, words) {
   const more = s.typed !== "" && hits(live(s, words), s.typed).length > 1 ? " · Tab for the other" : "";
   if (x) return (x.kind === "level" || x.kind === "choice" ? "Enter to change it" : w ? "Enter to take it" : "Enter to do it") + more + " · Esc to let go";
   if (w) return "Type the one to use, then Enter · Esc to leave it";
-  return words.length > 0 ? "Type a coloured word, then Enter" : "";
+  return words.length > 0 ? "Type an underlined word, then Enter" : "";
 }
 
 // Parts → what may not be broken across lines: [{ segs: [{ text, word, from }], gap, gapIn }].

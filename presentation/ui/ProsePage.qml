@@ -4,10 +4,10 @@ import QtQuick
 import "prose.mjs" as P
 
 // A Codex page whose words are its controls (prose.mjs has the rules and the keyboard). Words that do
-// something are in the accent; what is typed, chosen or under the pointer is highlighted: the other
-// scheme's surface with its ink, so it reads in both. While one word is being changed the others lose
-// the accent. By pointer: a click uses a word, a level is
-// also dragged sideways or scrolled.
+// something are in the accent and underlined (a one-colour palette makes the accent the ink); what is
+// typed, chosen or under the pointer is highlighted: the other scheme's surface with its ink, so it
+// reads in both. While one word is being changed the others lose the accent and the line. By pointer:
+// a click uses a word, a level is also dragged sideways or scrolled.
 Column {
     id: root
     property var paragraphs: []
@@ -96,6 +96,13 @@ Column {
                             textFormat: Text.PlainText
                             color: !root.col ? "transparent" : seg.usable ? root.col.accent : root.col.ink
                             text: seg.said
+                        }
+                        Rectangle {   // not font.underline: that would stop at each space inside a word of several
+                            visible: seg.usable
+                            y: Math.round(base.baselineOffset + space.underlinePosition)
+                            width: unit.u.gapIn === seg.g.word && seg.index === unit.u.segs.length - 1 ? seg.width : base.implicitWidth
+                            height: root.tk ? root.tk.border.hairline : 0
+                            color: base.color
                         }
                         Rectangle {
                             visible: lit.text !== ""

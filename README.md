@@ -46,7 +46,7 @@ Without it the tile says what is missing.
 
 Click, scroll, or use the keyboard: after `bar focus`, arrows or Tab walk the bar, Enter opens, Esc
 leaves. In the Codex, 1–7 and J/K turn pages. The Sound page is prose:
-type a coloured word and press Enter to use it; there only Up and Down turn the page.
+type an underlined word and press Enter to use it; there only Up and Down turn the page.
 
 `shellf ipc call shellf <what>`, for key binds and scripts:
 
