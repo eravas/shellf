@@ -375,7 +375,7 @@ PanelWindow {
     }
 
     // Introspection helpers for IPC dump
-    function codexInfo() { return { open: popoverName === "clock", chapter: codexChapter, star: expandedPanel.codexStar }; }
+    function codexInfo() { return { open: popoverName === "clock", chapter: codexChapter, star: expandedPanel.codexStar, prose: expandedPanel.codexProse }; }
     function popoverInfo() {
         if (exp.name !== "") return expandedPanel.info();
         return { widthLog: exp.widthLog };

@@ -1,6 +1,6 @@
 // The Codex: its chapters by name, number and arrow, where it opens from, and leaving it.
-import { ok, same, key } from "../lib/spec.mjs";
-import { panel } from "../lib/shell.mjs";
+import { ok, same, key, eventually, pointer } from "../lib/spec.mjs";
+import { bar, panel } from "../lib/shell.mjs";
 
 const CHAPTERS = ["almanac", "aether", "familiars", "resonance", "illumination", "binding", "colophon"];
 
@@ -10,13 +10,17 @@ export default async function (t) {
     await t.test("every chapter opens by name", async () => {
       for (const ch of CHAPTERS) { ok(s.ipc("codex", ch) === "open", `${ch} answers`); await on(ch); }
     });
-    await t.test("the clock opens it on the almanac; number keys and arrows turn it; q closes it", async () => {
+    await t.test("the clock opens it on the almanac; number keys and arrows turn it; Esc closes it, and q where letters aren't typing", async () => {
       await s.click("clock");
       await on("almanac");
       await key("3");
       await on(CHAPTERS[2]);
       await key("Down");
       await on(CHAPTERS[3]);
+      await key("q");
+      await s.never("a letter closes a page that is typed on", (d) => !d.codex.open, 400);
+      await key("Down");
+      await on(CHAPTERS[4]);
       await key("q");
       await s.closed();
     });
@@ -34,6 +38,63 @@ export default async function (t) {
       await key("Return");
       await on("familiars");
       same([panel(s.dump()).component], ["clock"], "the Bluetooth panel is gone");
+    });
+  });
+
+  // The Sound page, on the wpctl stub: sound at 40, the microphone at 70.
+  await t.shell("sound", { config: { bar: { tiles: ["clock", "decor", "power"] }, dryRun: false } }, async (s) => {
+    const open = async () => { s.ipc("codex", "resonance"); return s.want("the page is written", (d) => d.codex.prose?.words.length === 5 && panel(d).phase === "open"); };
+    const prose = (what, f) => s.want(what, (d) => f(d.codex.prose));
+    const at = (c, p) => s.want(`${c} is at ${p}`, (d) => d[c].detail.percent === p);
+    const type = async (text) => { for (const ch of text) await key(ch); };
+    await t.test("typing a word and Enter uses it; the word it turns into is still chosen", async () => {
+      await open();
+      await type("p");
+      await prose("one word left", (p) => p.at === "volume.mute");
+      await key("Return");
+      await s.want("muted", (d) => d.volume.state === "muted");
+      await prose("it reads otherwise", (p) => p.words.some((w) => w.id === "volume.mute" && w.text === "silenced") && p.at === "volume.mute");
+      await key("Return");
+      await s.want("and back", (d) => d.volume.state === "ok");
+    });
+    await t.test("inside a level the arrows step it and a number sets it; digits don't turn the page", async () => {
+      await open();
+      await type("70");
+      await key("Return");
+      await prose("inside", (p) => p.inside === "microphone.level");
+      await key("Up");
+      await at("microphone", 75);
+      await type("33");
+      await key("Return");
+      const d = await at("microphone", 33);
+      ok(d.volume.detail.percent === 40 && d.codex.chapter === "resonance", "only the microphone, same page", d.codex);
+    });
+    await t.test("Esc lets go of the word first, then closes the book", async () => {
+      await open();
+      await type("lis");
+      await prose("chosen", (p) => p.at === "microphone.mute");
+      await key("Escape");
+      await prose("let go", (p) => p.at === "" && p.typed === "");
+      await key("Escape");
+      await s.closed();
+    });
+    await t.test("by pointer: a word is clicked, a level scrolled; the quadrant sets what is under it", async () => {
+      await open();
+      await s.click("word:microphone.mute");
+      await s.want("muted", (d) => d.microphone.state === "muted");
+      const was = s.dump().volume.detail.percent;
+      await s.wheel("word:volume.level", -1);
+      await s.want("one step down", (d) => d.volume.detail.percent === was - 5);
+      const q = bar(s.dump()).targets.find((x) => x.role === "quadrant");
+      await pointer.click({ x: q.x + q.width * 0.12, y: q.y + q.height * 0.12 });   // upright, on the limb
+      await s.want("nearly all the way up", (d) => d.volume.detail.percent > 90);
+    });
+    await t.test("the mixer is opened and the book put away", async () => {
+      await open();
+      await type("mix");
+      await key("Return");
+      await eventually("pavucontrol-qt starts", () => /^pavucontrol-qt/m.test(s.calls()));
+      await s.closed();
     });
   });
 }

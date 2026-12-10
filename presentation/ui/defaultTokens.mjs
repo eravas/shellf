@@ -131,6 +131,7 @@ export const DEFAULT_TOKENS = {
    "lockDate": 16,
    "dialogTitle": 22,
    "query": 18,
+   "prose": 18,
    "cardSummary": 13,
    "cardBody": 12,
    "cardApp": 10
@@ -407,6 +408,18 @@ export const DEFAULT_TOKENS = {
    "monthRow": 34,
    "sideRow": 26,
    "monthGap": 22
+  },
+  "prose": {
+   "gap": 20,
+   "line": 4,
+   "indent": 18,
+   "drag": 3
+  },
+  "quadrant": {
+   "pad": 16,
+   "gap": 10,
+   "arm": 3,
+   "pivot": 16
   },
   "lock": {
    "gap": 14,

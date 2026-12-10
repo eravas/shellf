@@ -64,7 +64,9 @@ why tiles can grow without the window resizing or other windows moving.
   one axis, so every edge is the same code.
 - Opening a tile: `ExpansionState.qml` is the timeline, `ExpandedPanel.qml` the panel.
   `PopoverCore.qml` is what any panel does: focus, Tab order, scrolling, Esc.
-- The Codex is the clock's panel (`CodexPanel.qml`, `ui/CodexFolio.qml`).
+- The Codex is the clock's panel (`CodexPanel.qml`, `ui/CodexFolio.qml`). A chapter can be written as
+  prose whose words are the controls: `ui/ProsePage.qml` draws it, `ui/prose.mjs` has the typing, and a
+  file like `ui/soundProse.mjs` turns contracts into the sentences.
 - Volume, microphone and brightness open a gauge inside their own row instead (`ui/DockRow.qml`).
 
 Only one thing owns the keyboard. A password dialog closes the rest and keeps it closed.

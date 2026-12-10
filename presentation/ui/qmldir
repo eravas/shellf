@@ -35,7 +35,8 @@ WorkspacePanel WorkspacePanel.qml
 YearScale YearScale.qml
 Astrolabe Astrolabe.qml
 BluetoothVolvelle BluetoothVolvelle.qml
-MixerPlate MixerPlate.qml
+ProsePage ProsePage.qml
+Quadrant Quadrant.qml
 PalettePlate PalettePlate.qml
 BarPlate BarPlate.qml
 ColophonPlate ColophonPlate.qml

@@ -122,6 +122,7 @@ export function schemeFor(raw, wanted) {
 
 export function resolve(raw, scheme) {
   const out = { scheme, color: Object.assign({}, raw.schemes[scheme].color) };
+  out.inverse = raw.schemes[scheme === "light" ? "dark" : "light"].color;   // a highlight: its surface under its ink
   for (const g of GROUPS) out[g] = raw[g];
   out.glyphCells = (raw.glyphs || []).map((g) => { const r = parseGlyph(g); return r.ok ? r.cells : null; });
   return out;

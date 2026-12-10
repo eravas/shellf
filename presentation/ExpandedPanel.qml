@@ -26,6 +26,7 @@ Item {
 
     readonly property real coreImplicitHeight: expCore.implicitHeight
     readonly property bool shown: expState.phase === "opening" || expState.phase === "open"
+    readonly property var codexProse: codexLd.item ? codexLd.item["prose"] : null
     readonly property string codexStar: codexLd.item ? codexLd.item["star"] : ""
 
     anchors.fill: parent

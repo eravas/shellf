@@ -11,11 +11,13 @@ FocusScope {
     required property var host      // the bar
     property bool active: false
     readonly property string star: folio.star
+    readonly property var prose: folio.prose
     onActiveChanged: if (active) forceActiveFocus()
     Component.onCompleted: if (active) forceActiveFocus()
 
     Keys.onPressed: (e) => {
         e.accepted = true;
+        if (folio.proseKey(e)) return;
         if (e.key === Qt.Key_Escape || e.key === Qt.Key_Q) root.host.closePopover();
         else if (e.key === Qt.Key_Up || e.key === Qt.Key_K) folio.stepChapter(-1);
         else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) folio.stepChapter(1);

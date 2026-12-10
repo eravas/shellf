@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "astrolabe.mjs" as Astro
+import "soundProse.mjs" as Sound
 
 // The two-page Codex, the clock tile's expansion: on the left page the `alt` ribbon index, the chapter's words and its
 // controls; on the right its live plate. Pure QtQuick + Tokens (zero shaders).
@@ -23,8 +24,8 @@ Item {
             intro: "A celestial planisphere of the networks in reach. The stronger the signal, the closer a star sits to the centre. Tab goes from star to star, Enter connects." },
         { id: "familiars", num: "III", name: "Familiars", head: "VOLVELLE OF FAMILIARS", plate: "Live manuscript volvelle",
             intro: "A layered volvelle of the bound devices: a fixed ring with a sector each, and a turning disc whose window shows the chosen one's charge. Tab turns the disc, Enter connects or disconnects." },
-        { id: "resonance", num: "IV", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live 15-tick mixers",
-            intro: "Output and input levels. Click a tick to set a level, scroll to step it, click the code to mute." },
+        { id: "resonance", num: "IV", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live quadrant",
+            intro: "" },   // written as prose (soundProse.mjs)
         { id: "illumination", num: "V", name: "Illumination", head: "INK, VELLUM & PLATES", plate: "Colour roles in use",
             intro: "The colour roles everything here is drawn with, in the scheme now in use, and the wallpaper. Other programs follow the same palette." },
         { id: "binding", num: "VI", name: "Binding", head: "FOLIO BINDING & EDGE", plate: "The bar, to scale",
@@ -57,6 +58,10 @@ Item {
     // is no such plate, or nothing on it.
     function stepStar(delta) { return plateLd.item && plateLd.item["step"] ? plateLd.item["step"](delta, true) : false; }
     function pickStar() { return plateLd.item && plateLd.item["activate"] ? plateLd.item["activate"]() : false; }
+
+    // A chapter written as prose takes the keys first (letters are typing there).
+    readonly property var prose: proseLd.item ? proseLd.item["info"] : null
+    function proseKey(e) { return proseLd.item ? proseLd.item["key"](e) : false; }
 
     // Scan while the plate is shown, as the popover does: without it only known networks are listed.
     property bool scanning: false
@@ -314,6 +319,7 @@ Item {
                             text: `Liber ${root.activeMeta.num} · ${root.activeMeta.name}`
                         }
                         BText {
+                            visible: text !== ""
                             width: parent.width
                             bottomPadding: 8   // token-lint: allow (before the controls)
                             wrapMode: Text.Wrap
@@ -334,11 +340,24 @@ Item {
                             }
                         }
 
+                        Loader {
+                            id: proseLd
+                            active: root.chapter === "resonance" && root.contracts !== null && root.col !== null
+                            visible: active
+                            width: words.width
+                            sourceComponent: ProsePage {
+                                topPadding: 8   // token-lint: allow (under the title)
+                                contracts: root.contracts
+                                paragraphs: Sound.soundPage(root.contracts.volume, root.contracts.microphone)
+                                onPicked: (a) => { if (a.closes) root.closeRequested(); }
+                            }
+                        }
+
                         // The chapter's contract actions; what is on now (connected, current) is sunk.
                         ActionRows {
                             contract: root.chapterContract
                             // Light and Dark are each listed: a switch between them says nothing more.
-                            actions: root.rowsOf(contract).filter(a => !(root.chapter === "illumination" && a.id === "toggle"))
+                            actions: proseLd.active ? [] : root.rowsOf(contract).filter(a => !(root.chapter === "illumination" && a.id === "toggle"))
                         }
                         BText {
                             visible: wallpapers.visible
@@ -411,7 +430,7 @@ Item {
                     Loader {
                         id: plateLd
                         x: round ? Math.round((plateArea.width - width) / 2) : 0   // token-lint: allow (centred)
-                        readonly property bool round: root.chapter === "aether" || root.chapter === "familiars"
+                        readonly property bool round: ["aether", "familiars", "resonance"].includes(root.chapter)
                         width: round ? implicitWidth : plateArea.width
                         active: root.chapterContract !== null || root.chapter === "almanac" || root.chapter === "binding" || root.chapter === "colophon"
                         sourceComponent: root.chapter === "almanac" ? almanacPlate
@@ -515,7 +534,7 @@ Item {
     }
     Component {
         id: resonancePlate
-        MixerPlate { contracts: root.contracts ? [root.contracts.volume, root.contracts.microphone] : [] }
+        Quadrant { plateSize: plateArea.disc; contracts: root.contracts }
     }
     Component { id: illuminationPlate; PalettePlate {} }
     Component {
