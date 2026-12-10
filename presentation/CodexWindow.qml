@@ -15,7 +15,8 @@ Scope {
     property var contracts: null
     property var barState: null
     property var screen: null
-    property string star: ""   // chapter I's selected star (dump)
+    property var barInfo: null
+    property string star: ""   // what the keyboard has selected on chapter I's or II's plate (dump)
 
     function snapshot() {
         return { open, chapter, star };
@@ -72,6 +73,7 @@ Scope {
                     anchors.fill: parent
                     contracts: root.contracts
                     barState: root.barState
+                    barInfo: root.barInfo
                     onStarChanged: root.star = star
                     chapter: root.chapter
                     onChapterChanged: root.chapter = chapter

@@ -69,6 +69,7 @@ Scope {
                 },
                 cheatsheet: s.cheatsheetWindow.snapshot(),
                 codex: s.codexWindow.snapshot(),
+                invokeFlash: s.invokeFlash.snapshot(),
                 transitions: s.hooks.log,
                 frames: FrameMeter.enabled ? FrameMeter.frames : null,
                 frameTimes: FrameMeter.enabled ? FrameMeter.recent : null,
@@ -140,7 +141,16 @@ Scope {
         function invokeFlash(): string {
             const s = root.rootShell;
             if (s.locked) return "refused";
-            s.invokeFlash.trigger();
+            s.invokeFlash.trigger(null);
+            return "ok";
+        }
+        // box: "x y width height radius surfaceWidth surfaceHeight" (InvokeFlashWindow.qml)
+        function invokeFlashAt(box: string): string {
+            const s = root.rootShell;
+            if (s.locked) return "refused";
+            const b = s.invokeFlash.parse(box);
+            if (!b) return "refused: want \"x y width height radius surfaceWidth surfaceHeight\"";
+            s.invokeFlash.trigger(b);
             return "ok";
         }
 

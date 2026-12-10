@@ -196,7 +196,7 @@ Item {
                 fillColor: !root.c ? "transparent"
                     : root.tagLook === "error" || root.tagLook === "critical" ? root.c.critical
                     : root.tagLook === "warning" ? root.c.accent
-                    : root.c.alt
+                    : Tokens.mark(root.contract)
                 pattern: !root.tk ? "none"
                     : root.tagLook === "error" ? root.tk.decor.indicator.error
                     : root.tagLook === "critical" ? root.tk.decor.indicator.critical
@@ -205,7 +205,7 @@ Item {
                 patternColor: !root.c ? "transparent"
                     : root.tagLook === "error" || root.tagLook === "critical" ? root.c.criticalInk
                     : root.tagLook === "warning" ? root.c.accentInk
-                    : root.c.altInk
+                    : Tokens.markInk(root.contract)
             }
             Rectangle {
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
@@ -233,8 +233,8 @@ Item {
                     visible: root.isTextCode
                     spacing: root.sp ? root.sp.dotGap : 0
                     BText {
+                        id: codeLabel
                         role: "mono"; size: "rowState"; weight: "bold"
-                        font.strikeout: root.look === "muted"
                         opacity: root.look === "muted" && root.tk ? root.tk.opacity.muted : 1
                         color: root.ink
                         text: root.codeText
@@ -248,6 +248,7 @@ Item {
                         color: root.c ? root.c.accent : "transparent"
                     }
                 }
+                Strike { over: codeLabel; visible: root.isTextCode && root.look === "muted" }
                 Icon {
                     id: ic
                     visible: !root.isTextCode
@@ -294,7 +295,7 @@ Item {
                     height: (root.dots ? dotRow.implicitHeight : txt.implicitHeight) + py + py
                     radius: root.tk ? root.tk.radius.small : 0
                     color: !root.c || !tagged ? (root.c ? root.c.transparent : "transparent")
-                        : root.tagLook === "notice" ? root.c.alt
+                        : root.tagLook === "notice" ? Tokens.mark(root.contract)
                         : root.tagLook === "warning" ? root.c.accent
                         : root.tagLook === "critical" ? root.c.critical
                         : root.c.surface
@@ -326,7 +327,7 @@ Item {
                         spacing: word ? "" : "rowValue"
                         opacity: root.look === "muted" && root.tk ? root.tk.opacity.muted : 1
                         color: !root.c ? "transparent"
-                            : root.tagLook === "notice" ? root.c.altInk
+                            : root.tagLook === "notice" ? Tokens.markInk(root.contract)
                             : root.tagLook === "warning" ? root.c.accentInk
                             : root.tagLook === "critical" ? root.c.criticalInk
                             : root.tagLook === "error" ? root.c.critical
@@ -352,7 +353,7 @@ Item {
                 BText {
                     anchors.verticalCenter: parent.verticalCenter
                     role: "mono"; size: "rowState"; weight: "bold"
-                    font.strikeout: root.look === "muted"
+                    Strike { over: parent; visible: root.look === "muted" }
                     color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
                     text: root.codeText
                 }
@@ -389,7 +390,7 @@ Item {
                 BText {
                     anchors.horizontalCenter: parent.horizontalCenter
                     role: "mono"; size: "rowState"; weight: "bold"
-                    font.strikeout: root.look === "muted"
+                    Strike { over: parent; visible: root.look === "muted" }
                     color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
                     text: root.codeText
                 }

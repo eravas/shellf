@@ -202,7 +202,8 @@ Item {
                                     clip: true
                                     readOnly: !root.greeter.canSubmit
                                     color: root.c ? root.c.ink : "transparent"
-                                    selectionColor: root.c ? root.c.alt : "transparent"
+                                    selectionColor: root.c ? root.c.accent : "transparent"
+                                    selectedTextColor: root.c ? root.c.accentInk : "transparent"
                                     font.family: Tokens.family("ui")
                                     font.pixelSize: root.tk ? root.tk.type.size.panelBody : 0
                                     Component.onCompleted: text = root.greeter.username

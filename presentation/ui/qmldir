@@ -10,6 +10,7 @@ Glyph5x5 Glyph5x5.qml
 Greeter Greeter.qml
 GreeterScene GreeterScene.qml
 Icon Icon.qml
+Strike Strike.qml
 Lock Lock.qml
 NotificationCard NotificationCard.qml
 Notifications Notifications.qml
@@ -32,5 +33,9 @@ TrayGrid TrayGrid.qml
 Workspace Workspace.qml
 WorkspacePanel WorkspacePanel.qml
 Astrolabe Astrolabe.qml
-BluetoothGraph BluetoothGraph.qml
+BluetoothVolvelle BluetoothVolvelle.qml
+MixerPlate MixerPlate.qml
+PalettePlate PalettePlate.qml
+BarPlate BarPlate.qml
+ColophonPlate ColophonPlate.qml
 CodexFolio CodexFolio.qml

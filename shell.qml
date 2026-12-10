@@ -147,6 +147,10 @@ ShellRoot {
         id: codexWindowHost
         contracts: contractsScope
         barState: barStateObj
+        barInfo: () => {
+            const i = shellRoot.barFor("");
+            return i ? { tiles: i.bar.tileInfo(), width: i.bar.width, height: i.bar.height, edge: i.bar.edge, thickness: i.bar.thickness } : null;
+        }
         screen: shellRoot.focusScreen
     }
     InvokeFlashWindow {

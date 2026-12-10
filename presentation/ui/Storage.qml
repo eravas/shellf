@@ -98,12 +98,12 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             name: row.enc ? "encrypted" : "storage"
                             size: root.sp ? root.sp.icon : 0
-                            ink: root.c ? root.c.ink : "transparent"
+                            ink: root.c ? (row.enc ? root.c.magic : root.c.ink) : "transparent"
                         }
                         BText {
                             visible: !root.compact
                             role: "mono"; size: "storage"
-                            color: root.c ? root.c.ink : "transparent"
+                            color: root.c ? (row.enc ? root.c.magic : root.c.ink) : "transparent"
                             text: root.tk ? (row.enc ? root.tk.codes.words.encrypted : root.tk.codes.words.storage) : ""
                         }
                     }

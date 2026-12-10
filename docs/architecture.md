@@ -131,7 +131,7 @@ presentation/
                               `Decor`, `SystemTile`, `DockRow`, `Power`, `Theme`, `Small`), panels
                               (`WorkspacePanel`, `TaskbarPanel`, `Calendar`, `Popover`), `Lock`, `Greeter`,
                               `Dialog`, `NotificationCard`, `Astrolabe` + `astrolabe.mjs` (network plate),
-                              `BluetoothGraph` + `bluetoothGraph.mjs` (device graph), `CodexFolio`
+                              `BluetoothVolvelle` + `bluetoothVolvelle.mjs`, `CodexFolio`
   PolkitDialog.qml            the polkit dialog's host while a request is open (`ui/Dialog.qml`)
   StorageUnlock.qml           the storage unlock's host while a prompt is open (`ui/Dialog.qml`)
   NetworkJoin.qml             the Wi-Fi password dialog's host while a join prompt is open (`ui/Dialog.qml`)
@@ -544,7 +544,7 @@ The in-shell launcher (Stage 6: LauncherModel, `launcher` contract, fuzzy rankin
 LauncherWindow) was removed. The launcher is rofi, configured in dotfiles
 (`stow/rofi/`): `SUPER+SPACE` runs `~/.config/rofi/invoke.sh` (combi: apps + files),
 `SUPER+R` is the app list. invoke.sh gives rofi `-run-command "invoke.sh --run {cmd}"`, so
-on accept it fires `shellf ipc call shellf invokeFlash` (backgrounded, 1 s timeout; nothing
+on accept it fires `shellf ipc call shellf invokeFlashAt` (backgrounded, 1 s timeout; nothing
 happens if shellf is down) and then execs the command with its arguments intact. Apps
 started by rofi are not in a shellf scope (they never were children of shellf).
 `InvokeFlashWindow.qml`: a LazyLoader overlay that exists only for its ~360 ms one-shot
@@ -660,16 +660,37 @@ fallback tiers.
     star to star, clockwise, then on to the buttons (Left/Right stay on the stars), Enter
     connects, disconnects or joins. In the Codex Tab cycles the stars. The selected or hovered
     star shows its whole name, and every other label hides while it does.
-  - **Bluetooth graph** (`BluetoothGraph.qml`, `bluetoothGraph.mjs`): up to four devices
-    around a host node, 5-tick battery, click → `connect`/`disconnect {address}`.
+  - **Bluetooth volvelle** (`BluetoothVolvelle.qml`, `bluetoothVolvelle.mjs`) in the Bluetooth
+    popover and Codex Liber II: a fixed ring with a sector per paired device (up to eight, by
+    name), and a disc that turns to the chosen one (`motion.expandMs`, the short way) and shows
+    its battery in a window; its full name is underneath. It replaces the device list as the
+    astrolabe does, with the same keyboard (`stepper.mjs`): Tab goes device to device, Enter
+    connects or disconnects the selected one. A click turns the disc; a click on the one it
+    points at, or on the disc, connects or disconnects.
   - **Codex** (`CodexWindow.qml` → `ui/CodexFolio.qml`; `shellf ipc call shellf codex
     [chapter]`, bound to `SUPER+,`): a fullscreen two-page spread with six chapters (Aether =
     network, Familiars = Bluetooth, Resonance = volume, Illumination = theme, Binding,
-    Colophon). Chapters I–II embed the live plates; the recto lists the chapter contract's
-    visible actions as buttons. Binding and Colophon are static text (see Risks). Esc/Q
-    closes, Up/Down or J/K and 1–6 change chapter. Refused while a dialog is up or locked;
-    LazyLoader, so nothing exists while closed.
-  - Canvas views (patterns, astrolabe, graph, the Codex ribbon) repaint only on a size,
+    Colophon). Left page: the ribbon index, the chapter's words and its contract's visible
+    actions as rows. Right page: a live plate: astrolabe, volvelle, `MixerPlate` (volume and
+    microphone), `PalettePlate` (the colour roles in use), `BarPlate` (the bar's layout to
+    scale, from `Bar.tileInfo()`), `ColophonPlate` (the tokens' measures). Binding and
+    Colophon's rows are static text (see Risks). Esc/Q closes, Up/Down or J/K and 1–6 change
+    chapter, Tab works a round plate. Refused while a dialog is up or locked; LazyLoader, so
+    nothing exists while closed.
+  - **The `alt` role is reserved** (owner, 2026-12-10): it draws attention to deliberately
+    chosen UI (the workspaces, waybar's included, Neovim's file tree, the Codex ribbon) and is
+    never a general accent. This is about the role, not the hue: a program that asks for blue
+    (foot's ANSI colours) gets a blue of its own. Qt selections are accent, Qt links `info`,
+    as foot's are. Selected panel entries are `well` with an accent edge, a dialog's
+    confirm button is accent, and a bar tile's mark is `Tokens.mark()`: critical for a
+    failure, accent for attention; encryption is `magic`.
+  - **Invoke flash** (`InvokeFlashWindow.qml`): `invokeFlashAt "<x> <y> <w> <h> <radius>
+    <surface w> <surface h>"` floods the box Rofi had when an entry was accepted, corners
+    included. Rofi 2 draws in a full-screen surface and is as tall as its matches, so
+    dotfiles' `invoke.sh` reads the box from Rofi's debug log (through a FIFO that keeps only
+    the coordinates: the log also has what is typed) and the radius from `rofi -dump-theme`.
+    Without a box (`invokeFlash`) it is a centred 450 x 310.
+  - Canvas views (patterns, astrolabe, volvelle, the Codex ribbon) repaint only on a size,
     colour or data change. *Unmeasured:* a patterned surface repaints in software on every
     frame of an expansion animation; check FrameMeter on the Inspiron.
 - **Motion policy & hooks (`Transitions.qml`, `FrameMeter.qml`, `FrameProbe.qml`):** nothing
@@ -1453,10 +1474,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    an empty slot can't be "seen" until it exists.
 11. **Codex text can drift from the session.** The Binding and Colophon chapters are static
    strings in `CodexFolio.qml` (key binds, which services are external, "hyprlock /
-   swayidle"). They aren't read from keybinds.toml or the session, and some already differ
-   (the lock is swaylock; the bar edge shown defaults to "top"). Either generate them
+   swayidle"). They aren't read from keybinds.toml or the session. Either generate them
    (`keybinds.mjs` already parses the binds) or keep them deliberately decorative.
-12. **Glyph coverage.** The Codex and Bluetooth graph use 🜁, ᛒ, ♫, ☼, ⊞, ❖ in IBM Plex Mono
+12. **Glyph coverage.** The Bluetooth volvelle uses ᛒ and the Codex ❖ in IBM Plex Mono
    text. Plex has none of the alchemical or runic ones, so they fall back to whatever
    fontconfig finds (or a box). Check on the machine; vendor or drop them.
 13. **Hover grows the bar's rows.** The inline gauge opens on hover as well as wheel, so a

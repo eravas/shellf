@@ -132,15 +132,15 @@ Item {
                             width: label.implicitWidth + (dlg.sp ? dlg.sp.buttonPadX + dlg.sp.buttonPadX : 0)
                             height: dlg.sp ? dlg.sp.buttonHeight : 0
                             radius: dlg.tk ? dlg.tk.radius.small : 0
-                            color: !dlg.c ? "transparent" : submit ? dlg.c.alt : dlg.c.recess
+                            color: !dlg.c ? "transparent" : submit ? dlg.c.accent : dlg.c.recess
                             border.width: !dlg.tk ? 0 : focused ? dlg.tk.space.panel.focusRing : dlg.tk.border.row
-                            border.color: !dlg.c ? "transparent" : focused ? dlg.c.accent : dlg.c.line
+                            border.color: !dlg.c ? "transparent" : focused ? (submit ? dlg.c.ink : dlg.c.accent) : dlg.c.line
                             opacity: usable ? 1 : (dlg.tk ? dlg.tk.space.panel.disabledOpacity : 1)
                             BText {
                                 id: label
                                 anchors.centerIn: parent
                                 role: "mono"; size: "button"; weight: "bold"
-                                color: !dlg.c ? "transparent" : btn.submit ? dlg.c.altInk : dlg.c.ink
+                                color: !dlg.c ? "transparent" : btn.submit ? dlg.c.accentInk : dlg.c.ink
                                 text: btn.modelData.label
                             }
                             MouseArea {

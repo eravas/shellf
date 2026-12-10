@@ -10,7 +10,7 @@ import {
   OUT, state, results, log, udevadmMonitors, startStorageBus, stopStorageBus, guards,
 } from "./lib/harness.mjs";
 import {
-  main, tray, controls, stage3b, wifiJoin, missingTools, compositorNone, activeSlots,
+  main, tray, controls, stage3b, wifiJoin, plates, missingTools, compositorNone, activeSlots,
 } from "./suites/core.mjs";
 import {
   notifications, notificationsProbe, polkit, notificationsSaved, taskbar, storage,
@@ -25,7 +25,7 @@ import { lockScreen, greeter } from "./suites/lock-greeter.mjs";
 import { frameEqualUpdate, motionPolicy } from "./suites/motion.mjs";
 
 const SECTIONS = {
-  seeThrough, stage3b, wifiJoin, missingTools, notificationsProbe,
+  seeThrough, stage3b, wifiJoin, plates, missingTools, notificationsProbe,
   uiBar, uiExpand, uiSurfaces, uiDefault, uiTray, uiTiles, uiHorizontal, greeter, themePersist,
   tray, taskbar, main, controls, notificationsSaved, storage, lockScreen,
   notifications, polkit,
@@ -51,7 +51,7 @@ const ONLY = process.env.ONLY
   : null;
 
 const SUITE_ORDER = [
-  "main", "tray", "controls", "stage3b", "wifiJoin", "popoverCoreHost", "missingTools",
+  "main", "tray", "controls", "stage3b", "wifiJoin", "plates", "popoverCoreHost", "missingTools",
   "notifications", "notificationsProbe", "notificationsSaved", "polkit", "taskbar", "storage", "lockScreen",
   "frameEqualUpdate", "levelSet",
   "inBarExpansion", "seeThrough", "maskClickThrough", "activeSlots", "compositorNone",

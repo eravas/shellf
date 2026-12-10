@@ -92,12 +92,12 @@ Item {
                 width: root.tk ? Tokens.pick(root.tk.edge, root.iconOnly) : 0
                 topLeftRadius: plate.radius
                 bottomLeftRadius: plate.radius
-                fillColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.accent : root.c.alt
+                fillColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.critical : root.contract.level === "warning" ? root.c.accent : Tokens.mark(root.contract)
                 pattern: !root.tk ? "none" : root.error ? root.tk.decor.indicator.error
                     : root.contract.level === "critical" ? root.tk.decor.indicator.critical
                     : root.contract.level === "warning" ? root.tk.decor.indicator.warning
                     : root.tk.decor.indicator.notice
-                patternColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.criticalInk : root.contract.level === "warning" ? root.c.accentInk : root.c.altInk
+                patternColor: !root.c ? "transparent" : root.error || root.contract.level === "critical" ? root.c.criticalInk : root.contract.level === "warning" ? root.c.accentInk : Tokens.markInk(root.contract)
             }
             Row {
                 id: smallRow

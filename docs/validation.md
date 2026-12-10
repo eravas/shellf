@@ -50,8 +50,8 @@ loginctl/systemctl, a fake UDisks2 and polkitd, a test SNI item and notification
 a virtual pointer for real clicks. Every instance is dry-run and never touches the running
 session. `QUICK=1` skips the minute-boundary wait and the motion policy; `ONLY=a,b` runs just
 those sections; the run blocks idle and sleep while it lasts (`systemd-inhibit`); `HEADLESS_TIMEOUT` (default 2400 s) bounds the run. Each section's time is
-logged and saved to `timings.json`. The last full run on the Inspiron took 660 s
-(2026-12-10, 577 checks).
+logged and saved to `timings.json`. The last full run on the Inspiron took 675 s
+(2026-12-10, 594 checks).
 
 | Section | What it checks |
 |---|---|
@@ -59,6 +59,7 @@ logged and saved to `timings.json`. The last full run on the Inspiron took 660 s
 | `tray` | SNI registration order, item fields, activate/menu/scroll |
 | `controls`, `levelSet` | volume/mic/brightness/profile through stubs, dry run forced, `key` IPC, `set {percent}` validation and coalescing |
 | `wifiJoin` | joining Wi-Fi on a fake NetworkManager (`nm-fake.py`, private bus): short, wrong and right passwords, cancel forgets the profile, stale saved password, open network; star keyboard navigation in the popover and Codex |
+| `plates` | the Bluetooth volvelle by keyboard on a fake BlueZ (`bluez-fake.py`), every Codex plate, the accent strike on a muted row, the invoke flash over a given box |
 | `stage3b`, `missingTools` | network/Bluetooth/storage actions as dry runs; each missing tool gives a named `unavailable`/`error` |
 | `compositorNone`, `activeSlots` | no workspaces under `compositor: none`, everything else works; several active tags (`1+3`, `1+2+3`) |
 | `lockScreen`, `greeter` | PAM wrong/right, lockout, caps, kill and takeover, reload, lock-cmd waits for the compositor; IPC quit refused while locked; greeter preview, scheme toggle, IPC hooks refused on a live greetd, a typed login against a mock greetd |
@@ -105,9 +106,10 @@ to requirements' open questions or a fix.
   known networks connect, the connected one disconnects, a new one asks for its password.
 - Join a real new WPA network: wrong password, then the right one (tests use a fake
   NetworkManager). Also worth one try: a WPA3 network.
-- Bluetooth graph: connect/disconnect.
-- Codex: chapters I–II show live plates; recto actions work. Check every glyph renders
-  (🜁 ᛒ ♫ ☼ ⊞ ❖) rather than a box.
+- Bluetooth volvelle: connect/disconnect a real device; the disc turns smoothly.
+- Rofi: the flash covers its box after narrowing the list, and follows `border-radius`.
+- Codex: every chapter shows its plate; the left page's rows work. Check every glyph renders
+  (ᛒ ❖) rather than a box.
 - Idle check with a panel and the Codex open:
   `SHELLF_FRAME_METER=1` on a dev instance, then the dump's `frames` stay flat.
 - Canvas patterns at fractional scale (1.25, 1.5); expansion with patterns on: FrameMeter

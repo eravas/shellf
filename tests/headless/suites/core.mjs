@@ -711,7 +711,7 @@ export async function wifiJoin() {
     r = await c.until((d) => d.codex.open && !!net(d, "Cafe"), 4000);
     check("wifi: the Codex scans, so new networks show there", r.ms !== null);
     await sleep(1200);
-    const px = (img) => { let h = 0; for (let y = 100; y < 520; y++) for (let x = 170; x < 620; x++) { const [a, b, q] = img.px(x, y); h = (h * 31 + a + b * 3 + q * 7) >>> 0; } return h; };
+    const px = (img) => { let h = 0; for (let y = 80; y < 540; y++) for (let x = 690; x < 1240; x++) { const [a, b, q] = img.px(x, y); h = (h * 31 + a + b * 3 + q * 7) >>> 0; } return h; };
     const a = px(shot("wifi-codex-1", "HEADLESS-1"));
     await sleep(1500);
     check("wifi: the Codex astrolabe turns", a !== px(shot("wifi-codex-2", "HEADLESS-1")));
@@ -735,6 +735,94 @@ export async function wifiJoin() {
     nm.kill();
     try { process.kill(Number(bus[1])); } catch { /* gone */ }
     state.nmBus = null;
+  }
+}
+
+// The Grimoire plates: the Bluetooth volvelle by keyboard on a fake BlueZ (bluez-fake.py, dry run),
+// every Codex chapter's plate, the muted strike, and the invoke flash over a given box.
+export async function plates() {
+  const bus = sh("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1"]).trim().split("\n");
+  const ready = join(OUT, "bluez-ready");
+  rmSync(ready, { force: true });
+  const bz = spawn("python3", [join(REPO, "tests/headless/bluez-fake.py"), ready],
+    { stdio: ["pipe", "ignore", "pipe"], env: Object.assign({}, process.env, { DBUS_SYSTEM_BUS_ADDRESS: bus[0] }) });
+  let err = "";
+  bz.stderr.on("data", (x) => { err += x; });
+  let c = null;
+  try {
+    if (!check("plates: fake BlueZ started", await waitFor(() => existsSync(ready), 5000) !== null, err)) return;
+    c = new Shell("plates", { bar: { edge: "bottom" }, appearance: { scheme: "dark" }, deadlines: { serviceReadyMs: 3000, processMs: 3000 } },
+      { HYPRLAND_INSTANCE_SIGNATURE: undefined, DBUS_SYSTEM_BUS_ADDRESS: bus[0] });
+    let r = await c.until((d) => d.bluetooth.state === "connected" && d.bluetooth.detail.devices.length === 5 && d.volume.state === "ok", 12000);
+    check("plates: five paired devices, two connected", r.ms !== null && r.d.bluetooth.detail.devices.filter((x) => x.connected).length === 2, JSON.stringify(r.d?.bluetooth.detail ?? {}).slice(0, 200));
+    const pop = (d) => d.popovers.find((p) => p.output === "HEADLESS-1");
+    const name = (d) => d.bluetooth.detail.devices.find((x) => x.address === pop(d)?.bodySelected)?.name ?? "";
+    ipc(c, "popover", "bluetooth", "HEADLESS-1");
+    r = await c.until((d) => pop(d)?.phase === "open", 4000);
+    await sleep(300);
+    check("plates: the Bluetooth popover starts on the volvelle, nothing selected", pop(c.dump()).bodyFocus === true && pop(c.dump()).bodySelected === "");
+    key("Return");
+    await sleep(200);
+    check("plates: Enter before a device is selected does nothing", c.dump().bluetooth.detail.last === null);
+    const seen = [];
+    for (let i = 0; i < 5; i++) { key("Tab"); await sleep(100); seen.push(name(c.dump())); }
+    check("plates: Tab turns through the devices by name", seen.join() === "Corne Choc v4,MX Master 3S,Pixel 9,Sony WH-1000XM5,Tome E-Reader", seen.join());
+    key("Return");
+    r = await c.until((d) => d.bluetooth.detail.last?.action === "connect", 2000);
+    check("plates: Enter connects the selected device (dry run)", r.ms !== null && r.d.bluetooth.detail.last.address === "02:00:00:00:01:03" && r.d.bluetooth.detail.last.dryRun === true, JSON.stringify(r.d?.bluetooth.detail.last));
+    key("Tab");
+    await sleep(100);
+    check("plates: Tab after the last device moves on to the buttons", pop(c.dump()).bodySelected === "" && pop(c.dump()).focus === "togglePower", pop(c.dump()).focus);
+    key("Escape");
+    await c.until((d) => !pop(d)?.open, 3000);
+
+    for (const ch of ["aether", "familiars", "resonance", "illumination", "binding", "colophon"]) {
+      ipc(c, "codex", ch);
+      await sleep(500);
+      const img = shot(`codex-${ch}`, "HEADLESS-1");
+      // The right page has a plate on it (something other than the page's own colour).
+      const page = rgb(TOKENS.schemes.dark.color.surface);
+      let n = 0;
+      for (let y = 90; y < 400; y += 2) for (let x = 680; x < 1240; x += 2) if (!near(img.px(x, y), page, 3)) n++;
+      check(`plates: the ${ch} chapter has its plate`, n > 800, `${n}`);
+    }
+    key("Escape");
+    await c.until((d) => !d.codex.open, 3000);
+
+    const sysTile = (d) => d.regions.find((x) => x.output === "HEADLESS-1").regions.find((x) => x.name === "volume");
+    const accentIn = (img, b) => { const a = rgb(TOKENS.schemes.dark.color.accent); let n = 0; for (let y = Math.ceil(b.y); y < b.y + b.height; y++) for (let x = Math.ceil(b.x); x < b.x + b.width; x++) if (near(img.px(x, y), a, 12)) n++; return n; };
+    const before = accentIn(shot("mute-0", "HEADLESS-1"), sysTile(c.dump()));
+    inv(c, "volume", "toggleMute");
+    await c.until((d) => d.volume.detail.muted === true, 2000);
+    await sleep(400);
+    const after = accentIn(shot("mute-1", "HEADLESS-1"), sysTile(c.dump()));
+    check("plates: a muted row is struck through in accent", before === 0 && after > 20, `${before} → ${after}`);
+
+    // Opaque for 78 ms of 360: try until a shot lands in it.
+    const magic = rgb(TOKENS.schemes.dark.color.magic), box = { x: 300, y: 150, w: 400, h: 200 };
+    let got = null;
+    const tried = [];
+    for (let i = 0; i < 45 && !got; i++) {
+      ipc(c, "invokeFlashAt", `${box.x} ${box.y} ${box.w} ${box.h} 14 1280 680`);
+      await sleep((i % 15) * 22);
+      const img = shot("flash", "HEADLESS-1");
+      tried.push(img.px(box.x + box.w / 2, box.y + box.h / 2).join("/"));
+      if (near(img.px(box.x + box.w / 2, box.y + box.h / 2), magic, 6)) got = img;
+      else await sleep(400);
+    }
+    const at = (x, y) => !!got && near(got.px(x, y), magic, 10);
+    check("plates: the invoke flash covers the box it is given, with its corners", at(box.x + box.w / 2, box.y + 1) && at(box.x + 1, box.y + box.h / 2)
+      && at(box.x + box.w - 2, box.y + box.h / 2) && at(box.x + box.w / 2, box.y + box.h - 2)
+      && !at(box.x + 1, box.y + 1) && !at(box.x - 2, box.y + box.h / 2) && !at(box.x + box.w / 2, box.y + box.h + 2), got ? "" : `never caught: ${tried.join(" ")}`);
+    check("plates: a malformed box is refused", /^refused/.test(ipc(c, "invokeFlashAt", "1 2 x")) && /^refused/.test(ipc(c, "invokeFlashAt", "0 0 0 0 0 0 0")));
+
+    const bad = c.badLogLines([/Ignoring unexpected wl_keyboard\.leave/, /UPower|login1|PowerProfiles|shellf monitor|gdbus|polkit|host portal|Network will not work/i, /shellf bluetooth: dry run/]);
+    check("plates: no unexpected warnings", bad.length === 0, bad.slice(0, 5).join(" | "));
+    await c.quit();
+  } finally {
+    if (c && c.proc.exitCode === null && c.proc.signalCode === null) await c.quit();
+    bz.kill();
+    try { process.kill(Number(bus[1])); } catch { /* gone */ }
   }
 }
 

@@ -28,10 +28,12 @@ PopoverBehavior {
     rowSpacing: sp ? sp.rowSpacing : 0
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
-    // Network: the plate's stars are the list (click one to connect); only the other actions get buttons.
+    // Network and Bluetooth: the plate is the list (its stars, its sectors); only the other
+    // actions get buttons.
     omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"
+        || (c.name === "bluetooth" && (a.id === "connect" || a.id === "disconnect"))
         || (c.name === "network" && ["connect", "disconnect", "join", "setup"].includes(a.id))))
-    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && c.name === "network") || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
+    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "network" || c.name === "bluetooth")) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
     panelWidth: (c, maxWidth) => {
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
         const n = c.detail && Array.isArray(c.detail.items) ? c.detail.items.length : 0;
@@ -91,7 +93,7 @@ PopoverBehavior {
             readonly property string n: c ? c.name : ""
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
-            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : astroLd.item && astroLd.item["stars"].length > 0 ? astroLd.item : null
+            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : astroLd.item && astroLd.item["stars"].length > 0 ? astroLd.item : volvelleLd.item
             readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
@@ -164,11 +166,14 @@ PopoverBehavior {
                 }
             }
             Loader {
+                id: volvelleLd
                 active: body.n === "bluetooth" && body.c !== null && !!body.d.enabled && Array.isArray(body.d.devices) && body.d.devices.length > 0
                 visible: active
-                width: body.w
-                sourceComponent: BluetoothGraph {
-                    width: body.w
+                sourceComponent: BluetoothVolvelle {
+                    plateSize: body.w
+                    activeFocusOnTab: true
+                    still: !pop.host || !pop.host.barState || pop.host.barState.motion !== "full"
+                    onUsed: if (body.ctx) body.ctx.touch()
                     contract: body.c
                     devices: body.d.devices ?? []
                 }
@@ -274,7 +279,7 @@ PopoverBehavior {
             radius: pop.tk ? pop.tk.radius.small : 0
             color: !p ? "transparent" : power ? pop.tk.color[pop.tk.powerButtons[a.id][0]] : selected ? p.current : p.item
             border.width: !pop.tk ? 0 : ctx && ctx.focused ? pop.sp.focusRing : pop.tk.border.row
-            border.color: !p ? "transparent" : ctx && ctx.focused ? p.focus : p.itemBorder
+            border.color: !p ? "transparent" : (ctx && ctx.focused) || (selected && !power) ? p.focus : p.itemBorder
             opacity: ctx && !ctx.enabled && !ctx.current ? (pop.sp ? pop.sp.disabledOpacity : 1) : 1
             readonly property color ink: !p ? "transparent" : power ? pop.tk.color[pop.tk.powerButtons[a.id][1]] : selected ? p.currentInk : p.itemInk
 

@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "astrolabe.mjs" as Astro
 
-// Fullscreen Two-Page Bound Grimoire Codex with flat swallowtail `alt` ribbon bookmark menu
-// near the left edge of the left (Verso) page. Pure QtQuick + Tokens (zero shaders).
+// Fullscreen two-page Codex: on the left page the `alt` ribbon index, the chapter's words and its
+// controls; on the right its live plate. Pure QtQuick + Tokens (zero shaders).
 Item {
     id: root
 
@@ -15,14 +15,34 @@ Item {
 
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var col: tk ? tk.color : null
+    // intro and ledger: the left page; plate: the caption of the live plate on the right one.
     readonly property var chapters: [
-        { id: "aether",       num: "I · 🜁",   name: "Aether",       liber: "LIBER I",   head: "AETHER & PLANISPHERE",  verso: "f. 01v · Celestial Astrolabe", recto: "Network Inscriptions · f. 01r" },
-        { id: "familiars",    num: "II · ᛒ",  name: "Familiars",    liber: "LIBER II",  head: "FAMILIARS TOPOLOGY",    verso: "f. 02v · Binding Node Graph",  recto: "Bluetooth Ledger · f. 02r" },
-        { id: "resonance",    num: "III · ♫", name: "Resonance",    liber: "LIBER III", head: "HARMONIC RESONANCE",    verso: "f. 03v · Standing Wave",       recto: "15-Tick Mixers · f. 03r" },
-        { id: "illumination", num: "IV · ☼",  name: "Illumination", liber: "LIBER IV",  head: "INK, VELLUM & PLATES",  verso: "f. 04v · 19-Token Specimen",   recto: "Illumination Rites · f. 04r" },
-        { id: "binding",      num: "V · ⊞",   name: "Binding",      liber: "LIBER V",   head: "FOLIO BINDING & EDGE",  verso: "f. 05v · regions.mjs Layout",  recto: "Bar & Keybinds · f. 05r" },
-        { id: "colophon",     num: "VI · §",  name: "Colophon",     liber: "LIBER VI",  head: "COLOPHON & DAEMONS",    verso: "f. 06v · Fault Boundary",      recto: "Decoupled Services · f. 06r" },
+        { id: "aether", num: "I", name: "Aether", head: "AETHER & PLANISPHERE", plate: "Live astrolabe planisphere",
+            intro: "A celestial planisphere of the networks in reach. The stronger the signal, the closer a star sits to the centre. Tab goes from star to star, Enter connects." },
+        { id: "familiars", num: "II", name: "Familiars", head: "VOLVELLE OF FAMILIARS", plate: "Live manuscript volvelle",
+            intro: "A layered volvelle of the bound devices: a fixed ring with a sector each, and a turning disc whose window shows the chosen one's charge. Tab turns the disc, Enter connects or disconnects." },
+        { id: "resonance", num: "III", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live 15-tick mixers",
+            intro: "Output and input levels. Click a tick to set a level, scroll to step it, click the code to mute." },
+        { id: "illumination", num: "IV", name: "Illumination", head: "INK, VELLUM & PLATES", plate: "Colour roles in use",
+            intro: "The colour roles everything here is drawn with, in the scheme now in use. External programs follow the same palette." },
+        { id: "binding", num: "V", name: "Binding", head: "FOLIO BINDING & EDGE", plate: "The bar, to scale",
+            intro: "How the bar is laid out on this screen now. A tile that opens takes the decor's room first, then pushes its neighbours.",
+            ledger: [
+                "Super + ,  →  Summon / Dismiss Codex (qs ipc call shellf codex)",
+                "Super + Space  →  Invoke Rofi (standalone invoke.sh + optional magic flash)",
+                "Super + /  →  Keybind Cheatsheet",
+                "Bar Edge  →  " + (barState ? barState.edge : "top"),
+            ] },
+        { id: "colophon", num: "VI", name: "Colophon", head: "COLOPHON & DAEMONS", plate: "Specification, from the tokens in use",
+            intro: "What this book is set in, and the programs that work without it.",
+            ledger: [
+                "Rofi (Invoke)  ·  DECOUPLED external daemon",
+                "Polkit Agent  ·  DECOUPLED external daemon",
+                "hyprlock / swayidle  ·  DECOUPLED external daemon",
+                "Foot + Neovim  ·  Synced 19-token semantic palette",
+            ] },
     ]
+    property var barInfo: null   // () => the focused screen's bar, for Liber V (BarPlate.qml)
     readonly property var activeMeta: {
         for (let i = 0; i < chapters.length; i++) {
             if (chapters[i].id === chapter) return chapters[i];
@@ -30,10 +50,11 @@ Item {
         return chapters[0];
     }
 
-    readonly property string star: plateLd.item ? plateLd.item.selected : ""
-    // Chapter I from the keyboard (CodexWindow.qml): false when there is no plate or no star.
-    function stepStar(delta) { return plateLd.item ? plateLd.item.step(delta, true) : false; }
-    function pickStar() { return plateLd.item ? plateLd.item.activate() : false; }
+    readonly property string star: plateLd.item ? plateLd.item["selected"] ?? "" : ""
+    // The round plates (chapters I and II) from the keyboard (CodexWindow.qml): false when there
+    // is no such plate, or nothing on it.
+    function stepStar(delta) { return plateLd.item && plateLd.item["step"] ? plateLd.item["step"](delta, true) : false; }
+    function pickStar() { return plateLd.item && plateLd.item["activate"] ? plateLd.item["activate"]() : false; }
 
     // Scan while the plate is shown, as the popover does: without it only known networks are listed.
     property bool scanning: false
@@ -86,7 +107,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8   // token-lint: allow (header item spacing)
                 BText { role: "mono"; size: "code"; weight: "bold"; color: root.col ? root.col.accent : "transparent"; text: "❖" }
-                BText { role: "mono"; size: "code"; weight: "bold"; color: root.col ? root.col.inkMuted : "transparent"; text: "CODEX SHELLF · " + root.activeMeta.liber }
+                BText { role: "mono"; size: "code"; weight: "bold"; color: root.col ? root.col.inkMuted : "transparent"; text: "CODEX SHELLF · LIBER " + root.activeMeta.num }
             }
 
             BText {
@@ -152,13 +173,13 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 role: "mono"; size: "micro"
                 color: root.col ? root.col.inkGhost : "transparent"
-                text: root.activeMeta.verso
+                text: `f. 0${root.chapters.indexOf(root.activeMeta) + 1}v`
             }
             BText {
                 anchors.centerIn: parent
                 role: "mono"; size: "micro"
                 color: root.col ? root.col.inkGhost : "transparent"
-                text: "·"
+                text: "STITCHED FOLIO · GRIMOIRE"
             }
             BText {
                 anchors.right: parent.right
@@ -166,7 +187,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 role: "mono"; size: "micro"
                 color: root.col ? root.col.inkGhost : "transparent"
-                text: root.activeMeta.recto
+                text: `f. 0${root.chapters.indexOf(root.activeMeta) + 1}r`
             }
         }
 
@@ -200,7 +221,7 @@ Item {
                 }
             }
 
-            // VERSO (LEFT PAGE) — houses flat `alt` swallowtail ribbon bookmark near left edge
+            // VERSO (LEFT PAGE): the ribbon index, the chapter's words and its controls
             Item {
                 id: versoPage
                 anchors.left: parent.left
@@ -208,90 +229,57 @@ Item {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
 
-                // Flat swallowtail ribbon bookmark in `alt` cobalt fill
-                Item {
-                    id: ribbonHost
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 20   // token-lint: allow (ribbon bottom clearance)
-                    anchors.left: parent.left
-                    anchors.leftMargin: 20   // token-lint: allow (ribbon offset from left page edge)
+                // Flat swallowtail ribbon bookmark in `alt`, as long as its index
+                Canvas {
+                    id: ribbon
+                    readonly property real notch: 22   // token-lint: allow (Astro.paintRibbon's tail)
+                    x: 20   // token-lint: allow (ribbon offset from left page edge)
                     width: 132   // token-lint: allow (flat ribbon bookmark width)
-                    z: 4   // token-lint: allow (ribbon sits flat on top of left page)
-
-                    Canvas {
-                        id: ribbonShape
-                        anchors.fill: parent
-                        onPaint: {
-                            if (!root.col) return;
-                            Astro.paintRibbon(getContext("2d"), width, height, root.col.alt, root.col.frame);
-                        }
-                        Connections {
-                            target: root
-                            function onColChanged() { ribbonShape.requestPaint(); }
-                        }
+                    height: index.y + index.implicitHeight + notch + 14   // token-lint: allow (room above the tail)
+                    onPaint: if (root.col) Astro.paintRibbon(getContext("2d"), width, height, root.col.alt, root.col.alt)
+                    Connections {
+                        target: root
+                        function onColChanged() { ribbon.requestPaint(); }
                     }
 
                     Column {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.topMargin: 14   // token-lint: allow (ribbon top inset)
-                        anchors.leftMargin: 8   // token-lint: allow (ribbon side inset)
-                        anchors.rightMargin: 8   // token-lint: allow (ribbon side inset)
+                        id: index
+                        x: 8   // token-lint: allow (ribbon side inset)
+                        y: 14   // token-lint: allow (ribbon top inset)
+                        width: parent.width - x - x
                         spacing: 4   // token-lint: allow (ribbon menu item spacing)
 
                         BText {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            role: "mono"; size: "code"; weight: "bold"
-                            color: root.col ? root.col.altInk : "transparent"
-                            text: "❖ INDEX"
+                            leftPadding: 7   // token-lint: allow (in line with the entries)
+                            bottomPadding: 4   // token-lint: allow (above the rule)
+                            role: "mono"; size: "code"; weight: "medium"
+                            color: root.col ? Tokens.alpha(root.col.altInk, 0.72) : "transparent"   // token-lint: allow (muted label on alt)
+                            text: "LIBRI · INDEX"
                         }
                         Rectangle {
                             width: parent.width
-                            height: 1   // token-lint: allow (ribbon divider)
+                            height: 1
                             color: root.col ? Tokens.alpha(root.col.altInk, 0.28) : "transparent"   // token-lint: allow (subtle ink rule on alt ribbon)
                         }
-
                         Repeater {
                             model: root.chapters
                             Rectangle {
                                 id: ribBtn
                                 required property var modelData
                                 readonly property bool selected: root.chapter === modelData.id
-                                width: parent.width
-                                height: 42   // token-lint: allow (ribbon menu item height)
+                                width: index.width
+                                height: 25   // token-lint: allow (ribbon menu item height)
                                 radius: root.tk ? root.tk.radius.small : 0
-                                color: selected ? (root.col ? root.col.well : "transparent") : "transparent"
-                                border.width: selected ? 1 : 0   // token-lint: allow (active item outline)
-                                border.color: root.col ? root.col.frame : "transparent"
-
-                                Rectangle {
-                                    visible: ribBtn.selected
-                                    anchors.left: parent.left
-                                    anchors.top: parent.top
-                                    anchors.bottom: parent.bottom
-                                    width: 3   // token-lint: allow (active accent rule)
-                                    color: root.col ? root.col.accent : "transparent"
-                                }
-
-                                Column {
+                                color: selected && root.col ? root.col.well : "transparent"
+                                border.width: selected ? 1 : 0
+                                border.color: root.col ? root.col.accent : "transparent"
+                                BText {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 9   // token-lint: allow (ribbon text inset)
-                                    spacing: 1   // token-lint: allow (tight chapter num/name spacing)
-                                    BText {
-                                        role: "mono"; size: "micro"; weight: "bold"
-                                        color: root.col ? (ribBtn.selected ? root.col.accent : Tokens.alpha(root.col.altInk, 0.72)) : "transparent"   // token-lint: allow (muted label on alt)
-                                        text: ribBtn.modelData.num
-                                    }
-                                    BText {
-                                        role: "display"; size: "panelTitle"; weight: "regular"
-                                        color: root.col ? (ribBtn.selected ? root.col.wellInk : root.col.altInk) : "transparent"
-                                        text: ribBtn.modelData.name
-                                    }
+                                    x: 7   // token-lint: allow (ribbon text inset)
+                                    role: "mono"; size: "code"; weight: "bold"
+                                    color: root.col ? (ribBtn.selected ? root.col.wellInk : root.col.altInk) : "transparent"
+                                    text: `${ribBtn.modelData.num} ${ribBtn.modelData.name}`
                                 }
-
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
@@ -302,93 +290,93 @@ Item {
                     }
                 }
 
-                // Verso illuminated plate frame (to the right of the ribbon bookmark)
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.left: ribbonHost.right
-                    anchors.right: parent.right
-                    anchors.margins: 18   // token-lint: allow (page frame margin)
-                    color: "transparent"
-                    border.width: root.tk ? root.tk.border.hairline : 1
-                    border.color: root.col ? root.col.line : "transparent"
+                Flickable {
+                    anchors { left: ribbon.right; right: parent.right; top: parent.top; bottom: parent.bottom; margins: 20 }   // token-lint: allow (page margin)
+                    contentHeight: words.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
 
                     Column {
-                        anchors.fill: parent
-                        anchors.margins: 16   // token-lint: allow (plate interior inset)
-                        spacing: 10   // token-lint: allow (plate section spacing)
+                        id: words
+                        width: parent.width
+                        spacing: 6   // token-lint: allow (verso row spacing)
 
                         BText {
-                            role: "display"; size: "panelTitle"; weight: "regular"
+                            role: "display"; size: "dialogTitle"; weight: "regular"
                             color: root.col ? root.col.ink : "transparent"
-                            text: root.activeMeta.liber + " · " + root.activeMeta.name
+                            text: `Liber ${root.activeMeta.num} · ${root.activeMeta.name}`
                         }
                         BText {
-                            role: "mono"; size: "micro"
+                            width: parent.width
+                            bottomPadding: 8   // token-lint: allow (before the controls)
+                            wrapMode: Text.Wrap
+                            role: "ui"; size: "cardSummary"; weight: "regular"
+                            lineHeight: 1.3   // token-lint: allow (reading text)
                             color: root.col ? root.col.inkMuted : "transparent"
-                            text: root.activeMeta.verso.toUpperCase()
+                            text: root.activeMeta.intro
                         }
 
-                        // Chapter I: Live Astrolabe Plate
-                        Loader {
-                            id: plateLd
-                            active: root.chapter === "aether"
-                            visible: active
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            sourceComponent: Astrolabe {
-                                plateSize: Math.min(290, versoPage.width - 210)   // token-lint: allow (responsive codex plate size)
-                                orbit: !!root.barState && root.barState.motion === "full"
-                                onPicked: (a) => { if (a.closes) root.closeRequested(); }
-                                contract: root.contracts ? root.contracts.network : null
-                                networks: contract && contract.detail ? (contract.detail.networks ?? []) : []
-                                activeSsid: contract && contract.detail ? (contract.detail.ssid ?? "") : ""
-                                kind: contract && contract.detail ? (contract.detail.kind ?? "wifi") : "wifi"
+                        // The chapter's contract actions; what is on now (connected, current) is sunk.
+                        Repeater {
+                            model: {
+                                const c = root.chapterContract;
+                                return c && Array.isArray(c.actions) ? c.actions.filter(a => !a.hidden) : [];
+                            }
+                            Rectangle {
+                                id: actRow
+                                required property var modelData
+                                readonly property bool on: modelData.id === "disconnect" || modelData.reason === "current"
+                                width: words.width
+                                height: 32   // token-lint: allow (inscription row height)
+                                radius: root.tk ? root.tk.radius.small : 0
+                                color: !root.col ? "transparent" : on ? root.col.well : root.col.recess
+                                border.width: root.tk ? root.tk.border.hairline : 1
+                                border.color: !root.col ? "transparent" : on ? root.col.accent : root.col.line
+                                BText {
+                                    anchors { left: parent.left; right: parent.right; leftMargin: 10; rightMargin: 10; verticalCenter: parent.verticalCenter }   // token-lint: allow (row text inset)
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    role: "mono"; size: "code"; weight: "bold"
+                                    color: !root.col ? "transparent" : actRow.on ? root.col.wellInk : actRow.modelData.enabled ? root.col.ink : root.col.inkGhost
+                                    text: actRow.modelData.label ?? actRow.modelData.id
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: !!actRow.modelData.enabled
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: {
+                                        const a = actRow.modelData;
+                                        if (root.chapterContract && root.chapterContract.invoke(a.id, a.arg ?? {}) && a.closes) root.closeRequested();
+                                    }
+                                }
                             }
                         }
-
-                        // Chapter II: Live Bluetooth Binding Node Graph
-                        Loader {
-                            active: root.chapter === "familiars"
-                            visible: active
-                            width: parent.width
-                            sourceComponent: BluetoothGraph {
-                                width: parent.width
-                                graphHeight: 270   // token-lint: allow (codex bluetooth graph height)
-                                contract: root.contracts ? root.contracts.bluetooth : null
-                                devices: contract && contract.detail ? (contract.detail.devices ?? []) : []
-                            }
-                        }
-
-                        // Chapters III–VI summary plates
-                        Rectangle {
-                            visible: root.chapter !== "aether" && root.chapter !== "familiars"
-                            width: parent.width
-                            height: 240   // token-lint: allow (summary plate box height)
-                            color: root.col ? root.col.ground : "transparent"
-                            border.width: root.tk ? root.tk.border.hairline : 1
-                            border.color: root.col ? root.col.line : "transparent"
-
-                            BText {
-                                anchors.centerIn: parent
-                                width: parent.width - 32   // token-lint: allow (plate text wrap inset)
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.Wrap
-                                role: "mono"; size: "code"
-                                color: root.col ? root.col.inkMuted : "transparent"
-                                text: root.chapter === "resonance"
-                                    ? "Harmonic Resonance · PipeWire audio streams synced with 07 SYS."
-                                    : root.chapter === "illumination"
-                                    ? "19-Token Semantic Palette · Obsidian (Dark) & Vellum (Light) parity."
-                                    : root.chapter === "binding"
-                                    ? "In-Flow Bar Binding · regions.mjs expandTiles() collapses decor spacer before shifting neighbors."
-                                    : "Strict Fault Boundary · Rofi (Invoke), Polkit, hyprlock, Foot, and Neovim remain decoupled external daemons."
+                        // Chapters without a contract: static lines
+                        Repeater {
+                            model: root.activeMeta.ledger ?? []
+                            Rectangle {
+                                id: ledgerRow
+                                required property string modelData
+                                width: words.width
+                                height: 32   // token-lint: allow (ledger row height)
+                                radius: root.tk ? root.tk.radius.small : 0
+                                color: root.col ? root.col.recess : "transparent"
+                                border.width: root.tk ? root.tk.border.hairline : 1
+                                border.color: root.col ? root.col.line : "transparent"
+                                BText {
+                                    anchors { left: parent.left; right: parent.right; leftMargin: 10; rightMargin: 10; verticalCenter: parent.verticalCenter }   // token-lint: allow (ledger text inset)
+                                    elide: Text.ElideRight
+                                    role: "mono"; size: "code"
+                                    color: root.col ? root.col.ink : "transparent"
+                                    text: ledgerRow.modelData
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // RECTO (RIGHT PAGE) — live inscriptions & actions for the active chapter
+            // RECTO (RIGHT PAGE): the chapter's live plate
             Item {
                 id: rectoPage
                 anchors.left: spine.right
@@ -396,116 +384,86 @@ Item {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
 
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: 18   // token-lint: allow (page frame margin)
-                    color: "transparent"
-                    border.width: root.tk ? root.tk.border.hairline : 1
-                    border.color: root.col ? root.col.line : "transparent"
+                BText {
+                    id: plateCaption
+                    x: 20   // token-lint: allow (page margin)
+                    y: 20   // token-lint: allow (page margin)
+                    role: "mono"; size: "code"; weight: "medium"
+                    color: root.col ? root.col.inkMuted : "transparent"
+                    text: root.activeMeta.plate.toUpperCase()
+                }
+                Flickable {
+                    id: plateArea
+                    anchors { left: parent.left; right: parent.right; top: plateCaption.bottom; bottom: parent.bottom; margins: 20; topMargin: 10 }   // token-lint: allow (page margin, caption gap)
+                    contentHeight: plateLd.height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    // A round plate fills the page up to a size that still reads as a plate.
+                    readonly property real disc: Math.max(0, Math.min(width, height - 24, 460))   // token-lint: allow (room for a caption; largest plate)
 
-                    Flickable {
-                        anchors.fill: parent
-                        anchors.margins: 16   // token-lint: allow (recto interior inset)
-                        contentHeight: rectoCol.implicitHeight
-                        clip: true
-
-                        Column {
-                            id: rectoCol
-                            width: parent.width
-                            spacing: 8   // token-lint: allow (recto row spacing)
-
-                            BText {
-                                role: "mono"; size: "code"; weight: "bold"
-                                color: root.col ? root.col.accent : "transparent"
-                                text: "§ " + root.activeMeta.head
-                            }
-
-                            // Active contract actions rendered as crisp codex inscriptions
-                            Repeater {
-                                model: {
-                                    if (!root.contracts) return [];
-                                    const c = root.chapter === "aether" ? root.contracts.network
-                                        : root.chapter === "familiars" ? root.contracts.bluetooth
-                                        : root.chapter === "resonance" ? root.contracts.volume
-                                        : root.chapter === "illumination" ? root.contracts.theme
-                                        : null;
-                                    if (!c || !Array.isArray(c.actions)) return [];
-                                    return c.actions.filter(a => !a.hidden);
-                                }
-                                Rectangle {
-                                    id: actRow
-                                    required property var modelData
-                                    width: rectoCol.width
-                                    height: 34   // token-lint: allow (inscription row height)
-                                    color: root.col ? root.col.recess : "transparent"
-                                    border.width: root.tk ? root.tk.border.hairline : 1
-                                    border.color: root.col ? root.col.line : "transparent"
-
-                                    BText {
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 10   // token-lint: allow (row text inset)
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        role: "mono"; size: "code"; weight: "bold"
-                                        color: root.col ? (actRow.modelData.enabled ? root.col.ink : root.col.inkGhost) : "transparent"
-                                        text: actRow.modelData.label ?? actRow.modelData.id
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        enabled: !!actRow.modelData.enabled
-                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: {
-                                            if (!root.contracts) return;
-                                            const c = root.chapter === "aether" ? root.contracts.network
-                                                : root.chapter === "familiars" ? root.contracts.bluetooth
-                                                : root.chapter === "resonance" ? root.contracts.volume
-                                                : root.chapter === "illumination" ? root.contracts.theme
-                                                : null;
-                                            if (c) c.invoke(actRow.modelData.id, actRow.modelData.arg ?? {});
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Static architectural ledger for Binding & Colophon chapters
-                            Repeater {
-                                model: root.chapter === "binding"
-                                    ? [
-                                        "Super + ,  →  Summon / Dismiss Codex (qs ipc call shellf codex)",
-                                        "Super + Space  →  Invoke Rofi (standalone invoke.sh + optional magic flash)",
-                                        "Super + /  →  Keybind Cheatsheet",
-                                        "Bar Edge  →  " + (root.barState ? root.barState.edge : "top")
-                                      ]
-                                    : root.chapter === "colophon"
-                                    ? [
-                                        "Rofi (Invoke)  ·  DECOUPLED external daemon",
-                                        "Polkit Agent  ·  DECOUPLED external daemon",
-                                        "hyprlock / swayidle  ·  DECOUPLED external daemon",
-                                        "Foot + Neovim  ·  Synced 19-token semantic palette"
-                                      ]
-                                    : []
-                                Rectangle {
-                                    required property string modelData
-                                    width: rectoCol.width
-                                    height: 34   // token-lint: allow (ledger row height)
-                                    color: root.col ? root.col.recess : "transparent"
-                                    border.width: root.tk ? root.tk.border.hairline : 1
-                                    border.color: root.col ? root.col.line : "transparent"
-
-                                    BText {
-                                        anchors.left: parent.left
-                                        anchors.leftMargin: 10   // token-lint: allow (ledger text inset)
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        role: "mono"; size: "code"
-                                        color: root.col ? root.col.ink : "transparent"
-                                        text: modelData
-                                    }
-                                }
-                            }
-                        }
+                    Loader {
+                        id: plateLd
+                        x: round ? Math.round((plateArea.width - width) / 2) : 0   // token-lint: allow (centred)
+                        readonly property bool round: root.chapter === "aether" || root.chapter === "familiars"
+                        width: round ? implicitWidth : plateArea.width
+                        active: root.chapterContract !== null || root.chapter === "binding" || root.chapter === "colophon"
+                        sourceComponent: root.chapter === "aether" ? aetherPlate
+                            : root.chapter === "familiars" ? (root.hasFamiliars ? familiarsPlate : emptyPlate)
+                            : root.chapter === "resonance" ? resonancePlate
+                            : root.chapter === "illumination" ? illuminationPlate
+                            : root.chapter === "binding" ? bindingPlate : colophonPlate
                     }
                 }
             }
         }
     }
+
+    readonly property var chapterContract: {
+        if (!contracts) return null;
+        const c = { aether: contracts.network, familiars: contracts.bluetooth, resonance: contracts.volume, illumination: contracts.theme }[chapter];
+        return c ?? null;
+    }
+    readonly property var chapterDetail: chapterContract ? chapterContract.detail ?? ({}) : ({})
+    readonly property bool hasFamiliars: !!chapterDetail.enabled && (chapterDetail.devices ?? []).length > 0
+    readonly property bool moving: !!barState && barState.motion === "full"
+
+    Component {
+        id: aetherPlate
+        Astrolabe {
+            plateSize: plateArea.disc
+            orbit: root.moving
+            onPicked: (a) => { if (a.closes) root.closeRequested(); }
+            contract: root.chapterContract
+            networks: root.chapterDetail.networks ?? []
+            activeSsid: root.chapterDetail.ssid ?? ""
+            kind: root.chapterDetail.kind ?? "wifi"
+        }
+    }
+    Component {
+        id: familiarsPlate
+        BluetoothVolvelle {
+            plateSize: plateArea.disc
+            still: !root.moving
+            contract: root.chapterContract
+            devices: root.chapterDetail.devices ?? []
+        }
+    }
+    Component {
+        id: emptyPlate
+        BText {
+            role: "ui"; size: "cardSummary"; weight: "regular"
+            color: root.col ? root.col.inkMuted : "transparent"
+            text: root.chapterDetail.enabled ? "No paired devices." : "Bluetooth is off or unavailable."
+        }
+    }
+    Component {
+        id: resonancePlate
+        MixerPlate { contracts: root.contracts ? [root.contracts.volume, root.contracts.microphone] : [] }
+    }
+    Component { id: illuminationPlate; PalettePlate {} }
+    Component {
+        id: bindingPlate
+        BarPlate { info: root.barInfo ? root.barInfo() : null }
+    }
+    Component { id: colophonPlate; ColophonPlate {} }
 }

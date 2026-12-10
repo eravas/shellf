@@ -568,8 +568,8 @@ export const DEFAULT_TOKENS = {
       "item": "recess",
       "itemBorder": "line",
       "itemInk": "ink",
-      "current": "alt",
-      "currentInk": "altInk",
+      "current": "well",
+      "currentInk": "wellInk",
       "focus": "accent",
       "border": "frame"
     },
@@ -580,8 +580,8 @@ export const DEFAULT_TOKENS = {
       "item": "recess",
       "itemBorder": "line",
       "itemInk": "ink",
-      "current": "alt",
-      "currentInk": "altInk",
+      "current": "well",
+      "currentInk": "wellInk",
       "focus": "accent",
       "border": "frame"
     },
@@ -628,8 +628,8 @@ export const DEFAULT_TOKENS = {
       "item": "recess",
       "itemBorder": "line",
       "itemInk": "ink",
-      "current": "alt",
-      "currentInk": "altInk",
+      "current": "well",
+      "currentInk": "wellInk",
       "focus": "accent",
       "border": "frame"
     }
@@ -791,6 +791,14 @@ export const DEFAULT_TOKENS = {
       "brightness": "Brightness",
       "tray": "Tray",
       "wallpaper": "Wallpaper"
+    },
+    "plain": {
+      "layout": "LAY",
+      "wallpaper": "WLP",
+      "polkit": "PLK",
+      "config": "CFG",
+      "power": "PWR",
+      "theme": "THM"
     },
     "sections": {
       "volume": "OUTPUT",

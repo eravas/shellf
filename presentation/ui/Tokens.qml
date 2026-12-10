@@ -23,6 +23,16 @@ Singleton {
         return Qt.alpha(col, a);   // token-lint: allow (alpha composition from opacity tokens)
     }
 
+    // The small mark a bar tile shows for a contract that isn't normal: critical for anything that
+    // failed (or is critical), accent for what only wants attention. `alt` is never a mark: it is
+    // kept for chosen UI (the workspaces, Neovim's file tree, the Codex ribbon).
+    function failed(c) {
+        const d = c ? c.detail ?? ({}) : ({});
+        return !!c && (c.level === "critical" || c.state === "error" || !!d.error || !!d.lastError);
+    }
+    function mark(c) { return !t ? "transparent" : failed(c) ? t.color.critical : t.color.accent; }
+    function markInk(c) { return !t ? "transparent" : failed(c) ? t.color.criticalInk : t.color.accentInk; }
+
     property var said: []
     function once(msg) {
         if (said.includes(msg)) return;

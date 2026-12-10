@@ -34,7 +34,7 @@ What it installs, what a session must provide, and the dependency policy:
 
 ## Use
 - **IPC:** `shellf ipc call shellf <fn>`: `dump`, `popover <name> ''`, `powerMenu`,
-  `cheatsheet`, `codex [chapter]`, `invokeFlash`, `key volume|microphone|brightness <role or action>`, `bar compact|expand|toggle|focus`,
+  `cheatsheet`, `codex [chapter]`, `invokeFlash`, `invokeFlashAt "<x y w h radius surface-w surface-h>"`, `key volume|microphone|brightness <role or action>`, `bar compact|expand|toggle|focus`,
   `theme toggle|light|dark|sync`, `lock`, `quit`.
 - **Theme:** the theme tile or `theme toggle` switches shellf live, sets `gsettings`
   `color-scheme`, and switches the generated qt6ct, swaylock, rofi, waybar, mango and hypr

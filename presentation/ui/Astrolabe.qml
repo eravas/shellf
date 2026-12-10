@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "astrolabe.mjs" as Astro
+import "stepper.mjs" as Step
 
 // Alchemical Celestial Astrolabe for Network (Air / Earth) popovers & Codex Liber I: the dial,
 // the turning rete, and a star per network. A click, or Enter on the selected star, connects,
@@ -29,11 +30,7 @@ Item {
 
     // To the next or previous star. Past either end: false, nothing selected, unless `wrap`.
     function step(delta, wrap) {
-        const n = stars.length;
-        const at = stars.findIndex(s => s.net.name === selected);
-        let i = at < 0 ? (delta > 0 ? 0 : n - 1) : at + delta;
-        if (wrap && n > 0) i = (i + n) % n;
-        selected = i >= 0 && i < n ? stars[i].net.name : "";
+        selected = Step.stepName(stars.map(s => s.net.name), selected, delta, wrap);
         return selected !== "";
     }
     function activate() {
@@ -136,6 +133,17 @@ Item {
             onPaint: if (root.col) Astro.paintRete(getContext("2d"), width, height, root.col)
         }
 
+        Repeater {
+            model: Astro.cardinals(root.width, root.height)
+            BText {
+                required property var modelData
+                x: Math.round(modelData.x - width / 2)   // token-lint: allow (centred)
+                y: Math.round(modelData.y - height / 2)   // token-lint: allow (centred)
+                role: "mono"; size: "rail"; weight: "bold"
+                color: root.col ? root.col.inkGhost : "transparent"
+                text: modelData.text
+            }
+        }
         Repeater {
             id: starRep
             model: root.placed

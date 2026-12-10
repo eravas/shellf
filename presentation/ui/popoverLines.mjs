@@ -18,8 +18,11 @@ export function linesFor(c) {
     if (d.lastError) add("LAST", d.lastError);
   } else if (n === "bluetooth") {
     const devs = d.devices ?? [];
-    add("ADAPTER", d.adapterState);
-    add("DEVICES", devs.length > 0 ? `${devs.filter((x) => x.connected).length} of ${devs.length} connected` : "none paired");
+    // With paired devices the volvelle says the rest.
+    if (!d.enabled || devs.length === 0) {
+      add("ADAPTER", d.adapterState);
+      if (devs.length === 0) add("DEVICES", "none paired");
+    }
     if (d.lastError) add("LAST", d.lastError);
   } else if (n === "notifications") {
     const inactive = c.state === "off" || c.state === "unavailable";

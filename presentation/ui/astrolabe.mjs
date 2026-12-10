@@ -10,6 +10,7 @@ export function hashDeg(name, idx) {
   return h % 360;
 }
 
+const RIM = 14;        // from the plate's edge to the outer ring: the cardinal letters sit there
 const HUB = 15;        // hub radius
 const STAR = 8;        // half a star's box, with a little air
 const GAP = 2;         // clear pixels kept between labels
@@ -18,6 +19,12 @@ const LABEL_MAX = 0.4; // a label's longest, as a share of the plate (longer nam
 
 export function visibleNetworks(list) {
   return Array.isArray(list) ? list.slice(0, 6) : [];
+}
+
+// N, E, S, W outside the ring: { text, x, y } of each letter's centre, `size` its box.
+export function cardinals(w, h) {
+  const m = RIM / 2;
+  return [{ text: "N", x: w / 2, y: m }, { text: "E", x: w - m, y: h / 2 }, { text: "S", x: w / 2, y: h - m }, { text: "W", x: m, y: h / 2 }];
 }
 
 const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -39,7 +46,9 @@ export function layout(list, activeSsid, w, h, measure, labelH) {
   nets.sort((a, b) => (b.active - a.active) || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a.i - b.i));
 
   const labels = [];
-  const stars = [{ x: cx - HUB, y: cy - HUB, width: 2 * HUB, height: 2 * HUB }];
+  // What a label may not touch: the hub, the cardinal letters, then each star placed.
+  const stars = [{ x: cx - HUB, y: cy - HUB, width: 2 * HUB, height: 2 * HUB }]
+    .concat(cardinals(w, h).map((c) => ({ x: c.x - RIM / 2, y: c.y - RIM / 2, width: RIM, height: RIM })));
   const out = [];
   for (const n of nets) {
     const lw = Math.min(Math.ceil(measure(key(n))), Math.floor(w * LABEL_MAX));
@@ -85,7 +94,7 @@ export function clockwise(placed, w, h) {
 export function paintDial(ctx, w, h, col, ditherCol, placed, kind) {
   const cx = w / 2;
   const cy = h / 2;
-  const R = Math.min(cx, cy) - 10;
+  const R = Math.min(cx, cy) - RIM;
   ctx.reset();
 
   ctx.fillStyle = ditherCol;
@@ -143,11 +152,11 @@ export function paintDial(ctx, w, h, col, ditherCol, placed, kind) {
   ctx.arc(cx, cy, HUB, 0, Math.PI * 2);
   ctx.fillStyle = col.well;
   ctx.fill();
-  ctx.strokeStyle = col.frame;
+  ctx.strokeStyle = kind === "wired" ? col.info : col.frame;
   ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  ctx.strokeStyle = col.accent;
+  ctx.strokeStyle = kind === "wired" ? col.info : col.accent;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   if (kind === "wired") {
@@ -163,7 +172,7 @@ export function paintDial(ctx, w, h, col, ditherCol, placed, kind) {
 // The rete: an off-centre ecliptic ring and a pointer. Drawn once, on its own Canvas, which
 // Astrolabe.qml turns as a texture: the orbit repaints nothing.
 export function paintRete(ctx, w, h, col) {
-  const R = Math.min(w, h) / 2 - 10;
+  const R = Math.min(w, h) / 2 - RIM;
   ctx.reset();
   ctx.translate(w / 2, h / 2);
   ctx.beginPath();
