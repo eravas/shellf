@@ -74,7 +74,7 @@ Colour scheme and how much moves.
 |---|---|---|---|
 | `appearance.scheme` | `"light"` | "light" (the default) or "dark" | The colour scheme in presentation/ui/tokens.json (anything else uses light, with a notice). |
 | `appearance.palette` | `"tokens"` | "tokens" or "wallpaper" | Where the colours come from. tokens: presentation/ui/tokens.json as it is. wallpaper: the same design with 21 colours made from the current wallpaper, again whenever it changes (docs/palette.md; needs nodejs and ffmpeg). |
-| `appearance.harmony` | `"split-comp"` | "split-comp", "complementary", "triadic" or "analogous" | With the wallpaper palette: how the second colour (alt: workspaces, the Codex ribbon) is chosen from the accent. Across the wheel and a little aside, straight across, a third of the way, or close by. |
+| `appearance.harmony` | `"wallpaper-pair"` | "wallpaper-pair", "equilateral" or "monochrome" | With the wallpaper palette: where the second colour (alt: workspaces, the Codex ribbon) comes from. wallpaper-pair: the picture's own second colour, or equilateral if it has none. equilateral: a third of the colour wheel from the accent. monochrome: black and white from the picture, colour only where it means something. |
 | `appearance.motion` | `"full"` | "full", "reduced" or "none" | How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json. reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none: it changes at once. |
 
 ## `compositor`

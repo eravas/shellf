@@ -7,9 +7,9 @@ export const DEFAULTS = {
   // compact: start with the bar compact (IPC `bar compact|expand|toggle` changes it while
   // running; not saved). thickness: bar width in expanded mode (compact uses tokens.bar.compact).
   bar: { edge: "left", thickness: 0, compact: false, tiles: DEFAULT_TILES, condenseOrder: DEFAULT_CONDENSE_ORDER },
-  // scheme: light or dark (presentation/ui/tokens.json). palette: tokens | wallpaper; harmony: how the second colour follows the first.
+  // scheme: light or dark (presentation/ui/tokens.json). palette: tokens | wallpaper; harmony: what becomes of its hues.
   // motion: full | reduced | none.
-  appearance: { scheme: "light", palette: "tokens", harmony: "split-comp", motion: "full" },
+  appearance: { scheme: "light", palette: "tokens", harmony: "wallpaper-pair", motion: "full" },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
   clock: { format: "HH:mm", dateFormat: "ddd d MMM" },

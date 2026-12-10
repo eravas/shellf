@@ -38,8 +38,8 @@ export default async function (t) {
     });
     await t.test("appearance.harmony: made again by the new rule", async () => {
       const was = readFileSync(file, "utf8");
-      s.writeConfig({ appearance: { palette: "wallpaper", harmony: "analogous" }, wallpaper: { dir } });
-      await s.want("made again", () => readFileSync(file, "utf8") !== was && readJson(file).generated.harmony === "analogous");
+      s.writeConfig({ appearance: { palette: "wallpaper", harmony: "monochrome" }, wallpaper: { dir } });
+      await s.want("made again", () => readFileSync(file, "utf8") !== was && readJson(file).generated.harmony === "monochrome");
       s.writeConfig(on);
       await s.want("and back", () => readFileSync(file, "utf8") === was);
     });

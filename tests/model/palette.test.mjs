@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HARMONIES, LOCKED_CORRIDORS, buildPalette, clusterWallpaper, contrast, fingerprint, hexToOklch, hexToRgb, hueDist, isCurrent, oklchToHex, shiftLightness, withPalette } from "../../model/palette.mjs";
+import { HARMONIES, LOCKED_CORRIDORS, buildPalette, contrast, extractChromaticPeaks, fingerprint, hexToOklch, hexToRgb, hueDist, isCurrent, oklchToHex, shiftLightness, withPalette } from "../../model/palette.mjs";
 import { ROLES, check } from "../../presentation/ui/tokens.mjs";
 import { encodePng } from "../../scripts/lib/png.mjs";
 
@@ -19,11 +19,15 @@ const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed
 const around = (h, c, n = 64) => Array.from({ length: n }, (_, i) => Object.values(hexToRgb(oklchToHex(0.15 + 0.75 * i / n, c, h))));
 const PICTURES = { black: [[0, 0, 0]], white: [[255, 255, 255]], grey: around(0, 0), red: around(20, 0.2), green: around(145, 0.18), blue: around(260, 0.2), yellow: around(100, 0.17), "blue and orange": around(260, 0.2).concat(around(50, 0.2)) };
 for (let i = 0; i < 60; i++) PICTURES[`random ${i}`] = Array.from({ length: 1 + Math.floor(rnd() * 80) }, () => [0, 0, 0].map(() => Math.floor(rnd() * 256)));
+// As many pixels as a real one has: a hue has to cover a little of it to count.
+const seen = (pixels) => extractChromaticPeaks(Array.from({ length: 4096 }, (_, i) => pixels[i % pixels.length]));
 const each = (f) => {
-  let n = 0;
   for (const [name, pixels] of Object.entries(PICTURES)) {
-    const harmony = HARMONIES[n++ % HARMONIES.length], p = buildPalette(clusterWallpaper(pixels), harmony);
-    for (const s of ["light", "dark"]) f(p[s].color, `${name}, ${s}, ${harmony}`, p);
+    const found = seen(pixels);
+    for (const harmony of HARMONIES) {
+      const p = buildPalette(found, harmony);
+      for (const s of ["light", "dark"]) f(p[s].color, `${name}, ${s}, ${harmony}`, p, s, harmony);
+    }
   }
 };
 const CHROMATIC = Object.keys(LOCKED_CORRIDORS);
@@ -38,38 +42,56 @@ test("any picture gives every role, and valid tokens in which only colours diffe
   });
 });
 test("everything written is readable on everything it is written on", () => {
-  each((c, name) => {
+  each((c, name, p, s) => {
     const at = (ink, on, min) => assert.ok(contrast(c[ink], c[on]) >= min - 0.01, `${name}: ${ink} on ${on} is ${contrast(c[ink], c[on]).toFixed(2)}, not ${min}`);
     for (const on of ["ground", "surface", "recess"]) {
       at("ink", on, 7);
       at("inkMuted", on, 4.5);
-      for (const r of CHROMATIC) at(r, on, 4.5);
+      for (const r of CHROMATIC) at(r, on, s === "light" ? LOCKED_CORRIDORS[r].lightMinRatio ?? 4.5 : 4.5);
     }
     at("wellInk", "well", 7);
+    at("accent", "well", 3);   // a mark, not text: the active workspace, a selected row
     for (const r of ["accent", "alt", "critical"]) at(`${r}Ink`, r, 4.5);
   });
 });
-test("state colours stay in their own hue: an alarm is red, ok is green, whatever the wallpaper", () => {
-  each((c, name) => { for (const r of CHROMATIC) assert.ok(inside(hexToOklch(c[r]).H, LOCKED_CORRIDORS[r], 4), `${name}: ${r} ${c[r]} at ${hexToOklch(c[r]).H.toFixed()}`); });
+// An accent that is red itself pushes critical aside: up to hazard orange, down to crimson.
+const ALLOWED = (r, s) => r === "critical" ? { min: 332, max: 46 } : (s === "light" && LOCKED_CORRIDORS[r].lightArc) || LOCKED_CORRIDORS[r];
+test("state colours stay in their own hue: ok is green, an alarm is red or next to it, whatever the wallpaper", () => {
+  each((c, name, p, s) => { for (const r of CHROMATIC) assert.ok(inside(hexToOklch(c[r]).H, ALLOWED(r, s), 4), `${name}: ${r} ${c[r]} at ${hexToOklch(c[r]).H.toFixed()}`); });
 });
-test("the accent follows the picture, the second colour follows the harmony", () => {
-  const hues = (p, harmony) => { const c = buildPalette(clusterWallpaper(PICTURES[p]), harmony).dark.color; return [hexToOklch(c.accent).H, hexToOklch(c.alt).H]; };
-  assert.ok(hueDist(hues("blue", "triadic")[0], 260) < 12 && hueDist(hues("green", "triadic")[0], 145) < 12);
-  for (const [harmony, apart] of [["complementary", 180], ["triadic", 120], ["analogous", 35], ["split-comp", 150]]) {
-    const [a, b] = hues("green", harmony);
-    assert.ok(Math.abs(hueDist(a, b) - apart) < 8, `${harmony}: ${hueDist(a, b).toFixed()} apart`);
+test("an alarm never looks like the accent", () => {
+  for (let h = 0; h < 360; h += 5) for (const s of ["light", "dark"]) {
+    const c = buildPalette(seen(around(h, 0.2)), "equilateral")[s].color, apart = hueDist(hexToOklch(c.critical).H, hexToOklch(c.accent).H);
+    assert.ok(apart >= 20, `${s}, hue ${h}: ${c.critical} beside ${c.accent}, ${apart.toFixed()} apart`);
   }
 });
+const hues = (pixels, harmony) => { const c = buildPalette(seen(pixels), harmony).dark.color; return [hexToOklch(c.accent).H, hexToOklch(c.alt).H]; };
+test("the accent is the picture's colour, also a small bright spot in a dull one", () => {
+  assert.ok(hueDist(hues(PICTURES.blue, "equilateral")[0], 260) < 15 && hueDist(hues(PICTURES.green, "equilateral")[0], 145) < 15);
+  const spot = around(250, 0.03, 60).concat(around(50, 0.17, 4));
+  assert.ok(hueDist(hues(spot, "wallpaper-pair")[0], 50) < 15, `the lantern, not the night: ${hues(spot, "wallpaper-pair")[0].toFixed()}`);
+});
+test("the second colour follows the harmony", () => {
+  const apart = ([a, b]) => hueDist(a, b);
+  assert.ok(Math.abs(apart(hues(PICTURES.blue, "equilateral")) - 120) < 15, "a third of the wheel");
+  const pair = hues(PICTURES["blue and orange"], "wallpaper-pair").map((h) => Math.min(hueDist(h, 260), hueDist(h, 50)));
+  assert.ok(pair.every((d) => d < 15) && apart(hues(PICTURES["blue and orange"], "wallpaper-pair")) > 100, "both of the picture's");
+  assert.deepEqual(hues(PICTURES.blue, "wallpaper-pair"), hues(PICTURES.blue, "equilateral"), "one colour only: a third of the wheel");
+});
+test("monochrome, asked for or because the picture is grey: colour only where it means something", () => {
+  const grey = (c, name) => { for (const r of ROLES) if (!CHROMATIC.includes(r) && r !== "transparent" && r !== "criticalInk") assert.ok(hexToOklch(c[r]).C < 0.02, `${name}: ${r} ${c[r]}`); };
+  each((c, name, p, s, harmony) => { if (harmony === "monochrome" || /^(black|white|grey),/.test(name)) grey(c, name); });
+});
 test("the same picture always gives the same colours; lighter keeps the hue", () => {
-  const go = () => JSON.stringify(buildPalette(clusterWallpaper(PICTURES["random 5"]), "split-comp"));
+  const go = () => JSON.stringify(buildPalette(seen(PICTURES["random 5"]), "wallpaper-pair"));
   assert.equal(go(), go());
   const a = hexToOklch("#A5204F"), b = hexToOklch(shiftLightness("#A5204F", 0.1));
   assert.ok(Math.abs(b.L - a.L - 0.1) < 0.01 && hueDist(a.H, b.H) < 2);
 });
 test("a palette knows the picture, harmony and design it came from", () => {
-  const made = { image: "/a.png", harmony: "triadic", from: fingerprint("x") }, text = JSON.stringify({ generated: made });
+  const made = { image: "/a.png", harmony: "equilateral", from: fingerprint("x") }, text = JSON.stringify({ generated: made });
   assert.ok(isCurrent(text, made));
-  for (const other of [{ image: "/b.png" }, { harmony: "analogous" }, { from: fingerprint("y") }]) assert.ok(!isCurrent(text, Object.assign({}, made, other)));
+  for (const other of [{ image: "/b.png" }, { harmony: "monochrome" }, { from: fingerprint("y") }]) assert.ok(!isCurrent(text, Object.assign({}, made, other)));
   assert.ok(!isCurrent("{", made) && !isCurrent("", made) && !isCurrent("{}", made));
 });
 
@@ -90,8 +112,8 @@ test("the script: shows, writes tokens.json whole, and leaves it alone when it c
     assert.deepEqual(check(direct), []);
     assert.ok(direct.schemes.dark.color.accent !== raw.schemes.dark.color.accent && direct.generated === undefined, "in place");
     const copy = join(dir, "copy.json");
-    assert.equal(run(pic, "--write", "--from", DESIGN, "--tokens", copy, "--harmony", "triadic").status, 0);
-    assert.ok(isCurrent(readFileSync(copy, "utf8"), { image: pic, harmony: "triadic", from: fingerprint(readFileSync(DESIGN, "utf8")) }));
+    assert.equal(run(pic, "--write", "--from", DESIGN, "--tokens", copy, "--harmony", "equilateral").status, 0);
+    assert.ok(isCurrent(readFileSync(copy, "utf8"), { image: pic, harmony: "equilateral", from: fingerprint(readFileSync(DESIGN, "utf8")) }));
     const good = readFileSync(tokens, "utf8");
     for (const a of [[bad, "--write"], [join(dir, "none.png"), "--write"], [pic, "--write", "--harmony", "loud"], ["--seed", "red", "--write"], []]) {
       const r = run(...a);
@@ -101,6 +123,7 @@ test("the script: shows, writes tokens.json whole, and leaves it alone when it c
     assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith(".new")), [], "nothing half-written is left");
     assert.equal(spawnSync("node", [CLI, pic, "--write"], { env: Object.assign({}, process.env, { SHELLF_TOKENS: "" }) }).status, 1, "it must be told what to write");
     assert.equal(run("--seed", "#3A7D44", "--bg", "#1B2420", "--json").status, 0, "without a picture");
+    assert.equal(run("--monochrome", "--json").status, 0, "nor a colour");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

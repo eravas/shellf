@@ -13,7 +13,7 @@ wallpaper, `appearance.harmony` or the design changes. By hand:
 shellf palette                                   # again, from the current wallpaper
 shellf palette ~/pic.jpg                         # from another picture, until the wallpaper changes
 shellf palette --show ~/pic.jpg                  # only look: swatches of both schemes
-shellf palette --show ~/pic.jpg --harmony triadic
+shellf palette --show ~/pic.jpg --harmony monochrome
 ```
 
 To change the **design itself** rather than your session, run it in a checkout. It writes the colours
@@ -24,7 +24,7 @@ node model/lib/gen-wallpaper-tokens.mjs ~/pic.jpg --write --tokens presentation/
 scripts/refresh            # the copies other programs use
 ```
 
-`--seed "#3A7D44" --bg "#1B2420"` works without a picture,
+`--seed "#3A7D44" --bg "#1B2420"` works without a picture, so does `--monochrome`;
 `--json` prints the result, `--help` lists the rest.
 
 ### Which file is written
@@ -38,14 +38,17 @@ removes it.
 ## What it does
 
 1. **Reads the picture** at 96×96, with ImageMagick, ffmpeg or python-pillow, whichever works first.
-2. **Finds its colours**: k-means with 14 clusters in OKLab. Nothing is random, so a picture always
-   gives the same result.
-3. **Picks the seeds**: the background's hue (area-weighted mean), the hero colour, a second one at
-   least 45° away if there is one, and the mood: the median chroma, kept within 0.09 to 0.21. A muted
-   woodcut gives restrained colours, a loud picture livelier ones.
+2. **Finds its striking hues.** Pixels with real colour are sorted into 24 hue bins, and neighbours
+   within 26° are merged. A hue ranks by its chroma first, then its area (more than 16% counts no
+   extra), and how far it is from the background's. So a small lantern beats a large dull forest.
+   Nothing is random: a picture always gives the same result.
+3. **Picks the seeds**: the background's hue, the hero colour (the first hue), the next one at least
+   55° away if there is one, the picture's own black and white (its darkest and brightest 4%), and
+   the mood: how colourful the rest may be, 0.15 to 0.22 in chroma.
 4. **Derives the roles** in three tiers, below.
 5. **Solves contrast** (WCAG 2.1) by moving lightness only. Hue stays; chroma gives way where a screen
    can't show it. Text is checked against the hardest of `ground`, `surface` and `recess`.
+   `accent` is at least 3:1 on `well`, where it marks the active workspace and selected rows.
 
 It works in OKLab and OKLCH because there equal lightness looks equally light, and changing lightness
 doesn't turn blue into purple. Neither is true of HSL.
@@ -54,7 +57,8 @@ doesn't turn blue into purple. Neither is true of HSL.
 
 ### Tinted neutrals
 
-Fixed lightness, a trace of the wallpaper's background hue.
+Fixed lightness, a trace of the wallpaper's background hue. (In `monochrome` the picture's own black and
+white move `well`, `ground`, `surface` and the inks a little.)
 
 | | |
 |---|---|
@@ -71,32 +75,36 @@ Fixed lightness, a trace of the wallpaper's background hue.
 
 | | |
 |---|---|
-| `accent`, `accentInk` | the hero colour: focus, active borders, cursor, the notification count. The most prominent by chroma, area and middling lightness. A grey picture gives vermilion |
-| `alt`, `altInk` | its counterpoint, reserved for workspaces, the Codex ribbon and Neovim's file tree |
+| `accent`, `accentInk` | the hero colour: focus, active borders, cursor, the notification count. The picture's most striking hue. Lightness is chosen per hue, where a screen shows it best; murky olive and mustard are moved to leaf green and gold |
+| `alt`, `altInk` | the second colour, reserved for workspaces, the Codex ribbon and Neovim's file tree |
 
-`appearance.harmony` decides where `alt` is on the wheel, seen from `accent`:
+`appearance.harmony` decides where `alt` comes from:
 
-| | | |
-|---|---|---|
-| `split-comp` | 150° either way | the side nearer the picture's second colour, else the one further from red and purple |
-| `complementary` | 180° | the strongest contrast |
-| `triadic` | 120° | balanced |
-| `analogous` | 35° | quiet, nearly one colour |
+| | |
+|---|---|
+| `wallpaper-pair` | the picture's second hue. If it has only one, as `equilateral` |
+| `equilateral` | 120° from `accent`, on the side further from red and amber, or nearer the picture's second hue |
+| `monochrome` | no colour: `accent`, `alt` and the neutrals are the picture's own black and white with a trace of its hue (in the light scheme `accent` is charcoal, to show on `well`). Only the locked roles below have colour. A grey picture gets this whatever is set |
 
 ### Locked: they mean something
 
 The hue stays in its corridor, whatever the wallpaper. If the picture has a colour in there, that
-one is used. If not, the usual hue is nudged at most 8° towards the background's. All are at least
-4.5:1.
+one is used. If not, the usual hue is nudged by up to 9° (10° in monochrome) towards `accent` or the
+hues a third of the wheel from it, so that they look like one family. Contrast is at least 4.5:1, for
+`warn` in the light scheme 3.8:1, because a darker amber is brown.
 
 | | Hue | Means | Terminal |
 |---|---|---|---|
 | `critical`, `criticalInk` | red, 345–25° | failed, dangerous, deleted | red |
-| `ok` | green, 135–165° | healthy, added | green |
-| `warn` | amber, 75–105° | low battery, offline, changed | yellow |
+| `ok` | green, 138–165° | healthy, added | green |
+| `warn` | amber, 72–90°; light scheme 64–76° | low battery, offline, changed | yellow |
 | `notice` | blue, 245–272° | worth knowing, not urgent; folders | blue |
 | `magic` | purple, 295–325° | encrypted drives, keywords | magenta |
 | `info` | cyan, 175–205° | links, functions and types | cyan |
+
+`critical` also keeps 28° away from `accent`. If the picture's hero colour is red, the alarm moves and
+the accent stays: to scarlet (28°) or crimson (345°), and beside a pure red to hazard orange (46°) or
+magenta-crimson (332°).
 
 The terminal's bright colours are the same hues, 0.10 lighter in dark and 0.08 darker in light
 (`terminal.*.bright` in tokens.json). `black` is `well`, `white` is `ink`.
@@ -107,8 +115,10 @@ The terminal's bright colours are the same hues, 0.10 lighter in dark and 0.08 d
 |---|---|
 | corridors, lightness and least chroma of the state colours | `LOCKED_CORRIDORS` |
 | the neutrals' lightness | `neutralL` in `buildScheme` |
-| what counts as the hero colour | `score` in `deriveSeeds` |
+| what counts as the hero colour | `salience` in `extractChromaticPeaks` |
+| the accent's lightness per hue; olive and mustard | `accentTargetL`, `polishSurfaceFill` |
+| where an alarm goes when the accent is red | `resolveCriticalHue` |
 | a new harmony | `computeAltHue` and `HARMONIES`, and `config/parse.mjs` |
 
 `tests/model/palette.test.mjs` then says whether the promises above still hold, on some seventy
-made-up pictures.
+made-up pictures in every harmony.
