@@ -76,6 +76,13 @@ chain
     const total = TIMINGS.reduce((t, [, sec]) => t + sec, 0);
     log(`\nsection times (s): ${TIMINGS.map(([n, sec]) => `${n} ${sec.toFixed(0)}`).join(", ")}; total ${total.toFixed(0)}`);
     writeFileSync(join(OUT, "timings.json"), JSON.stringify(Object.fromEntries(TIMINGS), null, 1));
+    if (process.exitCode === 2) {
+      // Not a pass, whatever the checks before it said; and what the section left open (a pointer,
+      // a shell) must not keep the run alive until HEADLESS_TIMEOUT.
+      const left = (process.env.ONLY ? process.env.ONLY.split(",") : SUITE_ORDER).filter((n) => !TIMINGS.some(([t]) => t === n));
+      log(`\nCRASHED in ${TIMINGS.length > 0 ? TIMINGS[TIMINGS.length - 1][0] : "setup"}, see HARNESS ERROR; ${results.length} checks until then, ${failed.length} failed; never ran: ${left.join(", ") || "-"}`);
+      process.exit(2);
+    }
     log(`\n${results.length - failed.length}/${results.length} checks passed`);
-    if (process.exitCode !== 2) process.exitCode = failed.length === 0 ? 0 : 1;
+    process.exitCode = failed.length === 0 ? 0 : 1;
   });

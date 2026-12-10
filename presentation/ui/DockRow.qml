@@ -17,7 +17,6 @@ Item {
     property bool compact: false
     property string edge: "left"
     readonly property bool horizontal: edge === "top" || edge === "bottom"
-    property bool expanded: false
     readonly property string name: contract.name
     readonly property bool isLevel: name === "volume" || name === "microphone" || name === "brightness"
     readonly property bool isTextCode: name === "battery" || isLevel
@@ -159,9 +158,6 @@ Item {
     readonly property int gaugeLit: root.level >= 0 && gaugeTicks > 0 ? Math.round(Math.max(0, Math.min(root.level, 100)) * gaugeTicks / 100) : 0   // token-lint: allow (percent scale)
     readonly property bool showMiniGauge: restGauge && !root.inlineOpen
 
-    readonly property var expandFrom: root.horizontal
-        ? ({ x: 0, y: root.pad, width: bg.width, height: Math.max(0, root.height - root.pad - root.pad) })
-        : ({ x: root.pad, y: 0, width: root.width - root.pad - root.pad, height: bg.height })
     Press { visible: !root.isLevel; enabled: !root.isLevel && root.host !== null; host: root.host; contract: root.contract; tileId: root.tileId }
 
     SurfaceFill {

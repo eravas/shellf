@@ -146,7 +146,6 @@ PanelWindow {
         if (!expansion || exp.progress <= 0) return b;
         return R.lerpRect(b, expansion.rects[tileId] ?? b, exp.progress);
     }
-    function placed(r) { return R.onEdge(r, edge, width, height); }
     function edgeX(r) { return R.onEdge(r, edge, width, height).x; }
     function edgeY(r) { return R.onEdge(r, edge, width, height).y; }
 
@@ -174,15 +173,12 @@ PanelWindow {
         ? Math.max(thickness, wideWidth - 2 * padding)
         : Math.max(thickness, wideWidth - expEdgeMargin - Math.max(padding, expEdgeMargin))
     readonly property real maxExpHeight: Math.max(thickness, wideHeight - expEdgeMargin - Math.max(padding, expEdgeMargin))
-    // The Codex rises from the clock and leaves the bar as it is (regions.mjs, risePanel).
+    // The clock's panel is the Codex: a size of its own, in space.codex.
     property string codexChapter: "almanac"
-    readonly property bool expRise: exp.name === "clock"
-    readonly property var rise: {
-        if (!expRise || !Tokens.ok) return null;
-        const cx = Tokens.t.space.codex;
-        return R.risePanel(expTileId !== "" ? baseRect(expTileId) : null,
-            { width: Math.max(cx.width, Math.round(wideWidth * cx.share)), height: Math.max(cx.height, Math.round(wideHeight * cx.share)) },
-            { width: wideWidth, height: wideHeight, thickness, padding, horizontal });
+    readonly property bool expCodex: exp.name === "clock"
+    readonly property var codexSize: {
+        const cx = Tokens.ok ? Tokens.t.space.codex : null;
+        return cx ? { width: Math.max(cx.width, Math.round(wideWidth * cx.share)), height: Math.max(cx.height, Math.round(wideHeight * cx.share)) } : { width: 0, height: 0 };
     }
     // Opens the Codex on a chapter; another expanded tile folds back first.
     property bool codexNext: false
@@ -192,20 +188,21 @@ PanelWindow {
         else openPopover("clock", "", true);
     }
     readonly property real expWidth: {
-        if (rise) return rise.panel.width;
-        const base = Math.min(barState.expansionWidth, maxExpWidth);
+        if (expCodex) return Math.min(codexSize.width, maxExpWidth);
+        // Never narrower than the tile it takes the place of (SYS with its metrics out).
+        const own = horizontal && expTileId !== "" ? baseRect(expTileId).width : 0;
+        const base = Math.min(Math.max(barState.expansionWidth, own), maxExpWidth);
         if (!expLook || !expContract || typeof expLook.panelWidth !== "function") return base;
         const w = expLook.panelWidth(expContract, maxExpWidth);
         return typeof w === "number" && Number.isFinite(w) && w > 0
-            ? Math.max(thickness, Math.min(Math.round(w), maxExpWidth))
+            ? Math.max(thickness, Math.min(Math.max(Math.round(w), own), maxExpWidth))
             : base;
     }
+    readonly property real expHeight: expCodex ? codexSize.height : expandedPanel.coreImplicitHeight
     readonly property bool expOverlay: {
-        if (exp.name === "" || expRise) return false;
+        if (exp.name === "") return false;
         const s = regionFor(exp.name, expTileId);
-        if (!s || !s.item) return false;
-        if (s.isSystem && typeof s.item.isExpandable === "function") return s.item.isExpandable(exp.name);
-        return s.item.expandedOverlay === true;
+        return !!(s && s.item && s.item["expandedOverlay"] === true);
     }
 
     ExpansionState {
@@ -229,33 +226,26 @@ PanelWindow {
         }
     }
 
-    readonly property var expSubRect: {
-        if (exp.name === "" || expTileId === "") return null;
-        const s = regionFor(exp.name, expTileId);
-        return s && s.item && typeof s.item.rowRect === "function" ? s.item.rowRect(exp.name) : null;
-    }
-
     readonly property var expFrom: {
-        if (rise) return rise.from;
+        if (expCodex && expTileId === "")   // SUPER+, works without a clock on the bar: out of the edge
+            return { x: padding, y: padding, width: horizontal ? codexSize.width : 0, height: horizontal ? 0 : codexSize.height };
         if (exp.name === "" || expTileId === "") return null;
         const b = baseRect(expTileId);
         const s = regionFor(exp.name, expTileId);
-        const f = expSubRect ? expSubRect : (s && s.item ? s.item["expandFrom"] : undefined);
+        const f = s && s.item ? s.item["expandFrom"] : undefined;
         if (!f || !(f.width > 0) || !(f.height > 0)) return b;
         const fx = edge === "right" ? b.width - f.x - f.width : f.x;
         const fy = edge === "bottom" ? b.height - f.y - f.height : f.y;
         return { x: b.x + fx, y: b.y + fy, width: f.width, height: f.height };
     }
-    readonly property var expansion: rise ? ({ rects: defaultRects, panel: rise.panel, header: null, delta: 0 }) : exp.name === "" || expTileId === "" ? null : R.expandTiles(
+    readonly property var expansion: exp.name === "" || (expTileId === "" && !expCodex) ? null : R.expandTiles(
         tiles, defaultRects, expTileId,
-        Object.assign({
+        ({
             x: horizontal ? undefined : expEdgeMargin,
             y: horizontal ? expEdgeMargin : undefined,
             width: expWidth,
-            height: horizontal
-                ? Math.min(maxExpHeight, Math.max(thickness, expandedPanel.coreImplicitHeight + (expOverlay ? 0 : (expSubRect ? expSubRect.height : baseRect(expTileId).height))))
-                : (expOverlay ? expandedPanel.coreImplicitHeight : (expSubRect ? expSubRect.height : baseRect(expTileId).height) + expandedPanel.coreImplicitHeight),
-        }, expSubRect ? { subX: expSubRect.x, subY: expSubRect.y, subWidth: expSubRect.width, subHeight: expSubRect.height } : {}),
+            height: horizontal ? Math.min(maxExpHeight, Math.max(thickness, expHeight)) : expHeight,
+        }),
         { length: horizontal ? width : height, padding, gap, horizontal }
     )
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
@@ -278,7 +268,7 @@ PanelWindow {
             for (const d of (prev.actions ?? []).filter(a => a.role === "dismiss" && a.enabled)) prev.invoke(d.id, d.arg);
         }
         const a = s && s.item
-            ? (typeof s.item.rowRect === "function" ? s.item.rowRect(name) : (s.item.popoverAnchor ? s.item.popoverAnchor : null))
+            ? (s.item.popoverAnchor ? s.item.popoverAnchor : null)
             : null;
         const p = s ? (a ? s.item.mapToItem(null, a.x, a.y) : s.mapToItem(null, 0, 0)) : null;
         const stripX = edge === "right" ? width - thickness : 0;
@@ -405,6 +395,14 @@ PanelWindow {
         }
         return null;
     }
+    // The tiles as they rest, whatever is open now (the Codex's Binding page).
+    function restingTiles() {
+        return tileInfo().map(t => {
+            const b = baseRect(t.id), r = R.onEdge(b, edge, width, height);
+            return Object.assign({}, t, { x: r.x, y: r.y, width: b.width, height: b.height, opacity: 1,
+                hidden: t.decor ? (horizontal ? b.width : b.height) <= 0 : t.hidden });
+        });
+    }
     function tileInfo() {
         return tiles.map(t => {
             const s = slotByTileId(t.id);
@@ -423,7 +421,7 @@ PanelWindow {
             const s = slotByTileId(t.id);
             if (!s) continue;
             if (s.isSystem && s.item && typeof s.item.subRegions === "function") {
-                for (const sr of s.item.subRegions(s.x, s.y)) out.push(sr);
+                for (const sr of s.item.subRegions(s.x, s.y, s.opacity)) out.push(sr);
             } else {
                 out.push({
                     name: s.name, tileId: t.id, type: t.type,

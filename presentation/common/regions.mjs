@@ -163,8 +163,9 @@ export function barNeedsCompact(tiles, reported, o) {
   return (minSum + Math.max(0, visModCount - 1) * gap) > avail;
 }
 
-// Expand `targetId` (or a sub-item within it via `want.subY`/`want.subHeight` or `want.subX`/`want.subWidth`)
-// along the bar axis. Collapses reachable `decor` tiles on primary side first, then opposite side,
+// Expand `targetId` along the bar axis: a panel takes the whole tile's place. With `want.subY`
+// and `want.subHeight` (or `subX`/`subWidth`) the tile itself grows instead, for a level row's
+// inline gauge (Bar.qml). Collapses reachable `decor` tiles on primary side first, then opposite side,
 // and shifts non-decor tiles only once all usable decor space is exhausted.
 export function expandTiles(tiles, base, targetId, want, o) {
   const list = Array.isArray(tiles) ? tiles : [];
@@ -316,20 +317,6 @@ export function expandTiles(tiles, base, targetId, want, o) {
     growUp: growBeforeAmt,
     growDown: growAfterAmt,
   };
-}
-
-// A panel that rises from a tile and sits past the bar, moving nothing (the Codex, from the
-// clock): along the bar it starts where the tile does, kept on the screen; `tile` null: centred.
-// want: { width, height }; o: { width, height (the window), thickness, padding, horizontal }.
-// → { from, panel }, edge-relative: `from` is the line along the tile's outer side.
-export function risePanel(tile, want, o) {
-  const along = o.horizontal ? o.width : o.height, across = o.horizontal ? o.height : o.width;
-  const len = Math.min(o.horizontal ? want.width : want.height, along - 2 * o.padding);
-  const deep = Math.min(o.horizontal ? want.height : want.width, across - o.thickness - o.padding);
-  const at = tile ? (o.horizontal ? tile.x : tile.y) : (along - len) / 2;
-  const tl = tile ? (o.horizontal ? tile.width : tile.height) : len;
-  const box = (pos, l, d) => o.horizontal ? { x: pos, y: o.thickness, width: l, height: d } : { x: o.thickness, y: pos, width: d, height: l };
-  return { from: box(at, tl, 0), panel: box(Math.round(Math.max(o.padding, Math.min(at, along - o.padding - len))), len, deep) };
 }
 
 // An edge-relative rect placed in a window (windowWidth x windowHeight) on the given edge

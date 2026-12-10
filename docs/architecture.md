@@ -548,15 +548,16 @@ fallback tiers.
   Quick `Canvas` into rounded/bordered surfaces rather than pre-baked PNG tile sheets.
 - **Configurable tiles (`bar.tiles`, `config/tiles.mjs` → `Bar.qml` → `BarRegionSlot.qml`):**
   - `DEFAULT_TILES` renders `clock`, `workspaces`, `windows`, `storage`, `tray`,
-    `notifications`, `layout`, `wallpaper`, `polkit`, `config`, collapsible `decor`, grouped
-    `system`, `power`, and `theme`.
+    `notifications`, `layout`, `wallpaper`, `polkit`, `config`, collapsible `decor`, then
+    the groups `display`, `audio`, `network` and `system`.
   - Users can reorder, duplicate, or omit tiles via `bar.tiles` (strings, aliases
     `workspace`/`taskbar`/`buffer`, or objects with per-tile `fill`, `pattern`, `patternColor`,
     `text`, `weight`, `minLength`, and `system.items`).
-  - `SystemTile.qml` draws every tile that holds rows under one header: `battery` (PWR), `audio`
-    (AUD: volume, microphone), `display` (DSP: brightness), `network` (NET: network, Bluetooth),
-    with `DockRow.qml` rows, and `system` (SYS: `TileButton.qml` for the theme switcher and the
-    power menu, `MetricRow.qml` for CPU, memory and disk). It reports `regions` (one per row) and
+  - `SystemTile.qml` draws every tile that holds rows under one header: `display`
+    (DSP: brightness), `audio` (AUD: volume, microphone), `network` (NET: network, Bluetooth) with
+    `DockRow.qml` rows, and `system` (SYS: `MetricRow.qml` for CPU, memory and disk, a battery
+    `DockRow`, `TileButton.qml` for the theme switcher and the power menu). `battery` (PWR) also
+    exists as a tile of its own, not shown by default. It reports `regions` (one per row) and
     `tiles`. The SYS header is a switch (click, bar focus + Enter, `invoke system toggle`): the
     `system` contract's `expanded`, saved in `stateDir/system.json`, shows the metrics until it is
     switched again. The tile's reported length follows `openness`, so the bar lays out again
@@ -582,7 +583,12 @@ fallback tiers.
   - `layoutTiles()` allocates non-decor lengths along the bar axis (vertical `y`/`height` or
     horizontal `x`/`width`) and divides remaining free space across `decor` tiles by
     `weight` and `minLength` with no double gaps.
-  - `expandTiles()` expands the target tile or `SystemTile` sub-item along the bar axis:
+  - Every panel **morphs its whole tile** (`expandedOverlay`, `expandFrom`: the tile's plate),
+    also one opened from a row of a shared tile (battery, network, Bluetooth, power in SYS): the
+    tile fades out as the panel grows from it, its other rows out of reach until it closes
+    (owner, 2026-12-10). On a horizontal bar the panel is never narrower than its tile. The
+    Codex too, though it pushes most of the bar off the screen until it closes. A level row's inline gauge isn't a panel.
+  - `expandTiles()` makes room for it along the bar axis:
     reachable `decor` tiles on the primary side collapse first, then opposite `decor` tiles,
     and sibling non-decor tiles shift only after usable `decor` space reaches 0.
   - `ExpandedPanel.qml` mirrors placement via `onEdge()`/`expPanel` (`right` mirrors `x`;
@@ -631,16 +637,15 @@ fallback tiers.
     connects or disconnects the selected one. A click turns the disc; a click on the one it
     points at, or on the disc, connects or disconnects.
   - **Codex** (`CodexPanel.qml` → `ui/CodexFolio.qml`): what the clock tile expands into, a
-    two-page book of `space.codex` size (1120 x 620, more on a big screen). It is the one
-    expansion that **rises**: `risePanel()` puts it past the bar, starting at the clock and kept
-    on the screen, joined to it by a strip; `expRise` in Bar.qml leaves every tile where it is
-    and the clock visible. The other expansions still grow in the bar and push. Seven chapters:
+    two-page book of `space.codex` size (1120 x 620, more on a big screen). It morphs
+    the clock and pushes the other tiles like any panel; without a clock on the bar it grows out
+    of the bar's edge. Seven chapters:
     Almanac (this month; last and next on the facing page, `AlmanacPlate`), Aether = network,
     Familiars = Bluetooth, Resonance = volume, Illumination = theme, Binding, Colophon. Left
     page: the ribbon index, the chapter's words and its contract's visible actions as rows.
     Right page: a live plate: astrolabe, volvelle, `MixerPlate` (volume and microphone),
     `PalettePlate` (the colour roles in use), `BarPlate` (the bar's layout to scale, from
-    `Bar.tileInfo()`), `ColophonPlate` (the tokens' measures). Binding and Colophon's rows are
+    `Bar.restingTiles()`), `ColophonPlate` (the tokens' measures). Binding and Colophon's rows are
     static text (see Risks).
     Opening: the clock opens the first chapter; `shellf ipc call shellf codex [chapter]`
     (`SUPER+,`) the one named, else where it was left; the Wi-Fi and Bluetooth panels have

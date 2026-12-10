@@ -2,10 +2,10 @@
 
 export const SYSTEM_ITEMS = ["battery", "volume", "microphone", "brightness", "network", "bluetooth"];
 // Tiles that hold rows, and the rows they hold unless `items` says otherwise. `system` itself is
-// the collapsible one (metrics, theme, power); given `items`, it is a plain group of those rows.
+// the collapsible one (metrics, battery, theme, power); given `items`, it is a plain group of those rows.
 export const GROUPS = {
   battery: ["battery"], audio: ["volume", "microphone"], display: ["brightness"], network: ["network", "bluetooth"],
-  system: ["cpu", "memory", "disk", "theme", "power"],
+  system: ["cpu", "memory", "disk", "battery", "theme", "power"],
 };
 
 export const TILE_CONTRACT = {
@@ -36,7 +36,7 @@ export const TILE_ALIASES = { buffer: "decor", workspace: "workspaces", taskbar:
 
 export const DEFAULT_TILES = [
   "clock", "workspaces", "windows", "storage", "tray", "notifications",
-  "layout", "wallpaper", "polkit", "config", "decor", "battery", "audio", "display", "network", "system",
+  "layout", "wallpaper", "polkit", "config", "decor", "display", "audio", "network", "system",
 ];
 
 export const DEFAULT_CONDENSE_ORDER = ["wallpaper", "notifications", "tray", "workspaces", "clock", "windows"];

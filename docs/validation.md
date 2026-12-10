@@ -63,7 +63,7 @@ logged and saved to `timings.json`. The last full run on the Inspiron took 452 s
 | `tray` | SNI registration order, item fields, activate/menu/scroll |
 | `controls`, `levelSet` | volume/mic/brightness/profile through stubs, dry run forced, `key` IPC, `set {percent}` validation and coalescing |
 | `wifiJoin` | joining Wi-Fi on a fake NetworkManager (`nm-fake.py`, private bus): short, wrong and right passwords, cancel forgets the profile, stale saved password, open network; star keyboard navigation in the popover and Codex |
-| `plates` | the Bluetooth volvelle by keyboard on a fake BlueZ (`bluez-fake.py`), every Codex chapter, the Codex rising from the clock without moving a tile, "open in codex", and refusals of a malformed flash box |
+| `plates` | the Bluetooth volvelle by keyboard on a fake BlueZ (`bluez-fake.py`), every Codex chapter, the Codex taking the clock tile's place and the bar coming back after, "open in codex", and refusals of a malformed flash box |
 | `systemTile` | the SYS header switches CPU/memory/disk by click and keyboard, the bar lays out around it, nothing else closes it; a Bluetooth adapter that vanishes stays on the bar as a failure |
 | `stage3b`, `missingTools` | network/Bluetooth/storage actions as dry runs; each missing tool gives a named `unavailable`/`error` |
 | `compositorNone`, `activeSlots` | no workspaces under `compositor: none`, everything else works; several active tags (`1+3`, `1+2+3`) |
@@ -95,7 +95,7 @@ to requirements' open questions or a fix.
   (`tr '\0' '\n' < /proc/$(pgrep -xo mango)/environ | grep ^PATH=`), set in `~/.bash_profile`.
 - Binds: SUPER+SPACE opens rofi (Invoke header); accepting an app flashes and launches it,
   including an app whose Exec line has quotes; with shellf stopped it still launches.
-  SUPER+, opens the Codex (Esc, J/K, 1–7), above the bar, the tiles unmoved. SUPER+/ shows the cheat sheet with real binds
+  SUPER+, opens the Codex (Esc, J/K, 1–7) out of the clock; the bar comes back when it closes. SUPER+/ shows the cheat sheet with real binds
   (one row for SUPER+1..0, no raw `hl.dsp…` text). SUPER+SHIFT+Q opens the power module.
   Hardware keys change shellf's rows, and work with shellf stopped.
 - Exiting the compositor stops shellf; nothing left (`pgrep -a qs`).

@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// A tile of rows under one header (battery, audio, display, network), or the system tile: CPU,
-// memory and disk (only while expanded; its header is the switch), the theme switcher and power. Supports axis-symmetric
+// A tile of rows under one header (display, audio, network, battery), or the system tile: CPU,
+// memory and disk (only while expanded; its header is the switch), battery, the theme switcher and power. Supports axis-symmetric
 // inline gauge expansion (horizontally on top/bottom bars, vertically on left/right bars).
 Item {
     id: root
@@ -14,10 +14,9 @@ Item {
     property bool compact: false
     property string edge: "left"
     readonly property bool horizontal: edge === "top" || edge === "bottom"
-    property bool expanded: false
-    property string expandedItem: ""
-    property real expandDelta: 0
-    property real expandedRowOpacity: 1
+    // A row's panel grows out of the whole tile, as everywhere on the bar, not out of the row.
+    readonly property bool expandedOverlay: true
+    readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
 
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var c: tk ? tk.color : null
@@ -80,6 +79,7 @@ Item {
     // follows it and the bar lays out again around it (decor first, then condensing), as for any
     // tile that changes size. With too little room (maxLength) the last ones are left out.
     readonly property var metricNames: ["cpu", "memory", "disk"]
+    function isButton(name) { return collapsible && (name === "theme" || name === "power"); }
     function isMetric(name) { return metricNames.includes(name); }
     readonly property bool metricsOpen: collapsible && contract.detail.expanded === true
     property real openness: 0
@@ -156,30 +156,27 @@ Item {
         let extras = 0;   // exact growth so far
         let grown = 0;    // the whole pixels of it already in pos
         let vis = 0;
-        let expVis = -1;
         for (let i = 0; i < itemList.length; i++) {
             const nm = itemList[i];
             if (!isRowVisible(nm)) {
-                rows.push({ name: nm, pos, len: 0, visible: false, afterExp: false, visIdx: -1 });
+                rows.push({ name: nm, pos, len: 0, visible: false });
                 continue;
             }
             if (vis > 0) {
                 pos += root.halfGap;
-                dividers.push({ pos, afterExp: expVis >= 0, beforeVis: vis });
+                dividers.push({ pos });
                 pos += root.divH + root.halfGap;
             }
-            if (nm === expandedItem) expVis = vis;
-            const afterExp = expVis >= 0 && nm !== expandedItem;
             extras += root.inlineExtras[nm] ?? 0;
             const extra = Math.round(extras) - grown;
             grown += extra;
             const len = root.isMetric(nm) ? Math.round((root.metricLengths[nm] ?? root.itemLen) * root.openness)
                 : (root.restLengths[nm] ?? root.itemLen) + extra;
-            rows.push({ name: nm, pos, len, visible: true, afterExp, visIdx: vis });
+            rows.push({ name: nm, pos, len, visible: true });
             pos += len;
             vis++;
         }
-        return { rows, dividers, expVis, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0, restLength: vis > 0 ? Math.ceil(pos - grown + root.inset) : 0 };
+        return { rows, dividers, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0, restLength: vis > 0 ? Math.ceil(pos - grown + root.inset) : 0 };
     }
 
     readonly property bool hidden: layoutData.count === 0
@@ -193,37 +190,27 @@ Item {
 
     readonly property bool peeking: false
 
-    function rowRect(itemName) {
-        const r = layoutData.rows.find(x => x.name === itemName);
-        if (!r) return null;
-        return root.horizontal
-            ? { x: r.pos, y: plate.y, width: r.len, height: plate.height }
-            : { x: plate.x, y: r.pos, width: plate.width, height: r.len };
-    }
-
-    function subRegions(tileX, tileY) {
+    function subRegions(tileX, tileY, opacity) {
         const out = [];
         if (root.collapsible && showStrip) out.push({
             name: "system", tileId: root.tile ? root.tile.id : "", x: tileX, y: tileY,
             width: root.horizontal ? root.inset + root.stripW : root.width,
             height: root.horizontal ? root.height : root.inset + root.stripH,
-            hidden: false, opacity: 1, view: "header", peekWidth: 0,
+            hidden: false, opacity, view: "header", peekWidth: 0,
         });
         for (let i = 0; i < layoutData.rows.length; i++) {
             const row = layoutData.rows[i];
             if (root.isMetric(row.name)) continue;   // nothing to press
-            const rpos = row.pos + (row.afterExp ? root.expandDelta : 0);
-            const isExp = row.name === root.expandedItem;
             out.push({
                 name: row.name,
                 tileId: root.tile ? root.tile.id : "",
-                x: row.visible ? (root.horizontal ? tileX + rpos : tileX) : tileX,
-                y: row.visible ? (root.horizontal ? tileY : tileY + rpos) : tileY,
+                x: row.visible ? (root.horizontal ? tileX + row.pos : tileX) : tileX,
+                y: row.visible ? (root.horizontal ? tileY : tileY + row.pos) : tileY,
                 width: row.visible ? (root.horizontal ? row.len : root.width) : 0,
                 height: row.visible ? (root.horizontal ? root.height : row.len) : 0,
                 hidden: !row.visible,
-                opacity: isExp ? root.expandedRowOpacity : 1,
-                view: root.collapsible ? "TileButton.qml" : "DockRow.qml",
+                opacity,
+                view: root.isButton(row.name) ? "TileButton.qml" : "DockRow.qml",
                 peekWidth: 0,
             });
         }
@@ -285,7 +272,7 @@ Item {
                 }
             }
             Row {
-                visible: !root.horizontal
+                visible: !root.horizontal && !root.compact   // no room beside the code
                 anchors {
                     right: parent.right
                     rightMargin: root.spStrip ? root.spStrip.padX : 0
@@ -326,8 +313,8 @@ Item {
         model: root.layoutData.dividers
         Rectangle {
             required property var modelData
-            x: root.horizontal ? (modelData.pos + (modelData.afterExp ? root.expandDelta : 0)) : (root.pad + root.bw)
-            y: root.horizontal ? (root.pad + root.bw) : (modelData.pos + (modelData.afterExp ? root.expandDelta : 0))
+            x: root.horizontal ? modelData.pos : (root.pad + root.bw)
+            y: root.horizontal ? (root.pad + root.bw) : modelData.pos
             width: root.horizontal ? root.divH : Math.max(0, root.width - x - x)
             height: root.horizontal ? Math.max(0, root.height - y - y) : root.divH
             color: root.c ? root.c.line : "transparent"
@@ -346,13 +333,12 @@ Item {
             readonly property real rowLen: rowMeta ? rowMeta.len : root.itemLen
             active: rowContract !== null
             visible: !!(rowMeta && rowMeta.visible)
-            x: root.horizontal ? (rowMeta ? rowMeta.pos + (rowMeta.afterExp ? root.expandDelta : 0) : 0) : 0
-            y: root.horizontal ? 0 : (rowMeta ? rowMeta.pos + (rowMeta.afterExp ? root.expandDelta : 0) : 0)
+            x: root.horizontal && rowMeta ? rowMeta.pos : 0
+            y: !root.horizontal && rowMeta ? rowMeta.pos : 0
             width: root.horizontal ? rowLen : root.width
             height: root.horizontal ? root.height : rowLen
-            opacity: itemName === root.expandedItem ? root.expandedRowOpacity : 1
 
-            sourceComponent: root.isMetric(itemName) ? metric : root.collapsible ? button : row
+            sourceComponent: root.isMetric(itemName) ? metric : root.isButton(itemName) ? button : row
             Component {
                 id: metric
                 MetricRow {
@@ -391,7 +377,6 @@ Item {
                 systemTile: root
                 compact: root.compact
                 edge: root.edge
-                expanded: root.expanded && root.expandedItem === rowLoader.itemName
                 width: root.horizontal ? rowLoader.rowLen : root.width
                 height: root.horizontal ? root.height : rowLoader.rowLen
               }

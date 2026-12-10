@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "ui"
 
-// The Codex: what the clock tile expands into (ExpandedPanel.qml hosts it above the bar). This
+// The Codex: what the clock tile expands into (ExpandedPanel.qml hosts it). This
 // holds the keys; the book itself is ui/CodexFolio.qml. Unlike the other panels it has no idle
 // timeout: it is meant to be read.
 FocusScope {
@@ -31,7 +31,7 @@ FocusScope {
         anchors.fill: parent
         contracts: root.host.byName
         barState: root.host.barState
-        barInfo: () => ({ tiles: root.host.tileInfo(), width: root.host.horizontal ? root.host.width : root.host.thickness,
+        barInfo: () => ({ tiles: root.host.restingTiles(), width: root.host.horizontal ? root.host.width : root.host.thickness,
             height: root.host.height, edge: root.host.edge, thickness: root.host.thickness })
         chapter: root.host.codexChapter
         onChapterChanged: root.host.codexChapter = chapter

@@ -40,13 +40,13 @@ Loader {
     readonly property bool isSystem: viewFile === "ui/SystemTile.qml"
 
     readonly property var rect: bar.rectFor(tileId)
-    z: !isSystem && bar.expTileId === tileId ? 3 : (item && item.peeking === true ? 2 : 0)
+    z: bar.expTileId === tileId ? 3 : (item && item.peeking === true ? 2 : 0)
     enabled: bar.expName === ""
     x: bar.edgeX(rect)
     y: bar.edgeY(rect)
     readonly property bool hasBudget: !isDecor && (rect.budget ?? 0) > 0
-    width: isDecor ? rect.width : bar.horizontal ? (isSystem ? (bar.expTileId === tileId ? rect.width : lengthNow) : hasBudget ? Math.min(implicitWidth, rect.width) : implicitWidth) : rect.width
-    height: isDecor ? rect.height : bar.horizontal ? rect.height : (isSystem ? (bar.expTileId === tileId ? rect.height : lengthNow) : hasBudget ? Math.min(implicitHeight, rect.height) : implicitHeight)
+    width: isDecor ? rect.width : bar.horizontal ? (isSystem ? lengthNow : hasBudget ? Math.min(implicitWidth, rect.width) : implicitWidth) : rect.width
+    height: isDecor ? rect.height : bar.horizontal ? rect.height : (isSystem ? lengthNow : hasBudget ? Math.min(implicitHeight, rect.height) : implicitHeight)
     readonly property bool animateIntro: bar.barState && bar.barState.motion !== "off"
     readonly property real offEdgeOffset: bar.thickness + bar.padding
     property real introProgress: (!animateIntro || bar.introReady) ? 1 : 0
@@ -79,7 +79,7 @@ Loader {
     }
 
     visible: isDecor ? (bar.horizontal ? rect.width > 0 : rect.height > 0) : !hiddenNow
-    opacity: (!isSystem && bar.expOverlay && bar.expTileId === tileId ? bar.expRow : 1) * introProgress
+    opacity: (bar.expOverlay && bar.expTileId === tileId ? bar.expRow : 1) * introProgress
 
     readonly property bool hiddenNow: isDecor ? (bar.horizontal ? rect.width <= 0 : rect.height <= 0) : !!(item && item.hidden === true)
     property bool takesExpanded: false
@@ -116,9 +116,6 @@ Loader {
     Binding { target: slot.item; property: "compact"; value: slot.bar.barState.compact; when: slot.status === Loader.Ready }
     Binding { target: slot.item; property: "edge"; value: slot.bar.edge; when: slot.status === Loader.Ready }
     Binding { target: slot.item; property: "contracts"; value: slot.bar.byName; when: slot.status === Loader.Ready && slot.isSystem }
-    Binding { target: slot.item; property: "expandedItem"; value: slot.bar.expTileId === slot.tileId ? slot.bar.expName : ""; when: slot.status === Loader.Ready && slot.isSystem }
-    Binding { target: slot.item; property: "expandDelta"; value: slot.bar.expTileId === slot.tileId ? Math.max(0, (slot.bar.horizontal ? slot.rect.width : slot.rect.height) - slot.lengthNow) : 0; when: slot.status === Loader.Ready && slot.isSystem }
-    Binding { target: slot.item; property: "expandedRowOpacity"; value: slot.bar.expOverlay ? slot.bar.expRow : 1; when: slot.status === Loader.Ready && slot.isSystem }
 
     onStatusChanged: {
         if (status === Loader.Ready && !isDecor) bar.report(tileId, hiddenNow, laidOutLength(), minLengthNow);

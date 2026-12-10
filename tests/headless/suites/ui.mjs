@@ -40,8 +40,8 @@ export async function uiBar() {
 
         const info = d.regions.find((x) => x.output === "HEADLESS-1");
         const decTile = (info.tiles ?? []).find((t) => t.decor);
-        const groups = ["battery", "audio", "display", "network", "system"].map((k) => (info.tiles ?? []).find((t) => t.type === k));
-        check(`${tag}: battery, audio, display, network and system tiles in order after the decor`,
+        const groups = ["display", "audio", "network", "system"].map((k) => (info.tiles ?? []).find((t) => t.type === k));
+        check(`${tag}: display, audio, network and system tiles in order after the decor`,
           groups.every((t, i) => t && (t.hidden || t.y >= (i ? groups[i - 1].y : decTile.y + decTile.height)))
             && decTile && !decTile.hidden && decTile.height > 0,
           JSON.stringify({ tiles: (info.tiles ?? []).map((t) => [t.id, t.type, t.y, t.height, t.hidden]) }));
@@ -141,7 +141,7 @@ export async function uiExpand() {
         await sleep(150);
         const info = s.dump().regions.find((x) => x.output === "HEADLESS-1");
         const sysTile = (info.tiles ?? []).find((t) => t.type === "system");
-        const noTopOverlap = m !== "battery" || info.regions.filter((x) => x.y < before.y && !["battery", "volume", "microphone", "brightness", "network", "bluetooth"].includes(x.name) && !x.hidden && x.height > 0).every((x) => Math.round(x.y + x.height) <= Math.round(pi.panel.y));
+        const noTopOverlap = m !== "battery" || info.regions.filter((x) => x.y < before.y && x.tileId !== before.tileId && !x.hidden && x.height > 0).every((x) => Math.round(x.y + x.height) <= Math.round(pi.panel.y));
         const hidden = before && before.hidden;
         const okOpen = o.ms !== null && pi.mode === "inBar" && !pi.notice && noTopOverlap
           && pi.panel.x >= 0 && pi.panel.x + pi.panel.width <= pi.barWidth
@@ -149,7 +149,9 @@ export async function uiExpand() {
         if (m === "power") powerOn.push({ T, y: pi.panel.y, bottom: pi.panel.y + pi.panel.height, height: pi.panel.height });
         const reg = regionsOf(s.dump()).find((x) => x.name === m);
         // Open, the panel stands in for the tile; a hidden tile has nothing to stand in for.
-        const okForm = pi.overlay === true && pi.content === 1 && reg && (hidden || reg.opacity === 0);
+        // A row of a shared tile opens the same way: the whole tile goes, its other rows too.
+        const mates = reg ? info.regions.filter((x) => x.tileId === reg.tileId && !x.hidden) : [];
+        const okForm = pi.overlay === true && pi.content === 1 && reg && (hidden || mates.every((x) => x.opacity === 0));
         const c = await closeOne(s, m, T);
         const afterRegs = regionsOf(s.dump());
         const back = afterRegs.find((x) => x.name === m);
@@ -215,6 +217,13 @@ export async function uiExpand() {
     const mixerSeen = await waitFor(() => /^pavucontrol-qt/m.test(stubText(s, "calls.log")), 3000);
     check("ui inline volume: right click launches pavucontrol-qt", mixerSeen !== null, stubText(s, "calls.log"));
 
+    // A hovered level row grows and shifts its neighbours, so park the pointer off the bar and
+    // wait for the layout to settle before aiming at a row measured earlier.
+    const park = async (name, want) => {
+      await vp.move(640, 300);
+      return s.until((d) => { const x = regionsOf(d).find((q) => q.name === name); return x && want(x); }, 3000);
+    };
+    await park("brightness", (x) => Math.abs(x.y - bReg.y) < 2);
     const bBefore = s.dump().brightness.detail.percent;
     await vp.wheel(Math.round(bReg.x + bReg.width / 2), Math.round(bReg.y + bReg.height / 2), 1);
     r = await s.until((d) => d.brightness.detail.percent === bBefore + 5, 3000);
@@ -223,12 +232,6 @@ export async function uiExpand() {
     check("ui inline brightness (96 px): wheel adjusts, click does nothing",
       r.ms !== null && popInfo(s.dump()).phase === undefined, JSON.stringify(r.d?.brightness));
 
-    // A hovered level row grows and shifts its neighbours, so park the pointer off the bar and
-    // wait for the layout to settle before aiming at a row measured earlier.
-    const park = async (name, want) => {
-      await vp.move(640, 300);
-      return s.until((d) => { const x = regionsOf(d).find((q) => q.name === name); return x && want(x); }, 3000);
-    };
     await park("battery", (x) => Math.abs(x.y - batReg.y) < 2);
     await vp.click(Math.round(batReg.x + batReg.width / 2), Math.round(batReg.y + batReg.height / 2), "left");
     r = await s.until((d) => popInfo(d).component === "battery" && popInfo(d).phase === "open", 3000);
@@ -324,7 +327,7 @@ export async function uiExpand() {
         if (pi.panel) {
           const shotImg = shot(`ui-open-${scheme}-${m}`, "HEADLESS-1");
           const y0 = Math.max(0, Math.round(pi.panel.y) - 24), h = Math.round(pi.panel.height) + 48;
-          savePngRect(shotImg, 0, y0, PW + 24, h, join(OUT, `ui-open-${scheme}-${m}.png`));
+          savePngRect(shotImg, 0, y0, TOKENS.bar.panelWidth + 24, h, join(OUT, `ui-open-${scheme}-${m}.png`));
         }
         await closeOne(v, m, TOKENS.bar.expanded);
       }
@@ -645,7 +648,8 @@ export async function uiTiles() {
     await s.until((d) => popInfo(d).phase === undefined, 3000);
     await sleep(300);
 
-    // Expand battery inside custom 2-item system tile: decor absorbs upward growth, power/theme stay put.
+    // Battery in the custom 2-item tile: the panel takes the whole tile's place; decor makes the
+    // room, power and theme stay put.
     const bat0 = info0.regions.find((x) => x.name === "battery");
     await vp.click(Math.round(bat0.x + bat0.width / 2), Math.round(bat0.y + bat0.height / 2));
     r = await s.until((d) => popInfo(d).component === "battery" && popInfo(d).phase === "open", 4000);
@@ -653,7 +657,7 @@ export async function uiTiles() {
     const infoBat = s.dump().regions.find((x) => x.output === "HEADLESS-1");
     const tBat = infoBat.tiles;
     check("uiTiles: expanding battery inside custom system tile collapses decor above and keeps power/theme anchored",
-      r.ms !== null && tBat[4].height > t0[4].height && (tBat[1].height + tBat[3].height) < (t0[1].height + t0[3].height)
+      r.ms !== null && infoBat.regions.filter((x) => x.tileId === t0[4].id).every((x) => x.opacity === 0) && (tBat[1].height + tBat[3].height) < (t0[1].height + t0[3].height)
       && Math.abs(tBat[5].y - t0[5].y) <= 1 && Math.abs(tBat[6].y - t0[6].y) <= 1,
       JSON.stringify({ before: t0.map((x) => [x.id, Math.round(x.y), Math.round(x.height)]), after: tBat.map((x) => [x.id, Math.round(x.y), Math.round(x.height)]) }));
 

@@ -100,7 +100,7 @@ function reference() {
     "- **Per-tile options:**",
     "  - Any tile: `fill` (`\"default\"` = surface, `\"alt\"`, `\"inverted\"` = well, one of the 19 colour roles such as `\"ground\"` or `\"recess\"`, or `#RRGGBB`/`#AARRGGBB`), `pattern` (pattern name or inline spec), `patternColor` (role or hex).",
     "  - Groups (`battery`, `audio` = volume and microphone, `display` = brightness, `network` = network and Bluetooth): `items` picks other rows, any ordered subset of `[\"battery\", \"volume\", \"microphone\", \"brightness\", \"network\", \"bluetooth\"]`. A group's header takes the colour of its strongest state.",
-    "  - `system`: the theme switcher and power menu; its header (or `shellf ipc call shellf invoke system toggle '{}'`) shows or hides CPU, memory and root disk use, which are read only while shown. With `items` it is a plain group instead.",
+    "  - `system`: battery, the theme switcher and power menu; its header (or `shellf ipc call shellf invoke system toggle '{}'`) shows or hides CPU, memory and root disk use, which are read only while shown. With `items` it is a plain group instead.",
     "  - `decor` tile: `text` (label shown when large enough), `weight` (share of free bar space, default `1`), `minLength` (minimum px before extra space distribution, default `0`).",
     "- **Collapsible decor reflow:** `decor` tiles expand to fill free space along the bar and collapse first when a module expands in-bar (`layoutTiles()` / `expandTiles()` in `presentation/common/regions.mjs`). Non-decor tiles shift only after reachable `decor` tiles have collapsed cleanly.",
     "",

@@ -74,11 +74,12 @@ Item {
             }
             onWheel: (w) => { w.accepted = true; }
         }
-        // The Codex, laid out once at its full size and uncovered as the panel rises.
+        // The Codex, laid out once at its full size and uncovered as the clock tile grows into it.
         Loader {
             id: codexLd
-            active: root.host.expRise
+            active: root.host.expCodex
             z: 1
+            opacity: root.overlay ? root.expState.content : 1
             x: root.edge === "right" ? expPanel.width - width : 0
             y: root.edge === "bottom" ? expPanel.height - height : 0
             width: root.expansion && root.expansion.panel ? root.expansion.panel.width : 0
@@ -93,23 +94,20 @@ Item {
         Loader {
             id: expFrame
             anchors.fill: parent
-            sourceComponent: root.look && !root.host.expRise ? root.look.frame : null
+            sourceComponent: root.look ? root.look.frame : null
             property bool takesCtx: false
             onLoaded: takesCtx = expCore.opt(item, "ctx") !== undefined
             Binding { target: expFrame.item; property: "ctx"; value: ({ contract: root.contract }); when: expFrame.status === Loader.Ready && expFrame.takesCtx }
         }
         PopoverCore {
             id: expCore
-            readonly property var hr: root.expansion ? root.expansion.header : null
             x: root.edge === "right" ? expPanel.width - width : 0
-            y: root.edge === "bottom" ? expPanel.height - height : (hr && !root.overlay && !root.horizontal ? hr.height : 0)
+            y: root.edge === "bottom" ? expPanel.height - height : 0
             width: root.expWidth
-            height: root.expansion && root.expansion.panel
-                ? (!root.horizontal && hr && !root.overlay ? root.expansion.panel.height - hr.height : root.expansion.panel.height)
-                : 0
+            height: root.expansion && root.expansion.panel ? root.expansion.panel.height : 0
             host: root.host
-            contract: root.host.expRise ? null : root.contract
-            active: !root.host.expRise && root.shown
+            contract: root.host.expCodex ? null : root.contract
+            active: !root.host.expCodex && root.shown
             padding: root.look ? root.look.padding : 6
             rowSpacing: root.look ? root.look.rowSpacing : 4
             buttonSpacing: root.look ? root.look.buttonSpacing : 4
@@ -126,30 +124,13 @@ Item {
         }
     }
 
-    // Joins the risen panel to its tile, across the gap between the tiles and the bar's outer side.
-    Rectangle {
-        readonly property var t: root.host.expRise && root.host.expTileId !== "" ? root.host.baseRect(root.host.expTileId) : null
-        readonly property real r: Tokens.ok ? Tokens.t.radius.plate : 0
-        readonly property var at: !t ? ({ x: 0, y: 0, width: 0, height: 0 }) : root.horizontal
-            ? root.host.placed({ x: t.x + r, y: root.thickness - root.host.padding, width: Math.max(0, t.width - r - r), height: root.host.padding })
-            : root.host.placed({ x: root.thickness - root.host.padding, y: t.y + r, width: root.host.padding, height: Math.max(0, t.height - r - r) })
-        z: 3
-        visible: t !== null && root.expState.progress > 0
-        opacity: root.expState.fade
-        x: at.x
-        y: at.y
-        width: at.width
-        height: at.height
-        color: !Tokens.ok ? "transparent" : root.horizontal ? Tokens.t.color.recess : Tokens.t.color.surface   // the edge of the book it meets
-    }
-
     function info() {
         const pp = expPanel.mapToItem(null, 0, 0);
         return Object.assign({
             mode: "inBar", component: expState.name, phase: expState.phase, progress: expState.progress, fade: expState.fade,
             panel: { x: pp.x, y: pp.y, width: expPanel.width, height: expPanel.height },
             target: expansion ? expansion.panel : null,
-            from: expFrom, overlay, rise: root.host.expRise, row: expState.row, content: expState.content,
+            from: expFrom, overlay, row: expState.row, content: expState.content,
             top: expansion && expansion.panel ? expansion.panel.y : 0, side: 0, barWidth, widthLog: expState.widthLog,
             shadow: { ready: expShadow.status === Image.Ready, visible: expShadow.visible, border: expShadow.r }
         }, expCore.info());

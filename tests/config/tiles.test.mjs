@@ -70,7 +70,7 @@ test("normalizeTiles expands aliases, system items, decor props, and unique ids"
   assert.deepEqual(g.display.items, ["brightness"]);
   assert.deepEqual(g.network.items, ["network", "bluetooth"]);
   assert.deepEqual([g.battery.items, g.battery.contract], [["battery"], "battery"]);
-  assert.deepEqual([g.system.items, g.system.contract], [["cpu", "memory", "disk", "theme", "power"], "system"]);
+  assert.deepEqual([g.system.items, g.system.contract], [["cpu", "memory", "disk", "battery", "theme", "power"], "system"]);
   assert.equal(norm[2].contract, "");
 });
 

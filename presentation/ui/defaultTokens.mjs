@@ -662,7 +662,7 @@ export const DEFAULT_TOKENS = {
   },
   "group": {
    "battery": [
-    "11",
+    "15",
     "PWR"
    ],
    "audio": [
@@ -670,15 +670,15 @@ export const DEFAULT_TOKENS = {
     "AUD"
    ],
    "display": [
-    "13",
+    "11",
     "DSP"
    ],
    "network": [
-    "14",
+    "13",
     "NET"
    ],
    "system": [
-    "15",
+    "14",
     "SYS"
    ]
   },
@@ -762,7 +762,7 @@ export const DEFAULT_TOKENS = {
     "CFG"
    ],
    "system": [
-    "15",
+    "14",
     "SYS"
    ],
    "battery": [

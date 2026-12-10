@@ -18,7 +18,6 @@ Item {
     readonly property real inset: tk ? Tokens.pick(tk.space.barPad, compact) + Math.ceil(tk.border.plate) : 0
     readonly property bool dark: contract.state === "dark"
     readonly property real fullLength: !sp ? 0 : horizontal ? Tokens.pick(sp.horizontalWidth, compact) : sp.height
-    readonly property var expandFrom: ({ x: face.x, y: face.y, width: face.width, height: face.height })
 
     SurfaceFill {
         id: face

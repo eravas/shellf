@@ -780,21 +780,23 @@ export async function plates() {
     key("Escape");
     await c.until((d) => !d.codex.open, 3000);
 
-    // The Codex is the clock's expansion: it rises over the bar and moves nothing on it.
+    // The Codex is the clock's expansion: it takes the tile's place and the bar comes back after.
     const tilesAt = (d) => JSON.stringify(d.regions.find((x) => x.output === "HEADLESS-1").tiles.map((t) => [t.type, t.x, t.width, t.hidden]));
     await c.until((d) => d.battery.state !== "loading" && d.wallpaper.state !== "loading", 5000);   // tiles that settle late
     await sleep(500);
     const t0 = tilesAt(c.dump());
     ipc(c, "popover", "clock", "HEADLESS-1");
     r = await c.until((d) => pop(d)?.phase === "open" && d.codex.open, 4000);
-    const book = pop(r.d).panel, bar = TOKENS.bar.horizontal;
-    check("codex: the clock opens it on the almanac, above the bar, on the screen; no tile moves", r.ms !== null && r.d.codex.chapter === "almanac"
-      && book.height > 300 && Math.round(book.y + book.height) <= 720 - bar && book.y >= 0 && book.x >= 0 && book.x + book.width <= 1280 && tilesAt(r.d) === t0, `${JSON.stringify(book)} ${t0} ${tilesAt(r.d)}`);
+    const book = pop(r.d).panel;
+    check("codex: the clock tile opens it on the almanac, whole on the screen", r.ms !== null && r.d.codex.chapter === "almanac"
+      && book.height > 300 && Math.round(book.y + book.height) <= 720 && book.y >= 0 && book.x >= 0 && book.x + book.width <= 1280
+      && r.d.regions.find((x) => x.output === "HEADLESS-1").regions.find((x) => x.name === "clock").opacity === 0, JSON.stringify(book));
     key("3");
     r = await c.until((d) => d.codex.chapter === "familiars", 2000);
     check("codex: a number key turns to that chapter", r.ms !== null);
     key("q");
-    await c.until((d) => !d.codex.open && pop(d)?.phase === undefined, 3000);
+    r = await c.until((d) => !d.codex.open && pop(d)?.phase === undefined && tilesAt(d) === t0, 3000);
+    check("codex: closed, every tile is back where it was", r.ms !== null, `${t0} ${tilesAt(c.dump())}`);
     check("codex: the IPC resumes where it was left", ipc(c, "codex", "") === "open" && (await c.until((d) => d.codex.open && d.codex.chapter === "familiars", 3000)).ms !== null);
     ipc(c, "codex", "");
     await c.until((d) => pop(d)?.phase === undefined, 3000);
@@ -842,7 +844,7 @@ export async function systemTile() {
     const tile = (d, k) => info(d).tiles.find((t) => t.type === k);
     const reg = (d, n) => info(d).regions.find((x) => x.name === n);
     const d0 = c.dump();
-    check("system tile: theme and power are in it; collapsed it shows no figures", ["theme", "power"].every((n) => reg(d0, n).tileId === tile(d0, "system").id && !reg(d0, n).hidden) && !["cpu", "memory", "disk"].some((n) => reg(d0, n)));
+    check("system tile: battery, theme and power are in it; collapsed it shows no figures", ["battery", "theme", "power"].every((n) => reg(d0, n).tileId === tile(d0, "system").id && !reg(d0, n).hidden) && !["cpu", "memory", "disk"].some((n) => reg(d0, n)));
 
     const vp = virtualPointer();
     try {
@@ -866,7 +868,7 @@ export async function systemTile() {
 
     ipc(c, "bar", "focus");
     await sleep(200);
-    key("End"); key("Left"); key("Left");
+    key("End"); key("Left"); key("Left"); key("Left");   // power, theme, battery, the header
     await sleep(150);
     key("Return");
     r = await c.until((d) => d.system.state === "collapsed", 2000);
