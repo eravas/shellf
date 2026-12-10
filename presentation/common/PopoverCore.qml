@@ -44,6 +44,7 @@ Item {
     required property real buttonSpacing
     property Component frame: null
     property var omit: null          // function(action, contract) → bool, or null
+    property var extra: null         // function(contract) → the look's own actions, after the contract's: { id, label, enabled, run() }
     property var bodyFirst: null     // function(contract) → bool, or null
     // The content's opacity, not the frame's (Stage 10e): a module that transforms into its
     // expanded form shows its frame growing while the content fades in (Bar.qml crossfade).
@@ -55,7 +56,7 @@ Item {
     required property Component footer
 
     readonly property var actions: contract ? (contract.actions ?? []) : []
-    readonly property var listed: omit ? actions.filter(a => !omit(a, contract)) : actions
+    readonly property var listed: (omit ? actions.filter(a => !omit(a, contract)) : actions).concat(extra && contract ? extra(contract) : [])
     readonly property var ordered: P.rows(listed, contract ? contract.detail.sections : [])
     readonly property var reasons: P.reasons(listed)
     implicitHeight: col.implicitHeight + 2 * padding
@@ -68,6 +69,7 @@ Item {
     function press(a) {
         idle.restart();
         if (!a.enabled) return;
+        if (a.run) { a.run(); return; }
         if (contract.invoke(a.id, a.arg) && a.closes) host.closePopover();
     }
     // A look's optional property on a delegate (undefined when it doesn't declare it).

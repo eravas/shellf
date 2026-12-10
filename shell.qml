@@ -35,7 +35,6 @@ ShellRoot {
     readonly property alias networkJoin: networkJoinHost
     readonly property alias notificationPopups: notificationPopupsHost
     readonly property alias cheatsheetWindow: cheatsheetWindowHost
-    readonly property alias codexWindow: codexWindowHost
     readonly property alias invokeFlash: invokeFlashHost
 
     TokenLoader {
@@ -94,7 +93,6 @@ ShellRoot {
     function closeOverlays(except, exceptBar) {
         if (except !== "popover") for (const i of barVariants.instances) if (!exceptBar || i.bar !== exceptBar) i.bar.exitBarFocus();
         if (except !== "cheatsheet") cheatsheetWindowHost.open = false;
-        if (except !== "codex") codexWindowHost.open = false;
     }
 
     readonly property var focusScreen: {
@@ -128,16 +126,6 @@ ShellRoot {
     CheatsheetWindow {
         id: cheatsheetWindowHost
         compositorKind: servicesScope.compositor.kind
-        screen: shellRoot.focusScreen
-    }
-    CodexWindow {
-        id: codexWindowHost
-        contracts: contractsScope
-        barState: barStateObj
-        barInfo: () => {
-            const i = shellRoot.barFor("");
-            return i ? { tiles: i.bar.tileInfo(), width: i.bar.width, height: i.bar.height, edge: i.bar.edge, thickness: i.bar.thickness } : null;
-        }
         screen: shellRoot.focusScreen
     }
     InvokeFlashWindow {

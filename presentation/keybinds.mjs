@@ -222,7 +222,7 @@ export function sectionsFor(compositor, configText = "") {
     title: "Programs & Shell",
     items: [
       ["SUPER + SPACE", "Unified launcher (rofi)"],
-      ["SUPER + Q", "Terminal (kitty)"],
+      ["SUPER + Q", "Terminal"],
       ["SUPER + E", "File manager (pcmanfm-qt)"],
       ["SUPER + R", "App launcher (rofi)"],
       ["SUPER + SHIFT + V", "Clipboard history (cliphist)"],

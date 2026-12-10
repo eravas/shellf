@@ -33,6 +33,11 @@ PopoverBehavior {
     omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"
         || (c.name === "bluetooth" && (a.id === "connect" || a.id === "disconnect"))
         || (c.name === "network" && ["connect", "disconnect", "join", "setup"].includes(a.id))))
+    // Wi-Fi and Bluetooth have a chapter each: this closes the panel and opens the Codex there.
+    extra: (c) => {
+        const chapter = !c ? "" : c.name === "network" ? "aether" : c.name === "bluetooth" ? "familiars" : "";
+        return chapter === "" ? [] : [{ id: "openCodex", label: "open in codex", enabled: true, run: () => pop.host.openCodex(chapter) }];
+    }
     bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "network" || c.name === "bluetooth")) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
     panelWidth: (c, maxWidth) => {
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
@@ -140,16 +145,6 @@ PopoverBehavior {
                 }
             }
             Loader {
-                active: body.n === "clock"
-                visible: active
-                width: body.w
-                sourceComponent: Calendar {
-                    width: body.w
-                    iso: body.d.isoDate ?? ""
-                    colors: body.p
-                }
-            }
-            Loader {
                 id: astroLd
                 active: body.n === "network" && body.c !== null && body.c.state !== "loading" && body.c.state !== "unavailable"
                 visible: active
@@ -179,7 +174,7 @@ PopoverBehavior {
                 }
             }
             Repeater {
-                model: body.n === "clock" ? [] : PL.linesFor(body.c)
+                model: PL.linesFor(body.c)
                 Row {
                     id: line
                     required property var modelData

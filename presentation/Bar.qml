@@ -146,6 +146,7 @@ PanelWindow {
         if (!expansion || exp.progress <= 0) return b;
         return R.lerpRect(b, expansion.rects[tileId] ?? b, exp.progress);
     }
+    function placed(r) { return R.onEdge(r, edge, width, height); }
     function edgeX(r) { return R.onEdge(r, edge, width, height).x; }
     function edgeY(r) { return R.onEdge(r, edge, width, height).y; }
 
@@ -173,7 +174,25 @@ PanelWindow {
         ? Math.max(thickness, wideWidth - 2 * padding)
         : Math.max(thickness, wideWidth - expEdgeMargin - Math.max(padding, expEdgeMargin))
     readonly property real maxExpHeight: Math.max(thickness, wideHeight - expEdgeMargin - Math.max(padding, expEdgeMargin))
+    // The Codex rises from the clock and leaves the bar as it is (regions.mjs, risePanel).
+    property string codexChapter: "almanac"
+    readonly property bool expRise: exp.name === "clock"
+    readonly property var rise: {
+        if (!expRise || !Tokens.ok) return null;
+        const cx = Tokens.t.space.codex;
+        return R.risePanel(expTileId !== "" ? baseRect(expTileId) : null,
+            { width: Math.max(cx.width, Math.round(wideWidth * cx.share)), height: Math.max(cx.height, Math.round(wideHeight * cx.share)) },
+            { width: wideWidth, height: wideHeight, thickness, padding, horizontal });
+    }
+    // Opens the Codex on a chapter; another expanded tile folds back first.
+    property bool codexNext: false
+    function openCodex(chapter) {
+        if (chapter) codexChapter = chapter;
+        if (exp.name !== "" && exp.name !== "clock") { codexNext = true; closePopover(); }
+        else openPopover("clock", "", true);
+    }
     readonly property real expWidth: {
+        if (rise) return rise.panel.width;
         const base = Math.min(barState.expansionWidth, maxExpWidth);
         if (!expLook || !expContract || typeof expLook.panelWidth !== "function") return base;
         const w = expLook.panelWidth(expContract, maxExpWidth);
@@ -182,7 +201,7 @@ PanelWindow {
             : base;
     }
     readonly property bool expOverlay: {
-        if (exp.name === "") return false;
+        if (exp.name === "" || expRise) return false;
         const s = regionFor(exp.name, expTileId);
         if (!s || !s.item) return false;
         if (s.isSystem && typeof s.item.isExpandable === "function") return s.item.isExpandable(exp.name);
@@ -198,7 +217,11 @@ PanelWindow {
         motionTokens: bar.barState.motionTokens
         expansionWidth: bar.barState.expansionWidth
         overlay: bar.expOverlay
-        onPhaseChanged: if (phase === "idle" && bar.popoverName === "") bar.expTileId = ""
+        onPhaseChanged: {
+            if (phase !== "idle" || bar.popoverName !== "") return;
+            bar.expTileId = "";
+            if (bar.codexNext) { bar.codexNext = false; Qt.callLater(() => bar.openPopover("clock", "", true)); }
+        }
         onWidenTimedOut: (failedName) => {
             bar.popoverName = "";
             bar.expTileId = "";
@@ -213,6 +236,7 @@ PanelWindow {
     }
 
     readonly property var expFrom: {
+        if (rise) return rise.from;
         if (exp.name === "" || expTileId === "") return null;
         const b = baseRect(expTileId);
         const s = regionFor(exp.name, expTileId);
@@ -222,7 +246,7 @@ PanelWindow {
         const fy = edge === "bottom" ? b.height - f.y - f.height : f.y;
         return { x: b.x + fx, y: b.y + fy, width: f.width, height: f.height };
     }
-    readonly property var expansion: exp.name === "" || expTileId === "" ? null : R.expandTiles(
+    readonly property var expansion: rise ? ({ rects: defaultRects, panel: rise.panel, header: null, delta: 0 }) : exp.name === "" || expTileId === "" ? null : R.expandTiles(
         tiles, defaultRects, expTileId,
         Object.assign({
             x: horizontal ? undefined : expEdgeMargin,
@@ -237,9 +261,11 @@ PanelWindow {
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
 
     signal popoverOpening()
-    function openPopover(name, tileId) {
+    // The clock opens the Codex at its first chapter, or where it was left (`resume`: the IPC, openCodex).
+    function openPopover(name, tileId, resume) {
         const c = byName[name];
         if (!c) return false;
+        if (name === "clock" && !resume) codexChapter = "almanac";
         if (name === "volume" || name === "microphone" || name === "brightness" || name === "theme" || name === "system") return false;
         const s = regionFor(name, tileId ?? "");
         if (s && s.item) {
@@ -353,6 +379,7 @@ PanelWindow {
     }
 
     // Introspection helpers for IPC dump
+    function codexInfo() { return { open: popoverName === "clock", chapter: codexChapter, star: expandedPanel.codexStar }; }
     function popoverInfo() {
         if (exp.name !== "") return expandedPanel.info();
         return { widthLog: exp.widthLog };

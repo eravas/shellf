@@ -372,7 +372,6 @@ export const DEFAULT_TOKENS = {
    "marker": 2,
    "focusRing": 2,
    "titleGap": 2,
-   "calRow": 22,
    "lineGap": 2,
    "cardPadLeft": 12,
    "cardPadY": 6,
@@ -387,6 +386,14 @@ export const DEFAULT_TOKENS = {
    "buttonHeight": 28,
    "buttonPadX": 14,
    "fieldPadX": 10
+  },
+  "codex": {
+   "width": 1120,
+   "height": 620,
+   "share": 0.6,
+   "monthRow": 34,
+   "sideRow": 26,
+   "monthGap": 22
   },
   "lock": {
    "gap": 14,

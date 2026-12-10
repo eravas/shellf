@@ -1,3 +1,4 @@
+AlmanacPlate AlmanacPlate.qml
 singleton Tokens 1.0 Tokens.qml
 BText BText.qml
 Calendar Calendar.qml

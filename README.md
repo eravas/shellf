@@ -6,7 +6,7 @@ one configurable bar on any screen edge, composable `bar.tiles`, quick controls 
 calendar, battery and power profiles, network, Bluetooth, volume, microphone, brightness,
 workspaces/tags, a window strip, tray, storage, notifications, wallpaper switcher, light/dark
 toggle, power), notification popups, a keybind cheat sheet (`SUPER + /`), and the Codex
-(`SUPER + ,`).
+(the clock, or `SUPER + ,`): almanac, network, Bluetooth, sound, colours.
 
 The rest of the desktop is standard tools, configured and installed by the
 [dotfiles](https://github.com/eravas/dotfiles) repo (which carries shellf as a submodule):

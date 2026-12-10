@@ -60,7 +60,7 @@ behaviour come first; the look lives in one token file and the `presentation/ui/
 ## Behaviour constraints
 - Nothing animates at rest: no repeating timers, no infinite animations, no per-frame
   repaint while idle (a panel or the Codex being open counts as idle; the one exception is
-  the astrolabe, which turns while the network popover or Codex chapter I is open). One-shot transitions
+  the astrolabe, which turns while the network popover or Codex chapter II is open). One-shot transitions
   that settle are fine. `tests/static.sh` enforces the timer/animation rule.
 - The clock updates once a minute, aligned to the minute boundary.
 - An unavailable service or an error is an explicit state with detail, never a blank.

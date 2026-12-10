@@ -318,6 +318,20 @@ export function expandTiles(tiles, base, targetId, want, o) {
   };
 }
 
+// A panel that rises from a tile and sits past the bar, moving nothing (the Codex, from the
+// clock): along the bar it starts where the tile does, kept on the screen; `tile` null: centred.
+// want: { width, height }; o: { width, height (the window), thickness, padding, horizontal }.
+// → { from, panel }, edge-relative: `from` is the line along the tile's outer side.
+export function risePanel(tile, want, o) {
+  const along = o.horizontal ? o.width : o.height, across = o.horizontal ? o.height : o.width;
+  const len = Math.min(o.horizontal ? want.width : want.height, along - 2 * o.padding);
+  const deep = Math.min(o.horizontal ? want.height : want.width, across - o.thickness - o.padding);
+  const at = tile ? (o.horizontal ? tile.x : tile.y) : (along - len) / 2;
+  const tl = tile ? (o.horizontal ? tile.width : tile.height) : len;
+  const box = (pos, l, d) => o.horizontal ? { x: pos, y: o.thickness, width: l, height: d } : { x: o.thickness, y: pos, width: d, height: l };
+  return { from: box(at, tl, 0), panel: box(Math.round(Math.max(o.padding, Math.min(at, along - o.padding - len))), len, deep) };
+}
+
 // An edge-relative rect placed in a window (windowWidth x windowHeight) on the given edge
 // (left/top: as is; right mirrors x; bottom mirrors y).
 export function onEdge(r, edge, windowWidth, windowHeight = 0) {

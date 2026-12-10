@@ -139,7 +139,7 @@ presentation/
   CheatsheetWindow.qml        SUPER+/ keybind cheat sheet overlay (LazyLoader, keybinds.mjs)
   keybinds.mjs                pure: parses the live hyprland keybinds.lua / mango config into
                               cheat-sheet sections (fallback list when neither is readable)
-  CodexWindow.qml             SUPER+, fullscreen Codex overlay (LazyLoader; `ui/CodexFolio.qml`)
+  CodexPanel.qml              the clock's expansion: the Codex's keys, around `ui/CodexFolio.qml`
   InvokeFlashWindow.qml       one-shot overlay flash that rofi's invoke.sh triggers on accept
 tests/
   static.sh                   layer/pure/rest checks, node tests, scripts test, qmllint count
@@ -611,7 +611,7 @@ fallback tiers.
     replaces the compact-only horizontal peek (Bar.qml's `setPeek`/`peekWidths` and
     SystemTile's `peeking`/`peekWidth: 0` are now unused).
   - **Network plate** (`Astrolabe.qml`, `astrolabe.mjs`) in the network popover and Codex
-    Liber I: up to six networks placed by name hash (angle) and signal (radius); click
+    Liber II: up to six networks placed by name hash (angle) and signal (radius); click
     (star or label) invokes the contract's `connect`/`disconnect`/`join`/`setup {name}`. `layout()`
     moves a star round its ring until its label clears every other label, star and the hub;
     long names are elided in the middle. In the popover the plate replaces the network list and
@@ -624,22 +624,29 @@ fallback tiers.
     connects, disconnects or joins. In the Codex Tab cycles the stars. The selected or hovered
     star shows its whole name, and every other label hides while it does.
   - **Bluetooth volvelle** (`BluetoothVolvelle.qml`, `bluetoothVolvelle.mjs`) in the Bluetooth
-    popover and Codex Liber II: a fixed ring with a sector per paired device (up to eight, by
+    popover and Codex Liber III: a fixed ring with a sector per paired device (up to eight, by
     name), and a disc that turns to the chosen one (`motion.expandMs`, the short way) and shows
     its battery in a window; its full name is underneath. It replaces the device list as the
     astrolabe does, with the same keyboard (`stepper.mjs`): Tab goes device to device, Enter
     connects or disconnects the selected one. A click turns the disc; a click on the one it
     points at, or on the disc, connects or disconnects.
-  - **Codex** (`CodexWindow.qml` → `ui/CodexFolio.qml`; `shellf ipc call shellf codex
-    [chapter]`, bound to `SUPER+,`): a fullscreen two-page spread with six chapters (Aether =
-    network, Familiars = Bluetooth, Resonance = volume, Illumination = theme, Binding,
-    Colophon). Left page: the ribbon index, the chapter's words and its contract's visible
-    actions as rows. Right page: a live plate: astrolabe, volvelle, `MixerPlate` (volume and
-    microphone), `PalettePlate` (the colour roles in use), `BarPlate` (the bar's layout to
-    scale, from `Bar.tileInfo()`), `ColophonPlate` (the tokens' measures). Binding and
-    Colophon's rows are static text (see Risks). Esc/Q closes, Up/Down or J/K and 1–6 change
-    chapter, Tab works a round plate. Refused while a dialog is up; LazyLoader, so
-    nothing exists while closed.
+  - **Codex** (`CodexPanel.qml` → `ui/CodexFolio.qml`): what the clock tile expands into, a
+    two-page book of `space.codex` size (1120 x 620, more on a big screen). It is the one
+    expansion that **rises**: `risePanel()` puts it past the bar, starting at the clock and kept
+    on the screen, joined to it by a strip; `expRise` in Bar.qml leaves every tile where it is
+    and the clock visible. The other expansions still grow in the bar and push. Seven chapters:
+    Almanac (this month; last and next on the facing page, `AlmanacPlate`), Aether = network,
+    Familiars = Bluetooth, Resonance = volume, Illumination = theme, Binding, Colophon. Left
+    page: the ribbon index, the chapter's words and its contract's visible actions as rows.
+    Right page: a live plate: astrolabe, volvelle, `MixerPlate` (volume and microphone),
+    `PalettePlate` (the colour roles in use), `BarPlate` (the bar's layout to scale, from
+    `Bar.tileInfo()`), `ColophonPlate` (the tokens' measures). Binding and Colophon's rows are
+    static text (see Risks).
+    Opening: the clock opens the first chapter; `shellf ipc call shellf codex [chapter]`
+    (`SUPER+,`) the one named, else where it was left; the Wi-Fi and Bluetooth panels have
+    "open in codex" (`PopoverCore.extra`), which folds the panel, then opens its chapter
+    (`Bar.openCodex`). Esc/Q or a click outside closes, Up/Down or J/K and 1–7 change chapter,
+    Tab works a round plate. No idle timeout, unlike the panels. Refused while a dialog is up.
   - **The `alt` role is reserved** (owner, 2026-12-10): it draws attention to deliberately
     chosen UI (the workspaces, waybar's included, Neovim's file tree, the Codex ribbon) and is
     never a general accent. This is about the role, not the hue: a program that asks for blue

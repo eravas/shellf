@@ -67,7 +67,7 @@ Scope {
                     notificationPopups: s.notificationPopups.snapshot(),
                 },
                 cheatsheet: s.cheatsheetWindow.snapshot(),
-                codex: s.codexWindow.snapshot(),
+                codex: s.bars.instances.length > 0 ? (s.bars.instances.find(i => i.bar.codexInfo().open) ?? s.barFor("")).bar.codexInfo() : { open: false, chapter: "", star: "" },
                 invokeFlash: s.invokeFlash.snapshot(),
                 transitions: s.hooks.log,
                 frames: FrameMeter.enabled ? FrameMeter.frames : null,
@@ -122,17 +122,17 @@ Scope {
             return "open";
         }
 
+        // The Codex on `chapter` ("": where it was left), from the clock of the focused screen's bar.
         function codex(chapter: string): string {
             const s = root.rootShell;
             const ch = chapter || "";
-            if (s.codexWindow.open && (ch === "" || s.codexWindow.chapter === ch)) {
-                s.codexWindow.open = false;
-                return "closed";
-            }
+            const b = s.barFor("");
+            if (!b) return "refused";
+            const at = b.bar.codexInfo();
+            if (at.open && (ch === "" || at.chapter === ch)) { b.bar.closePopover(); return "closed"; }
             if (s.dialogUp) return "refused";
-            s.closeOverlays("codex");
-            if (ch !== "") s.codexWindow.chapter = ch;
-            s.codexWindow.open = true;
+            s.closeOverlays("popover");
+            b.bar.openCodex(ch);
             return "open";
         }
 

@@ -3,37 +3,39 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "astrolabe.mjs" as Astro
 
-// Fullscreen two-page Codex: on the left page the `alt` ribbon index, the chapter's words and its
+// The two-page Codex, the clock tile's expansion: on the left page the `alt` ribbon index, the chapter's words and its
 // controls; on the right its live plate. Pure QtQuick + Tokens (zero shaders).
 Item {
     id: root
 
     property var contracts: null
     property var barState: null
-    property string chapter: "aether"
+    property string chapter: "almanac"
     signal closeRequested()
 
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var col: tk ? tk.color : null
     // intro and ledger: the left page; plate: the caption of the live plate on the right one.
     readonly property var chapters: [
-        { id: "aether", num: "I", name: "Aether", head: "AETHER & PLANISPHERE", plate: "Live astrolabe planisphere",
+        { id: "almanac", num: "I", name: "Almanac", head: "DAYS & MONTHS", plate: "Last month and next",
+            intro: "The month at hand; on the facing page, the one before and the one after." },
+        { id: "aether", num: "II", name: "Aether", head: "AETHER & PLANISPHERE", plate: "Live astrolabe planisphere",
             intro: "A celestial planisphere of the networks in reach. The stronger the signal, the closer a star sits to the centre. Tab goes from star to star, Enter connects." },
-        { id: "familiars", num: "II", name: "Familiars", head: "VOLVELLE OF FAMILIARS", plate: "Live manuscript volvelle",
+        { id: "familiars", num: "III", name: "Familiars", head: "VOLVELLE OF FAMILIARS", plate: "Live manuscript volvelle",
             intro: "A layered volvelle of the bound devices: a fixed ring with a sector each, and a turning disc whose window shows the chosen one's charge. Tab turns the disc, Enter connects or disconnects." },
-        { id: "resonance", num: "III", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live 15-tick mixers",
+        { id: "resonance", num: "IV", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live 15-tick mixers",
             intro: "Output and input levels. Click a tick to set a level, scroll to step it, click the code to mute." },
-        { id: "illumination", num: "IV", name: "Illumination", head: "INK, VELLUM & PLATES", plate: "Colour roles in use",
+        { id: "illumination", num: "V", name: "Illumination", head: "INK, VELLUM & PLATES", plate: "Colour roles in use",
             intro: "The colour roles everything here is drawn with, in the scheme now in use. External programs follow the same palette." },
-        { id: "binding", num: "V", name: "Binding", head: "FOLIO BINDING & EDGE", plate: "The bar, to scale",
+        { id: "binding", num: "VI", name: "Binding", head: "FOLIO BINDING & EDGE", plate: "The bar, to scale",
             intro: "How the bar is laid out on this screen now. A tile that opens takes the decor's room first, then pushes its neighbours.",
             ledger: [
-                "Super + ,  →  Summon / Dismiss Codex (qs ipc call shellf codex)",
-                "Super + Space  →  Invoke Rofi (standalone invoke.sh + optional magic flash)",
-                "Super + /  →  Keybind Cheatsheet",
-                "Bar Edge  →  " + (barState ? barState.edge : "top"),
+                "Super + ,  →  This Codex, where you left it",
+                "Super + Space  →  Invoke (Rofi)",
+                "Super + /  →  Keybind cheat sheet",
+                "Bar edge  →  " + (barState ? barState.edge : "top"),
             ] },
-        { id: "colophon", num: "VI", name: "Colophon", head: "COLOPHON & DAEMONS", plate: "Specification, from the tokens in use",
+        { id: "colophon", num: "VII", name: "Colophon", head: "COLOPHON & DAEMONS", plate: "Specification, from the tokens in use",
             intro: "What this book is set in, and the programs that work without it.",
             ledger: [
                 "Rofi (Invoke)  ·  DECOUPLED external daemon",
@@ -42,7 +44,7 @@ Item {
                 "Foot + Neovim  ·  Synced 19-token semantic palette",
             ] },
     ]
-    property var barInfo: null   // () => the focused screen's bar, for Liber V (BarPlate.qml)
+    property var barInfo: null   // () => the focused screen's bar, for Liber VI (BarPlate.qml)
     readonly property var activeMeta: {
         for (let i = 0; i < chapters.length; i++) {
             if (chapters[i].id === chapter) return chapters[i];
@@ -51,7 +53,7 @@ Item {
     }
 
     readonly property string star: plateLd.item ? plateLd.item["selected"] ?? "" : ""
-    // The round plates (chapters I and II) from the keyboard (CodexWindow.qml): false when there
+    // The round plates (chapters II and III) from the keyboard (CodexPanel.qml): false when there
     // is no such plate, or nothing on it.
     function stepStar(delta) { return plateLd.item && plateLd.item["step"] ? plateLd.item["step"](delta, true) : false; }
     function pickStar() { return plateLd.item && plateLd.item["activate"] ? plateLd.item["activate"]() : false; }
@@ -81,6 +83,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: root.col ? root.col.surface : "transparent"
+        radius: root.tk ? root.tk.radius.plate : 0
         border.width: root.tk ? root.tk.border.plate : 1
         border.color: root.col ? root.col.frame : "transparent"
 
@@ -91,6 +94,8 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             height: 36   // token-lint: allow (codex running header height)
+            topLeftRadius: root.tk ? root.tk.radius.plate : 0
+            topRightRadius: topLeftRadius
             color: root.col ? root.col.recess : "transparent"
 
             Rectangle {
@@ -157,6 +162,8 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             height: 28   // token-lint: allow (codex running footer height)
+            bottomLeftRadius: root.tk ? root.tk.radius.plate : 0
+            bottomRightRadius: bottomLeftRadius
             color: root.col ? root.col.recess : "transparent"
 
             Rectangle {
@@ -316,6 +323,17 @@ Item {
                             text: root.activeMeta.intro
                         }
 
+                        Loader {
+                            active: root.chapter === "almanac" && root.col !== null
+                            visible: active
+                            width: words.width
+                            sourceComponent: Calendar {
+                                iso: root.isoDate
+                                colors: root.calColors
+                                rowHeight: root.tk ? root.tk.space.codex.monthRow : 0
+                            }
+                        }
+
                         // The chapter's contract actions; what is on now (connected, current) is sunk.
                         Repeater {
                             model: {
@@ -406,8 +424,9 @@ Item {
                         x: round ? Math.round((plateArea.width - width) / 2) : 0   // token-lint: allow (centred)
                         readonly property bool round: root.chapter === "aether" || root.chapter === "familiars"
                         width: round ? implicitWidth : plateArea.width
-                        active: root.chapterContract !== null || root.chapter === "binding" || root.chapter === "colophon"
-                        sourceComponent: root.chapter === "aether" ? aetherPlate
+                        active: root.chapterContract !== null || root.chapter === "almanac" || root.chapter === "binding" || root.chapter === "colophon"
+                        sourceComponent: root.chapter === "almanac" ? almanacPlate
+                            : root.chapter === "aether" ? aetherPlate
                             : root.chapter === "familiars" ? (root.hasFamiliars ? familiarsPlate : emptyPlate)
                             : root.chapter === "resonance" ? resonancePlate
                             : root.chapter === "illumination" ? illuminationPlate
@@ -427,6 +446,13 @@ Item {
     readonly property bool hasFamiliars: !!chapterDetail.enabled && (chapterDetail.devices ?? []).length > 0
     readonly property bool moving: !!barState && barState.motion === "full"
 
+    readonly property string isoDate: contracts && contracts.clock ? contracts.clock.detail.isoDate ?? "" : ""
+    readonly property var calColors: col ? { ink: col.ink, sub: col.inkMuted, current: col.well, currentInk: col.wellInk } : null
+
+    Component {
+        id: almanacPlate
+        AlmanacPlate { iso: root.isoDate; colors: root.calColors }
+    }
     Component {
         id: aetherPlate
         Astrolabe {

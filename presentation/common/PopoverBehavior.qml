@@ -29,6 +29,7 @@ PanelWindow {
     required property color surfaceColor
     property Component frame: null
     property var omit: null          // Stage 10e: see PopoverCore
+    property var extra: null         // function(contract) → more actions, each with run()
     property var bodyFirst: null
     property var panelWidth: null    // optional function(contract, maxWidth) -> number | null
     required property Component header
@@ -80,6 +81,7 @@ PanelWindow {
         buttonSpacing: pop.buttonSpacing
         frame: pop.frame
         omit: pop.omit
+        extra: pop.extra
         bodyFirst: pop.bodyFirst
         header: pop.header
         body: pop.body
