@@ -613,7 +613,10 @@ fallback tiers.
     shifts the tile by, so the rows past the growing one hold still.
     On a horizontal bar a row at rest is only as long as its content (`space.row.leadGap`
     between code and gauge; muted shows the code alone; Bluetooth on/off is the icon alone).
-    It settles back on leave or `motion.peek.holdMs` after the last wheel step. This
+    The volume, microphone and brightness keys (`ipc key`) open it too, on the focused screen's
+    bar (`Bar.showLevel`), unless a panel is open. It settles back on leave, `motion.peek.holdMs`
+    (1 s) after the last key or wheel step, or when another gauge opens (`Bar.inlineRow`). Open,
+    it shows the level also while muted (plain ticks, not accent); at rest a muted row doesn't. This
     replaces the compact-only horizontal peek (Bar.qml's `setPeek`/`peekWidths` and
     SystemTile's `peeking`/`peekWidth: 0` are now unused).
   - **Network plate** (`Astrolabe.qml`, `astrolabe.mjs`) in the network popover and Codex

@@ -54,8 +54,8 @@ loginctl/systemctl, a fake UDisks2 and polkitd, a test SNI item and notification
 a virtual pointer for real clicks. Every instance is dry-run and never touches the running
 session. `QUICK=1` skips the minute-boundary wait and the motion policy; `ONLY=a,b` runs just
 those sections; the run blocks idle and sleep while it lasts (`systemd-inhibit`); `HEADLESS_TIMEOUT` (default 2400 s) bounds the run. Each section's time is
-logged and saved to `timings.json`. The last full run on the Inspiron took 452 s
-(2026-12-10, 466 checks).
+logged and saved to `timings.json`. The last full run on the Inspiron took 640 s
+(2026-12-10: 555 of 564 checks; the failing ones were fixed and rerun by section, not in a full run).
 
 | Section | What it checks |
 |---|---|

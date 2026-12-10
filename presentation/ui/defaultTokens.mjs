@@ -600,7 +600,7 @@ export const DEFAULT_TOKENS = {
   },
   "peek": {
    "ms": 140,
-   "holdMs": 1200,
+   "holdMs": 1000,
    "curve": [
     0.2,
     0,

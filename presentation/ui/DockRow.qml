@@ -63,9 +63,16 @@ Item {
 
     function startInline() {
         if (!isLevel) return;
-        inlineActive = true;
         inlineHold.restart();
+        if (host) host.inlineRow = rowKey;   // one gauge at a time: the others fold
+        if (inlineActive) return;            // key repeat and wheel steps only hold it open
+        inlineActive = true;
         inlineAnim.go(1);
+    }
+    readonly property string rowKey: `${tileId}/${name}`
+    Connections {
+        target: root.isLevel ? root.host : null
+        function onInlineRowChanged() { if (root.inlineActive && root.host.inlineRow !== root.rowKey) root.endInline(false); }
     }
     function endInline(instant) {
         inlineHold.stop();
@@ -139,6 +146,10 @@ Item {
         if (name === "battery" && st === "absent") return d.profile ? String(d.profile).toUpperCase().slice(0, 4) : contract.label;   // token-lint: allow (short profile tag)
         return root.level >= 0 ? `${Math.round(root.level)}${w.percent}` : contract.label;
     }
+    // The open gauge shows the level also while muted: plain ticks instead of accent ones.
+    readonly property string gaugeText: level >= 0 && (look === "on" || look === "muted") ? `${Math.round(level)}${w.percent}` : value
+    readonly property color litInk: !c ? "transparent" : look === "muted" ? c.wellInk
+        : marked ? ink : contract.level === "critical" ? c.critical : c.accent
     readonly property string icon: name === "network"
         ? (look === "off" ? "networkOff" : d.kind === "wired" ? "networkWired" : "network")
         : name === "bluetooth" && look === "off" ? "bluetoothOff"
@@ -322,10 +333,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: root.sp ? root.sp.gaugeTickW : 0
                             height: root.sp ? root.sp.gaugeTickH : 0
-                            color: !root.c ? "transparent"
-                                : root.look !== "muted" && index < root.gaugeLit
-                                    ? (root.marked ? root.ink : root.contract.level === "critical" ? root.c.critical : root.c.accent)
-                                    : Tokens.alpha(root.c.wellInk, "empty")
+                            color: !root.c ? "transparent" : index < root.gaugeLit ? root.litInk : Tokens.alpha(root.c.wellInk, "empty")
                         }
                     }
                 }
@@ -333,7 +341,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     role: "mono"; size: "rowState"; weight: "bold"
                     color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
-                    text: root.value
+                    text: root.gaugeText
                 }
             }
 
@@ -360,10 +368,7 @@ Item {
                             width: root.sp ? root.sp.gaugeTickH : 0
                             height: root.sp ? root.sp.gaugeTickW : 0
                             readonly property int fromBottom: root.gaugeTicks - 1 - index
-                            color: !root.c ? "transparent"
-                                : root.look !== "muted" && fromBottom < root.gaugeLit
-                                    ? (root.marked ? root.ink : root.contract.level === "critical" ? root.c.critical : root.c.accent)
-                                    : Tokens.alpha(root.c.wellInk, "empty")
+                            color: !root.c ? "transparent" : fromBottom < root.gaugeLit ? root.litInk : Tokens.alpha(root.c.wellInk, "empty")
                         }
                     }
                 }
@@ -371,7 +376,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     role: "mono"; size: "rowState"; weight: "bold"
                     color: root.c ? (root.look === "muted" ? root.c.inkGhost : root.c.wellInk) : "transparent"
-                    text: root.value
+                    text: root.gaugeText
                 }
             }
         }

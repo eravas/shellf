@@ -100,6 +100,13 @@ PanelWindow {
     // Transient growth (a level row's inline gauge) per tile: pushed through expandTiles, as an
     // opened tile is, so it takes decor, then moves neighbours, and never condenses them.
     property var inlineExtras: ({})
+    property string inlineRow: ""   // "tileId/name" of the level row whose gauge opened last
+    // A level changed by key: its gauge opens as under the pointer. Not behind an open panel.
+    function showLevel(name) {
+        if (exp.name !== "") return false;
+        const s = regionFor(name, "");
+        return !!(s && s.isSystem && s.item && s.item.showLevel(name));
+    }
     function reportInline(tileId, extra) {
         if ((inlineExtras[tileId] ?? 0) === extra) return;
         const m = Object.assign({}, inlineExtras);

@@ -142,6 +142,14 @@ Item {
     readonly property string mark: Tokens.strongest(itemList.map(rowMark))
     readonly property bool marksRows: !showStrip || layoutData.count > 1
 
+    // Opens a level row's gauge (the volume and brightness keys, Bar.showLevel).
+    function showLevel(name) {
+        const row = isRowVisible(name) ? rowRep.itemAt(itemList.indexOf(name)) : null;
+        if (!row || !row.item || typeof row.item.startInline !== "function") return false;
+        row.item.startInline();
+        return true;
+    }
+
     function isExpandable(name) {
         return !["volume", "microphone", "brightness", "theme"].includes(name) && !isMetric(name);
     }

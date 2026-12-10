@@ -263,6 +263,35 @@ export async function uiExpand() {
     const rTimeout = await s.until(settled, TOKENS.motion.peek.holdMs + 2000);
     check("ui volume: inline gauge settles after scroll ends", r.ms !== null && rTimeout.ms !== null, JSON.stringify(regOf("volume")));
 
+    // The keys open it as well: held by repeats, one gauge at a time, closed after holdMs.
+    const hold = TOKENS.motion.peek.holdMs, rest = {};
+    for (const n of ["volume", "brightness"]) rest[n] = regOf(n).height;
+    const isOpen = (d, n) => regionsOf(d).find((x) => x.name === n).height > rest[n] + 10;
+    ipc(s, "key", "volume", "up");
+    r = await s.until((d) => isOpen(d, "volume"), 1000);
+    check("ui keys: a volume key opens its gauge", r.ms !== null);
+    let held = true;
+    for (let i = 0; i < 5; i++) {
+      await sleep(hold * 0.4);
+      ipc(s, "key", "volume", i % 2 ? "up" : "down");
+      held = held && isOpen(s.dump(), "volume");
+    }
+    check("ui keys: further presses hold it open past the hold time", held);
+    ipc(s, "key", "brightness", "up");
+    r = await s.until((d) => isOpen(d, "brightness") && !isOpen(d, "volume"), hold * 0.8);
+    check("ui keys: a brightness key opens that gauge and folds volume's before its time", r.ms !== null);
+    r = await s.until((d) => !isOpen(d, "brightness") && !isOpen(d, "volume"), hold + 1500);
+    check("ui keys: it closes by itself", r.ms !== null);
+    ipc(s, "popover", "power", "HEADLESS-1");
+    await s.until((d) => popInfo(d).phase === "open", 3000);
+    const p0 = s.dump().volume.detail.percent;
+    ipc(s, "key", "volume", "up");
+    r = await s.until((d) => d.volume.detail.percent !== p0, 2000);
+    await sleep(300);
+    check("ui keys: with a panel open the key works and no gauge opens", r.ms !== null && !isOpen(s.dump(), "volume"));
+    key("Escape");
+    await s.until((d) => popInfo(d).phase === undefined, 3000);
+
     // Expanded workspace tile grid: dummy window on workspace 2 so activate(2) is enabled in Sway.
     const dummyDir = join(OUT, "dummy-ws-ui");
     mkdirSync(dummyDir, { recursive: true });

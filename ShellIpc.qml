@@ -110,7 +110,10 @@ Scope {
             if (!c) return "refused";
             const a = c.actions.find((x) => x.enabled && (x.role === which || x.id === which));
             if (!a) return "refused";
-            return c.invoke(a.id, a.arg ?? {}) ? "ok" : "refused";
+            if (!c.invoke(a.id, a.arg ?? {})) return "refused";
+            const b = root.rootShell.barFor("");
+            if (b) b.bar.showLevel(component);
+            return "ok";
         }
 
         function cheatsheet(): string {
