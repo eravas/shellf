@@ -3,8 +3,13 @@
 //
 //   gen-wallpaper-tokens.mjs <image> [options]                   show them
 //   gen-wallpaper-tokens.mjs <image> --write --tokens <path>     put them into that tokens.json
+//   gen-wallpaper-tokens.mjs <image> --save                      start a theme of your own from them
 //   gen-wallpaper-tokens.mjs --seed "#3A7D44" --bg "#1B2420"     without a picture
 //
+// A theme of your own: <name>-tokens.json beside <name>.<ext> is used as it is, nothing is derived.
+//
+//   --save             write the derived colours to that file, unless there is one
+//   --auto             derive them although there is one (so do --save, --seed and --bg)
 //   --harmony <rule>   wallpaper-pair (default): alt is the picture's second colour; equilateral: a third
 //                      of the wheel from accent; monochrome (or --monochrome): black, white and state colours
 //   --tokens <path>    the tokens.json to write (or $SHELLF_TOKENS)
@@ -19,9 +24,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HARMONIES, buildPalette, extractChromaticPeaks, fingerprint, hexToRgb, withPalette } from "../palette.mjs";
+import { HARMONIES, buildPalette, curatedPath, extractChromaticPeaks, fingerprint, hexToRgb, withCurated, withPalette } from "../palette.mjs";
 
-const USAGE_END = 16;   // the last line of the comment above
+const USAGE_END = 22;   // the last line of the comment above
 
 // ---------------------------------------------------------------------------
 // 1. Image pixels
@@ -63,7 +68,7 @@ function ansiSwatch(hex) {
 }
 
 function parseArgs(argv) {
-  const args = { image: null, harmony: "wallpaper-pair", tokens: null, from: null, write: false, json: false, seed: null, bg: null };
+  const args = { image: null, harmony: "wallpaper-pair", tokens: null, from: null, write: false, save: false, auto: false, json: false, seed: null, bg: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") {
@@ -74,6 +79,8 @@ function parseArgs(argv) {
     else if (a === "--tokens") args.tokens = argv[++i];
     else if (a === "--from") args.from = argv[++i];
     else if (a === "--write") args.write = true;
+    else if (a === "--save") args.save = true;
+    else if (a === "--auto") args.auto = true;
     else if (a === "--json") args.json = true;
     else if (a === "--seed") args.seed = argv[++i];
     else if (a === "--bg") args.bg = argv[++i];
@@ -86,13 +93,14 @@ function parseArgs(argv) {
   if (!args.image && !args.seed && args.harmony !== "monochrome") {
     throw new Error("Provide a wallpaper image path or --seed <hex>. Run with --help for usage.");
   }
+  if (args.save && !args.image) throw new Error("--save needs a picture to put the file beside");
   return args;
 }
 
 // The file to write: --tokens, else $SHELLF_TOKENS.
 function findTokensPath(explicit) {
   const named = explicit || process.env.SHELLF_TOKENS;
-  if (!named) throw new Error("--write needs --tokens <path to tokens.json>");
+  if (!named) throw new Error("needs --tokens <path to tokens.json>");
   const path = resolve(named);
   return existsSync(path) ? realpathSync(path) : path;
 }
@@ -109,60 +117,97 @@ function writeWhole(path, text) {
   }
 }
 
+// The curated theme beside the picture: { path, text }, or null. One that can't be read is an error, not "none".
+function readCurated(image) {
+  const path = curatedPath(resolve(image));
+  try {
+    return { path, text: readFileSync(path, "utf8") };
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw new Error(`cannot read ${path}: ${e.message}`);
+  }
+}
+function applyCurated(design, curated) {
+  try {
+    return withCurated(design, JSON.parse(curated.text));
+  } catch (e) {
+    throw new Error(`${curated.path}: ${e.message}`);
+  }
+}
+
+function saveCurated(image, schemes) {
+  const path = curatedPath(resolve(image));
+  try {
+    writeFileSync(path, JSON.stringify({ schemes }, null, 2) + "\n", { encoding: "utf8", flag: "wx" });   // never over one
+  } catch (e) {
+    throw new Error(e.code === "EEXIST" ? `${path} is there already` : `cannot write ${path}: ${e.message}`);
+  }
+  return path;
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  const extracted = args.image ? extractChromaticPeaks(decodeWallpaperPixels(args.image)) : null;
-  const palette = buildPalette(extracted, args.harmony, { seedHex: args.seed, bgHex: args.bg });
-  const { seeds, dark, light } = palette;
+  if (args.image && !existsSync(resolve(args.image))) throw new Error(`Wallpaper not found: ${resolve(args.image)}`);
+  const curated = args.image && !(args.auto || args.save || args.seed || args.bg) ? readCurated(args.image) : null;
+  const palette = curated ? null : buildPalette(args.image ? extractChromaticPeaks(decodeWallpaperPixels(args.image)) : null, args.harmony, { seedHex: args.seed, bgHex: args.bg });
 
-  const result = {
+  // Only to look at a curated theme needs a tokens.json too: it may leave things out.
+  const tokensPath = args.write || (curated && !args.from) ? findTokensPath(args.tokens) : null;
+  const design = args.write || curated ? readFileSync(args.from ? resolve(args.from) : tokensPath, "utf8") : "";
+  const doc = curated ? applyCurated(JSON.parse(design), curated) : args.write ? withPalette(JSON.parse(design), palette) : null;
+  const light = curated ? doc.schemes.light.color : palette.light.color;
+  const dark = curated ? doc.schemes.dark.color : palette.dark.color;
+
+  const schemes = { light: { color: light }, dark: { color: dark } };
+  const result = curated ? { curated: curated.path, schemes } : {
     harmony: args.harmony,
     seeds: {
-      bgHue: Math.round(seeds.bgHue),
-      accentHue: Math.round(seeds.accentSeed.H),
-      altHue: dark.meta.altHue,
-      moodChroma: Number(seeds.moodChroma.toFixed(3)),
+      bgHue: Math.round(palette.seeds.bgHue),
+      accentHue: Math.round(palette.seeds.accentSeed.H),
+      altHue: palette.dark.meta.altHue,
+      moodChroma: Number(palette.seeds.moodChroma.toFixed(3)),
     },
-    schemes: {
-      light: { color: light.color },
-      dark: { color: dark.color },
-    },
+    schemes,
   };
 
   if (args.write) {
-    const tokensPath = findTokensPath(args.tokens);
-    const design = readFileSync(args.from ? resolve(args.from) : tokensPath, "utf8");
-    const doc = withPalette(JSON.parse(design), palette);
     // A copy of the design says what it was made from, so shellf knows when to make it again.
-    if (args.from) doc.generated = { image: args.image ? resolve(args.image) : "", harmony: args.harmony, from: fingerprint(design) };
+    if (args.from) {
+      doc.generated = { image: args.image ? resolve(args.image) : "", harmony: args.harmony, from: fingerprint(design), curated: curated ? fingerprint(curated.text) : "" };
+    }
     writeWhole(tokensPath, JSON.stringify(doc, null, 2) + "\n");
     if (!args.json) console.log(`Updated ${tokensPath}`);
   }
+  const saved = args.save ? saveCurated(args.image, schemes) : "";
 
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));
     return;
   }
 
-  console.log(`\nGrimoire Wallpaper Tokens · harmony=${args.harmony}`);
-  console.log(
-    `Seeds: bgHue=${result.seeds.bgHue}° · accentHue=${result.seeds.accentHue}° · altHue=${result.seeds.altHue}° · moodChroma=${result.seeds.moodChroma}\n`
-  );
-  console.log("TOKEN         DARK               LIGHT              RULE");
-  console.log("----------------------------------------------------------------------");
-  for (const k of Object.keys(dark.color)) {
-    if (k === "transparent") continue;
-    const rule =
-      k === "accent" || k === "accentInk"
+  if (curated) {
+    console.log(`\nGrimoire Wallpaper Tokens · curated: ${curated.path}\n`);
+  } else {
+    console.log(`\nGrimoire Wallpaper Tokens · harmony=${args.harmony}`);
+    console.log(
+      `Seeds: bgHue=${result.seeds.bgHue}° · accentHue=${result.seeds.accentHue}° · altHue=${result.seeds.altHue}° · moodChroma=${result.seeds.moodChroma}\n`
+    );
+  }
+  const rule = (k) =>
+    curated
+      ? "curated"
+      : k === "accent" || k === "accentInk"
         ? "free (wallpaper hero)"
         : k === "alt" || k === "altInk"
           ? `free (${args.harmony})`
-          : dark.meta.sources[k] || (k === "criticalInk" ? "auto contrast" : "tinted neutral");
-    console.log(
-      `${k.padEnd(13)} ${ansiSwatch(dark.color[k])} ${dark.color[k]}   ${ansiSwatch(light.color[k])} ${light.color[k]}   ${rule}`
-    );
+          : palette.dark.meta.sources[k] || (k === "criticalInk" ? "auto contrast" : "tinted neutral");
+  console.log("TOKEN         DARK               LIGHT              RULE");
+  console.log("----------------------------------------------------------------------");
+  for (const k of Object.keys(dark)) {
+    if (k === "transparent") continue;
+    console.log(`${k.padEnd(13)} ${ansiSwatch(dark[k])} ${dark[k]}   ${ansiSwatch(light[k])} ${light[k]}   ${rule(k)}`);
   }
-  console.log("");
+  console.log(saved ? `\nSaved ${saved}: edit it, shellf follows\n` : "");
 }
 
 try {

@@ -7,6 +7,8 @@
 #   shellf palette [image]  make the colours again from the current wallpaper, or from an image
 #                           (needs the running shell and appearance.palette "wallpaper")
 #   shellf palette --show <image> [--harmony <rule>]   only show what it would give
+#   shellf palette --save <image> [--harmony <rule>]   write that to <name>-tokens.json beside the
+#                           image, to edit: a theme of your own, used for that image from then on
 #   shellf ipc <args…>      `qs ipc` for this install, e.g.
 #                             shellf ipc call shellf cheatsheet      (a SUPER+/ bind)
 #                             shellf ipc call shellf key volume up   (a hardware key)
@@ -31,7 +33,11 @@ case "${1:-}" in
         [ -s "$made" ] && { printf '%s\n' "$made"; exit 0; }
         printf '%s\n' "${SHELLF_TOKENS_PATH:-$ROOT/presentation/ui/tokens.json}"; exit 0 ;;
     palette)
-        if [ "${2:-}" = --show ]; then shift 2; exec node "$ROOT/model/lib/gen-wallpaper-tokens.mjs" "$@"; fi
+        gen=$ROOT/model/lib/gen-wallpaper-tokens.mjs design=${SHELLF_TOKENS_PATH:-$ROOT/presentation/ui/tokens.json}
+        case "${2:-}" in
+            --show) shift 2; exec node "$gen" --from "$design" "$@" ;;
+            --save) shift 2; exec node "$gen" --save "$@" ;;
+        esac
         img=${2:-}
         [ -z "$img" ] || img=$(realpath -e -- "$img") || exit 2
         exec "$0" ipc call shellf palette "$img" ;;
@@ -48,6 +54,6 @@ case "${1:-}" in
             "Target not found."|"Function not found."|"Too few arguments provided"*|"Too many arguments provided"*) exit 2 ;;
         esac
         exit 0 ;;
-    -h|--help) sed -n '2,23s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "shellf: unknown argument '$1' (shellf --help)" >&2; exit 2 ;;
 esac

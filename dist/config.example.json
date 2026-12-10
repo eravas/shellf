@@ -36,7 +36,8 @@
     "scheme": "light",
     // Where the colours come from. tokens: presentation/ui/tokens.json as it is. wallpaper:
     // the same design with 21 colours made from the current wallpaper, again whenever it
-    // changes (docs/palette.md; needs nodejs and ffmpeg). Allowed: "tokens" or "wallpaper".
+    // changes, or from <name>-tokens.json beside the picture if you made one
+    // (docs/palette.md; needs nodejs and ffmpeg). Allowed: "tokens" or "wallpaper".
     "palette": "tokens",
     // With the wallpaper palette: where the second colour (alt: workspaces, the Codex
     // ribbon) comes from. wallpaper-pair: the picture's own second colour, or equilateral

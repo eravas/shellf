@@ -27,11 +27,35 @@ scripts/refresh            # the copies other programs use
 `--seed "#3A7D44" --bg "#1B2420"` works without a picture, so does `--monochrome`;
 `--json` prints the result, `--help` lists the rest.
 
+### A theme of your own for one picture
+
+Put `<name>-tokens.json` beside `<name>.jpg` (or any other image type) and nothing is derived for that
+picture: the file is used as it is. With `--save` you start from the derived colours:
+
+```sh
+shellf palette --save ~/.config/wallpapers/forest.jpg     # writes forest-tokens.json; never over one
+```
+
+```json
+{ "schemes": {
+    "light": { "color": { "accent": "#3D9221", "alt": "#A62B00" } },
+    "dark":  { "color": { "accent": "#53DA29", "alt": "#CC3700" } } } }
+```
+
+- It is laid over the design's `tokens.json`. Whatever it leaves out, a colour or a whole scheme, is the
+  **design's**, not the picture's. So name all 21 colours in both schemes, as `--save` does.
+- Anything else in `tokens.json` may be in it too: sizes, patterns, opacities. A whole copy works.
+- Contrast is yours to keep. Nothing is corrected.
+- shellf follows the file while you edit it. A mistake (a misspelt role, a colour that is none) is
+  named in the bar's theme status and by `shellf palette --show`; the colours stay as they were.
+- `shellf palette --show <image> --auto` shows what the picture itself would give.
+- It needs `"palette": "wallpaper"`, like the rest. `appearance.harmony` has no effect on it.
+
 ### Which file is written
 
 An installed shellf's `tokens.json` belongs to root and is replaced by every update, so a session
 can't keep its colours there. Yours is `~/.local/state/shellf/tokens.json`: the design with the
-colours replaced, and a note of the picture, harmony and design it came from. While it exists it is
+colours replaced, and a note of the picture, harmony, design and theme it came from. While it exists it is
 *the* tokens file, for shellf and for everything that asks `shellf tokens`. `"palette": "tokens"`
 removes it.
 

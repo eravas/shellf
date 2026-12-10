@@ -24,7 +24,8 @@ until you know why.
 
 - **Process** has no time limit, and a program that can't be started never emits `exited`. Always go
   through `model/lib/Command.qml`. stdout is complete when `exited` fires.
-- **FileView** only says a file changed; call `reload()`. It survives rename-over writes. It doesn't
+- **FileView** only says a file changed; call `reload()`. Until that is done `text()` is still the old
+  text, unless `blockAllReads` is set (`blockLoading` covers only the first load). It survives rename-over writes. It doesn't
   notice a folder that is created later. For a link it watches the link's folder, not where the link
   leads: a target replaced by `git checkout` goes unseen. `config/Config.qml` watches both.
 - **IpcHandler** functions must be typed. `qs ipc` exits 0 even for a refused call and 255 when nothing

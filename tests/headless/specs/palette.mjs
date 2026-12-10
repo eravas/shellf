@@ -1,6 +1,6 @@
 // Colours from the wallpaper: made, followed, remade, dropped. What they should be like (readable,
 // alarms still red) is tests/model/palette.test.mjs; here only that the right thing happens.
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { encodePng } from "../../../scripts/lib/png.mjs";
@@ -65,6 +65,24 @@ export default async function (t) {
       s.ipc("palette", bad);
       const d = await s.want("reported", (x) => /no-picture\.png/.test(x.theme.detail.lastError), 8000);
       ok(d.tokens.accent === fromBlue, "the colours stay");
+    });
+    await t.test("a theme of its own beside the picture: used when it appears, followed, reported when broken, dropped when it goes", async () => {
+      const theme = join(dir, "a-blue-tokens.json"), write = (accent) => writeFileSync(theme, JSON.stringify({ schemes: { light: { color: { accent } } } }));
+      const lower = (d) => String(d.tokens.accent).toLowerCase();
+      write("#123456");
+      await s.want("used", (d) => lower(d) === "#123456" && d.theme.detail.palette.curated === theme);
+      write("#654321");
+      await s.want("an edit shows", (d) => lower(d) === "#654321");
+      writeFileSync(theme, "{ broken");
+      const d = await s.want("reported", (x) => x.theme.detail.lastError.includes("a-blue-tokens.json"));
+      ok(lower(d) === "#654321", "the colours stay");
+      s.act("wallpaper", "setWallpaper", { name: "b green & more #2.png" });
+      await s.want("another picture has its own colours", (x) => readJson(file).generated.image === green && x.theme.detail.palette.curated === "" && !x.theme.detail.lastError);
+      write("#123456");
+      s.act("wallpaper", "setWallpaper", { name: "a-blue.png" });
+      await s.want("and back to the theme", (x) => lower(x) === "#123456");
+      rmSync(theme);
+      await s.want("derived again", (x) => x.tokens.accent === fromBlue && x.theme.detail.palette.curated === "");
     });
     await t.test('back to "tokens": the file goes and the design\'s colours are back', async () => {
       s.writeConfig(off);

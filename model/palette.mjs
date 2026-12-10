@@ -649,7 +649,40 @@ export function withPalette(raw, palette) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. What a generated tokens.json was made from
+// 4. Curated themes: <name>-tokens.json beside the picture <name>.<ext>, used instead of all the above
+// ---------------------------------------------------------------------------
+export function curatedPath(image) {
+  return image ? `${image.replace(/\.[^./]*$/, "")}-tokens.json` : "";
+}
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const NOTES = ["generated", "harmony", "seeds"];   // what the script's own output carries along
+
+// tokens.json with what the curated file says and everything else as it was. Colours are taken as they
+// are. Throws, naming the place, for a name tokens.json doesn't have or a value of another kind.
+export function withCurated(raw, curated) {
+  if (!isObj(curated)) throw new Error("must be an object like tokens.json");
+  const lay = (under, over, at) => {
+    const out = Object.assign({}, under);
+    for (const [k, v] of Object.entries(over)) {
+      const where = at === "" ? k : `${at}.${k}`;
+      if (at === "" && NOTES.includes(k)) continue;
+      if (!Object.prototype.hasOwnProperty.call(under, k)) throw new Error(`${where}: no such token`);
+      const was = under[k];
+      if (isObj(was) && isObj(v)) { out[k] = lay(was, v, where); continue; }
+      if (/^schemes\.\w+\.color\./.test(where)) {
+        if (typeof v !== "string" || !/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) throw new Error(`${where}: want a colour like "#3A7D44"`);
+      } else if (typeof v !== typeof was || Array.isArray(v) !== Array.isArray(was) || isObj(v) !== isObj(was)) {
+        throw new Error(`${where}: want ${Array.isArray(was) ? "a list" : isObj(was) ? "an object" : `a ${typeof was}`}`);
+      }
+      out[k] = v;
+    }
+    return out;
+  };
+  return lay(raw, curated, "");
+}
+
+// ---------------------------------------------------------------------------
+// 5. What a generated tokens.json was made from
 // ---------------------------------------------------------------------------
 // A short fingerprint of the design's text: a new shellf's design makes the file again.
 export function fingerprint(text) {
@@ -660,7 +693,7 @@ export function fingerprint(text) {
 export function isCurrent(text, made) {
   try {
     const g = JSON.parse(text).generated;
-    return !!g && ["image", "harmony", "from"].every((k) => g[k] === made[k]);
+    return !!g && ["image", "harmony", "from", "curated"].every((k) => g[k] === made[k]);
   } catch (e) {
     return false;
   }

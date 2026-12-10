@@ -39,12 +39,13 @@ Scope {
     function update() {
         const parse = (txt) => { try { return txt !== "" ? JSON.parse(txt) : null; } catch (e) { return null; } };
         let raw = generatedPath !== "" ? parse(generated.text()) : null;
-        generatedUsed = raw !== null && K.check(raw).length === 0;
+        const wrong = raw !== null ? K.check(raw) : [];
+        generatedUsed = raw !== null && wrong.length === 0;
         if (!generatedUsed) raw = parse(file.text());
         const problems = raw ? K.check(raw) : ["tokens.json unreadable"];
         let activeRaw = raw;
         let usedFallback = false;
-        const nList = [];
+        const nList = wrong.length > 0 ? [`${generatedPath} unusable (${wrong.slice(0, 3).join("; ")}); using the design's own`] : [];   // token-lint: allow (how many problems a message lists)
         if (problems.length > 0) {
             usedFallback = true;
             activeRaw = K.DEFAULT_TOKENS;

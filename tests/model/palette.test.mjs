@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HARMONIES, LOCKED_CORRIDORS, buildPalette, contrast, extractChromaticPeaks, fingerprint, hexToOklch, hexToRgb, hueDist, isCurrent, oklchToHex, shiftLightness, withPalette } from "../../model/palette.mjs";
+import { HARMONIES, LOCKED_CORRIDORS, buildPalette, contrast, curatedPath, extractChromaticPeaks, fingerprint, hexToOklch, hexToRgb, hueDist, isCurrent, oklchToHex, shiftLightness, withCurated, withPalette } from "../../model/palette.mjs";
 import { ROLES, check } from "../../presentation/ui/tokens.mjs";
 import { encodePng } from "../../scripts/lib/png.mjs";
 
@@ -89,10 +89,24 @@ test("the same picture always gives the same colours; lighter keeps the hue", ()
   assert.ok(Math.abs(b.L - a.L - 0.1) < 0.01 && hueDist(a.H, b.H) < 2);
 });
 test("a palette knows the picture, harmony and design it came from", () => {
-  const made = { image: "/a.png", harmony: "equilateral", from: fingerprint("x") }, text = JSON.stringify({ generated: made });
+  const made = { image: "/a.png", harmony: "equilateral", from: fingerprint("x"), curated: "" }, text = JSON.stringify({ generated: made });
   assert.ok(isCurrent(text, made));
-  for (const other of [{ image: "/b.png" }, { harmony: "monochrome" }, { from: fingerprint("y") }]) assert.ok(!isCurrent(text, Object.assign({}, made, other)));
+  for (const other of [{ image: "/b.png" }, { harmony: "monochrome" }, { from: fingerprint("y") }, { curated: "1" }]) assert.ok(!isCurrent(text, Object.assign({}, made, other)));
   assert.ok(!isCurrent("{", made) && !isCurrent("", made) && !isCurrent("{}", made));
+});
+
+test("a curated theme: what it says is used as it is, the rest is the design's, and a mistake is named", () => {
+  assert.deepEqual(["/w/a b.v2.png", "/w.d/noext", ""].map(curatedPath), ["/w/a b.v2-tokens.json", "/w.d/noext-tokens.json", ""]);
+  assert.deepEqual(withCurated(raw, raw), raw, "a whole tokens.json");
+  const out = withCurated(raw, { harmony: "x", schemes: { dark: { color: { accent: "#123456" } } } });
+  assert.deepEqual(check(out), []);
+  assert.equal(out.schemes.dark.color.accent, "#123456");
+  out.schemes.dark.color.accent = raw.schemes.dark.color.accent;
+  assert.deepEqual(out, raw, "nothing else differs");
+  for (const [bad, where] of [[[], /object/], [{ shcemes: {} }, /shcemes/], [{ schemes: { dark: { color: { acent: "#123456" } } } }, /dark\.color\.acent/],
+    [{ schemes: { light: { color: { ok: "green" } } } }, /light\.color\.ok/], [{ schemes: { light: { color: "#123456" } } }, /light\.color/], [{ schemes: { light: { color: { ok: null } } } }, /ok/]]) {
+    assert.throws(() => withCurated(raw, bad), where);
+  }
 });
 
 const decoder = ["magick", "convert", "ffmpeg"].some((b) => !spawnSync(b, ["-version"], { stdio: "ignore" }).error);
@@ -113,7 +127,7 @@ test("the script: shows, writes tokens.json whole, and leaves it alone when it c
     assert.ok(direct.schemes.dark.color.accent !== raw.schemes.dark.color.accent && direct.generated === undefined, "in place");
     const copy = join(dir, "copy.json");
     assert.equal(run(pic, "--write", "--from", DESIGN, "--tokens", copy, "--harmony", "equilateral").status, 0);
-    assert.ok(isCurrent(readFileSync(copy, "utf8"), { image: pic, harmony: "equilateral", from: fingerprint(readFileSync(DESIGN, "utf8")) }));
+    assert.ok(isCurrent(readFileSync(copy, "utf8"), { image: pic, harmony: "equilateral", from: fingerprint(readFileSync(DESIGN, "utf8")), curated: "" }));
     const good = readFileSync(tokens, "utf8");
     for (const a of [[bad, "--write"], [join(dir, "none.png"), "--write"], [pic, "--write", "--harmony", "loud"], ["--seed", "red", "--write"], []]) {
       const r = run(...a);
@@ -123,6 +137,22 @@ test("the script: shows, writes tokens.json whole, and leaves it alone when it c
     assert.deepEqual(readdirSync(dir).filter((f) => f.endsWith(".new")), [], "nothing half-written is left");
     assert.equal(spawnSync("node", [CLI, pic, "--write"], { env: Object.assign({}, process.env, { SHELLF_TOKENS: "" }) }).status, 1, "it must be told what to write");
     assert.equal(run("--seed", "#3A7D44", "--bg", "#1B2420", "--json").status, 0, "without a picture");
+    // A theme of its own beside the picture.
+    const theme = join(dir, "a b & #1 100%-tokens.json"), accent = (f) => JSON.parse(readFileSync(f, "utf8")).schemes.dark.color.accent;
+    assert.equal(run(pic, "--save").status, 0);
+    assert.equal(accent(theme), direct.schemes.dark.color.accent, "starts as the derived colours");
+    const own = JSON.parse(readFileSync(theme, "utf8"));
+    own.schemes.dark.color.accent = "#123456";
+    writeFileSync(theme, JSON.stringify(own));
+    assert.equal(run(pic, "--save").status, 1);
+    assert.equal(accent(theme), "#123456", "never written over");
+    assert.equal(run(pic, "--write", "--from", DESIGN, "--tokens", copy).status, 0);
+    assert.equal(accent(copy), "#123456", "used instead of the derived ones");
+    assert.equal(JSON.parse(run(pic, "--json").stdout).schemes.dark.color.accent, "#123456", "shown too");
+    assert.equal(JSON.parse(run(pic, "--json", "--auto").stdout).schemes.dark.color.accent, direct.schemes.dark.color.accent, "unless told not to");
+    writeFileSync(theme, '{ "schemes": ');
+    const broken = run(pic, "--write", "--from", DESIGN, "--tokens", copy);
+    assert.ok(broken.status === 1 && broken.stderr.includes(theme) && accent(copy) === "#123456", "a broken one is named and changes nothing");
     assert.equal(run("--monochrome", "--json").status, 0, "nor a colour");
   } finally {
     rmSync(dir, { recursive: true, force: true });
