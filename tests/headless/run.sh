@@ -7,6 +7,13 @@
 #                          the Inspiron, 2026-12-04). Each section's time is printed as it ends.
 # Exit: 0 pass, 1 a check failed, 2 harness error, 124 hang (outer timeout).
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
+# Keep the machine awake for the run, and only for it: a suspend in the middle stops every clock
+# and fails whatever was waiting. `idle` also makes swayidle hold its timers (so no idle lock
+# either) and start them afresh when the run ends; closing the lid still suspends.
+if [ -z "${SHELLF_TESTS_AWAKE:-}" ] && systemd-inhibit --what=sleep:idle true 2>/dev/null; then
+    export SHELLF_TESTS_AWAKE=1
+    exec systemd-inhibit --what=sleep:idle --mode=block --who="shellf tests" --why="headless test run" sh "$REPO/tests/headless/run.sh" "$@"
+fi
 OUT=${1:-$(mktemp -d "${TMPDIR:-/tmp}/shellf-headless.XXXXXX")}
 mkdir -p "$OUT"
 
