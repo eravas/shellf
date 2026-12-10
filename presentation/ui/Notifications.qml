@@ -93,12 +93,10 @@ Item {
             }
             Rectangle {
                 id: countBox
-                anchors {
-                    verticalCenter: parent.verticalCenter
-                    right: root.isCompact ? undefined : parent.right
-                    rightMargin: root.horizontal ? parent.hPad : (root.sp ? root.sp.padRight : 0)
-                    horizontalCenter: root.isCompact ? parent.horizontalCenter : undefined
-                }
+                // Not by anchors: for a moment both the right and the centre would hold, which stretches it for good.
+                anchors.verticalCenter: parent.verticalCenter
+                x: root.isCompact ? Math.round((parent.width - width) / 2)   // token-lint: allow (centred)
+                    : parent.width - width - (root.horizontal ? parent.hPad : root.sp ? root.sp.padRight : 0)
                 width: root.horizontal
                     ? root.countW
                     : Math.min(root.countW, parent.width - (plate.showStrip && root.sp ? root.sp.padRight + root.sp.padRight : 0))
