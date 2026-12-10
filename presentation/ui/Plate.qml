@@ -31,16 +31,19 @@ SurfaceFill {
     readonly property string effectiveFill: tile && tile.fill ? tile.fill : fill
     readonly property color stripBg: !c ? "transparent"
         : effectiveFill === "inverted" ? c.well
-        : effectiveFill === "alt" ? c.well
         : c.recess
     readonly property color stripInk: !c ? "transparent"
         : effectiveFill === "inverted" ? c.wellInk
-        : effectiveFill === "alt" ? c.altInk
         : c.ink
     readonly property color stripDiv: !c ? "transparent"
         : effectiveFill === "inverted" ? Tokens.alpha(c.wellInk, "tint")
         : effectiveFill === "alt" ? c.frame
         : c.line
+    // What text and dividers on the plate itself use.
+    readonly property color bodyInk: !c ? "transparent"
+        : effectiveFill === "inverted" ? c.wellInk
+        : effectiveFill === "alt" ? c.altInk
+        : c.ink
     readonly property real innerRadius: Math.max(0, radius - inset)
 
     fillColor: Tokens.fillColor(effectiveFill, fallbackRole)

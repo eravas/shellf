@@ -597,6 +597,18 @@ export const DEFAULT_TOKENS = {
       "focus": "accent",
       "border": "frame"
     },
+    "clock.light": {
+      "bg": "surface",
+      "ink": "ink",
+      "sub": "inkMuted",
+      "item": "recess",
+      "itemBorder": "line",
+      "itemInk": "ink",
+      "current": "accent",
+      "currentInk": "accentInk",
+      "focus": "accent",
+      "border": "frame"
+    },
     "workspace": {
       "bg": "alt",
       "ink": "altInk",

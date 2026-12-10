@@ -81,10 +81,16 @@ export async function uiBar() {
         };
         const wsBgPx = scanBox(reg("workspace"), rgb(C.alt), 10);
         const glyphPx = scanBox(reg("workspace"), rgb(C.accent), 12);
-        const clockPx = scanBox(reg("clock"), rgb(C.well), 10);
-        check(`${tag}: ground, workspace altFill, current slot glyph ink, and clock invertedFill match scheme colours`,
-          near(ground, wantGround, 10) && wsBgPx > 0 && glyphPx > 0 && clockPx > 0,
-          JSON.stringify({ ground, wantGround, wsBgPx, glyphPx, clockPx }));
+        const clockBox = reg("clock");
+        const clockFill = scanBox(clockBox, rgb(scheme === "light" ? C.surface : C.well), 10) / (clockBox.width * clockBox.height);
+        check(`${tag}: ground, workspace altFill, current slot glyph ink, and clock fill (surface in light, well in dark) match scheme colours`,
+          near(ground, wantGround, 10) && wsBgPx > 0 && glyphPx > 0 && clockFill > 0.3,
+          JSON.stringify({ ground, wantGround, wsBgPx, glyphPx, clockFill }));
+        if (!compact) {
+          const strip = Object.assign({}, reg("workspace"), { height: TOKENS.space.strip.height });
+          const stripPx = scanBox(strip, rgb(C.recess), 4) / (strip.width * strip.height);
+          check(`${tag}: the WRK strip is the scheme's recess`, stripPx > 0.4, stripPx.toFixed(2));
+        }
       }
       const bad = s.badLogLines(allow);
       check(`ui ${scheme} ${edge}: no warnings at expanded or compact`, bad.length === 0, bad.slice(0, 4).join(" | "));
@@ -840,6 +846,48 @@ export async function uiHorizontal() {
       check("uiHorizontal push: a muted row is only as wide as its code", m.ms !== null, JSON.stringify({ before: v0.width, muted: vol()?.width }));
       const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
       check("uiHorizontal push: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+      await s.quit();
+    } finally {
+      vp.kill();
+      if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
+    }
+  }
+
+  // The inline gauge moves in whole pixels (peek slowed so several dumps land mid-growth): the
+  // rows on the far side of the growth hold still while a gauge opens, hands over and closes.
+  {
+    const slowPath = join(OUT, "tokens-slowpeek.json");
+    const tk = JSON.parse(readFileSync(join(REPO, "presentation/ui/tokens.json"), "utf8"));
+    tk.motion.peek.ms = 1500;
+    writeFileSync(slowPath, JSON.stringify(tk));
+    const s = new Shell("ui-h-steady", UICFG({ bar: { edge: "bottom", thickness: 0, tiles: ["clock", "decor", { type: "system", items: ["volume", "microphone", "bluetooth", "network"] }, "theme", "power"] },
+      appearance: { scheme: "light" } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined, SHELLF_TOKENS_PATH: slowPath });
+    const vp = virtualPointer();
+    try {
+      await waitFor(() => /ready/.test(vp.out), 5000);
+      await s.until((d) => d.tokens?.ok && regionsOf(d).length > 0 && d.volume.state === "ok" && d.network.state !== "loading", 12000);
+      await sleep(800);
+      const y = 720 - Math.round(TOKENS.bar.horizontal / 2);
+      const row = (d, n) => regionsOf(d).find((x) => x.name === n);
+      const sys = (d) => d.regions.find((x) => x.output === "HEADLESS-1").tiles.find((t) => t.type === "system");
+      const samples = [];
+      const sample = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { samples.push(s.dump()); await sleep(15); } };
+      const centre = (n) => { const r = row(s.dump(), n); return Math.round(r.x + r.width / 2); };
+      await vp.move(centre("volume"), y);
+      await sample(1700);
+      await vp.move(centre("microphone"), y);
+      await sample(1700);
+      await vp.move(640, 300);
+      await sample(1700);
+      const spread = (f) => { const v = samples.map(f); return Math.max(...v) - Math.min(...v); };
+      const last = ["bluetooth", "network"].filter((n) => !row(samples[0], n).hidden);
+      const widths = new Set(samples.map((d) => row(d, "volume").width));
+      const got = { samples: samples.length, widths: widths.size, rightEdge: spread((d) => sys(d).x + sys(d).width),
+        rows: last.map((n) => [n, spread((d) => row(d, n).x)]), whole: samples.every((d) => Number.isInteger(sys(d).x) && Number.isInteger(sys(d).width)) };
+      check("uiHorizontal steady: rows past the growing gauge don't move by a fraction of a pixel",
+        last.length > 0 && widths.size > 5 && got.rightEdge < 0.01 && got.rows.every(([, d]) => d < 0.01) && got.whole, JSON.stringify(got));
+      const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+      check("uiHorizontal steady: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
       await s.quit();
     } finally {
       vp.kill();

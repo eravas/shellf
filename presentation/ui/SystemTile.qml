@@ -84,11 +84,15 @@ Item {
         return name !== "volume" && name !== "microphone" && name !== "brightness";
     }
 
+    // Inline growth is laid out in whole pixels, rounded on the running total: the bar shifts the
+    // tile by that same total, so rows past a growing one hold still (a fraction here against a
+    // whole pixel there made them shake), also while one gauge closes as the next opens.
     readonly property var layoutData: {
         const rows = [];
         const dividers = [];
         let pos = root.inset + root.stripLead;
-        let extras = 0;
+        let extras = 0;   // exact growth so far
+        let grown = 0;    // the whole pixels of it already in pos
         let vis = 0;
         let expVis = -1;
         for (let i = 0; i < itemList.length; i++) {
@@ -104,14 +108,15 @@ Item {
             }
             if (nm === expandedItem) expVis = vis;
             const afterExp = expVis >= 0 && nm !== expandedItem;
-            const extra = root.inlineExtras[nm] ?? 0;
+            extras += root.inlineExtras[nm] ?? 0;
+            const extra = Math.round(extras) - grown;
+            grown += extra;
             const len = (root.restLengths[nm] ?? root.itemLen) + extra;
-            extras += extra;
             rows.push({ name: nm, pos, len, visible: true, afterExp, visIdx: vis });
             pos += len;
             vis++;
         }
-        return { rows, dividers, expVis, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0, restLength: vis > 0 ? Math.ceil(pos - extras + root.inset) : 0 };
+        return { rows, dividers, expVis, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0, restLength: vis > 0 ? Math.ceil(pos - grown + root.inset) : 0 };
     }
 
     readonly property bool hidden: layoutData.count === 0

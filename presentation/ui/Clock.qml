@@ -1,6 +1,6 @@
 import QtQuick
 
-// The clock tile: inverted fill by default, time in UI sans-condensed, date in accent mono
+// The clock tile: a surface plate in light, the inverted well in dark; time in UI sans-condensed, date in accent mono
 // under a divider. Compact (or condensed on overflow): hours over minutes, no weekday, no strip.
 Item {
     id: root
@@ -74,7 +74,7 @@ Item {
         horizontal: root.horizontal
         compact: root.isCompact
         tile: root.tile
-        fill: "inverted"
+        fill: root.tk && root.tk.scheme === "light" ? "default" : "inverted"
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
         basePattern: Tokens.ok ? Tokens.t.decor.clockPattern : "none"
@@ -96,14 +96,14 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: root.isCompact ? "rowValue" : "panelTitle"
                     spacing: "clockTime"
-                    color: root.c ? root.c.wellInk : "transparent"
+                    color: plate.bodyInk
                     text: root.timeString
                 }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: root.divW
                     height: hDate.implicitHeight
-                    color: root.c ? Tokens.alpha(root.c.wellInk, "tint") : "transparent"
+                    color: Tokens.alpha(plate.bodyInk, "tint")
                 }
                 BText {
                     id: hDate
@@ -128,11 +128,11 @@ Item {
                     size: root.isCompact ? "clockStacked" : "clockTime"
                     spacing: root.isCompact ? "" : "clockTime"
                     lineHeightToken: root.isCompact ? "clockStacked" : "clockTime"
-                    color: root.c ? root.c.wellInk : "transparent"
+                    color: plate.bodyInk
                     text: root.timeString
                 }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.dateGap, root.isCompact) : 0 }
-                Rectangle { width: parent.width; height: root.divW; color: root.c ? Tokens.alpha(root.c.wellInk, "tint") : "transparent" }
+                Rectangle { width: parent.width; height: root.divW; color: Tokens.alpha(plate.bodyInk, "tint") }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.datePad, root.isCompact) : 0 }
                 BText {
                     id: date
