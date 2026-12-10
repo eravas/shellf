@@ -50,8 +50,8 @@ loginctl/systemctl, a fake UDisks2 and polkitd, a test SNI item and notification
 a virtual pointer for real clicks. Every instance is dry-run and never touches the running
 session. `QUICK=1` skips the minute-boundary wait and the motion policy; `ONLY=a,b` runs just
 those sections; `HEADLESS_TIMEOUT` (default 2400 s) bounds the run. Each section's time is
-logged and saved to `timings.json`. The last full run on the Inspiron took 1712 s
-(2026-12-05, before the Grimoire v2 patch); re-measure.
+logged and saved to `timings.json`. The last full run on the Inspiron took 610 s
+(2026-12-10, 540 checks).
 
 | Section | What it checks |
 |---|---|
@@ -60,14 +60,14 @@ logged and saved to `timings.json`. The last full run on the Inspiron took 1712 
 | `controls`, `levelSet` | volume/mic/brightness/profile through stubs, dry run forced, `key` IPC, `set {percent}` validation and coalescing |
 | `stage3b`, `missingTools` | network/Bluetooth/storage actions as dry runs; each missing tool gives a named `unavailable`/`error` |
 | `compositorNone`, `activeSlots` | no workspaces under `compositor: none`, everything else works; several active tags (`1+3`, `1+2+3`) |
-| `lockScreen`, `greeter` | PAM wrong/right, lockout, caps, kill and takeover, reload, lock-cmd waits for the compositor; greeter preview, scheme toggle |
+| `lockScreen`, `greeter` | PAM wrong/right, lockout, caps, kill and takeover, reload, lock-cmd waits for the compositor; IPC quit refused while locked; greeter preview, scheme toggle, IPC hooks refused on a live greetd, a typed login against a mock greetd |
 | `notifications`, `notificationsProbe`, `notificationsSaved` | owning the name, capabilities, actions, dnd, popups, ownership probe, saved history |
 | `polkit` | agent registration, request lifecycle, refusals while a request is up |
 | `taskbar` | toplevels appear, activate, close |
 | `storage` | fake UDisks2: kinds, LUKS, hot-plug, mount/unlock |
 | `inBarExpansion`, `seeThrough`, `maskClickThrough`, `popoverCoreHost` | expansion in the bar's window, click-through outside it, outside click closes, popover focus and roles |
 | `frameEqualUpdate`, `motionPolicy` | frames only on change; nothing rendered at rest, idle and after each transition |
-| `uiBar`, `uiTiles`, `uiHorizontal`, `uiDefault` | tokens load without fallback, thickness and views per edge, custom tiles and decor, no-config defaults, the externalized session config |
+| `uiBar`, `uiTiles`, `uiHorizontal`, `uiDefault` | tokens load without fallback, thickness and views per edge, custom tiles and decor, no-config defaults, the externalized session config; a level row's inline gauge pushes a crowded bar without condensing it, a muted row shrinks |
 | `uiExpand` | every module expands in place on each edge and width; the level row's inline gauge (wheel grows it, it settles on leave and after `holdMs`) |
 | `uiSurfaces`, `uiTray` | notification card, cheat sheet, Codex (open on a chapter, Down, Esc), invokeFlash, theme toggle, dialogs; tray collapsed/expanded |
 | `themePersist` | the scheme toggle persists and switches the stowed theme links (needs the dotfiles repo) |

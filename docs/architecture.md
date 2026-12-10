@@ -599,7 +599,7 @@ fallback tiers.
     `bar.horizontal`/`horizontalCompact` on horizontal edges (`bar.compact` and
     `shellf ipc call shellf bar compact|expand|toggle` switch compact mode).
   - `Bar.qml` anchors three screen edges (`left: edge !== "right"`, `right: edge !== "left"`,
-    `top: edge !== "bottom"`, `bottom: edge !== "top"`) with `exclusiveZone: thickness` and
+    `top: edge !== "bottom"`, `bottom: edge !== "top"`) with `exclusiveZone: thickness - padding` and
     `implicitWidth: wideWidth; implicitHeight: wideHeight` (full screen size on all edges so
     expanding panels or hot-reloading edges never reallocates layer surfaces), masking input
     via `PanelWindow.mask` (`Region`) to the `thickness`-wide strip at rest and full surface
@@ -627,8 +627,12 @@ fallback tiers.
     rest (charging adds an accent dot; muted strikes the code through). Hovering or wheeling
     a volume, microphone or brightness row grows it inline along the bar's axis
     (`space.row.horizontalExpandedWidth` / `verticalExpandedHeight`) into a `well` holding a
-    15-tick gauge; `SystemTile.setInlineExtra()` lengthens the row and pushes its siblings,
-    and it settles back on leave or `motion.peek.holdMs` after the last wheel step. This
+    15-tick gauge. The growth is transient, so it is kept out of the length the tile reports
+    (`restLength`) and goes to `Bar.reportInline()`, which pushes the neighbours through
+    `expandTiles()` as an opened tile does: decor first, then they move; nothing condenses.
+    On a horizontal bar a row at rest is only as long as its content (`space.row.leadGap`
+    between code and gauge; muted shows the code alone; Bluetooth on/off is the icon alone).
+    It settles back on leave or `motion.peek.holdMs` after the last wheel step. This
     replaces the compact-only horizontal peek (Bar.qml's `setPeek`/`peekWidths` and
     SystemTile's `peeking`/`peekWidth: 0` are now unused).
   - **Network plate** (`Astrolabe.qml`, `astrolabe.mjs`) in the network popover and Codex
@@ -1434,9 +1438,9 @@ Installed: **Quickshell 0.3.2** (Arch package), **Hyprland 0.57.2** (Lua config,
    text. Plex has none of the alchemical or runic ones, so they fall back to whatever
    fontconfig finds (or a box). Check on the machine; vendor or drop them.
 13. **Hover grows the bar's rows.** The inline gauge opens on hover as well as wheel, so a
-   pointer crossing the system tile reflows its siblings (and collapses decor). Fine if
-   intended; if it reads as jitter, open on wheel/keyboard only and keep hover for the
-   resting mini gauge.
+   pointer crossing the system tile moves its neighbours. Intended (owner, 2026-12-10): they
+   are pushed, never condensed. A click aimed at a row from a grown one can still land on the
+   row that moved under the pointer.
 
 ## Brief vs findings
 - **Rotation synced to the compositor's workspace animation:** no start or end event was

@@ -64,6 +64,15 @@ Item {
         inlineExtras = next;
     }
 
+    // Each row's resting length, as the row reports it (itemLen until then).
+    property var restLengths: ({})
+    function setRestLength(name, len) {
+        if (!(len > 0) || restLengths[name] === len) return;
+        const next = Object.assign({}, restLengths);
+        next[name] = len;
+        restLengths = next;
+    }
+
     function isRowVisible(name) {
         const ct = contracts ? contracts[name] : null;
         if (!ct) return false;
@@ -79,6 +88,7 @@ Item {
         const rows = [];
         const dividers = [];
         let pos = root.inset + root.stripLead;
+        let extras = 0;
         let vis = 0;
         let expVis = -1;
         for (let i = 0; i < itemList.length; i++) {
@@ -94,16 +104,21 @@ Item {
             }
             if (nm === expandedItem) expVis = vis;
             const afterExp = expVis >= 0 && nm !== expandedItem;
-            const len = root.itemLen + (root.inlineExtras[nm] ?? 0);
+            const extra = root.inlineExtras[nm] ?? 0;
+            const len = (root.restLengths[nm] ?? root.itemLen) + extra;
+            extras += extra;
             rows.push({ name: nm, pos, len, visible: true, afterExp, visIdx: vis });
             pos += len;
             vis++;
         }
-        return { rows, dividers, expVis, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0 };
+        return { rows, dividers, expVis, count: vis, length: vis > 0 ? Math.ceil(pos + root.inset) : 0, restLength: vis > 0 ? Math.ceil(pos - extras + root.inset) : 0 };
     }
 
     readonly property bool hidden: layoutData.count === 0
     readonly property real preferredLength: layoutData.length
+    // Without the inline gauge: what the bar lays out; it pushes for the rest (Bar.qml, inlineExtras).
+    readonly property real restLength: layoutData.restLength
+    readonly property real inlineExtra: layoutData.length - layoutData.restLength
     implicitWidth: horizontal ? preferredLength : 0
     implicitHeight: horizontal ? 0 : preferredLength
     visible: !hidden

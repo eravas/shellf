@@ -272,6 +272,13 @@ export async function uiExpand() {
     check("ui inline brightness (96 px): wheel adjusts, click does nothing",
       r.ms !== null && popInfo(s.dump()).phase === undefined, JSON.stringify(r.d?.brightness));
 
+    // A hovered level row grows and shifts its neighbours, so park the pointer off the bar and
+    // wait for the layout to settle before aiming at a row measured earlier.
+    const park = async (name, want) => {
+      await vp.move(640, 300);
+      return s.until((d) => { const x = regionsOf(d).find((q) => q.name === name); return x && want(x); }, 3000);
+    };
+    await park("battery", (x) => Math.abs(x.y - batReg.y) < 2);
     await vp.click(Math.round(batReg.x + batReg.width / 2), Math.round(batReg.y + batReg.height / 2), "left");
     r = await s.until((d) => popInfo(d).component === "battery" && popInfo(d).phase === "open", 3000);
     check("ui battery: left click still opens expanded panel", r.ms !== null);
@@ -283,7 +290,8 @@ export async function uiExpand() {
     // back when the pointer leaves, and after motion.peek.holdMs once the wheel stops.
     ipc(s, "bar", "compact");
     await s.until((d) => d.bar.compact === true && d.bar.thickness === TOKENS.bar.compact, 3000);
-    await sleep(300);
+    await park("volume", (x) => x.height < TOKENS.space.row.verticalExpandedHeight / 2);
+    await sleep(TOKENS.motion.peek.ms + 300);
     const vc = regOf("volume");
     const volLen = (d) => regionsOf(d).find((x) => x.name === "volume")?.height ?? 0;
     const grown = (d) => volLen(d) >= TOKENS.space.row.verticalExpandedHeight - 1;
@@ -794,6 +802,47 @@ export async function uiHorizontal() {
       check(`uiHorizontal ${edge}: no warnings`, bad.length === 0, bad.slice(0, 4).join(" | "));
       await s.quit();
     } finally {
+      if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
+    }
+  }
+
+  // A crowded bar: the inline gauge pushes its neighbours like an opened tile (decor first, then
+  // they move) and never condenses them; muting leaves only the code.
+  {
+    const CROWD = ["clock", "clock", "clock", "clock", "clock", "battery", "network", "decor"];   // clocks can condense
+    const s = new Shell("ui-h-push", UICFG({ bar: { edge: "bottom", thickness: 0, tiles: [...CROWD, { type: "system", items: ["volume", "microphone", "bluetooth"] }, "power"] },
+      appearance: { scheme: "light" } }), { HYPRLAND_INSTANCE_SIGNATURE: undefined });
+    const vp = virtualPointer();
+    try {
+      await waitFor(() => /ready/.test(vp.out), 5000);
+      await s.until((d) => d.tokens?.ok && regionsOf(d).length > 0 && d.volume.state === "ok", 8000);
+      await sleep(800);
+      const tilesOf = () => s.dump().regions.find((x) => x.output === "HEADLESS-1").tiles;
+      const vol = () => regionsOf(s.dump()).find((x) => x.name === "volume");
+      const t0 = tilesOf(), v0 = vol();
+      const room = t0.find((t) => t.decor).width;
+      await vp.move(Math.round(v0.x + v0.width / 2), 720 - Math.round(TOKENS.bar.horizontal / 2));
+      const r = await s.until((d) => (regionsOf(d).find((x) => x.name === "volume")?.width ?? 0) >= TOKENS.space.row.horizontalExpandedWidth - 1, 3000);
+      const t1 = tilesOf();
+      const others = t0.filter((t) => !t.decor && t.type !== "system");
+      const moved = others.map((t) => { const n = t1.find((x) => x.id === t.id); return { type: t.type, w: [Math.round(t.width), Math.round(n.width)], dx: Math.round(n.x - t.x) }; });
+      check("uiHorizontal push: a hovered level row keeps every neighbour's length; they move once decor is used up",
+        r.ms !== null && TOKENS.space.row.horizontalExpandedWidth - v0.width > room
+        && moved.every((m) => m.w[0] === m.w[1]) && moved.some((m) => m.dx < 0) && s.dump().bar.compact === false,
+        JSON.stringify({ room: Math.round(room), vol: Math.round(v0.width), moved }));
+      await vp.move(640, 300);
+      const back = await s.until((d) => Math.abs((regionsOf(d).find((x) => x.name === "volume")?.width ?? 0) - v0.width) < 1, 3000);
+      await sleep(200);
+      check("uiHorizontal push: everything returns when the pointer leaves", back.ms !== null
+        && tilesOf().every((t) => Math.abs(t.x - t0.find((q) => q.id === t.id).x) <= 1));
+      inv(s, "volume", "toggleMute");
+      const m = await s.until((d) => d.volume.detail.muted === true && (regionsOf(d).find((x) => x.name === "volume")?.width ?? 999) < v0.width - 10, 3000);
+      check("uiHorizontal push: a muted row is only as wide as its code", m.ms !== null, JSON.stringify({ before: v0.width, muted: vol()?.width }));
+      const bad = s.badLogLines([/Ignoring unexpected wl_keyboard\.leave/]);
+      check("uiHorizontal push: no warnings", bad.length === 0, bad.slice(0, 4).join(" | "));
+      await s.quit();
+    } finally {
+      vp.kill();
       if (s.proc.exitCode === null && s.proc.signalCode === null) await s.quit();
     }
   }

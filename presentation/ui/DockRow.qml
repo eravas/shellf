@@ -28,7 +28,21 @@ Item {
     readonly property var d: contract.detail ?? ({})
     readonly property string st: contract.state
     readonly property bool hidden: st === "absent" && !(name === "battery" && d.profileState === "ready" && (d.profiles ?? []).length > 0)
-    readonly property real baseLength: Tokens.ok ? Tokens.pick(horizontal ? Tokens.t.space.row.horizontalWidth : Tokens.t.space.row.height, compact) : 0
+    // At rest a row is as long as what it shows. Horizontal: padding, code or icon, then the gauge
+    // or value right beside it. Vertical: the row height, or the single-line one when a compact row
+    // has nothing under its code or icon. None of it may depend on the inline gauge or on width.
+    readonly property bool restGauge: isMeter && look === "on" && level >= 0
+    readonly property bool solo: look === "muted" || (!restGauge && !dots && value === "")   // only the code or icon
+    readonly property real leadLength: isTextCode ? codeRow.implicitWidth : ic.width
+    readonly property real restValueLength: solo ? 0 : restGauge ? miniTicks * (sp.miniTickW + sp.miniTickGap) - sp.miniTickGap : val.width
+    readonly property real padX: sp ? Tokens.pick(sp.horizontalPadX, compact) : 0
+    readonly property real baseLength: !sp ? 0
+        : horizontal ? Math.ceil(padX + leadLength + (solo ? 0 : sp.leadGap + restValueLength) + padX)
+        : solo ? sp.height.expanded : Tokens.pick(sp.height, compact)
+    // Reported after the change has settled: on an edge switch, re-laying the bar out halfway
+    // through the tiles' own orientation change makes their size bindings loop.
+    function reportRest() { if (systemTile) systemTile.setRestLength(root.name, baseLength); }
+    onBaseLengthChanged: Qt.callLater(reportRest)
     readonly property real targetLength: Tokens.ok ? (horizontal ? Tokens.t.space.row.horizontalExpandedWidth : Tokens.t.space.row.verticalExpandedHeight) : baseLength
     readonly property real preferredLength: baseLength + inlineExtra
     implicitWidth: horizontal ? preferredLength : 0
@@ -108,7 +122,10 @@ Item {
     property int shownSignal: -1
     function restep() { shownSignal = wifi ? Sig.stepped(d.signal, steps, shownSignal, sp ? sp.signalMargin : 0) : 0; }
     onDChanged: restep()
-    Component.onCompleted: restep()
+    Component.onCompleted: {
+        restep();
+        reportRest();
+    }
     readonly property int signal: Math.max(0, shownSignal)
     readonly property bool dots: wifi && look === "on"
     readonly property real level: typeof d.percent === "number" ? d.percent : wifi ? signal * 100 / steps : -1   // token-lint: allow (steps to percent)
@@ -117,14 +134,15 @@ Item {
         if (look === "error") return w.error;
         if (look === "unavailable") return w.unavailable;
         if (look === "muted") return "";
-        if (look === "off") return w.off;
+        if (look === "off") return name === "bluetooth" ? "" : w.off;   // bluetooth: the icon says it
         if (name === "network") return wifi ? "" : d.kind === "wired" ? w.wired : contract.label;
-        if (name === "bluetooth") return st === "connected" ? String((d.devices ?? []).filter(x => x.connected).length) : w.on;
+        if (name === "bluetooth") return st === "connected" ? String((d.devices ?? []).filter(x => x.connected).length) : "";
         if (name === "battery" && st === "absent") return d.profile ? String(d.profile).toUpperCase().slice(0, 4) : contract.label;   // token-lint: allow (short profile tag)
         return root.level >= 0 ? `${Math.round(root.level)}${w.percent}` : contract.label;
     }
     readonly property string icon: name === "network"
         ? (look === "off" ? "networkOff" : d.kind === "wired" ? "networkWired" : "network")
+        : name === "bluetooth" && look === "off" ? "bluetoothOff"
         : name
     readonly property string tagLook: look === "error" ? "error" : look === "muted" ? "muted"
         : look === "on" && contract.level !== "normal" ? contract.level : ""
@@ -137,7 +155,7 @@ Item {
     readonly property int miniLit: root.level >= 0 && miniTicks > 0 ? Math.round(Math.max(0, Math.min(root.level, 100)) * miniTicks / 100) : 0   // token-lint: allow (percent scale)
     readonly property int gaugeTicks: sp ? sp.gaugeTicks : 0
     readonly property int gaugeLit: root.level >= 0 && gaugeTicks > 0 ? Math.round(Math.max(0, Math.min(root.level, 100)) * gaugeTicks / 100) : 0   // token-lint: allow (percent scale)
-    readonly property bool showMiniGauge: isMeter && look === "on" && root.level >= 0 && !root.inlineOpen
+    readonly property bool showMiniGauge: restGauge && !root.inlineOpen
 
     readonly property var expandFrom: root.horizontal
         ? ({ x: 0, y: root.pad, width: bg.width, height: Math.max(0, root.height - root.pad - root.pad) })
@@ -207,8 +225,8 @@ Item {
                 id: lead
                 width: root.isTextCode ? codeRow.implicitWidth : ic.width
                 height: root.isTextCode ? codeRow.implicitHeight : ic.height
-                x: (root.rowCompact || root.look === "muted") ? (parent.width - width) / 2 : root.horizontal ? (root.sp ? Tokens.pick(root.sp.horizontalPadX, root.compact) : 0) : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
-                y: (root.rowCompact && root.look !== "muted") ? (parent.height - height - valArea.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
+                x: root.horizontal ? root.padX : (root.rowCompact || root.solo) ? (parent.width - width) / 2 : (root.sp ? Tokens.pick(root.sp.padLeft, root.rowCompact) : 0)   // token-lint: allow (centred)
+                y: (root.rowCompact && !root.solo) ? (parent.height - height - valArea.height - (root.sp ? root.sp.gap : 0)) / 2 : (parent.height - height) / 2   // token-lint: allow (centred)
 
                 Row {
                     id: codeRow
@@ -241,10 +259,10 @@ Item {
             // Right / Bottom readout: 5-tick mini-gauge (for continuous meters) or signal dots / text tag.
             Item {
                 id: valArea
-                visible: root.look !== "muted"
+                visible: !root.solo
                 width: root.showMiniGauge ? miniRow.implicitWidth : val.width
                 height: root.showMiniGauge ? miniRow.implicitHeight : val.height
-                x: root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? (root.horizontal ? Tokens.pick(root.sp.horizontalPadX, root.compact) : Tokens.pick(root.sp.padRight, root.rowCompact)) : 0)   // token-lint: allow (centred)
+                x: root.horizontal ? lead.x + lead.width + (root.sp ? root.sp.leadGap : 0) : root.rowCompact ? (parent.width - width) / 2 : parent.width - width - (root.sp ? Tokens.pick(root.sp.padRight, root.rowCompact) : 0)   // token-lint: allow (centred)
                 y: root.rowCompact ? lead.y + lead.height + (root.sp ? root.sp.gap : 0) : (parent.height - height) / 2   // token-lint: allow (centred)
 
                 Row {

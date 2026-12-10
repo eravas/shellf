@@ -81,6 +81,7 @@ PanelWindow {
     readonly property real gap: padding
     onTilesChanged: {
         reported = {};
+        inlineExtras = {};
         if (exp.name !== "") closePopover();
     }
     onHorizontalChanged: {
@@ -96,9 +97,28 @@ PanelWindow {
         m[tileId] = { hidden, length, minLength: mn };
         reported = m;
     }
-    readonly property var defaultRects: R.layoutTiles(
-        tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal, condenseOrder: barState.condenseOrder }
-    )
+    // Transient growth (a level row's inline gauge) per tile: pushed through expandTiles, as an
+    // opened tile is, so it takes decor, then moves neighbours, and never condenses them.
+    property var inlineExtras: ({})
+    function reportInline(tileId, extra) {
+        if ((inlineExtras[tileId] ?? 0) === extra) return;
+        const m = Object.assign({}, inlineExtras);
+        if (extra > 0) m[tileId] = extra;
+        else delete m[tileId];
+        inlineExtras = m;
+    }
+    readonly property var defaultRects: {
+        const o = { length: horizontal ? width : height, thickness, padding, gap, horizontal, condenseOrder: barState.condenseOrder };
+        let rects = R.layoutTiles(tiles, reported, o);
+        for (const id of Object.keys(inlineExtras)) {
+            const r = rects[id];
+            if (!r || r.hidden) continue;
+            const len = horizontal ? r.width : r.height;
+            const to = len + inlineExtras[id];
+            rects = R.expandTiles(tiles, rects, id, horizontal ? { width: to, subX: 0, subWidth: len } : { height: to, subY: 0, subHeight: len }, o).rects;
+        }
+        return rects;
+    }
     readonly property bool barSettled: screen !== null && (horizontal ? width >= screen.width && screen.width > thickness : height >= screen.height && screen.height > thickness)
     property bool introReady: !barState || barState.motion === "off"
     Timer {
@@ -417,7 +437,7 @@ PanelWindow {
         Repeater {
             id: regionRepeater
             model: bar.tiles
-            BarRegionSlot { bar: bar; slotIndex: index }
+            BarRegionSlot { bar: bar }
         }
     }
 

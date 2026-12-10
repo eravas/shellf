@@ -78,7 +78,6 @@ behaviour come first; the look lives in one token file and the `presentation/ui/
 ## Open questions
 - Codex Binding/Colophon chapters: generated from the real binds and session, or kept as
   decorative text (architecture, Risks).
-- Inline level gauge on hover vs wheel/keyboard only (architecture, Risks).
 - Glyphs outside IBM Plex (🜁 ᛒ ♫ ☼ ⊞ ❖): vendor a font or drop them.
 - Workspace count: 6 or 9. Default 6, configurable.
 - Switcher/overview view: none yet (MangoWC's overview is bound).

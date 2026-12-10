@@ -244,6 +244,7 @@ export const DEFAULT_TOKENS = {
     },
     "size": {
       "rail": 8,
+      "micro": 10,
       "clockTime": 31,
       "clockStacked": 22,
       "clockDate": 10,
@@ -290,7 +291,8 @@ export const DEFAULT_TOKENS = {
     "row": 1,
     "divider": 1,
     "bar": 2,
-    "tag": 1
+    "tag": 1,
+    "hairline": 1
   },
   "space": {
     "barPad": {
@@ -468,10 +470,11 @@ export const DEFAULT_TOKENS = {
       "dot": 5,
       "dotGap": 3,
       "horizontalPadX": {
-        "expanded": 12,
-        "compact": 7
+        "expanded": 8,
+        "compact": 6
       },
       "horizontalGap": 6,
+      "leadGap": 5,
       "horizontalExpandedWidth": 156,
       "verticalExpandedHeight": 92,
       "miniTicks": 5,
@@ -887,7 +890,8 @@ export const DEFAULT_TOKENS = {
     "polkit": "M8 1.8l5 2v4c0 3-2.2 5.2-5 6.4c-2.8-1.2-5-3.4-5-6.4v-4z",
     "config": "M8 5.5a2.5 2.5 0 110 5a2.5 2.5 0 110-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2",
     "close": "M4 4l8 8M12 4l-8 8",
-    "networkOff": "M8 2.4L2.4 13h11.2zM2.5 2.5l11 11"
+    "networkOff": "M8 2.4L2.4 13h11.2zM2.5 2.5l11 11",
+    "bluetoothOff": "M4.8 4.8l6.4 6.4L8 13.8V2.2l3.2 2.6-6.4 6.4M2.5 2.5l11 11"
   },
   "pattern": {
     "none": {
