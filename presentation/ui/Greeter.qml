@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // Editorial split greetd login screen (designed to match hyprlock 1:1):
-// vertically centered floating clock (left) + minimal auth plate (right),
+// vertically centered clock plate (left) + minimal auth plate (right),
 // with standard neutral session, theme, and power pills tucked in the bottom-left.
 Item {
     id: root
@@ -67,7 +67,7 @@ Item {
         ParallelAnimation {
             NumberAnimation {
                 target: clockSlide; property: "x"
-                from: 0; to: -(clockCol.width + root.edgePad + root.edgePad + root.edgePad)
+                from: 0; to: -(clockPlate.width + root.edgePad + root.edgePad + root.edgePad)
                 duration: root.tk ? root.tk.motion.collapseMs : 0
                 easing.type: root.tk ? Easing.BezierSpline : Easing.Linear   // token-lint: allow (curve from tokens.json)
                 easing.bezierCurve: root.tk ? root.tk.motion.collapseCurve.concat([1, 1]) : []
@@ -108,7 +108,7 @@ Item {
         id: mainLayer
         anchors.fill: parent
 
-        // Vertically centered horizontal split: floating clock on the left, auth plate on the right.
+        // Vertically centered horizontal split: clock plate on the left, auth plate on the right.
         Item {
             anchors {
                 left: parent.left
@@ -117,33 +117,46 @@ Item {
                 leftMargin: root.edgePad + root.edgePad
                 rightMargin: root.edgePad + root.edgePad
             }
-            height: Math.max(clockCol.implicitHeight, loginPlate.implicitHeight)
+            height: Math.max(clockPlate.height, loginPlate.implicitHeight)
 
-            Column {
-                id: clockCol
+            // On a plate, so the time reads over any wallpaper.
+            Plate {
+                id: clockPlate
+                readonly property real pad: root.sp ? root.sp.pad : 0
                 transform: Translate { id: clockSlide; x: 0 }
                 anchors {
                     left: parent.left
                     verticalCenter: parent.verticalCenter
                 }
-                spacing: root.dlg ? root.dlg.gap : 0
+                width: implicitWidth + pad + pad
+                height: implicitHeight + pad + pad
+                fill: "surface"
+                hasOverrideBorder: true
+                overrideBorderColor: root.c ? root.c.line : "transparent"
 
-                BText {
-                    role: "ui"; size: "lockTime"; weight: "bold"
-                    lineHeightToken: "clockTime"
-                    spacing: "clockTime"
-                    color: root.c ? root.c.ink : "transparent"
-                    text: `${root.two(root.greeter.hours)}:${root.two(root.greeter.minutes)}`
-                }
-                Rectangle {
-                    width: root.sp ? root.sp.pad + root.sp.pad : 0
-                    height: root.tk ? root.tk.border.bar : 0
-                    color: root.c ? root.c.accent : "transparent"
-                }
-                BText {
-                    role: "mono"; size: "lockDate"; weight: "bold"; spacing: "clockDate"
-                    color: root.c ? root.c.ink : "transparent"
-                    text: root.greeter.dateText
+                Column {
+                    id: clockCol
+                    x: clockPlate.pad
+                    y: clockPlate.pad
+                    spacing: root.dlg ? root.dlg.gap : 0
+
+                    BText {
+                        role: "ui"; size: "lockTime"; weight: "bold"
+                        lineHeightToken: "clockTime"
+                        spacing: "clockTime"
+                        color: root.c ? root.c.ink : "transparent"
+                        text: `${root.two(root.greeter.hours)}:${root.two(root.greeter.minutes)}`
+                    }
+                    Rectangle {
+                        width: root.sp ? root.sp.pad + root.sp.pad : 0
+                        height: root.tk ? root.tk.border.bar : 0
+                        color: root.c ? root.c.accent : "transparent"
+                    }
+                    BText {
+                        role: "mono"; size: "lockDate"; weight: "bold"; spacing: "clockDate"
+                        color: root.c ? root.c.ink : "transparent"
+                        text: root.greeter.dateText
+                    }
                 }
             }
 

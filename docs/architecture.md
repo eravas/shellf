@@ -500,9 +500,10 @@ and keeps the keyboard from them. It is in the git history up to 6ac60bd.
 The in-shell launcher (Stage 6: LauncherModel, `launcher` contract, fuzzy ranking,
 LauncherWindow) was removed. The launcher is rofi, configured in dotfiles
 (`stow/rofi/`): `SUPER+SPACE` runs `~/.config/rofi/invoke.sh` (combi: apps + files),
-`SUPER+R` is the app list. invoke.sh gives rofi `-run-command "invoke.sh --run {cmd}"`, so
-on accept it fires `shellf ipc call shellf invokeFlashAt` (backgrounded, 1 s timeout; nothing
-happens if shellf is down) and then execs the command with its arguments intact. Apps
+`SUPER+R` is the app list. invoke.sh gives rofi `-on-entry-accepted "invoke.sh --flash …"`,
+which fires `shellf ipc call shellf invokeFlashAt` (1 s timeout; nothing happens if shellf is
+down) while rofi launches the entry itself. `-run-command` can't do this: rofi 2.1.2 starts
+desktop entries through GIO and never runs it for them (measured, 2026-12-10). Apps
 started by rofi are not in a shellf scope (they never were children of shellf).
 `InvokeFlashWindow.qml`: a LazyLoader overlay that exists only for its ~360 ms one-shot
 animation (magic-tinted flood, snap opaque, vanish); no surface at rest. *Unverified:* it is
