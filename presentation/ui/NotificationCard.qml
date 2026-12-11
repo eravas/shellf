@@ -22,7 +22,7 @@ Rectangle {
 
     implicitHeight: Math.max(body.implicitHeight, pic !== "" && sp ? sp.icon : 0) + (sp ? sp.pad + sp.pad : 0)
     radius: tk ? tk.radius.plate : 0
-    color: !c ? "transparent" : card.ui.hovered ? c.fillHover : c.panel
+    color: !c ? "transparent" : card.ui.hovered ? Tokens.alpha(c.ink, "hover") : c.surface
     border.width: tk ? tk.border.plate : 0
     border.color: !c ? "transparent" : critical ? c.critical : color
     clip: true
@@ -32,9 +32,9 @@ Rectangle {
         width: card.edge
         topLeftRadius: card.radius
         bottomLeftRadius: card.radius
-        fillColor: !card.c ? "transparent" : card.critical ? card.c.critical : card.c.notice
+        fillColor: !card.c ? "transparent" : card.critical ? card.c.critical : card.c.accent
         pattern: !card.tk ? "none" : card.critical ? card.tk.decor.indicator.critical : card.tk.decor.indicator.notice
-        patternColor: !card.c ? "transparent" : card.critical ? card.c.criticalInk : card.c.noticeInk
+        patternColor: !card.c ? "transparent" : card.critical ? card.c.criticalInk : card.c.accentInk
     }
     Image {
         id: picture
@@ -60,7 +60,7 @@ Rectangle {
             elide: Text.ElideRight
             textFormat: Text.PlainText
             role: "mono"; size: "cardApp"; weight: "bold"
-            color: !card.c ? "transparent" : card.critical ? card.c.critical : card.c.panelSub
+            color: !card.c ? "transparent" : card.critical ? card.c.critical : card.c.inkMuted
             text: (card.n.app ?? "").toUpperCase()
         }
         BText {
@@ -68,7 +68,7 @@ Rectangle {
             elide: Text.ElideRight
             textFormat: Text.PlainText
             role: "ui"; size: "cardSummary"; weight: "bold"
-            color: card.c ? card.c.panelInk : "transparent"
+            color: card.c ? card.c.ink : "transparent"
             text: card.n.summary
         }
         BText {
@@ -79,7 +79,7 @@ Rectangle {
             elide: Text.ElideRight
             textFormat: Text.StyledText
             role: "ui"; size: "cardBody"; weight: "regular"
-            color: card.c ? card.c.panelInk : "transparent"
+            color: card.c ? card.c.ink : "transparent"
             text: card.n.bodyRich
         }
         Flow {
@@ -95,14 +95,14 @@ Rectangle {
                     width: label.implicitWidth + (card.sp ? card.sp.actionPadX + card.sp.actionPadX : 0)
                     height: card.sp ? card.sp.actionHeight : 0
                     radius: card.tk ? card.tk.radius.small : 0
-                    color: !card.c ? "transparent" : card.ui.hoverRole === hitRole ? card.c.notice : card.c.panelItem
+                    color: !card.c ? "transparent" : card.ui.hoverRole === hitRole ? card.c.accent : card.c.recess
                     border.width: card.tk ? card.tk.border.row : 0
-                    border.color: card.c ? card.c.panelItemBorder : "transparent"
+                    border.color: card.c ? card.c.line : "transparent"
                     BText {
                         id: label
                         anchors.centerIn: parent
                         role: "mono"; size: "button"; weight: "bold"
-                        color: !card.c ? "transparent" : card.ui.hoverRole === act.hitRole ? card.c.noticeInk : card.c.panelInk
+                        color: !card.c ? "transparent" : card.ui.hoverRole === act.hitRole ? card.c.accentInk : card.c.ink
                         text: (act.modelData.label || act.modelData.id).toUpperCase()
                     }
                 }
@@ -110,7 +110,7 @@ Rectangle {
         }
     }
     Item {
-        readonly property string hitRole: "dismiss"
+        readonly property string hitRole: "hide"
         anchors { top: parent.top; right: parent.right; margins: card.sp ? card.sp.gap : 0 }
         width: card.sp ? card.sp.close : 0
         height: width
@@ -118,7 +118,7 @@ Rectangle {
             anchors.centerIn: parent
             name: "close"
             size: parent.width
-            ink: !card.c ? "transparent" : card.ui.hoverRole === "dismiss" ? card.c.critical : card.c.panelSub
+            ink: !card.c ? "transparent" : card.ui.hoverRole === "hide" ? card.c.critical : card.c.inkMuted
         }
     }
 }

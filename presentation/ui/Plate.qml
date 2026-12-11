@@ -3,16 +3,17 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // A module plate: SurfaceFill with configurable fill ("default" | "alt" | "inverted" | hex | role),
-// optional CARGO header strip (tag + index, hidden in compact), pattern, border, and rounded corners.
+// optional CARGO header strip (tag + index), pattern, border, and rounded corners.
 SurfaceFill {
     id: root
     property bool compact: false
     property bool horizontal: false
     property var tile: null
     property string fill: "default"
-    property string fallbackRole: "fill"
+    property string fallbackRole: "surface"
     property string stripTag: ""
     property string stripIndex: ""
+    property string mark: ""          // Tokens.markRole(): colours the header, or the plate when it has none
     property var basePattern: Tokens.ok ? Tokens.t.decor.platePattern : "none"
     property color basePatternColor: Tokens.ok ? Tokens.t.color.ink : "transparent"
     property color overrideBorderColor: "transparent"
@@ -24,26 +25,38 @@ SurfaceFill {
     readonly property var spStrip: tk ? tk.space.strip : null
     readonly property real bw: tk ? tk.border.plate : 0
     readonly property int inset: Math.ceil(bw)
-    readonly property bool showStrip: !compact && stripTag !== ""
+    // A short wide header fits a narrow rail, a tall one doesn't fit a thin bar: compact drops it
+    // only on a horizontal bar. `condensed`: the tile was cut short for want of room.
+    property bool condensed: false
+    readonly property bool showStrip: !condensed && (!compact || !horizontal) && stripTag !== ""
     readonly property real stripH: showStrip && !horizontal && spStrip ? spStrip.height : 0
     readonly property real stripW: showStrip && horizontal && spStrip ? spStrip.horizontalWidth : 0
     readonly property real divSize: showStrip && tk ? tk.border.divider : 0
     readonly property string effectiveFill: tile && tile.fill ? tile.fill : fill
+    readonly property bool filled: mark !== "" && !showStrip
     readonly property color stripBg: !c ? "transparent"
-        : effectiveFill === "inverted" ? c.invertedFillHover
-        : effectiveFill === "alt" ? c.slotCurrent
-        : c.fillRecess
+        : mark !== "" ? c[mark]
+        : effectiveFill === "alt" ? c.transparent
+        : effectiveFill === "inverted" ? c.well
+        : c.recess
     readonly property color stripInk: !c ? "transparent"
-        : effectiveFill === "inverted" ? c.invertedInk
-        : effectiveFill === "alt" ? c.altFillInk
+        : mark !== "" ? Tokens.roleInk(mark)
+        : effectiveFill === "alt" ? c.altInk
+        : effectiveFill === "inverted" ? c.wellInk
         : c.ink
     readonly property color stripDiv: !c ? "transparent"
-        : effectiveFill === "inverted" ? c.invertedDivider
-        : effectiveFill === "alt" ? c.slotBorder
-        : c.divider
+        : effectiveFill === "inverted" ? Tokens.alpha(c.wellInk, "tint")
+        : effectiveFill === "alt" ? Tokens.alpha(c.altInk, "tint")
+        : c.line
+    // What text and dividers on the plate itself use.
+    readonly property color bodyInk: !c ? "transparent"
+        : filled ? Tokens.roleInk(mark)
+        : effectiveFill === "inverted" ? c.wellInk
+        : effectiveFill === "alt" ? c.altInk
+        : c.ink
     readonly property real innerRadius: Math.max(0, radius - inset)
 
-    fillColor: Tokens.fillColor(effectiveFill, fallbackRole)
+    fillColor: filled && c ? c[mark] : Tokens.fillColor(effectiveFill, fallbackRole)
     pattern: tile && tile.pattern !== null && tile.pattern !== undefined ? tile.pattern : basePattern
     patternColor: tile && tile.patternColor ? Tokens.fillColor(tile.patternColor, "ink") : basePatternColor
     radius: tk ? tk.radius.plate : 0
@@ -76,7 +89,7 @@ SurfaceFill {
             BText {
                 visible: root.stripIndex !== ""
                 role: "mono"; size: "rail"; weight: "bold"; spacing: "rail"
-                color: root.c ? root.c.accent : "transparent"
+                color: !root.c ? "transparent" : root.mark !== "" || root.effectiveFill === "alt" ? root.stripInk : root.c.accent
                 text: root.stripIndex
             }
             BText {
@@ -86,7 +99,7 @@ SurfaceFill {
             }
         }
         Row {
-            visible: !root.horizontal
+            visible: !root.horizontal && !root.compact   // no room beside the code
             anchors {
                 right: parent.right
                 rightMargin: root.spStrip ? root.spStrip.padX : 0

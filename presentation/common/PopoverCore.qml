@@ -21,7 +21,8 @@ import "popover.mjs" as P
 // Delegates: each root declares `property var ctx`, which this sets (and keeps current):
 //   frame          { contract }            behind everything, fills the core; optional
 //   header         { contract, width }
-//   body           { contract, width }     detail lines, meter, a slider
+//   body           { contract, width, touch }  detail lines, meter, a slider; touch(): the body
+//                                          handled a key itself, so restart the idle timer
 //   sectionHeader  { head, index, width, contract }  head: one of detail.sections
 //   button         { action, label, enabled, focused, pressed, reason, current, width, contract }
 //                  current: disabled with reason "current" (the selected entry)
@@ -43,6 +44,7 @@ Item {
     required property real buttonSpacing
     property Component frame: null
     property var omit: null          // function(action, contract) → bool, or null
+    property var extra: null         // function(contract) → the look's own actions, after the contract's: { id, label, enabled, run() }
     property var bodyFirst: null     // function(contract) → bool, or null
     // The content's opacity, not the frame's (Stage 10e): a module that transforms into its
     // expanded form shows its frame growing while the content fades in (Bar.qml crossfade).
@@ -54,7 +56,7 @@ Item {
     required property Component footer
 
     readonly property var actions: contract ? (contract.actions ?? []) : []
-    readonly property var listed: omit ? actions.filter(a => !omit(a, contract)) : actions
+    readonly property var listed: (omit ? actions.filter(a => !omit(a, contract)) : actions).concat(extra && contract ? extra(contract) : [])
     readonly property var ordered: P.rows(listed, contract ? contract.detail.sections : [])
     readonly property var reasons: P.reasons(listed)
     implicitHeight: col.implicitHeight + 2 * padding
@@ -67,6 +69,7 @@ Item {
     function press(a) {
         idle.restart();
         if (!a.enabled) return;
+        if (a.run) { a.run(); return; }
         if (contract.invoke(a.id, a.arg) && a.closes) host.closePopover();
     }
     // A look's optional property on a delegate (undefined when it doesn't declare it).
@@ -118,7 +121,13 @@ Item {
         // slider's own `set` re-derives the contract on every step. `focus`, not activeFocus
         // (the window loses the keyboard briefly; see info()).
         if (same && bodyLd.focus) return;
-        if (active) Qt.callLater(() => { if (core.active) focusRow(P.focusAfter(ordered, same, focusIndex)); });
+        // Looked at again when it runs: an update while opening (scan results) queues this ahead
+        // of onActiveChanged's focusBody(), and would then take the focus off the body. A new
+        // list starts where the popover does, in the body if the look asks.
+        if (active) Qt.callLater(() => {
+            if (!core.active || (same && bodyLd.focus) || (!same && focusBody())) return;
+            focusRow(P.focusAfter(ordered, same, focusIndex));
+        });
     }
     onActiveChanged: {
         if (active) {
@@ -147,13 +156,17 @@ Item {
         const bs = core.opt(bodyLd.item, "scrollInfo") ?? null;
         return {
             contentHeight: col.implicitHeight, viewHeight: flick.height, scrollY: flick.contentY,
-            scrollX: bs ? bs.scrollX : 0, contentWidth: bs ? bs.contentWidth : 0, viewWidth: bs ? bs.viewWidth : 0,
+            scrollX: bs ? bs.scrollX ?? 0 : 0, contentWidth: bs ? bs.contentWidth ?? 0 : 0, viewWidth: bs ? bs.viewWidth ?? 0 : 0,
+            bodyScroll: bs && bs.scrollY !== undefined ? bs : null,   // a list that scrolls inside the body
             // The body delegate's rect in window coordinates (tests: where a look put a slider).
             body: { x: bp.x, y: bp.y, width: bodyLd.width, height: bodyLd.height },
             focus: focused ? focused.id + (focused.arg !== undefined ? " " + JSON.stringify(focused.arg) : "") : "",
             focusInView: focused !== null && y >= flick.contentY && y + b.height <= flick.contentY + flick.height,
             // The look's body focus target (a slider) holds the focus (Stage 10e: bodyFirst).
             bodyFocus: !!(core.opt(bodyLd.item, "focusTarget") && core.opt(bodyLd.item, "focusTarget").focus),
+            // What the body's own keyboard selection is on (the network plate's star).
+            bodySelected: core.opt(core.opt(bodyLd.item, "focusTarget"), "selected") ?? "",
+            bodyLabels: typeof core.opt(core.opt(bodyLd.item, "focusTarget"), "labels") === "function" ? bodyLd.item.focusTarget.labels() : [],
         };
     }
 
@@ -226,7 +239,7 @@ Item {
                     width: col.width
                     active: core.contract !== null
                     sourceComponent: core.body
-                    Binding { target: bodyLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width }); when: bodyLd.status === Loader.Ready }
+                    Binding { target: bodyLd.item; property: "ctx"; value: ({ contract: core.contract, width: col.width, touch: () => idle.restart() }); when: bodyLd.status === Loader.Ready }
                 }
                 Flow {
                     width: col.width

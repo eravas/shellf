@@ -37,6 +37,8 @@ export const SCHEMA = {
   "power.confirmMs": intIn(1000, 120000),
   "dryRun": bool,
   // A scheme names a colour scheme in presentation/ui/tokens.json (light or dark).
+  "appearance.palette": oneOf("tokens", "wallpaper"),
+  "appearance.harmony": oneOf("wallpaper-pair", "equilateral", "monochrome"),
   "appearance.motion": (v) => ["full", "reduced", "none"].includes(v) ? null : 'must be "full", "reduced" or "none"',
   "appearance.scheme": (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v) ? null : "must be a scheme name (lowercase, e.g. \"light\")",
   "apps.terminal": argv,
@@ -58,10 +60,6 @@ export const SCHEMA = {
   "wallpaper.transition": oneOf("none", "simple", "fade", "left", "right", "top", "bottom", "wipe", "wave", "grow", "center", "any", "outer", "random"),
   "wallpaper.durationMs": intIn(0, 10000),
   "wallpaper.resize": oneOf("crop", "fit", "stretch", "no"),
-  "lock.fallback": argv,
-  // Clamped to 0–3000 below (with a notice), not refused.
-  "lock.transitionMaxMs": (v) => Number.isInteger(v) ? null : "must be an integer (milliseconds)",
-  "lock.allowEmpty": bool,
   "polkit.timeoutMs": intIn(2000, 600000),
   "deadlines.serviceReadyMs": intIn(100, 120000),
   "deadlines.processMs": intIn(100, 120000),
@@ -144,13 +142,6 @@ export function parseConfig(text) {
     config.battery = clone(DEFAULTS.battery);
   }
 
-  // Notices: accepted, but worth saying (the config contract shows them at level notice).
-  const notices = [];
-  const hold = config.lock.transitionMaxMs;
-  if (hold < 0 || hold > 3000) {
-    config.lock.transitionMaxMs = Math.max(0, Math.min(3000, hold));
-    notices.push({ key: "lock.transitionMaxMs", message: `${hold} is outside 0–3000; using ${config.lock.transitionMaxMs}` });
-  }
-
-  return { ok: true, config, errors, notices };
+  // Notices: accepted, but worth saying (the config contract shows them at level notice). None now.
+  return { ok: true, config, errors, notices: [] };
 }

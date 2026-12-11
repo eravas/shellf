@@ -29,12 +29,15 @@ Scope {
     readonly property alias brightness: brightnessModel
     readonly property alias power: powerModel
     readonly property alias theme: themeModel
+    readonly property alias palette: paletteModel
+    property string designTokensPath: ""
+    signal paletteMade()
     readonly property alias sessionEnv: sessionEnvModel
     readonly property alias tray: trayModel
     readonly property alias polkit: polkitModel
     readonly property alias notifications: notificationModel
     readonly property alias wallpaper: wallpaperModel
-    readonly property alias lock: lockModel
+    readonly property alias system: systemModel
 
     property bool stateDirReady: stateDir === ""
     Command { id: stateDirCmd; ms: root.cfg.deadlines.processMs }
@@ -55,12 +58,21 @@ Scope {
     }
 
     ClockModel { id: clockModel }
+    SystemModel {
+        id: systemModel
+        processMs: root.cfg.deadlines.processMs
+        stateDir: root.stateDir
+        stateDirReady: root.stateDirReady
+        dryRun: root.dryRun
+    }
     BatteryModel { id: batteryModel; readyMs: root.cfg.deadlines.serviceReadyMs }
     ProfileModel { id: profileModel; processMs: root.cfg.deadlines.processMs; dryRun: root.dryRun }
     NetworkModel {
         id: networkModel
         readyMs: root.cfg.deadlines.serviceReadyMs
-        dryRun: root.dryRun
+        // Tests only: joining runs for real against a fake NetworkManager (nm-fake.py) while
+        // everything else stays dry. The harness sets it only with a private system bus.
+        dryRun: root.dryRun && Quickshell.env("SHELLF_NETWORK_FAKE") !== "1"
         terminal: root.cfg.apps.terminal
         skipEnv: sessionEnvModel.skipEnv
         sharedTerminal: sharedTerminalTool
@@ -129,6 +141,18 @@ Scope {
         stateDirReady: root.stateDirReady
         dryRun: root.dryRun
     }
+    PaletteModel {
+        id: paletteModel
+        enabled: root.configReady && root.tokensReady && root.stateDirReady
+        mode: root.cfg.appearance.palette
+        harmony: root.cfg.appearance.harmony
+        basePath: root.designTokensPath
+        wallpaper: wallpaperModel.enabled && wallpaperModel.listed && wallpaperModel.savedRead ? wallpaperModel.currentPath : ""
+        stateDir: root.stateDir
+        processMs: root.cfg.deadlines.processMs
+        // The loader first, so the programs that follow are written from the new colours.
+        onChanged: { root.paletteMade(); Qt.callLater(themeModel.resync); }
+    }
     SessionEnvModel { id: sessionEnvModel; processMs: root.cfg.deadlines.processMs }
     TrayModel {
         id: trayModel
@@ -161,13 +185,5 @@ Scope {
         cfg: root.cfg.wallpaper
         stateDir: root.stateDir
         processMs: root.cfg.deadlines.processMs
-    }
-    LockModel {
-        id: lockModel
-        processMs: root.cfg.deadlines.processMs
-        compositorKind: compositorModel.kind
-        fallbackArgv: root.cfg.lock.fallback
-        allowEmpty: root.cfg.lock.allowEmpty
-        skipEnv: sessionEnvModel.skipEnv
     }
 }

@@ -14,8 +14,10 @@ import "history.mjs" as H
 //
 // - History is every notification the server tracks. A popup ends after the sender's
 //   expire_timeout (ms; 0 = never), else timeoutMs; critical ones never time out. When a
-//   popup ends the notification stays in history (no NotificationClosed) unless it is
-//   transient. Beyond historyMax the oldest are expired.
+//   popup ends, by time or by the user, the notification stays in history (no
+//   NotificationClosed) unless it is transient. Running its action makes the server drop it,
+//   so a copy stays (history.mjs keep). What removes one: `dismiss` and `clear` (the history
+//   panel), its own app, or historyMax (the oldest expire).
 // - Do-not-disturb: no popups except critical ones; everything still goes to history.
 // - A replacement (replaces-id) updates the entry in place and shows its popup again.
 // - Name ownership: Quickshell takes the name if it is free and again whenever its owner
@@ -111,12 +113,18 @@ Scope {
         }
         const e = entryList().find(x => x.n.id === arg.id);
         if (!e) return `no notification ${arg.id}`;
-        if (id === "dismiss") { e.n.dismiss(); return ""; }
-        if (id === "hide") { e.hide(); return ""; }
+        if (id === "dismiss") {
+            restored = H.dropDuplicates(restored, [e.snap]);   // a hidden copy must not come back
+            e.n.dismiss();
+            return "";
+        }
+        if (id === "hide") { e.seen = true; e.hide(); return ""; }
         if (id === "invoke") {
             const a = Array.from(e.n.actions).find(x => x.identifier === arg.action);
             if (!a) return `notification ${arg.id} has no action ${arg.action}`;
             const resident = e.n.resident;
+            e.seen = true;
+            if (!resident) restored = H.keep(restored, e.snap);
             a.invoke();             // ActionInvoked; Quickshell dismisses it unless resident
             if (resident) e.hide();
             return "";
@@ -165,6 +173,7 @@ Scope {
             required property var modelData
             readonly property var n: modelData
             property bool popup: false
+            property bool seen: false   // the user put its popup away (time or do-not-disturb didn't)
             property double time: Date.now()
             readonly property string urgency: n.urgency === NotificationUrgency.Critical ? "critical"
                 : n.urgency === NotificationUrgency.Low ? "low" : "normal"
@@ -176,12 +185,13 @@ Scope {
                     bodyRich: body.rich, bodyText: body.text, urgency: e.urgency,
                     icon: ic.icon, image: ic.image,
                     actions: Array.from(e.n.actions).map(a => ({ id: a.identifier, label: M.plain(a.text, 40) })),
-                    resident: e.n.resident, time: e.time, popup: e.popup,
+                    resident: e.n.resident, time: e.time, popup: e.popup, seen: e.seen,
                 };
             }
 
             function show() {
                 time = Date.now();
+                seen = false;
                 if (root.dnd && urgency !== "critical") {
                     hide();
                     return;

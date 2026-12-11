@@ -1,4 +1,0 @@
-#!/bin/sh
-# Test stub (hand-off): the lock fallback. Records that it was started, then exits (a real
-# swaylock would take the lock).
-echo "swaylock $*" >> "${SHELLF_STUB_DIR:?}/calls.log"

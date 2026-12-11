@@ -30,9 +30,6 @@ esac
 EOF
 chmod +x "$T/bin/systemctl"
 export PATH="$T/bin:$PATH" SHELLF_SYSTEMCTL="$T/bin/systemctl" SHELLF_UNIT=test-shellf.service
-# The lock marker the scripts check (Stage 8): a sandbox dir, never the real runtime dir, so
-# the owner's actual lock state can't change the result.
-export SHELLF_RUNTIME_DIR="$T/run"; mkdir -p "$SHELLF_RUNTIME_DIR"
 : > "$T/systemctl.log"
 restarts() { grep -c '^--user restart test-shellf.service$' "$T/systemctl.log"; }
 : > "$T/unit-active"
@@ -65,7 +62,7 @@ EOF
     cat > "$1/tests/headless/run.sh" <<'EOF'
 #!/bin/sh
 cd "$(dirname "$0")/../.." || exit 2
-mkdir -p "$1" && echo artifact > "$1/results.json"
+out=${1#--out=}; mkdir -p "$out" && echo artifact > "$out/results.json"
 [ ! -f FAIL_HEADLESS ]
 EOF
     chmod +x "$1/tests/static.sh" "$1/tests/headless/run.sh"
@@ -153,14 +150,6 @@ git -C "$L" reset -q --hard "$C5"
 
 expect "promote: untracked file in live -> 0"  0 "promote: live" -- "$R/scripts/promote"
 check  "stack: three pushes, live at c6"       '[ "$(pushes "$L")" = 3 ] && [ "$(git -C "$L" rev-parse HEAD)" = "$C6" ]'
-
-# Locked session (the live shell's marker): both refuse, nothing moves or restarts.
-: > "$SHELLF_RUNTIME_DIR/locked"
-r0=$(restarts)
-expect "promote: session locked -> 2"          2 "the session is locked" -- "$R/scripts/promote"
-expect "rollback: session locked -> 2"         2 "the session is locked" -- "$R/scripts/rollback"
-check  "locked: live unmoved, no restart"      '[ "$(git -C "$L" rev-parse HEAD)" = "$C6" ] && [ "$(pushes "$L")" = 3 ] && [ "$(restarts)" = "$r0" ]'
-rm -f "$SHELLF_RUNTIME_DIR/locked"
 
 # Rollback walks the stack: c6 -> c5 -> c1, then refuses to go past the first promotion
 # (to the bootstrap commit, which has no shell.qml).

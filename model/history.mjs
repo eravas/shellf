@@ -55,10 +55,22 @@ export function fromFile(text, now, cfg) {
         id: -(i + 1), app: plain(n.app, 60), summary: plain(n.summary), bodyRich: body.rich, bodyText: body.text,
         urgency: URGENCY.has(n.urgency) ? n.urgency : "normal",
         icon: typeof n.icon === "string" ? n.icon.slice(0, 500) : "", image: fileImage(n.image),
-        actions: [], resident: false, time: n.time, popup: false, restored: true, sid: Number.isInteger(n.sid) ? n.sid : 0,
+        actions: [], resident: false, time: n.time, popup: false, seen: true, restored: true, sid: Number.isInteger(n.sid) ? n.sid : 0,
       };
     });
   return { items, error: "" };
+}
+
+// `restored` plus a copy of the live notification `n`, for when the server is about to drop it
+// though nobody deleted it (its action ran). dropDuplicates hides the copy until it is gone.
+// Nothing can be sent to the app any more, so no actions, like after a restart.
+export function keep(restored, n) {
+  if (n.transient || dropDuplicates(restored, [n]).length < restored.length) return restored;
+  const id = restored.reduce((m, r) => Math.min(m, r.id), 0) - 1;
+  return [{
+    id, app: n.app, summary: n.summary, bodyRich: n.bodyRich, bodyText: n.bodyText, urgency: n.urgency,
+    icon: n.icon, image: fileImage(n.image), actions: [], resident: false, time: n.time, popup: false, seen: true, restored: true, sid: n.id,
+  }].concat(restored);
 }
 
 // A restored copy of a notification the server still tracks (a live QML reload keeps them,

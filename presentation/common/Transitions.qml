@@ -3,15 +3,13 @@ import Quickshell
 import "transitions.mjs" as T
 
 // The transition hooks: one presentation-level object (not a model, not a contract) that
-// skins listen to, so a skin can animate a change once and then stop. shell.qml, the bars
-// and the lock screen report what happened; this turns it into signals. The last events are
+// skins listen to, so a skin can animate a change once and then stop. shell.qml and the bars
+// report what happened; this turns it into signals. The last events are
 // kept in `log` for the dump (tests, debugging).
 //   workspaceChanged(output, fromSlot, toSlot, direction): per output, when its workspace
 //     contract's slot changes between two slots; direction from transitions.mjs (the
 //     shortest way round `count` slots, ties clockwise).
 //   compactChanged(compact)        popoverOpened(component, anchor) / popoverClosed(component)
-//   lockShown()                    unlockRequested(): PAM said yes; a lock view may hold the
-//                                  unlock for its transition (LockScreen, lock.transitionMaxMs)
 Scope {
     id: root
 
@@ -19,8 +17,6 @@ Scope {
     signal compactChanged(bool compact)
     signal popoverOpened(string component, var anchor)
     signal popoverClosed(string component)
-    signal lockShown()
-    signal unlockRequested()
 
     // config appearance.motion ("full" | "reduced" | "none"): what a skin animating a hook
     // should do (reduced: no movement, at most a fade; none: change at once). Set by shell.qml.
@@ -49,6 +45,4 @@ Scope {
     function compact(on) { note({ ev: "compactChanged", compact: on }); compactChanged(on); }
     function popoverOpen(name, anchor) { note({ ev: "popoverOpened", component: name, anchor }); popoverOpened(name, anchor); }
     function popoverClose(name) { note({ ev: "popoverClosed", component: name }); popoverClosed(name); }
-    function lockUp() { note({ ev: "lockShown" }); lockShown(); }
-    function unlockAsked() { note({ ev: "unlockRequested" }); unlockRequested(); }
 }

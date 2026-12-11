@@ -81,6 +81,7 @@ test("notifications: history newest first, label, level, popups capped", () => {
   const crit = notifications.derive(ready([n(1, { urgency: "critical" })]));
   assert.equal(crit.level, "critical");
   assert.equal(crit.detail.sections[0].level, "critical");
+  assert.equal(notifications.derive(ready([n(1, { urgency: "critical", seen: true })])).level, "normal");
 });
 
 test("notifications: dnd state and label; the toggle flips it", () => {

@@ -6,29 +6,30 @@
 pkgname=shellf
 pkgver=r0
 pkgrel=1
-pkgdesc="A desktop shell (bar, taskbar, notifications, lock screen) on Quickshell for Hyprland and MangoWC"
+pkgdesc="A desktop shell (bar, taskbar, notifications, login screen) on Quickshell for Hyprland and MangoWC"
 arch=('any')
 url="https://github.com/eravas/shellf"
 license=('LGPL-3.0-only' 'OFL-1.1')    # as Quickshell; OFL-1.1: Germania One, vendored in presentation/ui/fonts
 # depends: what shellf can't start or run its core without. optdepends: what it does without,
 # showing unavailable/absent/error or disabling an action (the file that does so in brackets).
-# tests/scripts/deps.sh checks both lists against the code; docs/install.md has the policy.
+# tests/scripts/deps.sh checks both lists against the code; docs/development.md has the policy.
 depends=(
   quickshell qt6-declarative           # qs and every Quickshell module; QtQuick, QtQuick.Effects
   dbus                                 # the session bus; dbus-monitor (notification name owner)
   systemd                              # systemd-run (every launch), loginctl, systemctl, busctl, udevadm
-  pam                                  # the lock screen (PamContext, faillock)
-  sh coreutils gawk grep sed          # lock-cmd, model/lib/*.sh
+  sh coreutils gawk grep sed          # model/lib/*.sh
   ttf-ibm-plex                         # IBM Plex Sans Condensed and Mono (presentation/ui/tokens.json)
 )
 optdepends=(
-  'hyprland: workspaces on Hyprland, layout switching, Caps Lock on the lock screen (hyprctl) [LayoutModel, LockModel]'
+  'hyprland: workspaces on Hyprland, layout switching (hyprctl) [LayoutModel]'
   'mangowm: layout switching on MangoWC (mmsg) [LayoutModel]'
   'pipewire: volume and microphone [AudioModel]'
   'wireplumber: the default audio device; wpctl for mute and volume [AudioModel]'
   'brightnessctl: screen brightness [BrightnessModel]'
   'awww: the wallpaper switcher (awww-daemon displays, awww img switches) [WallpaperModel]'
-  'ffmpeg: blurred lockscreen wallpaper cache for swaylock [WallpaperModel]'
+  'procps-ng: open foot windows take a new theme at once [sync-foot.sh]'
+  'nodejs: colours made from the wallpaper [gen-wallpaper-tokens.mjs]'
+  'ffmpeg: reads the wallpaper for its colours and for the blurred copy behind hyprlock and the greeter [gen-wallpaper-tokens.mjs, WallpaperModel]'
   'networkmanager: network status, Wi-Fi, the nmtui hand-off [NetworkModel]'
   'bluez: Bluetooth [BluetoothModel]'
   'bluez-utils: the bluetoothctl pairing hand-off, used when blueman is absent [BluetoothModel]'
@@ -39,11 +40,10 @@ optdepends=(
   'glib2: removable storage (gdbus) and system dark/light mode (gsettings) [StorageModel, ThemeModel]'
   'polkit: shellf'"'"'s own polkit agent, off by default [PolkitModel]'
   'greetd: login screen greeter (greeter.qml) [greeter]'
-  'swaylock: the lock fallback, lock.fallback (keep it installed) [LockModel]'
   'xdg-utils: open removable volumes (xdg-open) [StorageModel]'
   'kitty: the default terminal, apps.terminal (nmtui, bluetoothctl)'
   'pavucontrol-qt: the mixer hand-off [AudioModel]'
-  'adwaita-icon-theme: desktop and notification theme icons'
+  'papirus-icon-theme: desktop and notification icons [shell.qml]'
 )
 makedepends=(git)
 install=shellf.install

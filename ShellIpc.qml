@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "presentation/common"
+import "presentation/ui"
 
 // IPC endpoint (`qs ipc ... call shellf <fn>`) separated from top-level shell.qml wiring.
 // Wrapped in a Scope so `rootShell` is not declared on IpcHandler itself (Quickshell 0.3.2
@@ -41,14 +42,16 @@ Scope {
                 taskbar: c.taskbar.snapshot(),
                 layout: c.layout.snapshot(),
                 wallpaper: c.wallpaper.snapshot(),
+                system: c.system.snapshot(),
                 notifications: c.notifications.snapshot(),
                 polkit: c.polkit.snapshot(),
-                lock: c.lock.snapshot(),
                 dryRun: s.dryRun,
                 tokens: {
                     ok: s.tokenLoader.ok,
                     fallback: s.tokenLoader.fallbackActive,
                     scheme: sv.theme.scheme,
+                    path: s.tokenLoader.tokensPath,
+                    accent: Tokens.ok ? String(Tokens.t.color.accent) : "",
                     notices: s.tokenLoader.notices,
                     error: s.tokenLoader.error,
                 },
@@ -59,14 +62,16 @@ Scope {
                     compactThickness: s.barPresentation.compactThickness,
                     ground: s.barPresentation.ground,
                 },
-                regions: s.bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), tiles: i.bar.tileInfo() })),
-                lockView: s.lockScreen.snapshot(),
+                regions: s.bars.instances.map(i => ({ output: i.modelData.name, regions: i.bar.regionInfo(), tiles: i.bar.tileInfo(),
+                    targets: i.bar.targetInfo(), focused: i.bar.focusedItem ? i.bar.focusedItem.name : "" })),
                 windows: {
                     polkit: s.polkitDialog.snapshot(),
                     storageUnlock: s.storageUnlock.snapshot(),
+                    networkJoin: s.networkJoin.snapshot(),
                     notificationPopups: s.notificationPopups.snapshot(),
                 },
                 cheatsheet: s.cheatsheetWindow.snapshot(),
+                codex: s.bars.instances.length > 0 ? (s.bars.instances.find(i => i.bar.codexInfo().open) ?? s.barFor("")).bar.codexInfo() : { open: false, chapter: "", star: "" },
                 transitions: s.hooks.log,
                 frames: FrameMeter.enabled ? FrameMeter.frames : null,
                 frameTimes: FrameMeter.enabled ? FrameMeter.recent : null,
@@ -78,7 +83,6 @@ Scope {
         function invoke(component: string, action: string, arg: string): string {
             const s = root.rootShell;
             const [name, output] = component.split("@");
-            if (s.locked && name !== "lock") return "refused";
             const ws = name === "workspace" ? s.barFor(output ?? "") : null;
             const c = ws ? ws.workspace : (Object.prototype.hasOwnProperty.call(s.contracts.invokeMap, name) ? s.contracts.invokeMap[name] : null);
             if (!c) return "refused";
@@ -96,7 +100,7 @@ Scope {
             const b = s.barFor(output);
             if (!b) return "refused";
             if (b.bar.popoverName === component) { b.bar.closePopover(); return "closed"; }
-            if (s.dialogUp || s.locked) return "refused";
+            if (s.dialogUp) return "refused";
             s.closeOverlays("popover");
             return b.bar.openPopover(component) ? "open" : "refused";
         }
@@ -109,31 +113,40 @@ Scope {
             if (!c) return "refused";
             const a = c.actions.find((x) => x.enabled && (x.role === which || x.id === which));
             if (!a) return "refused";
-            return c.invoke(a.id, a.arg ?? {}) ? "ok" : "refused";
+            if (!c.invoke(a.id, a.arg ?? {})) return "refused";
+            const b = root.rootShell.barFor("");
+            if (b) b.bar.showLevel(component);
+            return "ok";
         }
 
         function cheatsheet(): string {
             const s = root.rootShell;
             if (s.cheatsheetWindow.open) { s.cheatsheetWindow.open = false; return "closed"; }
-            if (s.dialogUp || s.locked) return "refused";
+            if (s.dialogUp) return "refused";
             s.closeOverlays("cheatsheet");
             s.cheatsheetWindow.open = true;
             return "open";
         }
 
-        function lock(): string { return root.rootShell.services.lock.lock(); }
-
-        function lockCheck(): string {
-            const lm = root.rootShell.services.lock;
-            if (lm.lockState !== "unlocked") return "locked";
-            return lm.pamReady ? "ready" : lm.pamProblem;
+        // The Codex on `chapter` ("": where it was left), from the clock of the focused screen's bar.
+        function codex(chapter: string): string {
+            const s = root.rootShell;
+            const ch = chapter || "";
+            const b = s.barFor("");
+            if (!b) return "refused";
+            const at = b.bar.codexInfo();
+            if (at.open && (ch === "" || at.chapter === ch)) { b.bar.closePopover(); return "closed"; }
+            if (s.dialogUp) return "refused";
+            s.closeOverlays("popover");
+            b.bar.openCodex(ch);
+            return "open";
         }
 
         function bar(how: string): string {
             const s = root.rootShell;
             const bp = s.barPresentation;
             if (how === "focus") {
-                if (s.dialogUp || s.locked) return "refused";
+                if (s.dialogUp) return "refused";
                 const b = s.barFor("");
                 if (!b) return "refused";
                 s.closeOverlays("barSwitch", b.bar);
@@ -155,8 +168,13 @@ Scope {
             return "refused: use toggle, light, dark or sync";
         }
 
+        // Colours from `image` (a path; "": the current wallpaper) again, though it hasn't changed.
+        function palette(image: string): string {
+            const why = root.rootShell.services.palette.refresh(image, true);
+            return why === "" ? "ok" : `refused: ${why}`;
+        }
+
         function quit(): string {
-            if (root.rootShell.locked) return "refused";
             Qt.callLater(Qt.quit);
             return "ok";
         }

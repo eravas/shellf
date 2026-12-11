@@ -163,8 +163,9 @@ export function barNeedsCompact(tiles, reported, o) {
   return (minSum + Math.max(0, visModCount - 1) * gap) > avail;
 }
 
-// Expand `targetId` (or a sub-item within it via `want.subY`/`want.subHeight` or `want.subX`/`want.subWidth`)
-// along the bar axis. Collapses reachable `decor` tiles on primary side first, then opposite side,
+// Expand `targetId` along the bar axis: a panel takes the whole tile's place. With `want.subY`
+// and `want.subHeight` (or `subX`/`subWidth`) the tile itself grows instead, for a level row's
+// inline gauge (Bar.qml). Collapses reachable `decor` tiles on primary side first, then opposite side,
 // and shifts non-decor tiles only once all usable decor space is exhausted.
 export function expandTiles(tiles, base, targetId, want, o) {
   const list = Array.isArray(tiles) ? tiles : [];

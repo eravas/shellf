@@ -1,6 +1,6 @@
 import QtQuick
 
-// The clock tile: inverted fill by default, time in UI sans-condensed, date in accent mono
+// The clock tile: a surface plate in light, the inverted well in dark; time in UI sans-condensed, date in accent mono
 // under a divider. Compact (or condensed on overflow): hours over minutes, no weekday, no strip.
 Item {
     id: root
@@ -49,9 +49,9 @@ Item {
         + (sp ? Tokens.pick(sp.padTop, true) + Tokens.pick(sp.padBottom, true) + Tokens.pick(sp.dateGap, true) + Tokens.pick(sp.datePad, true) : 0)
         + divW + vTimeCompactM.implicitHeight + hDateShortM.implicitHeight)
 
-    readonly property real preferredLength: horizontal ? (compact ? compactHorizLen : fullHorizLen) : (compact ? compactVertLen : fullVertLen)
+    readonly property real preferredLength: horizontal ? (compact ? compactHorizLen : fullHorizLen) : (compact ? compactVertLen + stripExtra : fullVertLen)
     readonly property real minLength: horizontal ? compactHorizLen : compactVertLen
-    readonly property bool condensed: !compact && maxLength > 0 && maxLength < preferredLength
+    readonly property bool condensed: maxLength > 0 && maxLength < preferredLength
     readonly property bool isCompact: compact || condensed
     readonly property string timeString: !horizontal && isCompact ? stackedTime : fullTime
     implicitWidth: horizontal ? Math.ceil(plate.implicitWidth) : 0
@@ -73,8 +73,9 @@ Item {
         height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.isCompact
+        condensed: root.condensed
         tile: root.tile
-        fill: "inverted"
+        fill: root.tk && root.tk.scheme === "light" ? "default" : "inverted"
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
         basePattern: Tokens.ok ? Tokens.t.decor.clockPattern : "none"
@@ -96,14 +97,14 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: root.isCompact ? "rowValue" : "panelTitle"
                     spacing: "clockTime"
-                    color: root.c ? root.c.invertedInk : "transparent"
+                    color: plate.bodyInk
                     text: root.timeString
                 }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: root.divW
                     height: hDate.implicitHeight
-                    color: root.c ? root.c.invertedDivider : "transparent"
+                    color: Tokens.alpha(plate.bodyInk, "tint")
                 }
                 BText {
                     id: hDate
@@ -128,11 +129,11 @@ Item {
                     size: root.isCompact ? "clockStacked" : "clockTime"
                     spacing: root.isCompact ? "" : "clockTime"
                     lineHeightToken: root.isCompact ? "clockStacked" : "clockTime"
-                    color: root.c ? root.c.invertedInk : "transparent"
+                    color: plate.bodyInk
                     text: root.timeString
                 }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.dateGap, root.isCompact) : 0 }
-                Rectangle { width: parent.width; height: root.divW; color: root.c ? root.c.invertedDivider : "transparent" }
+                Rectangle { width: parent.width; height: root.divW; color: Tokens.alpha(plate.bodyInk, "tint") }
                 Item { width: 1; height: root.sp ? Tokens.pick(root.sp.datePad, root.isCompact) : 0 }
                 BText {
                     id: date

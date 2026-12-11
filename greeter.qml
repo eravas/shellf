@@ -34,6 +34,7 @@ ShellRoot {
     TokenLoader {
         id: tokenLoader
         scheme: gm.scheme
+        generatedPath: `${Quickshell.env("SHELLF_GREETER_DIR") || "/var/cache/shellf-greeter"}/tokens.json`
     }
 
     FloatingWindow {
@@ -43,7 +44,7 @@ ShellRoot {
         implicitWidth: 1280
         implicitHeight: 720
         title: "shellf greeter"
-        color: Tokens.ok ? Tokens.t.color.lockGround : "#100F0E"
+        color: Tokens.ok ? Tokens.t.color.ground : "transparent"
 
         readonly property var activeView: root.uiLoaded ? greeterLoader.item : fallbackLoader.item
 

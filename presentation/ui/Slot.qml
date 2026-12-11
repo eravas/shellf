@@ -14,19 +14,20 @@ SurfaceFill {
     property bool focused: false
     property color focusColor: Tokens.ok ? Tokens.t.color.accent : "transparent"
     signal activated()
+    readonly property string hitRole: `slot:${number}`
 
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var c: tk ? tk.color : null
     readonly property var sp: tk ? tk.space.workspace : null
     readonly property bool empty: slotState === "empty"
     readonly property color ink: !c ? "transparent"
-        : slotState === "current" ? c.slotCurrentInk
-        : slotState === "urgent" ? c.slotUrgentInk
-        : slotState === "occupied" ? c.slotOccupiedInk
-        : c.slotEmptyInk
+        : slotState === "current" ? c.accent
+        : slotState === "urgent" ? c.criticalInk
+        : slotState === "occupied" ? c.ink
+        : Tokens.alpha(c.altInk, "muted")
 
     radius: tk ? tk.radius.small : 0
-    fillColor: !c ? "transparent" : slotState === "current" ? c.slotCurrent : slotState === "urgent" ? c.slotUrgent : slotState === "occupied" ? c.slotOccupied : c.slotEmpty
+    fillColor: !c ? "transparent" : slotState === "current" ? c.well : slotState === "urgent" ? c.critical : slotState === "occupied" ? c.surface : Tokens.alpha(c.well, "empty")
     pattern: !tk ? "none" : slotState === "urgent" ? tk.decor.indicator.urgent : empty ? tk.decor.indicator.emptySlot : "none"
     patternColor: ink
     borderWidth: !tk ? 0 : focused ? tk.space.panel.focusRing : empty ? 0 : tk.border.slot

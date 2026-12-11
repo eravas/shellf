@@ -20,20 +20,6 @@ SYSTEMCTL=${SHELLF_SYSTEMCTL:-systemctl}
 UNIT=${SHELLF_UNIT:-shellf.service}
 die() { echo "promote: $2" >&2; exit "$1"; }
 
-# Stage 8: never while the session is locked. The restart would kill the lock client: the
-# session stays locked (the compositor's lockdead screen) until the new shellf takes the lock
-# back. Safe, but not something to do on purpose. The marker is the live shell's own
-# (written while locked, removed after an unlock); SHELLF_RUNTIME_DIR is for the tests.
-if [ -n "${SHELLF_RUNTIME_DIR:-}" ]; then RT=$SHELLF_RUNTIME_DIR
-elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then RT=$XDG_RUNTIME_DIR/shellf
-else die 3 "XDG_RUNTIME_DIR is unset; refusing insecure /tmp fallback."; fi
-if [ -e "$RT" ] && { [ -L "$RT" ] || [ ! -d "$RT" ] || [ ! -O "$RT" ]; }; then
-    die 3 "unsafe runtime dir $RT."
-fi
-MARKER=$RT/locked
-[ ! -e "$MARKER" ] ||
-    die 2 "the session is locked ($MARKER exists); unlock first. If it is stale (no lock up), remove it."
-
 # Quickshell reloads on the first changed file, with no debounce, while git is still writing
 # the rest. That reload can read a half-updated tree, fail ("X is not a type") and keep the
 # old code running (seen at the Stage 3b promotion; reproduced under headless Sway). So
@@ -48,7 +34,7 @@ restart_live() {
 }
 
 git -C "$REPO" rev-parse --verify -q refs/heads/live >/dev/null ||
-    die 3 "no 'live' branch. First-time setup is in docs/validation.md (Dogfooding)."
+    die 3 "no 'live' branch. First-time setup is in docs/development.md (Running your own build every day)."
 [ "$(git -C "$LIVE" rev-parse --abbrev-ref HEAD 2>/dev/null)" = live ] ||
     die 3 "$LIVE is not a worktree on branch 'live'."
 # The live worktree must belong to this repo, not to some other clone. Absolute paths:
@@ -74,8 +60,8 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 git -C "$REPO" worktree add --detach -q "$TMP/tree" "$new" || die 3 "could not create the test worktree."
 
-"$TMP/tree/tests/static.sh" || die 1 "static checks failed; live unchanged."
-"$TMP/tree/tests/headless/run.sh" "$TMP/headless" ||
+"$TMP/tree/tests/static.sh" --strict || die 1 "static checks failed; live unchanged."
+"$TMP/tree/tests/headless/run.sh" --out="$TMP/headless" ||
     { rc=$?; keep=1; die 1 "headless suite failed (exit $rc); live unchanged. Artifacts: $TMP/headless"; }
 
 # Re-check: the live worktree may have changed while the tests ran (several minutes).

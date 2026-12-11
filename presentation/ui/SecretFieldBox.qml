@@ -22,14 +22,14 @@ Rectangle {
 
     height: dlg ? dlg.fieldHeight : 0
     radius: tk ? tk.radius.small : 0
-    color: c ? c.fillRecess : "transparent"
+    color: c ? c.recess : "transparent"
     opacity: canSubmit ? 1 : (tk ? tk.space.panel.disabledOpacity : 1)
     border.width: !tk ? 0 : fieldFocused ? tk.space.panel.focusRing : tk.border.row
     border.color: !c ? "transparent"
-        : warningState ? c.warning
+        : warningState ? c.accent
         : errorState ? c.critical
         : fieldFocused ? c.accent
-        : c.panelItemBorder
+        : c.line
 
     Item {
         id: fieldSlot
@@ -43,7 +43,7 @@ Rectangle {
             verticalCenter: parent.verticalCenter
         }
         role: "mono"; size: "code"
-        color: root.c ? root.c.panelSub : "transparent"
+        color: root.c ? root.c.inkMuted : "transparent"
         text: root.placeholder
     }
     Rectangle {
@@ -56,12 +56,12 @@ Rectangle {
         width: caps.implicitWidth + (root.sp ? root.sp.capsPadX + root.sp.capsPadX : 0)
         height: caps.implicitHeight + (root.tk ? root.tk.space.row.tagPadY + root.tk.space.row.tagPadY : 0)
         radius: root.tk ? root.tk.radius.small : 0
-        color: root.c ? root.c.warning : "transparent"
+        color: root.c ? root.c.accent : "transparent"
         BText {
             id: caps
             anchors.centerIn: parent
             role: "mono"; size: "rowTag"
-            color: root.c ? root.c.warningInk : "transparent"
+            color: root.c ? root.c.accentInk : "transparent"
             text: "CAPS"
         }
     }

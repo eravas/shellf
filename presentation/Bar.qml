@@ -81,6 +81,7 @@ PanelWindow {
     readonly property real gap: padding
     onTilesChanged: {
         reported = {};
+        inlineExtras = {};
         if (exp.name !== "") closePopover();
     }
     onHorizontalChanged: {
@@ -96,9 +97,35 @@ PanelWindow {
         m[tileId] = { hidden, length, minLength: mn };
         reported = m;
     }
-    readonly property var defaultRects: R.layoutTiles(
-        tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal, condenseOrder: barState.condenseOrder }
-    )
+    // Transient growth (a level row's inline gauge) per tile: pushed through expandTiles, as an
+    // opened tile is, so it takes decor, then moves neighbours, and never condenses them.
+    property var inlineExtras: ({})
+    property string inlineRow: ""   // "tileId/name" of the level row whose gauge opened last
+    // A level changed by key: its gauge opens as under the pointer. Not behind an open panel.
+    function showLevel(name) {
+        if (exp.name !== "") return false;
+        const s = regionFor(name, "");
+        return !!(s && s.isSystem && s.item && s.item.showLevel(name));
+    }
+    function reportInline(tileId, extra) {
+        if ((inlineExtras[tileId] ?? 0) === extra) return;
+        const m = Object.assign({}, inlineExtras);
+        if (extra > 0) m[tileId] = extra;
+        else delete m[tileId];
+        inlineExtras = m;
+    }
+    readonly property var defaultRects: {
+        const o = { length: horizontal ? width : height, thickness, padding, gap, horizontal, condenseOrder: barState.condenseOrder };
+        let rects = R.layoutTiles(tiles, reported, o);
+        for (const id of Object.keys(inlineExtras)) {
+            const r = rects[id];
+            if (!r || r.hidden) continue;
+            const len = horizontal ? r.width : r.height;
+            const to = len + inlineExtras[id];
+            rects = R.expandTiles(tiles, rects, id, horizontal ? { width: to, subX: 0, subWidth: len } : { height: to, subY: 0, subHeight: len }, o).rects;
+        }
+        return rects;
+    }
     readonly property bool barSettled: screen !== null && (horizontal ? width >= screen.width && screen.width > thickness : height >= screen.height && screen.height > thickness)
     property bool introReady: !barState || barState.motion === "off"
     Timer {
@@ -111,7 +138,8 @@ PanelWindow {
     Component.onCompleted: if (barSettled && !introReady) introSettle.restart()
     readonly property bool needsCompact: barSettled && barState && !barState.compact
         && R.barNeedsCompact(tiles, reported, { length: horizontal ? width : height, thickness, padding, gap, horizontal })
-    onNeedsCompactChanged: if (needsCompact && barState && !barState.compact) barState.compact = true
+    // Deferred: needsCompact itself reads barState.compact, so setting it here would be a binding loop.
+    onNeedsCompactChanged: if (needsCompact) Qt.callLater(() => { if (bar.needsCompact) bar.barState.compact = true; })
 
     function baseRect(tileId) {
         return defaultRects[tileId] ?? {
@@ -153,20 +181,36 @@ PanelWindow {
         ? Math.max(thickness, wideWidth - 2 * padding)
         : Math.max(thickness, wideWidth - expEdgeMargin - Math.max(padding, expEdgeMargin))
     readonly property real maxExpHeight: Math.max(thickness, wideHeight - expEdgeMargin - Math.max(padding, expEdgeMargin))
+    // The clock's panel is the Codex: a size of its own, in space.codex.
+    property string codexChapter: "almanac"
+    readonly property bool expCodex: exp.name === "clock"
+    readonly property var codexSize: {
+        const cx = Tokens.ok ? Tokens.t.space.codex : null;
+        return cx ? { width: Math.max(cx.width, Math.round(wideWidth * cx.share)), height: Math.max(cx.height, Math.round(wideHeight * cx.share)) } : { width: 0, height: 0 };
+    }
+    // Opens the Codex on a chapter; another expanded tile folds back first.
+    property bool codexNext: false
+    function openCodex(chapter) {
+        if (chapter) codexChapter = chapter;
+        if (exp.name !== "" && exp.name !== "clock") { codexNext = true; closePopover(); }
+        else openPopover("clock", "", true);
+    }
     readonly property real expWidth: {
-        const base = Math.min(barState.expansionWidth, maxExpWidth);
+        if (expCodex) return Math.min(codexSize.width, maxExpWidth);
+        // Never narrower than the tile it takes the place of (SYS with its metrics out).
+        const own = horizontal && expTileId !== "" ? baseRect(expTileId).width : 0;
+        const base = Math.min(Math.max(barState.expansionWidth, own), maxExpWidth);
         if (!expLook || !expContract || typeof expLook.panelWidth !== "function") return base;
         const w = expLook.panelWidth(expContract, maxExpWidth);
         return typeof w === "number" && Number.isFinite(w) && w > 0
-            ? Math.max(thickness, Math.min(Math.round(w), maxExpWidth))
+            ? Math.max(thickness, Math.min(Math.max(Math.round(w), own), maxExpWidth))
             : base;
     }
+    readonly property real expHeight: expCodex ? codexSize.height : expandedPanel.coreImplicitHeight
     readonly property bool expOverlay: {
         if (exp.name === "") return false;
         const s = regionFor(exp.name, expTileId);
-        if (!s || !s.item) return false;
-        if (s.isSystem && typeof s.item.isExpandable === "function") return s.item.isExpandable(exp.name);
-        return s.item.expandedOverlay === true;
+        return !!(s && s.item && s.item["expandedOverlay"] === true);
     }
 
     ExpansionState {
@@ -178,7 +222,11 @@ PanelWindow {
         motionTokens: bar.barState.motionTokens
         expansionWidth: bar.barState.expansionWidth
         overlay: bar.expOverlay
-        onPhaseChanged: if (phase === "idle" && bar.popoverName === "") bar.expTileId = ""
+        onPhaseChanged: {
+            if (phase !== "idle" || bar.popoverName !== "") return;
+            bar.expTileId = "";
+            if (bar.codexNext) { bar.codexNext = false; Qt.callLater(() => bar.openPopover("clock", "", true)); }
+        }
         onWidenTimedOut: (failedName) => {
             bar.popoverName = "";
             bar.expTileId = "";
@@ -186,41 +234,39 @@ PanelWindow {
         }
     }
 
-    readonly property var expSubRect: {
-        if (exp.name === "" || expTileId === "") return null;
-        const s = regionFor(exp.name, expTileId);
-        return s && s.item && typeof s.item.rowRect === "function" ? s.item.rowRect(exp.name) : null;
-    }
-
     readonly property var expFrom: {
+        if (expCodex && expTileId === "")   // SUPER+, works without a clock on the bar: out of the edge
+            return { x: padding, y: padding, width: horizontal ? codexSize.width : 0, height: horizontal ? 0 : codexSize.height };
         if (exp.name === "" || expTileId === "") return null;
         const b = baseRect(expTileId);
         const s = regionFor(exp.name, expTileId);
-        const f = expSubRect ? expSubRect : (s && s.item ? s.item["expandFrom"] : undefined);
+        const f = s && s.item ? s.item["expandFrom"] : undefined;
         if (!f || !(f.width > 0) || !(f.height > 0)) return b;
         const fx = edge === "right" ? b.width - f.x - f.width : f.x;
         const fy = edge === "bottom" ? b.height - f.y - f.height : f.y;
         return { x: b.x + fx, y: b.y + fy, width: f.width, height: f.height };
     }
-    readonly property var expansion: exp.name === "" || expTileId === "" ? null : R.expandTiles(
+    readonly property var expansion: exp.name === "" || (expTileId === "" && !expCodex) ? null : R.expandTiles(
         tiles, defaultRects, expTileId,
-        Object.assign({
+        ({
             x: horizontal ? undefined : expEdgeMargin,
             y: horizontal ? expEdgeMargin : undefined,
             width: expWidth,
-            height: horizontal
-                ? Math.min(maxExpHeight, Math.max(thickness, expandedPanel.coreImplicitHeight + (expOverlay ? 0 : (expSubRect ? expSubRect.height : baseRect(expTileId).height))))
-                : (expOverlay ? expandedPanel.coreImplicitHeight : (expSubRect ? expSubRect.height : baseRect(expTileId).height) + expandedPanel.coreImplicitHeight),
-        }, expSubRect ? { subX: expSubRect.x, subY: expSubRect.y, subWidth: expSubRect.width, subHeight: expSubRect.height } : {}),
+            height: horizontal ? Math.min(maxExpHeight, Math.max(thickness, expHeight)) : expHeight,
+        }),
         { length: horizontal ? width : height, padding, gap, horizontal }
     )
     readonly property var panelRect: expFrom && expansion && expansion.panel ? R.lerpRect(expFrom, expansion.panel, exp.progress) : { x: 0, y: 0, width: 0, height: 0 }
 
     signal popoverOpening()
-    function openPopover(name, tileId) {
+    // The clock opens the Codex at its first chapter, or where it was left (`resume`: the IPC, openCodex).
+    function openPopover(name, tileId, resume) {
         const c = byName[name];
         if (!c) return false;
-        if (name === "volume" || name === "microphone" || name === "brightness" || name === "theme") return false;
+        if (name === "clock" && !resume) codexChapter = "almanac";
+        // No panel of their own: levels and switches act in the bar; layout is in the workspaces panel,
+        // the wallpaper in the Codex (Illumination).
+        if (["volume", "microphone", "brightness", "theme", "system", "layout", "wallpaper"].includes(name)) return false;
         const s = regionFor(name, tileId ?? "");
         if (s && s.item) {
             if (typeof s.item.isExpandable === "function" && s.item.isExpandable(name) === false) return false;
@@ -232,7 +278,7 @@ PanelWindow {
             for (const d of (prev.actions ?? []).filter(a => a.role === "dismiss" && a.enabled)) prev.invoke(d.id, d.arg);
         }
         const a = s && s.item
-            ? (typeof s.item.rowRect === "function" ? s.item.rowRect(name) : (s.item.popoverAnchor ? s.item.popoverAnchor : null))
+            ? (s.item.popoverAnchor ? s.item.popoverAnchor : null)
             : null;
         const p = s ? (a ? s.item.mapToItem(null, a.x, a.y) : s.mapToItem(null, 0, 0)) : null;
         const stripX = edge === "right" ? width - thickness : 0;
@@ -291,7 +337,7 @@ PanelWindow {
         if (!it) return;
         const c = byName[it.name];
         if (!c) return;
-        if (it.name === "theme") {
+        if (it.name === "theme" || it.name === "system") {
             c.invoke("toggle", {});
             return;
         }
@@ -306,10 +352,6 @@ PanelWindow {
             return;
         }
         if (it.name === "brightness") return;
-        if (it.name === "layout" && !secondary) {
-            const a = (c.actions ?? []).find(x => x.role === "primary" && x.enabled);
-            if (a) { c.invoke(a.id, a.arg ?? {}); return; }
-        }
         openPopover(it.name, it.tileId);
     }
     function stepFocusedLevel(role) {
@@ -333,6 +375,7 @@ PanelWindow {
     }
 
     // Introspection helpers for IPC dump
+    function codexInfo() { return { open: popoverName === "clock", chapter: codexChapter, star: expandedPanel.codexStar, prose: expandedPanel.codexProse }; }
     function popoverInfo() {
         if (exp.name !== "") return expandedPanel.info();
         return { widthLog: exp.widthLog };
@@ -358,6 +401,14 @@ PanelWindow {
         }
         return null;
     }
+    // The tiles as they rest, whatever is open now (the Codex's Binding page).
+    function restingTiles() {
+        return tileInfo().map(t => {
+            const b = baseRect(t.id), r = R.onEdge(b, edge, width, height);
+            return Object.assign({}, t, { x: r.x, y: r.y, width: b.width, height: b.height, opacity: 1,
+                hidden: t.decor ? (horizontal ? b.width : b.height) <= 0 : t.hidden });
+        });
+    }
     function tileInfo() {
         return tiles.map(t => {
             const s = slotByTileId(t.id);
@@ -369,6 +420,21 @@ PanelWindow {
             };
         });
     }
+    // What can be clicked, by what it is: every visible item with a `hitRole` ("slot:2",
+    // "window:<key>"), in window coordinates. Tests aim with this, so no layout is assumed.
+    function targetInfo() {
+        const out = [];
+        const walk = (it) => {
+            if (!it.visible || it.opacity <= 0) return;
+            if (typeof it.hitRole === "string" && it.hitRole !== "" && it.width > 0 && it.height > 0) {
+                const p = it.mapToItem(null, 0, 0);
+                out.push({ role: it.hitRole, x: p.x, y: p.y, width: it.width, height: it.height });
+            }
+            for (const k of it.children) walk(k);
+        };
+        walk(regionLayer);
+        return out;
+    }
     function regionInfo() {
         const out = [];
         for (const t of tiles) {
@@ -376,7 +442,7 @@ PanelWindow {
             const s = slotByTileId(t.id);
             if (!s) continue;
             if (s.isSystem && s.item && typeof s.item.subRegions === "function") {
-                for (const sr of s.item.subRegions(s.x, s.y)) out.push(sr);
+                for (const sr of s.item.subRegions(s.x, s.y, s.opacity)) out.push(sr);
             } else {
                 out.push({
                     name: s.name, tileId: t.id, type: t.type,
@@ -417,7 +483,7 @@ PanelWindow {
         Repeater {
             id: regionRepeater
             model: bar.tiles
-            BarRegionSlot { bar: bar; slotIndex: index }
+            BarRegionSlot { bar: bar }
         }
     }
 
@@ -462,10 +528,10 @@ PanelWindow {
             id: focusOverlay
             visible: bar.barFocused && bar.expName === "" && bar.focusedItem !== null
             readonly property var fi: bar.focusedItem
-            readonly property bool darkTile: fi !== null && (fi.name === "clock" || (fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "light"))
+            readonly property bool darkTile: fi !== null && fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "light"
             readonly property bool lightTileInDark: fi !== null && fi.name === "theme" && Tokens.ok && Tokens.t.scheme === "dark"
-            readonly property color tint: !Tokens.ok ? "#191715" : (darkTile ? Tokens.t.color.invertedInk : lightTileInDark ? Tokens.t.color.slotOccupiedInk : Tokens.t.color.ink)
-            readonly property real r: Tokens.ok ? (fi && fi.view === "DockRow.qml" ? Tokens.t.radius.small : Tokens.t.radius.plate) : 4
+            readonly property color tint: !Tokens.ok ? "transparent" : (darkTile ? Tokens.t.color.wellInk : lightTileInDark ? Tokens.t.color.well : Tokens.t.color.ink)
+            readonly property real r: Tokens.ok ? (fi && ["DockRow.qml", "TileButton.qml", "header"].includes(fi.view) ? Tokens.t.radius.small : Tokens.t.radius.plate) : 4
             x: !fi ? 0 : (bar.horizontal ? fi.x : fi.x + bar.padding)
             y: !fi ? 0 : (bar.horizontal ? fi.y + bar.padding : fi.y)
             width: !fi ? 0 : (bar.horizontal ? fi.width : Math.max(0, fi.width - bar.padding - bar.padding))

@@ -96,9 +96,9 @@ test("bar supports top/bottom edges and thickness 0 auto default", () => {
   assert.equal(b.config.bar.thickness, 40);
 });
 
-test("prototype property names are reported as unknown keys and lock.allowEmpty parses", () => {
-  const r = parseConfig('{"toString": 1, "lock": {"allowEmpty": true}}');
+test("prototype property names are reported as unknown keys", () => {
+  const r = parseConfig('{"toString": 1, "storage": {"automount": true}}');
   assert.equal(r.ok, true);
-  assert.equal(r.config.lock.allowEmpty, true);
+  assert.equal(r.config.storage.automount, true);
   assert.ok(r.errors.some((e) => e.key === "toString"));
 });

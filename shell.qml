@@ -30,15 +30,16 @@ ShellRoot {
     readonly property alias barPresentation: barStateObj
     readonly property alias hooks: transitionHooks
     readonly property alias bars: barVariants
-    readonly property alias lockScreen: lockScreenHost
     readonly property alias polkitDialog: polkitDialogHost
     readonly property alias storageUnlock: storageUnlockHost
+    readonly property alias networkJoin: networkJoinHost
     readonly property alias notificationPopups: notificationPopupsHost
     readonly property alias cheatsheetWindow: cheatsheetWindowHost
 
     TokenLoader {
         id: tokenLoaderObj
         scheme: servicesScope.theme.scheme
+        generatedPath: shellRoot.stateDir !== "" ? `${shellRoot.stateDir}/tokens.json` : ""
     }
     Transitions { id: transitionHooks; motion: shellRoot.cfg.appearance.motion }
 
@@ -47,7 +48,7 @@ ShellRoot {
         property bool compact: false
         readonly property bool cfgCompact: shellRoot.cfg.bar.compact
         onCfgCompactChanged: if (cfgLoader.ready) compact = cfgCompact
-        readonly property string edge: shellRoot.cfg.bar.edge
+        readonly property string edge: shellRoot.barEdge
         readonly property bool horizontal: edge === "top" || edge === "bottom"
         readonly property int expandedThickness: shellRoot.cfg.bar.thickness > 0
             ? shellRoot.cfg.bar.thickness
@@ -56,7 +57,7 @@ ShellRoot {
             ? Math.min(expandedThickness, horizontal ? Tokens.t.bar.horizontalCompact : Tokens.t.bar.compact)
             : expandedThickness
         readonly property int thickness: compact ? compactThickness : expandedThickness
-        readonly property string ground: Tokens.ok ? Tokens.t.color.barGround : "transparent"
+        readonly property string ground: Tokens.ok ? Tokens.t.color.transparent : "transparent"
         readonly property var motionTokens: Tokens.ok ? Tokens.t.motion : null
         readonly property int expansionWidth: Tokens.ok ? Tokens.t.bar.panelWidth : 268
         readonly property string motion: shellRoot.cfg.appearance.motion
@@ -78,6 +79,8 @@ ShellRoot {
         dryRun: shellRoot.dryRun
         stateDir: shellRoot.stateDir
         externalThemePath: tokenLoaderObj.tokensPath
+        designTokensPath: tokenLoaderObj.designPath
+        onPaletteMade: tokenLoaderObj.reloadGenerated()
         tokensReady: tokenLoaderObj.ready
     }
 
@@ -93,18 +96,6 @@ ShellRoot {
         if (except !== "popover") for (const i of barVariants.instances) if (!exceptBar || i.bar !== exceptBar) i.bar.exitBarFocus();
         if (except !== "cheatsheet") cheatsheetWindowHost.open = false;
     }
-
-    LockScreen {
-        id: lockScreenHost
-        contract: contractsScope.lock
-        clock: contractsScope.clock
-        transitions: transitionHooks
-        holdMaxMs: shellRoot.cfg.lock.transitionMaxMs
-        allowEmpty: shellRoot.cfg.lock.allowEmpty
-        focusName: servicesScope.compositor.value.focusedOutput || ""
-    }
-    readonly property bool locked: lockScreenHost.lockWanted
-    onLockedChanged: if (locked) closeOverlays("")
 
     readonly property var focusScreen: {
         const want = servicesScope.compositor.value.focusedOutput || "";
@@ -122,11 +113,16 @@ ShellRoot {
         contract: contractsScope.notifications
         edge: shellRoot.cfg.bar.edge
         screen: shellRoot.focusScreen
-        suppressed: shellRoot.locked || barVariants.instances.some(i => i.bar.popoverName === "notifications")
+        suppressed: barVariants.instances.some(i => i.bar.popoverName === "notifications")
     }
     StorageUnlock {
         id: storageUnlockHost
         contract: contractsScope.storage
+        screen: shellRoot.focusScreen
+    }
+    NetworkJoin {
+        id: networkJoinHost
+        contract: contractsScope.network
         screen: shellRoot.focusScreen
     }
     CheatsheetWindow {
@@ -135,12 +131,30 @@ ShellRoot {
         screen: shellRoot.focusScreen
     }
 
-    readonly property bool dialogUp: polkitDialogHost.open || storageUnlockHost.open
+    readonly property bool dialogUp: polkitDialogHost.open || storageUnlockHost.open || networkJoinHost.open
     onDialogUpChanged: if (dialogUp) closeOverlays("")
+
+    // The edge the bars are on. Turning from upright to level or back makes them again: changed in
+    // place, their sizes and anchors follow one after the other, and those that go first measure
+    // against the old shape and stay wrong. The old bars are gone before the edge changes.
+    property string barEdge: ""
+    property bool turning: false
+    readonly property string wantedEdge: cfg.bar.edge
+    onWantedEdgeChanged: {
+        const level = (e) => e === "top" || e === "bottom";
+        if (barEdge === "" || (!turning && level(barEdge) === level(wantedEdge))) { barEdge = wantedEdge; return; }
+        turning = true;
+        turned.restart();
+    }
+    Timer {
+        id: turned
+        interval: 1   // not callLater: that still runs before the old bars are destroyed
+        onTriggered: { shellRoot.barEdge = shellRoot.wantedEdge; shellRoot.turning = false; }
+    }
 
     Variants {
         id: barVariants
-        model: cfgLoader.ready && tokenLoaderObj.ready ? Quickshell.screens : []
+        model: cfgLoader.ready && tokenLoaderObj.ready && !shellRoot.turning ? Quickshell.screens : []
 
         Scope {
             id: perScreen
@@ -164,7 +178,7 @@ ShellRoot {
             Bar {
                 id: barWin
                 screen: perScreen.modelData
-                edge: shellRoot.cfg.bar.edge
+                edge: shellRoot.barEdge
                 barState: barStateObj
                 transitions: transitionHooks
                 contracts: [workspaceC].concat(contractsScope.sharedForBar)

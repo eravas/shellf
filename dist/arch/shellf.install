@@ -22,6 +22,5 @@ post_remove() {
   cat <<'MSG'
 shellf: your config and state are kept: ~/.config/shellf, ~/.local/state/shellf.
   To remove them too:  rm -rf ~/.config/shellf ~/.local/state/shellf
-  If you switched your idle daemon's lock command (swayidle / hypridle) to shellf, switch it back to swaylock.
 MSG
 }

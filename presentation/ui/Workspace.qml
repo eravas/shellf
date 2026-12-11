@@ -129,7 +129,7 @@ Item {
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
         basePattern: Tokens.ok ? Tokens.t.decor.workspacePattern : "none"
-        basePatternColor: root.c ? root.c.altFillInk : "transparent"
+        basePatternColor: root.c ? root.c.altInk : "transparent"
 
         Item {
             readonly property real wsPad: root.wsPad
@@ -150,7 +150,7 @@ Item {
                 visible: !parent.hasSlots
                 anchors.centerIn: parent
                 role: "mono"; size: "code"
-                color: root.c ? root.c.altFillInk : "transparent"
+                color: root.c ? root.c.altInk : "transparent"
                 text: Tokens.ok ? (root.contract.state === "error" ? Tokens.t.codes.words.error : root.contract.state === "unavailable" ? Tokens.t.codes.words.unavailable : root.contract.label) : ""
             }
             Grid {
@@ -196,7 +196,7 @@ Item {
                     verticalCenter: root.horizontal ? parent.verticalCenter : undefined
                 }
                 role: "mono"; size: "code"
-                color: root.c ? root.c.altFillInk : "transparent"
+                color: root.c ? root.c.altInk : "transparent"
                 text: `+${root.overflowCount}`
             }
         }

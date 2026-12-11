@@ -1,6 +1,7 @@
 // A minimal PNG writer for generated assets (shadow.png, brut's patterns): 8-bit RGBA, no
-// filtering, zlib level 9. Deterministic, so a committed file can be checked byte for byte.
-import { deflateSync } from "node:zlib";
+// filtering, zlib level 9. The compressed bytes depend on the zlib version, so check a
+// committed file by its pixels (rawPixels), not byte for byte.
+import { deflateSync, inflateSync } from "node:zlib";
 
 function crc32(buf) {
   let c, crc = 0xffffffff;
@@ -33,4 +34,17 @@ export function encodePng(w, h, rgba) {
   ihdr[8] = 8; ihdr[9] = 6;     // 8-bit RGBA
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr),
     chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// The IHDR plus the uncompressed scanlines of a PNG written by encodePng.
+export function rawPixels(png) {
+  const idat = [];
+  let ihdr = Buffer.alloc(0);
+  for (let o = 8; o + 12 <= png.length;) {
+    const n = png.readUInt32BE(o), type = png.toString("latin1", o + 4, o + 8), data = png.subarray(o + 8, o + 8 + n);
+    if (type === "IHDR") ihdr = data;
+    if (type === "IDAT") idat.push(data);
+    o += n + 12;
+  }
+  return Buffer.concat([ihdr, inflateSync(Buffer.concat(idat))]);
 }

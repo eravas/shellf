@@ -1,0 +1,4 @@
+#!/bin/sh
+# Test stub: no wallpaper daemon, and it says so at once (the real client's answer is retried for 10 s).
+echo "stub awww: no daemon in tests" >&2
+exit 1

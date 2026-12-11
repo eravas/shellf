@@ -1,7 +1,7 @@
 import QtQuick
 
 // The host's text field, drawn over a slot that the view places and sizes (Stage 10d: the
-// polkit dialog, storage unlock, lock screen, and greeter).
+// polkit dialog, storage unlock, and greeter).
 // The view never holds the text: it draws the slot's background and border, gives style
 // values (`secretStyle`) and reads only the host's `ui` (empty, focused). The host owns the
 // echo mode, clearing, Enter (submitted) and Esc (escaped, or clear with clearOnEsc).
@@ -23,7 +23,6 @@ TextInput {
     signal escaped()
     signal tabbed(bool forward)
     signal capsSeen(bool on)          // a letter typed: Caps Lock state from its case and Shift
-    signal capsKey()                  // Caps Lock itself was pressed
     signal pressedKey(var event)      // every key first; the host may accept it
     readonly property bool empty: length === 0
 
@@ -49,7 +48,6 @@ TextInput {
         else if (e.key === Qt.Key_Escape) { if (f.clearOnEsc) f.text = ""; else f.escaped(); e.accepted = true; }
         else if (e.key === Qt.Key_Tab) { f.tabbed(true); e.accepted = true; }
         else if (e.key === Qt.Key_Backtab) { f.tabbed(false); e.accepted = true; }
-        else if (e.key === Qt.Key_CapsLock) f.capsKey();
         else if (!(e.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
             && e.text.length === 1 && e.text.toLowerCase() !== e.text.toUpperCase())
             f.capsSeen((e.text !== e.text.toLowerCase()) !== !!(e.modifiers & Qt.ShiftModifier));

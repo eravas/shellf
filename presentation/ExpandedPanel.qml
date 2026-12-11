@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "common"
+import "ui"
 
 // Visual host for an in-bar expanded module: 9-slice drop shadow, growing panel surface,
 // look's frame delegate, and PopoverCore laid out once at final size and revealed by clip.
@@ -24,6 +25,9 @@ Item {
     required property var panelRect
 
     readonly property real coreImplicitHeight: expCore.implicitHeight
+    readonly property bool shown: expState.phase === "opening" || expState.phase === "open"
+    readonly property var codexProse: codexLd.item ? codexLd.item["prose"] : null
+    readonly property string codexStar: codexLd.item ? codexLd.item["star"] : ""
 
     anchors.fill: parent
 
@@ -71,6 +75,19 @@ Item {
             }
             onWheel: (w) => { w.accepted = true; }
         }
+        // The Codex, laid out once at its full size and uncovered as the clock tile grows into it.
+        Loader {
+            id: codexLd
+            active: root.host.expCodex
+            z: 1
+            opacity: root.overlay ? root.expState.content : 1
+            x: root.edge === "right" ? expPanel.width - width : 0
+            y: root.edge === "bottom" ? expPanel.height - height : 0
+            width: root.expansion && root.expansion.panel ? root.expansion.panel.width : 0
+            height: root.expansion && root.expansion.panel ? root.expansion.panel.height : 0
+            focus: active
+            sourceComponent: CodexPanel { host: root.host; active: root.shown }
+        }
         Rectangle {
             anchors.fill: parent
             color: root.look ? root.look.surfaceColor : "transparent"
@@ -85,22 +102,20 @@ Item {
         }
         PopoverCore {
             id: expCore
-            readonly property var hr: root.expansion ? root.expansion.header : null
             x: root.edge === "right" ? expPanel.width - width : 0
-            y: root.edge === "bottom" ? expPanel.height - height : (hr && !root.overlay && !root.horizontal ? hr.height : 0)
+            y: root.edge === "bottom" ? expPanel.height - height : 0
             width: root.expWidth
-            height: root.expansion && root.expansion.panel
-                ? (!root.horizontal && hr && !root.overlay ? root.expansion.panel.height - hr.height : root.expansion.panel.height)
-                : 0
+            height: root.expansion && root.expansion.panel ? root.expansion.panel.height : 0
             host: root.host
-            contract: root.contract
-            active: root.expState.phase === "opening" || root.expState.phase === "open"
+            contract: root.host.expCodex ? null : root.contract
+            active: !root.host.expCodex && root.shown
             padding: root.look ? root.look.padding : 6
             rowSpacing: root.look ? root.look.rowSpacing : 4
             buttonSpacing: root.look ? root.look.buttonSpacing : 4
             frame: null
             contentOpacity: root.overlay ? root.expState.content : 1
             omit: root.look ? root.look.omit : null
+            extra: root.look ? root.look.extra : null
             bodyFirst: root.look ? root.look.bodyFirst : null
             header: root.look ? root.look.header : null
             body: root.look ? root.look.body : null

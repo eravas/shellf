@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cache a slightly blurred copy of the active awww wallpaper for swaylock at
+# Cache a slightly blurred copy of the active awww wallpaper for hyprlock at
 # $XDG_CACHE_HOME/shellf/lock-wallpaper.png so locking on idle or suspend never blocks.
 # Usage:
 #   sync-lock-bg.sh <image-path>
@@ -51,7 +51,7 @@ if wait "$bg_pid"; then
     bg_pid=""
     mv -f -- "$bg_tmp" "$bg_out"
     bg_tmp=""
-    greeter_dir=/var/cache/shellf-greeter
+    greeter_dir=${SHELLF_GREETER_DIR:-/var/cache/shellf-greeter}   # overridden by tests only
     if [ -d "$greeter_dir" ] && [ ! -L "$greeter_dir" ] && [ -O "$greeter_dir" ] && [ -w "$greeter_dir" ]; then
         if bg_greeter_tmp=$(mktemp "$greeter_dir/.wallpaper.XXXXXX" 2>/dev/null); then
             if cp -f -- "$bg_out" "$bg_greeter_tmp" && chmod 644 "$bg_greeter_tmp" && mv -f -- "$bg_greeter_tmp" "$greeter_dir/wallpaper.png"; then

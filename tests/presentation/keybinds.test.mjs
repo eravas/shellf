@@ -2,20 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sectionsFor, parseHyprland, parseMango } from "../../presentation/keybinds.mjs";
 
+// The format tools/build_keybinds.py (dotfiles) writes to keybinds.lua.
 const SAMPLE_HYPR = `
-local mod = "SUPER"
-local fileManager = "pcmanfm-qt"
-hl.bind({ mod }, "slash", "exec", "shellf ipc call shellf cheatsheet")
-hl.bind({ mod }, "space", "exec", "rofi -show combi")
-hl.bind({ mod }, "R", "exec", "rofi -show drun")
-hl.bind({ mod, "SHIFT" }, "V", "exec", "cliphist list | rofi -dmenu | cliphist decode | wl-copy")
-hl.bind({ mod }, "N", "exec", "shellf ipc call shellf popover notifications")
-hl.bind({ mod }, "E", "exec", fileManager)
-hl.bind({ mod, "SHIFT" }, "R", "exec", "flameshot gui")
-for i = 1, 10 do
-  hl.bind({ mod }, tostring(i % 10), "workspace", tostring(i))
+-- AUTO-GENERATED from keybinds.toml
+return function(hl)
+  hl.bind("SUPER + SLASH", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf cheatsheet"))
+  hl.bind("SUPER + COMMA", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf codex ''"))
+  hl.bind("SUPER + SPACE", hl.dsp.exec_cmd("rofi -show combi"))
+  hl.bind("SUPER + R", hl.dsp.exec_cmd("rofi -show drun"))
+  hl.bind("SUPER + SHIFT + V", hl.dsp.exec_cmd("cliphist list | rofi -dmenu -p 'clip' | cliphist decode | wl-copy"))
+  hl.bind("SUPER + N", hl.dsp.exec_cmd("timeout 1 shellf ipc call shellf popover notifications ''"))
+  hl.bind("SUPER + E", hl.dsp.exec_cmd("pcmanfm-qt"))
+  hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("flameshot gui"))
+  hl.bind("SUPER + SHIFT + F", hl.dsp.exec_cmd([[mkdir -p "$HOME/Pictures" && grim "$HOME/Pictures/x.png"]]))
+  hl.bind("SUPER + C", hl.dsp.window.close())
+  hl.bind("SUPER + 1", hl.dsp.focus({ workspace = 1 }))
+  hl.bind("SUPER + SHIFT + 1", hl.dsp.window.move({ workspace = 1 }))
 end
-hl.bind({ mod }, "Q", "killactive", "")
 `;
 
 const SAMPLE_MANGO = `
@@ -29,7 +32,8 @@ bind=SUPER+SHIFT,r,spawn,flameshot gui
 bind=SUPER+SHIFT,q,spawn,shellf ipc call shellf powerMenu
 bind=SUPER,1,view,1,0
 bind=SUPER,9,view,9,0
-bind=SUPER+SHIFT,s,toggle_scratchpad
+bind=SUPER,s,toggle_scratchpad
+bind=SUPER+SHIFT,s,minimized
 bind=SUPER,q,killclient
 `;
 
@@ -54,9 +58,13 @@ test("parseHyprland and parseMango parse compositor configs dynamically", () => 
   assert.match(flat(h), /SUPER \+ R:App launcher \(rofi\)/);
   assert.match(flat(h), /SUPER \+ SHIFT \+ V:Clipboard history \(cliphist\)/);
   assert.match(flat(h), /SUPER \+ N:Notifications/);
-  assert.match(flat(h), /SUPER \+ E:fileManager \(pcmanfm-qt\)/);
-  assert.match(flat(h), /SUPER \+ SHIFT \+ R:Region screenshot \(flameshot\)/);
+  assert.match(flat(h), /SUPER \+ E:pcmanfm-qt/);
+  assert.match(flat(h), /SUPER \+ ,:Codex/);
+  assert.match(flat(h), /SUPER \+ SHIFT \+ F:Full screenshot/);
+  assert.match(flat(h), /SUPER \+ C:Close window/);
   assert.match(flat(h), /SUPER \+ 1\.\.0:Switch workspace/);
+  assert.match(flat(h), /SUPER \+ SHIFT \+ 1\.\.0:Move window to workspace/);
+  assert.match(flat(h), /SUPER \+ SHIFT \+ R:Region screenshot \(flameshot\)/);
   assert.match(flat(m), /SUPER \+ \/:Keybind cheat sheet/);
   assert.match(flat(m), /SUPER \+ SPACE:Unified launcher \(rofi\)/);
   assert.match(flat(m), /SUPER \+ R:App launcher \(rofi\)/);

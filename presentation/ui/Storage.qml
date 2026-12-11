@@ -2,7 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Removable storage: one row per volume; an encrypted volume gets the notice/encrypted indicator.
+// Removable storage: one row per volume; an encrypted one colours the header magic,
+// a failure critical.
 Item {
     id: root
     required property var contract
@@ -39,6 +40,7 @@ Item {
         tile: root.tile
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
+        mark: Tokens.strongest([Tokens.markRole(root.contract), root.vols.some(v => v.error) ? "critical" : "", root.vols.some(v => v.encrypted === true) ? "magic" : ""])
         Grid {
             id: list
             columns: root.horizontal ? Math.max(1, root.failed ? 1 : root.vols.length) : 1
@@ -56,7 +58,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 role: "mono"; size: "storage"
-                color: root.c ? root.c.critical : "transparent"
+                color: !root.c ? "transparent" : plate.filled ? plate.bodyInk : root.c.critical
                 text: root.tk ? (root.contract.state === "error" ? root.tk.codes.words.error : root.tk.codes.words.unavailable) : ""
             }
             Repeater {
@@ -73,37 +75,27 @@ Item {
                         ? Math.max(0, list.height - list.topPadding - list.bottomPadding)
                         : (root.sp ? Tokens.pick(root.sp.rowHeight, root.compact) : 0)
                     radius: root.tk ? root.tk.radius.small : 0
-                    fillColor: root.c ? (enc ? root.c.encrypted : root.c.fill) : "transparent"
+                    fillColor: root.c ? (enc && !plate.filled ? Tokens.alpha(root.c.magic, "tint") : root.c.surface) : "transparent"
                     borderWidth: root.tk ? root.tk.border.row : 0
                     borderColor: root.c ? (modelData.error ? root.c.critical : fillColor) : "transparent"
                     clip: true
-                    SurfaceFill {
-                        visible: row.enc
-                        anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: row.borderWidth }
-                        width: root.tk ? Tokens.pick(root.tk.edge, root.compact) : 0
-                        topLeftRadius: row.radius
-                        bottomLeftRadius: row.radius
-                        fillColor: root.c ? root.c.encryptedEdge : "transparent"
-                        pattern: root.tk ? root.tk.decor.indicator.encrypted : "none"
-                        patternColor: root.c ? root.c.noticeInk : "transparent"
-                    }
                     Row {
                         id: rowLabel
                         anchors {
                             left: parent.left; verticalCenter: parent.verticalCenter
-                            leftMargin: root.sp ? (row.enc ? Tokens.pick(root.sp.encPad, root.compact) : Tokens.pick(root.sp.padX, root.compact)) : 0
+                            leftMargin: root.sp ? Tokens.pick(root.sp.padX, root.compact) : 0
                         }
                         spacing: root.sp ? root.sp.iconGap : 0
                         Icon {
                             anchors.verticalCenter: parent.verticalCenter
                             name: row.enc ? "encrypted" : "storage"
                             size: root.sp ? root.sp.icon : 0
-                            ink: root.c ? root.c.ink : "transparent"
+                            ink: root.c ? (row.enc ? root.c.magic : root.c.ink) : "transparent"
                         }
                         BText {
                             visible: !root.compact
                             role: "mono"; size: "storage"
-                            color: root.c ? root.c.ink : "transparent"
+                            color: root.c ? (row.enc ? root.c.magic : root.c.ink) : "transparent"
                             text: root.tk ? (row.enc ? root.tk.codes.words.encrypted : root.tk.codes.words.storage) : ""
                         }
                     }

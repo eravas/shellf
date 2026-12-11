@@ -1,7 +1,9 @@
 import QtQuick
+import "ornament.mjs" as O
 
 // Collapsible buffer/decor tile. Expands into free bar space and collapses cleanly before
-// adjacent non-decor tiles shift. Reads tokens.decor defaults unless overridden per tile.
+// adjacent non-decor tiles shift. Shows a line of characters (ornament.mjs) when there is room,
+// unless the tile or tokens.decor gives it a text or a pattern (text "": nothing, a bare spacer).
 Item {
     id: root
     clip: true
@@ -22,10 +24,17 @@ Item {
         ? tile.text : (d && d.decorText ? d.decorText : "")
     readonly property var pat: tile && tile.pattern !== null && tile.pattern !== undefined
         ? tile.pattern : (d ? d.decorTilePattern : "none")
+    // Laid out at the length the tile has at rest and cut off as it gives way, so a panel opening
+    // over it moves nothing in here.
+    readonly property var rest: bar && tile ? bar.baseRect(tile.id) : null
+    readonly property real restLength: rest ? (horizontal ? rest.width : rest.height) : 0
+    readonly property bool ornate: !(tile && tile.text !== null && tile.text !== undefined) && labelText === ""
+        && Tokens.patternSpec(pat).kind === "none"
+        && sp !== null && restLength >= sp.minLength
     readonly property color fillCol: tile && tile.fill
         ? Tokens.fillColor(tile.fill, "transparent") : (c ? c.transparent : "transparent")
     readonly property color patCol: tile && tile.patternColor
-        ? Tokens.fillColor(tile.patternColor, "decorMark") : (c ? c.decorMark : "transparent")
+        ? Tokens.fillColor(tile.patternColor, "inkGhost") : (c ? c.inkGhost : "transparent")
     visible: !hidden
 
     SurfaceFill {
@@ -41,6 +50,16 @@ Item {
         pattern: root.pat
         patternColor: root.patCol
     }
+    BText {
+        id: line
+        visible: root.ornate
+        anchors.centerIn: parent
+        rotation: root.horizontal || !root.sp ? 0 : root.sp.rotation
+        role: "mono"; size: "ornament"; weight: "regular"
+        color: root.c ? root.c.ink : "transparent"
+        text: root.ornate && one.advanceWidth > 0 ? O.rule(Math.floor((root.restLength - root.sp.pad - root.sp.pad) / one.advanceWidth)) : ""
+        TextMetrics { id: one; font: line.font; text: "─" }
+    }
     Item {
         visible: root.labelText !== "" && root.sp !== null && (root.horizontal ? root.width >= root.sp.minLength : root.height >= root.sp.minLength)
         anchors.centerIn: parent
@@ -51,7 +70,7 @@ Item {
             anchors.centerIn: parent
             rotation: root.horizontal ? 0 : (root.sp ? root.sp.rotation : 0)
             role: "mono"; size: "rail"; spacing: "rail"
-            color: root.c ? root.c.decorInk : "transparent"
+            color: root.c ? root.c.inkMuted : "transparent"
             text: root.labelText
         }
     }

@@ -13,19 +13,15 @@ export function linesFor(c) {
     add("LIMIT", typeof d.chargeLimit === "number" ? `${d.chargeLimit}%` : "");
     if (d.profileError) add("PROFILE", d.profileError);
   } else if (n === "network") {
-    add("LINK", d.kind === "wifi" ? d.ssid : d.kind === "wired" ? d.interface : c.state);
-    add("SIGNAL", d.kind === "wifi" && typeof d.signal === "number" ? `${d.signal}%` : "");
-    add("DEVICE", d.interface);
-    add("STATUS", d.connectivity);
+    // The astrolabe says the rest; without it (loading, unavailable) the state is named.
+    if (c.state === "loading" || c.state === "unavailable") add("LINK", c.state);
     if (d.lastError) add("LAST", d.lastError);
   } else if (n === "bluetooth") {
-    const devs = d.devices ?? [];
-    add("ADAPTER", d.adapterState);
-    add("DEVICES", devs.length > 0 ? `${devs.filter((x) => x.connected).length} of ${devs.length} connected` : "none paired");
+    // The volvelle says the rest, also that it is off or that nothing is paired.
+    if (!Array.isArray(d.devices)) add("ADAPTER", c.state);
     if (d.lastError) add("LAST", d.lastError);
   } else if (n === "notifications") {
     const inactive = c.state === "off" || c.state === "unavailable";
-    if (!inactive) add("COUNT", String(d.count ?? 0));
     add("POPUPS", d.dnd ? "do not disturb" : "");
     if (inactive) add("", `shellf isn't the notification service${d.owner ? ` (${d.owner} is)` : ""}`);
     if (d.storeError) add("SAVED", d.storeError);

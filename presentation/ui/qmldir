@@ -1,8 +1,8 @@
+AlmanacPlate AlmanacPlate.qml
 singleton Tokens 1.0 Tokens.qml
 BText BText.qml
 Calendar Calendar.qml
 Clock Clock.qml
-ClockMonolith ClockMonolith.qml
 Decor Decor.qml
 Dialog Dialog.qml
 DockRow DockRow.qml
@@ -10,9 +10,10 @@ Glyph5x5 Glyph5x5.qml
 Greeter Greeter.qml
 GreeterScene GreeterScene.qml
 Icon Icon.qml
-Lock Lock.qml
+Strike Strike.qml
 NotificationCard NotificationCard.qml
 Notifications Notifications.qml
+NotificationHistory NotificationHistory.qml
 Plate Plate.qml
 Popover Popover.qml
 Power Power.qml
@@ -31,3 +32,13 @@ Tray Tray.qml
 TrayGrid TrayGrid.qml
 Workspace Workspace.qml
 WorkspacePanel WorkspacePanel.qml
+Astrolabe Astrolabe.qml
+BluetoothVolvelle BluetoothVolvelle.qml
+ProsePage ProsePage.qml
+Quadrant Quadrant.qml
+PalettePlate PalettePlate.qml
+BarPlate BarPlate.qml
+ColophonPlate ColophonPlate.qml
+CodexFolio CodexFolio.qml
+MetricRow MetricRow.qml
+TileButton TileButton.qml

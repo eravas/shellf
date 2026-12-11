@@ -178,7 +178,7 @@ test("layoutTiles collapses decor first, then budgets shrinkable tiles down to m
 });
 
 test("layoutTiles condenses tiles strictly in condenseOrder after decor collapses", () => {
-  const tiles = normalizeTiles(["clock", "workspaces", "windows", "notifications", "wallpaper", "decor", "power"]);
+  const tiles = normalizeTiles(["clock", "workspaces", "windows", "notifications", "polkit", "decor", "power"]);
   // avail = 712; 6 visible non-decor -> 5 gaps = 20 -> 692 for modules.
   // total desired = 120 + 180 + 180 + 100 + 100 + 62 = 742 (excess = 50).
   // wallpaper slack = 50 -> only wallpaper shrinks; notifications/workspaces/windows stay untouched!
@@ -190,7 +190,7 @@ test("layoutTiles condenses tiles strictly in condenseOrder after decor collapse
     t4: { hidden: false, length: 100, minLength: 50 },
     t6: { hidden: false, length: 62, minLength: 62 },
   };
-  const order = ["wallpaper", "notifications", "tray", "workspaces", "clock", "windows"];
+  const order = ["polkit", "notifications", "tray", "workspaces", "clock", "windows"];
   const r1 = layoutTiles(tiles, rep, Object.assign({}, o, { condenseOrder: order }));
   assert.equal(r1.t5.hidden, true);
   assert.equal(r1.t4.budget, 50); // wallpaper condensed first

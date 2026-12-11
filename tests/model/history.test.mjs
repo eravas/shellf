@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toFile, fromFile, dropDuplicates, VERSION } from "../../model/history.mjs";
+import { toFile, fromFile, dropDuplicates, keep, VERSION } from "../../model/history.mjs";
 import { derive } from "../../contract/notifications.mjs";
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
@@ -60,6 +60,17 @@ test("dropDuplicates: a restored copy of a notification still tracked (live relo
   const restored = fromFile(toFile([item(1), item(2)], NOW, cfg), NOW, cfg).items;
   const live = [Object.assign(item(1), { time: NOW + 5000 })];   // kept by the reload, new time
   assert.deepEqual(dropDuplicates(restored, live).map((x) => x.summary), ["s2"]);
+});
+
+test("keep: one the server is about to drop stays, once, with an id of its own and no actions", () => {
+  const saved = fromFile(toFile([item(1), item(2)], NOW, cfg), NOW, cfg).items;
+  const n = Object.assign(item(7), { actions: [{ id: "yes", label: "Yes" }] });
+  const r = keep(saved, n);
+  assert.deepEqual([r.length, r[0].summary, r[0].actions, r[0].popup], [3, "s7", [], false]);
+  assert.equal(new Set(r.map((x) => x.id)).size, 3);
+  assert.deepEqual(dropDuplicates(r, [n]).map((x) => x.id), saved.map((x) => x.id));   // hidden while the server has it
+  assert.equal(keep(r, n), r);                                                          // a resident one, run twice
+  assert.equal(keep(r, Object.assign(item(8), { transient: true })), r);
 });
 
 test("contract: restored items only take dismiss; a store error raises the level to notice", () => {

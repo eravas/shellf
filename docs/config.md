@@ -1,15 +1,58 @@
-# Configuration reference
+# Settings
 
-Generated from `config/defaults.mjs` (the defaults) and `config/doc.mjs` (the words) by
-`node scripts/gen-config.mjs`; `tests/static.sh` fails if this file is out of date. Don't
-edit it by hand.
+<!-- Written by scripts/refresh from config/defaults.mjs and config/doc.mjs. Edit those. -->
 
-The file is `~/.config/shellf/config.json` (or `$SHELLF_CONFIG`): JSON, plus `//` comments.
-Every key is optional. A missing file means all defaults; an invalid value falls back to its
-default and is reported in the bar's config item (never a silent blank); an unknown key is
-reported and ignored. shellf reloads the file when it changes. A commented example with
-every key: `dist/config.example.json` (packaged as
-`/usr/share/doc/shellf/config.example.json`).
+`~/.config/shellf/config.json`: JSON, and `//` comments are fine. Every key is optional; write down
+only what you change. It is read again when you save.
+
+Mistakes are safe. A value that isn't allowed falls back to its default and is named on the bar, as
+is a key that doesn't exist. A file that doesn't parse leaves the last good one in force.
+
+[`config.example.json`](../dist/config.example.json) has every key with its default and a comment.
+How things *look* is not here but in `presentation/ui/tokens.json`.
+
+**Contents:** [`bar.tiles`](#tiles) · [`bar`](#bar) · [`appearance`](#appearance) · [`compositor`](#compositor) · [`workspaces`](#workspaces) · [`clock`](#clock) · [`battery`](#battery) · [`volume`](#volume) · [`brightness`](#brightness) · [`layout`](#layout) · [`power`](#power) · [`dryRun`](#dryrun) · [`apps`](#apps) · [`notifications`](#notifications) · [`polkit`](#polkit) · [`wallpaper`](#wallpaper) · [`storage`](#storage) · [`deadlines`](#deadlines)
+
+## Tiles
+
+`bar.tiles` is the list of what is on the bar, in order. An entry is a name, or an object with
+options. Anything can be left out, repeated or moved.
+
+| Tile | Shows | Click |
+|---|---|---|
+| `clock` | time and date | the Codex |
+| `workspaces` | the workspaces in use | a slot: go there; elsewhere: all of them, and the window layout |
+| `windows` | open windows | a window: go there; middle: close it; right: all of them, large |
+| `system` | battery, light/dark, power; CPU, memory and disk when its header is clicked | each its own |
+| `network` | network and Bluetooth | the astrolabe, the volvelle |
+| `audio` | volume and microphone | mute; right: the mixer; wheel: the level |
+| `display` | brightness | wheel: the level |
+| `battery`, `volume`, `microphone`, `brightness`, `bluetooth`, `power`, `theme` | one of the above on its own | the same |
+| `notifications` | how many, or do not disturb; only while there are any | the history |
+| `tray` | icons of background apps | all of them, to click |
+| `storage` | removable drives (if `storage.enabled`) | mount, open, unlock, remove |
+| `config`, `polkit` | only when there is something to say | what it is |
+| `decor` | a spacer with an ornament: takes the free room | – |
+
+Options:
+
+| Option | On | Meaning |
+|---|---|---|
+| `items` | `system`, `network`, `audio`, `display`, `battery` | the rows in it, in order: any of `battery`, `volume`, `microphone`, `brightness`, `network`, `bluetooth` |
+| `weight`, `minLength` | `decor` | its share of the free room (default 1); the least it keeps, in px (0) |
+| `text` | `decor` | a label instead of the ornament, shown if it fits; `""` leaves it empty |
+| `fill` | any | `default`, `alt`, `inverted`, a colour role from tokens.json, or `#RRGGBB` |
+| `pattern`, `patternColor` | any | a pattern from tokens.json (`dots`, `stripes`, `checker`, `corners`…), and its colour |
+
+```jsonc
+"bar": {
+  "edge": "top",
+  "tiles": ["clock", "workspaces", "decor", { "type": "system", "items": ["battery", "volume"] }, "power"]
+}
+```
+
+When the bar is too short, spacers go first, then the tiles in `bar.condenseOrder` shrink, then the
+whole bar goes compact.
 
 ## `bar`
 
@@ -20,8 +63,8 @@ The bar: one per screen, on the left, right, top, or bottom edge.
 | `bar.edge` | `"left"` | "left", "right", "top", or "bottom" | The screen edge the bar sits on. |
 | `bar.thickness` | `0` | 0 or 8–400 (px) | The bar's width (left/right) or height (top/bottom); 0 uses the token default for the edge. |
 | `bar.compact` | `false` | true or false | Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
-| `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","layout","wallpaper","polkit","config","decor","system","power","theme"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, system, battery, volume, microphone, brightness, network, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |
-| `bar.condenseOrder` | `["wallpaper","notifications","tray","workspaces","clock","windows"]` | list of tile type names | Order in which tiles condense when the bar overflows after all decor tiles collapse to 0 (before falling back to compact mode). |
+| `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","polkit","config","decor","display","audio","network","system"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, battery, audio (volume and microphone), display (brightness), network (with Bluetooth), system (battery, theme and power; its header shows CPU, memory and disk), volume, microphone, brightness, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |
+| `bar.condenseOrder` | `["notifications","tray","workspaces","clock","windows"]` | list of tile type names | Order in which tiles condense when the bar overflows after all decor tiles collapse to 0 (before falling back to compact mode). |
 
 ## `appearance`
 
@@ -30,6 +73,8 @@ Colour scheme and how much moves.
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `appearance.scheme` | `"light"` | "light" (the default) or "dark" | The colour scheme in presentation/ui/tokens.json (anything else uses light, with a notice). |
+| `appearance.palette` | `"tokens"` | "tokens" or "wallpaper" | Where the colours come from. tokens: presentation/ui/tokens.json as it is. wallpaper: the same design with 21 colours made from the current wallpaper, again whenever it changes, or from <name>-tokens.json beside the picture if you made one (docs/palette.md; needs nodejs and ffmpeg). |
+| `appearance.harmony` | `"wallpaper-pair"` | "wallpaper-pair", "equilateral" or "monochrome" | With the wallpaper palette: where the second colour (alt: workspaces, the Codex ribbon) comes from. wallpaper-pair: the picture's own second colour, or equilateral if it has none. equilateral: a third of the colour wheel from the accent. monochrome: black and white from the picture, colour only where it means something. |
 | `appearance.motion` | `"full"` | "full", "reduced" or "none" | How in-bar expansion moves. full: motion tokens from presentation/ui/tokens.json. reduced: nothing moves; the expanded content fades in and out (motion.fadeMs). none: it changes at once. |
 
 ## `compositor`
@@ -85,12 +130,12 @@ Brightness buttons and scroll.
 
 ## `layout`
 
-Window layout switcher (Hyprland per-workspace and MangoWC active layout).
+The layout button in the workspaces panel (Hyprland: the active workspace's layout; MangoWC: the active one).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
 | `layout.cycle` | `["dwindle","scrolling"]` | a list of Hyprland window layout names | The Hyprland window layouts the button switches between on the active workspace, in order. |
-| `layout.mangoCycle` | `["tile","scroller"]` | a list of MangoWC layout names | The MangoWC layouts the button switches between, in order (e.g. tile, scroller). |
+| `layout.mangoCycle` | `["dwindle","scroller"]` | a list of MangoWC layout names | The MangoWC layouts the button switches between, in order (e.g. dwindle, scroller). |
 
 ## `power`
 
@@ -141,7 +186,7 @@ The polkit authentication agent.
 
 ## `wallpaper`
 
-The wallpaper switcher: every image in one folder is an option, shown by awww (awww-daemon, the session's awww.service).
+The wallpapers listed in the Codex under Illumination: every image in one folder, shown by awww (awww-daemon, the session's awww.service).
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
@@ -159,16 +204,6 @@ Removable storage (UDisks2).
 | `storage.enabled` | `true` | true or false | Run the in-shell UDisks2 storage monitor and mount/unlock UI. Set false when offloading removable mounts and LUKS unlock to pcmanfm-qt + udisksctl. |
 | `storage.automount` | `false` | true or false | Mount a new, unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own. |
 
-## `lock`
-
-The session lock.
-
-| Key | Default | Allowed | Meaning |
-|---|---|---|---|
-| `lock.fallback` | `["swaylock"]` | a command (list of strings) | The locker started when shellf can't take or keep the lock (refused, not confirmed within 3 s, no PAM service). |
-| `lock.transitionMaxMs` | `0` | 0–3000 (ms; outside values are clamped, with a notice) | How long the lock view may hold an unlock that PAM has already granted, to play a transition. 0: never held. The lock screen can delay an unlock, never cause one. |
-| `lock.allowEmpty` | `false` | true or false | Allow submitting an empty password on the lock screen (for pam_fprintd, pam_u2f or passwordless PAM stacks). Off by default so an accidental Enter never counts as a failed login. |
-
 ## `deadlines`
 
 Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine.
@@ -177,133 +212,3 @@ Upper bounds on every wait (IPC, D-Bus, processes). Raise them on a slow machine
 |---|---|---|---|
 | `deadlines.serviceReadyMs` | `8000` | 100–120000 (ms) | How long a service may take to answer at start before it is shown as unavailable. |
 | `deadlines.processMs` | `3000` | 100–120000 (ms) | The default bound on one helper process (busctl, gdbus, hyprctl …). |
-
-## Configuration flow (two layers)
-
-`shellf` splits behaviour and bar composition (`~/.config/shellf/config.json`) from visual styling (`presentation/ui/tokens.json`):
-
-- **Behaviour & tiles (`config.json`):** Read via `Config.qml` → `config/parse.mjs` (supports JSON + `//` line comments) and reloaded live on save. A parse error keeps the last good config; an invalid key falls back alone to `config/defaults.mjs` and reports its key on the bar's `config` tile.
-- **Visual tokens (`presentation/ui/tokens.json`, or `$SHELLF_TOKENS_PATH`):** Loaded by `presentation/ui/TokenLoader.qml` → `Tokens` singleton, checked by `presentation/ui/tokens.mjs` (falling back to built-in `DEFAULT_TOKENS` on error). Holds semantic light/dark color roles (`schemes.light|dark.color`), typography, spacing, auto-thickness defaults (`bar.expanded`: `96`, `bar.compact`: `56`, `bar.horizontal`: `44`, `bar.horizontalCompact`: `34`, `bar.panelWidth`: `268`), dynamic `Canvas` patterns (`none`, `dots`, `stripes`, `stripesReverse`, `horizontal`, `checker`, `dashed`, `corners`, `plusCorners`), and `decor` defaults (stripped by default: `"none"` patterns and empty `decorText`).
-- **Runtime theme sync:** Clicking the `theme` tile (or `shellf ipc call shellf theme toggle|light|dark|sync`) persists the scheme to `$XDG_STATE_HOME/shellf/theme.json` and regenerates external app theme files (`qt6ct`, `swaylock`, `rofi`, `waybar`) directly from the active `tokens.json`.
-
-## Bar tiles (`bar.tiles`) & 4-edge layout
-
-Each entry in `bar.tiles` is either a tile type string or an object (`{ "type": ... }`), rendered in order along `bar.edge` (`"left"`, `"right"`, `"top"`, or `"bottom"`). Set `bar.thickness: 0` (the default) to use the orientation-appropriate token thickness automatically (`96`/`56` vertical, `44`/`34` horizontal).
-
-- **Tile types:** `clock`, `workspaces` (alias `workspace`), `windows` (alias `taskbar`), `storage`, `tray`, `notifications`, `layout`, `wallpaper`, `polkit`, `config`, `system`, `battery`, `volume`, `microphone`, `brightness`, `network`, `bluetooth`, `power`, `theme`, and `decor` (alias `buffer`). Duplicate tiles are supported.
-- **Per-tile options:**
-  - Any tile: `fill` (`"default"`, `"alt"`, `"inverted"`, semantic role, or `#RRGGBB`/`#AARRGGBB`), `pattern` (pattern name or inline spec), `patternColor` (role or hex).
-  - `system` tile: `items` list choosing any ordered subset of `["battery", "volume", "microphone", "brightness", "network", "bluetooth"]` (all six by default).
-  - `decor` tile: `text` (label shown when large enough), `weight` (share of free bar space, default `1`), `minLength` (minimum px before extra space distribution, default `0`).
-- **Collapsible decor reflow:** `decor` tiles expand to fill free space along the bar and collapse first when a module expands in-bar (`layoutTiles()` / `expandTiles()` in `presentation/common/regions.mjs`). Non-decor tiles shift only after reachable `decor` tiles have collapsed cleanly.
-
-Example horizontal top bar with custom tiles:
-
-```jsonc
-{
-  "bar": {
-    "edge": "top",
-    "thickness": 0,
-    "tiles": [
-      "clock",
-      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "bar", "weight": 1 },
-      "workspaces",
-      { "type": "decor", "weight": 1 },
-      { "type": "system", "items": ["battery", "volume", "network"] },
-      "power",
-      "theme"
-    ]
-  }
-}
-```
-
-## Step-by-step setup & examples
-
-1. **Create `~/.config/shellf/config.json`:** copy the commented example (from the package or repo) or start with a minimal file containing only the keys you want to override:
-
-```sh
-mkdir -p ~/.config/shellf
-# Full commented defaults (packaged install):
-cp /usr/share/doc/shellf/config.example.json ~/.config/shellf/config.json
-# Or from a source checkout:
-cp dist/config.example.json ~/.config/shellf/config.json
-```
-
-2. **Edit & reload live:** save changes to `bar.edge`, `bar.thickness` (`0` = token auto-size), `bar.compact`, `bar.tiles`, or `appearance.scheme`. `shellf` watches `config.json` and applies valid keys immediately without a restart.
-3. **Verify configuration state:** unknown keys, type errors, or range errors trigger the bar's `config` tile and leave the remaining valid keys active. Inspect the active config and any warnings anytime with:
-
-```sh
-shellf ipc call shellf dump | jq .config
-```
-
-4. **Customize colours, patterns, and decor defaults (`tokens.json`):** copy `presentation/ui/tokens.json` (or `/usr/share/shellf/presentation/ui/tokens.json` if packaged) and point `$SHELLF_TOKENS_PATH` at your copy (for example in `~/.config/environment.d/10-shellf.conf`), then sync external app themes (`qt6ct`, `swaylock`, `rofi`, `waybar`):
-
-```sh
-cp presentation/ui/tokens.json ~/.config/shellf/tokens.json
-# In ~/.config/environment.d/10-shellf.conf:
-# SHELLF_TOKENS_PATH=$HOME/.config/shellf/tokens.json
-shellf ipc call shellf theme sync
-```
-
-### Vertical right-edge example (`~/.config/shellf/config.json`)
-
-Minimal override placing the bar on the right edge with two weighted `decor` buffers (one carrying `BRT/CRG-02` and `plusCorners`), a duplicate `clock` tile, and a focused 2-row `system` group:
-
-```jsonc
-{
-  "appearance": { "scheme": "dark" },
-  "bar": {
-    "edge": "right",
-    "thickness": 0,
-    "tiles": [
-      "clock",
-      "workspaces",
-      { "type": "decor", "text": "BRT/CRG-02", "pattern": "plusCorners", "fill": "bar", "weight": 2, "minLength": 60 },
-      "notifications",
-      { "type": "decor", "weight": 1 },
-      { "type": "system", "items": ["battery", "volume"] },
-      "power",
-      "theme"
-    ]
-  }
-}
-```
-
-### Horizontal top-bar example (`~/.config/shellf/config.json`)
-
-Auto-sized `44` px top bar (`34` px when compact) with windows + workspaces on the left, collapsible spacer in the middle, and quick status controls on the right:
-
-```jsonc
-{
-  "bar": {
-    "edge": "top",
-    "thickness": 0,
-    "tiles": [
-      "clock",
-      "workspaces",
-      "windows",
-      { "type": "decor", "weight": 1 },
-      "tray",
-      "notifications",
-      { "type": "system", "items": ["battery", "volume", "microphone", "network", "bluetooth"] },
-      "power",
-      "theme"
-    ]
-  }
-}
-```
-
-### Enabling default patterns/decor globally (`~/.config/shellf/tokens.json` excerpt)
-
-```jsonc
-{
-  "decor": {
-    "platePattern": "dots",
-    "clockPattern": "corners",
-    "workspacePattern": "stripes",
-    "dockPattern": "plusCorners",
-    "decorTilePattern": "plusCorners",
-    "decorText": "BRT/CRG-02"
-  }
-}
-```

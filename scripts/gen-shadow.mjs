@@ -2,9 +2,10 @@
 // Generates presentation/common/shadow.png, the 9-slice drop shadow for in-bar expansion,
 // from presentation/ui/tokens.json (shadow.contact + shadow.ambient).
 //   node scripts/gen-shadow.mjs           write it
-//   node scripts/gen-shadow.mjs --check   exit 1 if the committed file differs (static.sh)
+//   node scripts/gen-shadow.mjs --check   exit 1 if the committed image differs (static.sh);
+//                                         compares pixels: zlib versions compress differently
 import { readFileSync, writeFileSync } from "node:fs";
-import { encodePng } from "./lib/png.mjs";
+import { encodePng, rawPixels } from "./lib/png.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseColor } from "../presentation/ui/tokens.mjs";
@@ -24,7 +25,7 @@ export function png(tokensPath = TOKENS_PATH) {
   const layers = [raw.shadow.contact, raw.shadow.ambient];
   const R = Math.max(...layers.map((l) => l.blur + Math.abs(l.y)));
   const N = 2 * R + 2;
-  const col = parseColor(raw.schemes.light.color.shadow);
+  const col = parseColor(raw.schemes.light.color.well);
   const L = 10000;
   const edge = (p, off, sigma) => {
     const q = p < R ? p : p < R + 2 ? R + L / 2 : p + L - 2;
@@ -53,7 +54,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv.includes("--check")) {
     let have = null;
     try { have = readFileSync(OUT); } catch {}
-    if (!have || !have.equals(want)) { console.log("presentation/common/shadow.png is out of date: run node scripts/gen-shadow.mjs"); process.exit(1); }
+    if (!have || !rawPixels(have).equals(rawPixels(want))) { console.log("presentation/common/shadow.png is out of date: run node scripts/gen-shadow.mjs"); process.exit(1); }
     console.log(`shadow.png current (${N}x${N}, ${want.length} bytes)`);
   } else {
     writeFileSync(OUT, want);

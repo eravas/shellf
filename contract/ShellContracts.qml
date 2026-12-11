@@ -19,7 +19,7 @@ import "tray.mjs" as TrayC
 import "polkit.mjs" as PolkitC
 import "notifications.mjs" as NotificationsC
 import "wallpaper.mjs" as WallpaperC
-import "lock.mjs" as LockC
+import "system.mjs" as SystemC
 
 // Shared Contract instances derived from model outputs (WorkspaceContract stays per-bar).
 Scope {
@@ -46,16 +46,16 @@ Scope {
     readonly property alias polkit: polkitC
     readonly property alias notifications: notificationsC
     readonly property alias wallpaper: wallpaperC
-    readonly property alias lock: lockC
+    readonly property alias system: systemC
 
     readonly property var sharedForBar: [
         clockC, notificationsC, taskbarC, layoutC, volumeC, micC, brightnessC, batteryC,
-        networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC
+        networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC, systemC
     ]
 
     readonly property var invokeMap: {
         const m = {};
-        for (const c of sharedForBar.concat([lockC])) {
+        for (const c of sharedForBar) {
             if (c !== clockC && c !== configC) m[c.name] = c;
         }
         return m;
@@ -90,8 +90,14 @@ Scope {
         validateFn: (o, id, arg) => LevelV.validate(name, o, id, arg)
     }
     Contract { id: powerC; name: "power"; handler: root.services.power; out: PowerC.derive(root.services.power.value) }
-    Contract { id: themeC; name: "theme"; handler: root.services.theme; out: ThemeC.derive(root.services.theme.value) }
-    Contract { id: networkC; name: "network"; handler: root.services.network; out: NetworkC.derive(root.services.network.value) }
+    Contract { id: themeC; name: "theme"; handler: root.services.theme; out: ThemeC.derive(Object.assign({ palette: root.services.palette.value }, root.services.theme.value)) }
+    Contract {
+        id: networkC
+        name: "network"
+        handler: root.services.network
+        out: NetworkC.derive(root.services.network.value)
+        validateFn: NetworkC.validate
+    }
     Contract { id: bluetoothC; name: "bluetooth"; handler: root.services.bluetooth; out: BluetoothC.derive(root.services.bluetooth.value) }
     Contract {
         id: storageC
@@ -141,12 +147,6 @@ Scope {
         handler: root.services.notifications
         out: NotificationsC.derive(root.services.notifications.value, root.cfg.notifications)
     }
+    Contract { id: systemC; name: "system"; handler: root.services.system; out: SystemC.derive(root.services.system.value) }
     Contract { id: wallpaperC; name: "wallpaper"; handler: root.services.wallpaper; out: WallpaperC.derive(root.services.wallpaper.value) }
-    Contract {
-        id: lockC
-        name: "lock"
-        handler: root.services.lock
-        out: LockC.derive(root.services.lock.value)
-        validateFn: LockC.validate
-    }
 }

@@ -31,7 +31,6 @@ Item {
     readonly property var stripCode: tk && tk.codes.strip ? (tk.codes.strip.tray ?? null) : null
     readonly property int maxShown: sp ? Math.min(items.length, Tokens.pick(sp.preview, compact)) : 0
     readonly property real stripExtra: spStrip && tk ? ((horizontal ? spStrip.horizontalWidth : spStrip.height) + tk.border.divider) : 0
-    readonly property real edgeW: !failed && contract.level !== "normal" && tk ? Tokens.pick(tk.edge, compact) : 0
 
     function lengthFor(n, withStrip) {
         const chrome = plate.inset + plate.inset + (withStrip ? stripExtra : 0) + trPad + trPad;
@@ -40,19 +39,20 @@ Item {
         if (horizontal) {
             const iconsW = n * cellSz + Math.max(0, n - 1) * trGap;
             const moreW = hasMore ? trGap + moreMeasure.implicitWidth : 0;
-            return Math.ceil(chrome + edgeW + iconsW + moreW);
+            return Math.ceil(chrome + iconsW + moreW);
         }
-        return Math.ceil(chrome + Math.max(cellSz, hasMore ? moreMeasure.implicitHeight : 0));
+        const moreH = hasMore ? moreMeasure.implicitHeight : 0;
+        return Math.ceil(chrome + (compact ? cellSz + (hasMore ? trGap + moreH : 0) : Math.max(cellSz, moreH)));   // compact: the count goes under the icon
     }
 
-    readonly property real preferredLength: lengthFor(maxShown, !compact)
+    readonly property real preferredLength: lengthFor(maxShown, !compact || !horizontal)
     readonly property real minLength: items.length > 0 && !failed ? lengthFor(1, false) : lengthFor(maxShown, false)
-    readonly property bool condensed: !compact && maxLength > 0 && maxLength < preferredLength
+    readonly property bool condensed: maxLength > 0 && maxLength < preferredLength
     readonly property bool isCompact: compact || condensed
     readonly property int shown: {
         if (failed || maxShown <= 1 || maxLength <= 0) return maxShown;
         for (let k = maxShown; k >= 1; k--) {
-            if (lengthFor(k, !isCompact) <= maxLength) return k;
+            if (lengthFor(k, !condensed && (!compact || !horizontal)) <= maxLength) return k;
         }
         return 1;
     }
@@ -76,39 +76,29 @@ Item {
         height: root.horizontal ? Math.max(0, parent.height - root.pad - root.pad) : implicitHeight
         horizontal: root.horizontal
         compact: root.isCompact
+        condensed: root.condensed
         tile: root.tile
         stripIndex: root.stripCode ? root.stripCode[0] : ""
         stripTag: root.stripCode ? root.stripCode[1] : ""
+        mark: Tokens.markRole(root.contract)
         Item {
             implicitWidth: root.horizontal ? Math.ceil((root.failed ? why.implicitWidth : content.implicitWidth) + root.trPad + root.trPad) : 0
             implicitHeight: root.horizontal ? 0 : Math.ceil((root.failed ? why.implicitHeight : content.implicitHeight) + root.trPad + root.trPad)
             width: root.horizontal ? implicitWidth : parent.width
             height: root.horizontal ? parent.height : implicitHeight
-            SurfaceFill {
-                visible: !root.failed && root.contract.level !== "normal"
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                width: root.tk ? Tokens.pick(root.tk.edge, root.isCompact) : 0
-                topLeftRadius: plate.radius
-                bottomLeftRadius: plate.radius
-                fillColor: root.c ? root.c.notice : "transparent"
-                pattern: root.tk ? root.tk.decor.indicator.notice : "none"
-                patternColor: root.c ? root.c.noticeInk : "transparent"
-            }
             BText {
                 id: why
                 visible: root.failed
                 anchors.centerIn: parent
                 role: "mono"; size: "code"
-                color: root.c ? root.c.critical : "transparent"
+                color: !root.c ? "transparent" : plate.filled ? plate.bodyInk : root.c.critical
                 text: root.tk ? (root.contract.state === "error" ? root.tk.codes.words.error : root.tk.codes.words.unavailable) : ""
             }
             Grid {
                 id: content
-                readonly property real edgeW: root.contract.level !== "normal" && root.tk ? Tokens.pick(root.tk.edge, root.isCompact) : 0
                 visible: !root.failed
                 anchors.centerIn: parent
-                anchors.horizontalCenterOffset: edgeW / 2   // token-lint: allow (half the edge)
-                columns: root.horizontal || !root.isCompact ? 2 : 1   // token-lint: allow (icons then count)
+                columns: root.horizontal || !root.compact ? 2 : 1   // token-lint: allow (icons then count)
                 spacing: root.trGap
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter
@@ -124,7 +114,7 @@ Item {
                 BText {
                     visible: root.more > 0
                     role: "mono"; size: "code"; weight: "bold"
-                    color: root.c ? root.c.ink : "transparent"
+                    color: plate.bodyInk
                     text: `+${root.more}`
                 }
             }

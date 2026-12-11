@@ -13,7 +13,7 @@ PopoverBehavior {
     function pal(c) {
         if (!tk) return null;
         const kind = c ? (tk.panelKind[c.name] ?? "default") : "default";
-        const roles = tk.panels[kind];
+        const roles = tk.panels[`${kind}.${tk.scheme}`] ?? tk.panels[kind];   // "clock.light": one scheme's own roles
         const out = {};
         for (const k of Object.keys(roles)) out[k] = tk.color[roles[k]];
         return out;
@@ -28,9 +28,20 @@ PopoverBehavior {
     rowSpacing: sp ? sp.rowSpacing : 0
     buttonSpacing: sp ? sp.buttonSpacing : 0
     surfaceColor: tk ? tk.color.transparent : "transparent"
-    omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"))
-    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
+    // Network and Bluetooth: the plate is the list (its stars, its sectors); notifications have
+    // a list of their own. Only the other actions get buttons.
+    omit: (a, c) => pop.isWorkspaceGrid(c) || (!!c && (c.name === "tray" || c.name === "taskbar"
+        || (c.name === "notifications" && !!a.section)
+        || (c.name === "bluetooth" && (a.id === "connect" || a.id === "disconnect"))
+        || (c.name === "network" && ["connect", "disconnect", "join", "setup"].includes(a.id))))
+    // Wi-Fi and Bluetooth have a chapter each: this closes the panel and opens the Codex there.
+    extra: (c) => {
+        const chapter = !c ? "" : c.name === "network" ? "aether" : c.name === "bluetooth" ? "familiars" : "";
+        return chapter === "" ? [] : [{ id: "openCodex", label: "open in codex", enabled: true, run: () => pop.host.openCodex(chapter) }];
+    }
+    bodyFirst: (c) => pop.isWorkspaceGrid(c) || (!!c && ["network", "bluetooth", "notifications"].includes(c.name)) || (!!c && (c.name === "taskbar" || c.name === "tray") && c.state === "ok")
     panelWidth: (c, maxWidth) => {
+        if (c && c.name === "notifications" && tk && tk.space.history) return Math.min(maxWidth, tk.space.history.width + pop.padding + pop.padding);
         if (!c || c.name !== "taskbar" || c.state !== "ok" || !tk || !tk.space || !tk.space.taskbar) return null;
         const n = c.detail && Array.isArray(c.detail.items) ? c.detail.items.length : 0;
         if (n <= 0) return null;
@@ -89,8 +100,8 @@ PopoverBehavior {
             readonly property string n: c ? c.name : ""
             readonly property var p: pop.pal(c)
             readonly property real w: ctx ? ctx.width : 0
-            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : null
-            readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : null
+            readonly property Item focusTarget: taskbarLd.item ? (taskbarLd.item["focusTarget"] ?? null) : workspaceLd.item ? (workspaceLd.item["focusTarget"] ?? null) : trayLd.item ? (trayLd.item["focusTarget"] ?? null) : historyLd.item ? (historyLd.item["items"].length > 0 ? historyLd.item : null) : astroLd.item && astroLd.item["stars"].length > 0 ? astroLd.item : volvelleLd.item && volvelleLd.item["stars"].length > 0 ? volvelleLd.item : null
+            readonly property var scrollInfo: taskbarLd.item ? (taskbarLd.item["scrollInfo"] ?? null) : historyLd.item ? historyLd.item["scrollInfo"] : null
             width: w
             spacing: pop.sp ? pop.sp.lineGap : 0
 
@@ -136,17 +147,53 @@ PopoverBehavior {
                 }
             }
             Loader {
-                active: body.n === "clock"
+                id: astroLd
+                active: body.n === "network" && body.c !== null && body.c.state !== "loading" && body.c.state !== "unavailable"
+                visible: active
+                sourceComponent: Astrolabe {
+                    plateSize: body.w
+                    activeFocusOnTab: stars.length > 0
+                    onUsed: if (body.ctx) body.ctx.touch()
+                    onPicked: (a) => { if (a.closes) pop.host.closePopover(); }
+                    orbit: !!pop.host && !!pop.host.barState && pop.host.barState.motion === "full"
+                    contract: body.c
+                    networks: body.d.networks ?? []
+                    activeSsid: body.d.ssid ?? ""
+                    kind: body.d.kind ?? "wifi"
+                }
+            }
+            Loader {
+                id: volvelleLd
+                active: body.n === "bluetooth" && body.c !== null && Array.isArray(body.d.devices)   // none without an adapter
+                visible: active
+                sourceComponent: BluetoothVolvelle {
+                    plateSize: body.w
+                    activeFocusOnTab: stars.length > 0 || activeFocus   // as for the list below
+                    onPicked: (a) => { if (a.closes) pop.host.closePopover(); }
+                    still: !pop.host || !pop.host.barState || pop.host.barState.motion !== "full"
+                    onUsed: if (body.ctx) body.ctx.touch()
+                    contract: body.c
+                    devices: body.d.devices ?? []
+                }
+            }
+            Loader {
+                id: historyLd
+                active: body.n === "notifications" && body.c !== null && (body.c.state === "ok" || body.c.state === "dnd")
                 visible: active
                 width: body.w
-                sourceComponent: Calendar {
+                sourceComponent: NotificationHistory {
                     width: body.w
-                    iso: body.d.isoDate ?? ""
+                    activeFocusOnTab: items.length > 0 || activeFocus   // Qt objects to taking it from the focused item
+                    contract: body.c
                     colors: body.p
+                    items: body.d.items ?? []
+                    maxHeight: pop.tk && pop.tk.space.history ? Math.min(pop.tk.space.history.maxHeight, pop.host.height * pop.tk.space.history.share) : 0
+                    onUsed: if (body.ctx) body.ctx.touch()
+                    onPicked: (a) => { if (a.closes) pop.host.closePopover(); }
                 }
             }
             Repeater {
-                model: body.n === "clock" ? [] : PL.linesFor(body.c)
+                model: PL.linesFor(body.c)
                 Row {
                     id: line
                     required property var modelData
@@ -177,9 +224,8 @@ PopoverBehavior {
             readonly property var head: ctx ? ctx.head : null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool card: c !== null && c.name === "notifications"
             readonly property var vol: c && c.name === "storage" && head ? (c.detail.volumes ?? []).find(v => v.key === head.key) ?? null : null
-            readonly property bool striped: card || (vol !== null && vol.encrypted === true)
+            readonly property bool striped: vol !== null && vol.encrypted === true
             width: ctx ? ctx.width : 0
             height: col.implicitHeight + (pop.sp ? pop.sp.cardPadY + pop.sp.cardPadY : 0) + (sec.ctx && sec.ctx.index > 0 && pop.sp ? pop.sp.rowSpacing : 0)
             Rectangle {
@@ -187,7 +233,7 @@ PopoverBehavior {
                 anchors.fill: parent
                 anchors.topMargin: sec.ctx && sec.ctx.index > 0 ? (pop.sp ? pop.sp.rowSpacing : 0) : 0
                 radius: pop.tk ? pop.tk.radius.small : 0
-                color: !sec.p || !pop.tk ? "transparent" : sec.vol && sec.vol.encrypted ? pop.tk.color.encrypted : sec.p.item
+                color: !sec.p || !pop.tk ? "transparent" : sec.vol && sec.vol.encrypted ? Tokens.alpha(pop.tk.color.magic, "tint") : sec.p.item
                 border.width: pop.tk ? pop.tk.border.row : 0
                 border.color: !sec.p ? "transparent" : sec.head && sec.head.level === "critical" ? pop.tk.color.critical : sec.p.itemBorder
                 clip: true
@@ -197,9 +243,9 @@ PopoverBehavior {
                     width: pop.tk ? pop.tk.edge.expanded : 0
                     topLeftRadius: secBox.radius
                     bottomLeftRadius: secBox.radius
-                    fillColor: !pop.tk ? "transparent" : sec.card ? (sec.head && sec.head.level === "critical" ? pop.tk.color.critical : pop.tk.color.notice) : pop.tk.color.encryptedEdge
-                    pattern: !pop.tk ? "none" : sec.card ? (sec.head && sec.head.level === "critical" ? pop.tk.decor.indicator.critical : pop.tk.decor.indicator.notice) : pop.tk.decor.indicator.encrypted
-                    patternColor: !pop.tk ? "transparent" : sec.card && sec.head && sec.head.level === "critical" ? pop.tk.color.criticalInk : pop.tk.color.noticeInk
+                    fillColor: pop.tk ? pop.tk.color.magic : "transparent"
+                    pattern: pop.tk ? pop.tk.decor.indicator.encrypted : "none"
+                    patternColor: pop.tk ? pop.tk.color.accentInk : "transparent"
                 }
             }
             Column {
@@ -237,7 +283,7 @@ PopoverBehavior {
             readonly property var a: ctx ? ctx.action : null
             readonly property var c: ctx ? ctx.contract : null
             readonly property var p: pop.pal(c)
-            readonly property bool list: a !== null && ["setDevice", "connect", "disconnect", "setup", "setProfile", "setWallpaper", "setLayout"].includes(a.id)
+            readonly property bool list: a !== null && ["setDevice", "connect", "disconnect", "join", "setup", "setProfile", "setWallpaper", "setLayout"].includes(a.id)
             readonly property bool power: c !== null && c.name === "power" && pop.tk !== null && pop.tk.powerButtons[a.id] !== undefined
             readonly property bool selected: ctx !== null && ctx.current
             readonly property real half: ctx ? (ctx.width - pop.buttonSpacing) / 2 : 0   // token-lint: allow (power's buttons, two per row)
@@ -246,7 +292,7 @@ PopoverBehavior {
             radius: pop.tk ? pop.tk.radius.small : 0
             color: !p ? "transparent" : power ? pop.tk.color[pop.tk.powerButtons[a.id][0]] : selected ? p.current : p.item
             border.width: !pop.tk ? 0 : ctx && ctx.focused ? pop.sp.focusRing : pop.tk.border.row
-            border.color: !p ? "transparent" : ctx && ctx.focused ? p.focus : p.itemBorder
+            border.color: !p ? "transparent" : (ctx && ctx.focused) || (selected && !power) ? p.focus : p.itemBorder
             opacity: ctx && !ctx.enabled && !ctx.current ? (pop.sp ? pop.sp.disabledOpacity : 1) : 1
             readonly property color ink: !p ? "transparent" : power ? pop.tk.color[pop.tk.powerButtons[a.id][1]] : selected ? p.currentInk : p.itemInk
 

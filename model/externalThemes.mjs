@@ -1,7 +1,9 @@
-// Pure: renders external tool theme files (qt6ct, swaylock, rofi, waybar, mango, hypr)
+// Pure: renders external tool theme files (qt6ct, rofi, waybar, mango, hypr, hyprlock)
 // from presentation/ui/tokens.json (or an external-theme JSON). Shared by
 // scripts/gen-themes.mjs and ThemeModel.qml at runtime (no Qt.*, no Node built-ins,
 // no object spread, no imports from presentation/).
+
+import { shiftLightness } from "./palette.mjs";
 
 const SCHEMES = ["light", "dark"];
 const DEFAULT_SCHEME = "light";
@@ -16,8 +18,11 @@ function parseColor(s) {
   return h.length === 6 ? { r: n(0), g: n(2), b: n(4), a: 255 } : { a: n(0), r: n(2), g: n(4), b: n(6) };
 }
 
-// Normalize either a skin-agnostic external-theme.json or brut's tokens.json into the
-// internal color/font/metrics structure used by the renderers below.
+// Normalize either a skin-agnostic external-theme.json or shellf's tokens.json (the 21
+// Grimoire roles: ground surface recess well wellInk alt altInk ink inkMuted inkGhost line
+// frame accent accentInk critical criticalInk ok warn notice magic info) into the internal color
+// structure used by the renderers below. Each pick lists the Grimoire role first; the
+// older names after it keep hand-written external-theme files working.
 function normalizeSchemeColors(rawColors, scheme) {
   if (!isObj(rawColors)) throw new Error(`schemes.${scheme}: missing color map`);
   const pick = (...keys) => {
@@ -27,54 +32,57 @@ function normalizeSchemeColors(rawColors, scheme) {
     }
     return undefined;
   };
-  const bar = pick("bar", "bg");
-  const plate = pick("fill", "plate", "surface", "bar", "bg");
   const ink = pick("ink", "fg", "text");
   const inkMuted = pick("inkMuted", "fgMuted", "textMuted", "ink", "fg", "text");
-  const plateBorder = pick("fillBorder", "plateBorder", "border", "divider");
-  const divider = pick("divider", "border", "fillBorder", "plateBorder");
-  const notice = pick("notice", "secondaryAccent", "accent");
-  const noticeInk = pick("noticeInk", "secondaryAccentInk", "accentFg", "accentText", "ink", "fg", "text");
-  const warning = pick("warning", "accent");
-  const warningInk = pick("warningInk", "accentInk", "warningFg", "warningText", "ink", "fg", "text");
-  const critical = pick("critical");
-  const criticalInk = pick("criticalInk", "criticalFg", "criticalText", "noticeInk", "accentFg", "ink", "fg", "text");
-  const panel = pick("panel", "surface", "fill", "plate", "bar", "bg");
-  const panelInk = pick("panelInk", "fg", "text", "ink");
-  const panelSub = pick("panelSub", "fgMuted", "textMuted", "inkMuted");
+  const accent = pick("accent", "warning");
+  const accentInk = pick("accentInk", "warningInk", "ink", "fg", "text");
   const out = {
-    bar,
-    barBorder: pick("barBorder", "border", "fillBorder", "plateBorder"),
-    plate,
-    plateHover: pick("fillHover", "plateHover", "surfaceHover", "fill", "plate", "surface"),
-    plateRecess: pick("fillRecess", "plateRecess", "surfaceRecess", "bg", "bar"),
-    plateBorder,
-    divider,
-    edgeLine: pick("edgeLine", "border", "fillBorder", "plateBorder"),
-    controlTrack: pick("controlTrack", "fillRecess", "surfaceRecess", "divider", "border"),
+    // Grimoire roles, passed through (renderers that speak the new vocabulary use these).
+    ground: pick("ground", "bar", "bg"),
+    surface: pick("surface", "fill", "plate", "panel", "bar", "bg"),
+    recess: pick("recess", "fillRecess", "plateRecess", "surfaceRecess", "bg", "bar"),
+    well: pick("well", "invertedFill", "clock", "tooltipBg", "surface", "fill", "plate", "panel"),
+    wellInk: pick("wellInk", "invertedInk", "clockInk", "tooltipFg", "ink", "fg", "text"),
+    alt: pick("alt", "altFill", "notice", "secondaryAccent", "accent"),
+    altInk: pick("altInk", "altFillInk", "noticeInk", "secondaryAccentInk", "ink", "fg", "text"),
     ink,
-    inkBody: pick("inkBody", "textBody", "fg", "text", "ink"),
     inkMuted,
     inkGhost: pick("inkGhost", "textGhost", "fgMuted", "textMuted", "inkMuted"),
-    clock: pick("invertedFill", "clock", "tooltipBg", "panel", "fill", "plate", "surface"),
-    clockInk: pick("invertedInk", "clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
-    dock: pick("invertedFill", "dock", "clock", "tooltipBg", "panel", "fill", "plate", "surface"),
-    dockInk: pick("invertedInk", "dockInk", "clockInk", "tooltipFg", "panelInk", "ink", "fg", "text"),
-    panel,
-    panelInk,
-    panelSub,
-    panelItem: pick("panelItem", "surface", "fill", "plate"),
-    panelItemBorder: pick("panelItemBorder", "border", "fillBorder", "plateBorder"),
-    lockGround: pick("lockGround", "bg", "bar"),
-    notice,
-    noticeInk,
-    warning,
-    warningInk,
-    critical,
-    criticalInk,
-    focus: pick("accent", "focusAccent", "focus", "notice"),
-    shadow: pick("shadow", "barBorder", "border", "fillBorder", "plateBorder"),
+    line: pick("line", "divider", "border", "fillBorder", "plateBorder"),
+    frame: pick("frame", "fillBorder", "plateBorder", "border", "divider"),
+    accent,
+    accentInk,
+    critical: pick("critical"),
+    criticalInk: pick("criticalInk", "criticalFg", "criticalText", "ink", "fg", "text"),
+    ok: pick("ok", "accent"),
+    warn: pick("warn", "warning", "accent"),
+    notice: pick("notice", "info", "accent"),
+    magic: pick("magic", "accent"),
+    info: pick("info", "accent"),
   };
+  // Derived names the qt6ct / waybar renderers use.
+  out.bar = out.ground;
+  out.barBorder = out.frame;
+  out.plate = out.surface;
+  out.plateHover = out.recess;
+  out.plateRecess = out.recess;
+  out.plateBorder = out.frame;
+  out.divider = out.line;
+  out.edgeLine = out.frame;
+  out.controlTrack = out.recess;
+  out.inkBody = out.ink;
+  out.clock = out.well;
+  out.clockInk = out.wellInk;
+  out.dock = out.well;
+  out.dockInk = out.wellInk;
+  out.panel = out.surface;
+  out.panelInk = out.ink;
+  out.panelSub = out.inkMuted;
+  out.panelItem = out.recess;
+  out.panelItemBorder = out.line;
+  out.warnInk = pick("warnInk", "warningInk", "warningFg", "surface", "ground");   // readable on surface, so surface is on it
+  out.focus = out.accent;
+  out.shadow = out.well;
   for (const [k, v] of Object.entries(out)) {
     if (parseColor(v) === null) throw new Error(`schemes.${scheme}.${k}: missing or invalid color (${JSON.stringify(v)})`);
   }
@@ -119,14 +127,6 @@ function qtArgb(colors, role) {
   return `#${hex2(c.a)}${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}`;
 }
 
-// swaylock order: rrggbb or rrggbbaa (no leading #)
-function swaylockRgba(colors, role) {
-  const c = mustColor(colors, role);
-  return c.a === 255
-    ? `${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}`
-    : `${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}${hex2(c.a)}`;
-}
-
 // CSS hex order: #RRGGBB or #RRGGBBAA
 function cssHex(colors, role) {
   const c = mustColor(colors, role);
@@ -152,15 +152,15 @@ export function qt6ctScheme(colors, scheme) {
     q("plateBorder"),  // 4  Dark
     q("divider"),      // 5  Mid
     q("ink"),          // 6  Text
-    q("noticeInk"),    // 7  BrightText
+    q("altInk"),       // 7  BrightText
     q("ink"),          // 8  ButtonText
     q("plate"),        // 9  Base
     q("bar"),          // 10 Window
     q("shadow"),       // 11 Shadow
-    q("notice"),       // 12 Highlight
-    q("noticeInk"),    // 13 HighlightedText
-    q("notice"),       // 14 Link
-    q("warning"),      // 15 LinkVisited
+    q("focus"),        // 12 Highlight: accent (not alt, which is kept for chosen UI, not general accents)
+    q("accentInk"),    // 13 HighlightedText
+    q("info"),         // 14 Link
+    q("magic"),        // 15 LinkVisited
     q("plateRecess"),  // 16 AlternateBase
     q("bar"),          // 17 NoRole
     q("clock"),        // 18 ToolTipBase
@@ -176,7 +176,7 @@ export function qt6ctScheme(colors, scheme) {
     q("divider"),      // 4  Dark
     q("divider"),      // 5  Mid
     q("inkMuted"),     // 6  Text
-    q("noticeInk"),    // 7  BrightText
+    q("altInk"),       // 7  BrightText
     q("inkMuted"),     // 8  ButtonText
     q("plateRecess"),  // 9  Base
     q("bar"),          // 10 Window
@@ -401,74 +401,26 @@ export function qt6ctConf(typeFamily) {
   ].join("\n");
 }
 
-export function swaylockConfig(colors, typeFamily, scheme) {
-  const s = (role) => swaylockRgba(colors, role);
-  return [
-    `# Generated by scripts/gen-themes.mjs (${scheme})`,
-    "ignore-empty-password",
-    "show-failed-attempts",
-    "indicator-caps-lock",
-    "indicator-idle-visible",
-    "indicator-radius=96",
-    "indicator-thickness=10",
-    "scaling=fill",
-    `font=${typeFamily.ui}`,
-    "font-size=16",
-    `color=${s("lockGround")}`,
-    `inside-color=${s("plate")}`,
-    `inside-clear-color=${s("plateRecess")}`,
-    `inside-caps-lock-color=${s("plateRecess")}`,
-    `inside-ver-color=${s("notice")}`,
-    `inside-wrong-color=${s("critical")}`,
-    `ring-color=${s("plateBorder")}`,
-    `ring-clear-color=${s("warning")}`,
-    `ring-caps-lock-color=${s("warning")}`,
-    `ring-ver-color=${s("barBorder")}`,
-    `ring-wrong-color=${s("edgeLine")}`,
-    `line-color=${s("barBorder")}`,
-    `line-clear-color=${s("barBorder")}`,
-    `line-caps-lock-color=${s("barBorder")}`,
-    `line-ver-color=${s("barBorder")}`,
-    `line-wrong-color=${s("barBorder")}`,
-    `key-hl-color=${s("notice")}`,
-    `bs-hl-color=${s("warning")}`,
-    `caps-lock-key-hl-color=${s("warning")}`,
-    `caps-lock-bs-hl-color=${s("critical")}`,
-    `separator-color=${s("barBorder")}`,
-    `text-color=${s("ink")}`,
-    `text-clear-color=${s("ink")}`,
-    `text-caps-lock-color=${s("ink")}`,
-    `text-ver-color=${s("noticeInk")}`,
-    `text-wrong-color=${s("criticalInk")}`,
-    `layout-bg-color=${s("plate")}`,
-    `layout-border-color=${s("plateBorder")}`,
-    `layout-text-color=${s("ink")}`,
-    "",
-  ].join("\n");
-}
-
+// The 21 Grimoire roles as rofi variables (kebab-case), read by rofi/theme.rasi, plus the
+// per-scheme dotted header tile (dots-<scheme>.svg, a static file next to theme.rasi).
 export function rofiColorsRasi(colors, typeFamily, scheme) {
   const c = (role) => cssHex(colors, role);
-  return [
-    `/* Generated by scripts/gen-themes.mjs (${scheme}) */`,
+  const roles = [
+    ["ground", "ground"], ["surface", "surface"], ["recess", "recess"],
+    ["well", "well"], ["well-ink", "wellInk"], ["alt", "alt"], ["alt-ink", "altInk"],
+    ["ink", "ink"], ["ink-muted", "inkMuted"], ["ink-ghost", "inkGhost"],
+    ["line", "line"], ["frame", "frame"], ["accent", "accent"], ["accent-ink", "accentInk"],
+    ["critical", "critical"], ["critical-ink", "criticalInk"],
+    ["ok", "ok"], ["warn", "warn"], ["notice", "notice"], ["magic", "magic"], ["info", "info"],
+  ];
+  const lines = [
+    `/* Generated by scripts/gen-themes.mjs (${scheme}): Grimoire 21-token palette */`,
     "* {",
     `    font: "${typeFamily.ui} 12";`,
-    `    bg: ${c("panel")};`,
-    `    surface: ${c("plate")};`,
-    `    surface-alt: ${c("plateRecess")};`,
-    `    border: ${c("plateBorder")};`,
-    `    fg: ${c("panelInk")};`,
-    `    fg-muted: ${c("panelSub")};`,
-    `    accent: ${c("notice")};`,
-    `    accent-fg: ${c("noticeInk")};`,
-    `    warning: ${c("warning")};`,
-    `    warning-fg: ${c("warningInk")};`,
-    `    critical: ${c("critical")};`,
-    `    critical-fg: ${c("criticalInk")};`,
-    `    focus: ${c("focus")};`,
-    "}",
-    "",
-  ].join("\n");
+  ];
+  for (let i = 0; i < roles.length; i++) lines.push(`    ${roles[i][0]}: ${c(roles[i][1])};`);
+  lines.push(`    header-dots: url("dots-${scheme}.svg", none);`, "}", "");
+  return lines.join("\n");
 }
 
 export function waybarColorsCss(colors, typeFamily, scheme) {
@@ -484,10 +436,10 @@ export function waybarColorsCss(colors, typeFamily, scheme) {
     `@define-color dock_ink ${c("dockInk")};`,
     `@define-color ink ${c("ink")};`,
     `@define-color ink_muted ${c("inkMuted")};`,
-    `@define-color accent ${c("notice")};`,
-    `@define-color accent_ink ${c("noticeInk")};`,
-    `@define-color warning ${c("warning")};`,
-    `@define-color warning_ink ${c("warningInk")};`,
+    `@define-color accent ${c("alt")};`,
+    `@define-color accent_ink ${c("altInk")};`,
+    `@define-color warning ${c("warn")};`,
+    `@define-color warning_ink ${c("warnInk")};`,
     `@define-color critical ${c("critical")};`,
     `@define-color critical_ink ${c("criticalInk")};`,
     `@define-color focus ${c("focus")};`,
@@ -499,12 +451,15 @@ export function waybarColorsCss(colors, typeFamily, scheme) {
   ].join("\n");
 }
 
+// Every colour MangoWC takes from the palette (its shadow and dimming are plain black).
+const MANGO = [["focus_color", "accent"], ["root_color", "ground"], ["border_color", "frame"], ["drop_color", "ok", "55"],
+  ["split_color", "accent"], ["maximized_screen_color", "ok"], ["urgent_color", "critical"],
+  ["scratchpad_color", "info"], ["global_color", "magic"], ["overlay_color", "info"]];
+
 export function mangoColorsConf(colors, scheme) {
   return [
     `# Generated by scripts/gen-themes.mjs (${scheme})`,
-    `focus_color=0x${rgbaHex(colors, "focus")}`,
-    "",
-  ].join("\n");
+  ].concat(MANGO.map(([key, role, alpha]) => `${key}=0x${alpha ? rgbaHex(colors, role).slice(0, 6) + alpha : rgbaHex(colors, role)}`), [""]).join("\n");
 }
 
 export function hyprColorsLua(colors, scheme) {
@@ -512,9 +467,25 @@ export function hyprColorsLua(colors, scheme) {
     `-- Generated by scripts/gen-themes.mjs (${scheme})`,
     "return {",
     `    active_border = "rgba(${rgbaHex(colors, "focus")})",`,
+    `    inactive_border = "rgba(${rgbaHex(colors, "frame")})",`,
     "}",
     "",
   ].join("\n");
+}
+
+// Sourced by the dotfiles' hyprlock.conf, which has the layout.
+export function hyprlockColorsConf(colors, scheme) {
+  return [`# Generated by scripts/gen-themes.mjs (${scheme})`]
+    .concat("ground surface frame ink accent critical".split(" ").map((r) => `$${r} = rgba(${rgbaHex(colors, r)})`))
+    .concat([""]).join("\n");
+}
+
+// foot's palettes, included by the dotfiles' foot.ini. Both are in both files: foot switches between
+// them by signal, and the file only says which one it starts with. The ANSI colours are tokens.json's
+// `terminal`; a theme file without it has no terminal palette to give.
+export function footColorsIni(raw, scheme) {
+  if (!raw.terminal) return null;
+  return `# Generated by scripts/gen-themes.mjs (${scheme})\n[main]\ninitial-color-theme=${scheme}\n\n${footSection(raw, "dark")}\n\n${footSection(raw, "light")}\n`;
 }
 
 // Declarative registry of all external theme files managed by gen-themes.mjs, sync-theme.sh,
@@ -534,14 +505,6 @@ export const THEME_TARGETS = [
       { subDir: "colors", match: /^shellf-.*\.conf$/ },
       { subDir: "qss", match: /^shellf\.qss$/ },
     ],
-  },
-  {
-    tool: "swaylock",
-    staticFiles: [],
-    variant: (s) => `config-${s}`,
-    symlink: "config",
-    render: (c, fam, s) => swaylockConfig(c, fam, s),
-    extraDirs: [{ subDir: "", match: /^config(-.*)?$/ }],
   },
   {
     tool: "rofi",
@@ -575,6 +538,22 @@ export const THEME_TARGETS = [
     render: (c, fam, s) => hyprColorsLua(c, s),
     extraDirs: [{ subDir: "", match: /^colors(-.*)?\.lua$/ }],
   },
+  {
+    tool: "hypr",
+    staticFiles: [],
+    variant: (s) => `hyprlock-colors-${s}.conf`,
+    symlink: "hyprlock-colors.conf",
+    render: (c, fam, s) => hyprlockColorsConf(c, s),
+    extraDirs: [{ subDir: "", match: /^hyprlock-colors(-.*)?\.conf$/ }],
+  },
+  {
+    tool: "foot",
+    staticFiles: [],
+    variant: (s) => `colors-${s}.ini`,
+    symlink: "colors.ini",
+    render: (c, fam, s, raw) => footColorsIni(raw, s),
+    extraDirs: [{ subDir: "", match: /^colors(-.*)?\.ini$/ }],
+  },
 ];
 
 export function managedThemeFiles() {
@@ -598,7 +577,7 @@ export function managedThemeFiles() {
   return { regenWhitelist, variantHomePaths, symlinkTargets };
 }
 
-// All 19 session/config/-relative files (for scripts/gen-themes.mjs and static checks).
+// Every stow-relative theme file (for scripts/gen-themes.mjs and static checks).
 export function renderAll(raw) {
   const norm = normalizeTheme(raw);
   const out = new Map();
@@ -613,16 +592,54 @@ export function renderAll(raw) {
     }
     for (let k = 0; k < SCHEMES.length; k++) {
       const s = SCHEMES[k];
-      out.set(`${prefix}/${t.variant(s)}`, t.render(norm.schemes[s], fam, s));
+      out.set(`${prefix}/${t.variant(s)}`, t.render(norm.schemes[s], fam, s, raw));
     }
     if (t.symlink) {
-      out.set(`${prefix}/${t.symlink}`, t.render(def, fam, DEFAULT_SCHEME));
+      out.set(`${prefix}/${t.symlink}`, t.render(def, fam, DEFAULT_SCHEME, raw));
     }
   }
   return out;
 }
 
-// The 14 $XDG_CONFIG_HOME-relative files regenerated at runtime by ThemeModel + sync-theme.sh.
+// ---- colours inside files that are otherwise written by hand, or that don't switch with the
+// scheme: Neovim's fallback, hyprlock's defaults, rofi's dots. gen-themes.mjs
+// writes them into the stow tree: `text` goes between the `begin` and `end` lines, or is the file.
+const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+
+// tokens.json `terminal.<scheme>`: a role or a hex per ANSI colour; a bright one that isn't given
+// is the normal one with its lightness moved by `bright`, at the same hue.
+export function ansiColors(raw, scheme) {
+  const c = raw.schemes[scheme].color, t = raw.terminal[scheme];
+  const hex = (v) => cssHex({ v: c[v] ?? v }, "v").slice(1, 7).toLowerCase();
+  const brighter = (h) => shiftLightness(`#${h}`, t.bright).slice(1).toLowerCase();
+  const regular = ANSI.map((n) => hex(t[n]));
+  const bright = ANSI.map((n, i) => { const k = `bright${n[0].toUpperCase()}${n.slice(1)}`; return t[k] ? hex(t[k]) : brighter(regular[i]); });
+  return { regular, bright };
+}
+
+function footSection(raw, scheme) {
+  const c = (role) => cssHex(raw.schemes[scheme].color, role).slice(1, 7).toLowerCase();
+  const a = ansiColors(raw, scheme);
+  return [`[colors-${scheme}]`, `background=${c("ground")}`, `foreground=${c("ink")}`, `cursor=${c(scheme === "dark" ? "well" : "wellInk")} ${c("accent")}`,
+    `selection-background=${c(scheme === "dark" ? "line" : "well")}`, `selection-foreground=${c("wellInk")}`, `urls=${c("info")}`]
+    .concat(a.regular.map((h, i) => `regular${i}=${h}`), a.bright.map((h, i) => `bright${i}=${h}`)).join("\n");
+}
+
+export function renderSources(raw) {
+  const roles = (scheme) => Object.entries(raw.schemes[scheme].color).filter(([, v]) => parseColor(v) && !/^transparent$/i.test(v));
+  const dark = raw.schemes.dark.color;
+  const dots = (scheme) => `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="48"><defs><pattern id="d" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.85" fill="${raw.schemes[scheme].color.ink}" fill-opacity="${raw.opacity.dither}"/></pattern></defs><rect width="100%" height="100%" fill="url(#d)"/></svg>\n`;
+  return [
+    { rel: "rofi/.config/rofi/dots-dark.svg", text: dots("dark") },
+    { rel: "rofi/.config/rofi/dots-light.svg", text: dots("light") },
+    { rel: "nvim/.config/nvim/init.lua", begin: "-- BEGIN shellf colours (sync-themes.sh)", end: "-- END shellf colours",
+      text: `local FALLBACK_SCHEMES = {\n${SCHEMES.map((s) => `  ${s} = {\n${roles(s).map(([k, v]) => `    ${k} = "${v}",`).join("\n")}\n  },`).join("\n")}\n}` },
+    { rel: "hypr/.config/hypr/hyprlock.conf", begin: "# BEGIN shellf colours (sync-themes.sh)", end: "# END shellf colours",
+      text: hyprlockColorsConf(dark, "dark").trim().split("\n").slice(1).join("\n") },
+  ];
+}
+
+// The $XDG_CONFIG_HOME-relative files regenerated at runtime by ThemeModel + sync-theme.sh.
 export function renderUserConfig(raw) {
   const norm = normalizeTheme(raw);
   const fam = norm.family;
@@ -639,7 +656,8 @@ export function renderUserConfig(raw) {
     const c = norm.schemes[s];
     for (let i = 0; i < THEME_TARGETS.length; i++) {
       const t = THEME_TARGETS[i];
-      entries.push({ rel: `${t.tool}/${t.variant(s)}`, content: t.render(c, fam, s) });
+      const content = t.render(c, fam, s, raw);
+      if (content !== null) entries.push({ rel: `${t.tool}/${t.variant(s)}`, content });
     }
   }
   return entries;

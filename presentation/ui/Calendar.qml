@@ -3,16 +3,20 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "calendar.mjs" as Cal
 
-// The clock's month calendar, computed from detail.isoDate.
+// One month of the Codex's almanac: the one `offset` months from the clock's detail.isoDate.
 Column {
     id: root
     property string iso: ""
+    property int offset: 0
+    property bool showDate: true
+    property real rowHeight: 0
     property var colors: null
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.panel : null
     readonly property var day: Cal.parseIso(iso)
     readonly property var loc: Qt.locale()
-    readonly property var grid: day ? Cal.monthGrid(day.year, day.month, loc.firstDayOfWeek, day) : null
+    readonly property var month: day ? Cal.shiftMonth(day, offset) : null
+    readonly property var grid: month ? Cal.monthGrid(month.year, month.month, loc.firstDayOfWeek, day) : null
     readonly property real cell: width / 7   // token-lint: allow (seven days a week)
     spacing: sp ? sp.lineGap : 0
     height: visible ? implicitHeight : 0
@@ -21,7 +25,7 @@ Column {
         visible: root.day !== null
         role: "mono"; size: "code"; weight: "bold"
         color: root.colors ? root.colors.ink : "transparent"
-        text: root.day ? `${root.loc.monthName(root.day.month - 1, Locale.LongFormat).toUpperCase()} ${root.day.year}` : ""
+        text: root.month ? `${root.loc.monthName(root.month.month - 1, Locale.LongFormat).toUpperCase()} ${root.month.year}` : ""
     }
     Row {
         visible: root.grid !== null
@@ -48,7 +52,7 @@ Column {
                     id: c
                     required property var modelData
                     width: root.cell
-                    height: root.sp ? root.sp.calRow : 0
+                    height: root.rowHeight
                     Rectangle {
                         visible: c.modelData.today
                         anchors.centerIn: parent
@@ -69,7 +73,7 @@ Column {
         }
     }
     BText {
-        visible: root.day !== null
+        visible: root.showDate && root.day !== null
         topPadding: root.sp ? root.sp.rowSpacing : 0
         role: "ui"; size: "panelBody"; weight: "medium"
         color: root.colors ? root.colors.ink : "transparent"

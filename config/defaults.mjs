@@ -7,8 +7,9 @@ export const DEFAULTS = {
   // compact: start with the bar compact (IPC `bar compact|expand|toggle` changes it while
   // running; not saved). thickness: bar width in expanded mode (compact uses tokens.bar.compact).
   bar: { edge: "left", thickness: 0, compact: false, tiles: DEFAULT_TILES, condenseOrder: DEFAULT_CONDENSE_ORDER },
-  // scheme: light or dark (presentation/ui/tokens.json). motion: full | reduced | none.
-  appearance: { scheme: "light", motion: "full" },
+  // scheme: light or dark (presentation/ui/tokens.json). palette: tokens | wallpaper; harmony: what becomes of its hues.
+  // motion: full | reduced | none.
+  appearance: { scheme: "light", palette: "tokens", harmony: "wallpaper-pair", motion: "full" },
   compositor: "auto",
   workspaces: { count: 6, names: [] },
   clock: { format: "HH:mm", dateFormat: "ddd d MMM" },
@@ -16,7 +17,7 @@ export const DEFAULTS = {
   volume: { step: 5 },
   brightness: { step: 5 },
   // Layouts the layout button switches between, in order (Hyprland and MangoWC).
-  layout: { cycle: ["dwindle", "scrolling"], mangoCycle: ["tile", "scroller"] },
+  layout: { cycle: ["dwindle", "scrolling"], mangoCycle: ["dwindle", "scroller"] },
   // How long a logout/reboot/poweroff confirm waits.
   power: { confirmMs: 10000 },
   // Actions on system services are logged, not done: session (power), power profile, Wi-Fi,
@@ -47,10 +48,5 @@ export const DEFAULTS = {
   // unlock to an external file manager (pcmanfm-qt) + udisksctl. automount: mount a new,
   // unencrypted volume that UDisks2 marks HintAuto when it appears. LUKS volumes are never unlocked on their own.
   storage: { enabled: true, automount: false },
-  // The session lock (Stage 8). fallback: the locker started when shellf can't take or keep
-  // the lock (compositor refused, not confirmed within 3 s, no PAM service).
-  // transitionMaxMs: how long a skin's lock view may hold an unlock PAM has already granted,
-  // to play a transition (0–3000; 0 = never held). It can only delay an unlock, never cause one.
-  lock: { fallback: ["swaylock"], transitionMaxMs: 0, allowEmpty: false },
   deadlines: { serviceReadyMs: 8000, processMs: 3000 },
 };

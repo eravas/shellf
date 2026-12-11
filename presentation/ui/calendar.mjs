@@ -32,6 +32,12 @@ export function monthGrid(year, month, firstDay, today) {
   return { weekdays, weeks };
 }
 
+// The month `n` months from { year, month }.
+export function shiftMonth(d, n) {
+  const k = d.year * 12 + d.month - 1 + n;
+  return { year: Math.floor(k / 12), month: ((k % 12) + 12) % 12 + 1 };
+}
+
 // "2026-12-04" → { year, month, day }, or null.
 export function parseIso(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? ""));

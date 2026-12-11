@@ -1,7 +1,7 @@
 import { make, loading, errorState, unavailable, action } from "./shape.mjs";
 
 // input (BluetoothModel.value):
-//   { status: "loading" | "ready" | "absent" | "unavailable" | "error", error,
+//   { status: "loading" | "ready" | "absent" | "gone" | "unavailable" | "error", error,
 //     enabled, adapterState ("Disabled" | "Enabled" | "Enabling" | "Disabling" | "Blocked"),
 //     devices: [{ address, name, paired, connected, state, battery (0–100 | null) }],
 //     pairTool: "loading" | "ok" | "absent", pairToolName, lastError, last }
@@ -11,6 +11,7 @@ export function derive(input) {
   if (!input || input.status === "loading") return loading();
   if (input.status === "unavailable") return unavailable(input.error);
   if (input.status === "error") return errorState(input.error);
+  if (input.status === "gone") return make("gone", "critical", "bt gone", { error: "the Bluetooth adapter disappeared (it was there earlier): see journalctl -k -g bluetooth" });
   if (input.status === "absent") return make("absent", "normal", "—", { error: "" });
 
   const paired = (input.devices ?? []).filter((d) => d.paired);

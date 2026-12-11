@@ -42,15 +42,6 @@ else:
     good = n["state"] in ("ok", "dnd", "unavailable", "off")
     bad |= not good
     print("ok  " if good else "FAIL", f"notifications: {n['state']} / {n['label']}" + (f" ({n['detail'].get('error')})" if n["detail"].get("error") else ""))
-# Stage 8: the lock. "unlocked" and able to lock (its PAM preflight) is the normal state;
-# a fallback note (swaylock was used instead) is shown as info.
-lk = d.get("lock")
-if lk is None: print("info", "lock: not in this build")
-else:
-    det = lk.get("detail", {})
-    note = det.get("lastError") or det.get("error") or ""
-    print("ok  " if lk["state"] in ("unlocked", "locked", "locking", "checking", "wrong") else "info",
-          f"lock: {lk['state']}" + (f" ({note})" if note else ""))
 print("info", f"compositor {d['compositor']}, edge {d['edge']}, thickness {(d.get('bar') or {}).get('thickness', d.get('thickness'))}, screens {d['screens']}")
 sys.exit(bad)
 EOF

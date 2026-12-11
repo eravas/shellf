@@ -7,7 +7,7 @@ import "themeState.mjs" as TS
 
 // Runtime light/dark colour scheme toggle and external theme generator. Restores the
 // persisted choice from stateDir/theme.json (else appearance.scheme in config.json),
-// regenerates managed external theme configs (qt6ct, swaylock, rofi, waybar, mango, hypr)
+// regenerates managed external theme configs (qt6ct, rofi, waybar, mango, hypr, hyprlock)
 // from the active skin's externalThemePath via themeState.mjs, updates freedesktop/GTK
 // color-scheme via gsettings, and syncs via lib/sync-theme.sh.
 Scope {
@@ -225,6 +225,7 @@ Scope {
                 }
                 finishOne();
             })) finishOne();
+            argv = ["env", `SHELLF_TOKENS_FILE=${root.externalThemePath}`].concat(argv);
             if (!syncCmd.run(argv, sr => {
                 sErr = (sr.code === 0 && !sr.timedOut) ? ""
                     : (sr.timedOut ? `sync-theme timed out after ${root.processMs} ms`

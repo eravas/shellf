@@ -115,12 +115,13 @@ Item {
                         SurfaceFill {
                             id: cell
                             required property var modelData
+                            readonly property string hitRole: `window:${modelData.key}`
                             width: root.cellSize
                             height: root.cellSize
                             radius: Tokens.ok ? Tokens.t.radius.small : 0
                             borderWidth: !Tokens.ok ? 0 : modelData.activated ? Tokens.t.border.slot : Tokens.t.border.row
                             borderColor: !root.c ? "transparent" : modelData.activated ? root.c.accent : fillColor
-                            fillColor: !root.c ? "transparent" : modelData.activated ? root.c.slotCurrent : area.containsMouse ? root.c.fillHover : root.c.fillRecess
+                            fillColor: !root.c ? "transparent" : modelData.activated ? root.c.well : area.containsMouse ? Tokens.alpha(root.c.ink, "hover") : root.c.recess
                             opacity: modelData.minimized ? (root.sp ? root.sp.dimOpacity : 1) : 1
 
                             Image {
@@ -138,7 +139,7 @@ Item {
                                 visible: !iconImg.visible
                                 anchors.centerIn: parent
                                 role: "mono"; size: "code"; weight: "bold"
-                                color: !root.c ? "transparent" : cell.modelData.activated ? root.c.slotCurrentInk : root.c.ink
+                                color: !root.c ? "transparent" : cell.modelData.activated ? root.c.accent : root.c.ink
                                 text: (cell.modelData.appId || cell.modelData.title || "?").slice(0, 2).toUpperCase()   // token-lint: allow (2-letter app monogram)
                             }
                             MouseArea {
