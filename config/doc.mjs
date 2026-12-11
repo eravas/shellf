@@ -26,7 +26,7 @@ export const SECTIONS = {
 };
 
 export const KEYS = {
-  "bar.edge": { allowed: '"left", "right", "top", or "bottom"', text: "The screen edge the bar sits on." },
+  "bar.edge": { allowed: '"left", "right", "top", or "bottom"', text: "The screen edge the bar sits on. One chosen in the Codex under Binding is remembered instead, until this is changed." },
   "bar.thickness": { allowed: "0 or 8–400 (px)", text: "The bar's width (left/right) or height (top/bottom); 0 uses the token default for the edge." },
   "bar.compact": { allowed: "true or false", text: "Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved." },
   "bar.condenseOrder": { allowed: "list of tile type names", text: "Order in which tiles condense when the bar overflows after all decor tiles collapse to 0 (before falling back to compact mode)." },

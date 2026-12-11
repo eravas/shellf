@@ -9,6 +9,7 @@ import "brightness.mjs" as BrightnessC
 import "level.mjs" as LevelV
 import "power.mjs" as PowerC
 import "theme.mjs" as ThemeC
+import "bar.mjs" as BarC
 import "network.mjs" as NetworkC
 import "bluetooth.mjs" as BluetoothC
 import "storage.mjs" as StorageC
@@ -36,6 +37,7 @@ Scope {
     readonly property alias brightness: brightnessC
     readonly property alias power: powerC
     readonly property alias theme: themeC
+    readonly property alias bar: barC
     readonly property alias network: networkC
     readonly property alias bluetooth: bluetoothC
     readonly property alias storage: storageC
@@ -50,7 +52,7 @@ Scope {
 
     readonly property var sharedForBar: [
         clockC, notificationsC, taskbarC, layoutC, volumeC, micC, brightnessC, batteryC,
-        networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC, systemC
+        networkC, bluetoothC, storageC, powerC, themeC, trayC, polkitC, configC, wallpaperC, systemC, barC
     ]
 
     readonly property var invokeMap: {
@@ -90,6 +92,7 @@ Scope {
         validateFn: (o, id, arg) => LevelV.validate(name, o, id, arg)
     }
     Contract { id: powerC; name: "power"; handler: root.services.power; out: PowerC.derive(root.services.power.value) }
+    Contract { id: barC; name: "bar"; handler: root.services.bar; out: BarC.derive(root.services.bar.value) }
     Contract { id: themeC; name: "theme"; handler: root.services.theme; out: ThemeC.derive(Object.assign({ palette: root.services.palette.value }, root.services.theme.value)) }
     Contract {
         id: networkC

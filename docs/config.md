@@ -60,7 +60,7 @@ The bar: one per screen, on the left, right, top, or bottom edge.
 
 | Key | Default | Allowed | Meaning |
 |---|---|---|---|
-| `bar.edge` | `"left"` | "left", "right", "top", or "bottom" | The screen edge the bar sits on. |
+| `bar.edge` | `"left"` | "left", "right", "top", or "bottom" | The screen edge the bar sits on. One chosen in the Codex under Binding is remembered instead, until this is changed. |
 | `bar.thickness` | `0` | 0 or 8–400 (px) | The bar's width (left/right) or height (top/bottom); 0 uses the token default for the edge. |
 | `bar.compact` | `false` | true or false | Start with the bar compact (tokens.bar.compact). `shellf ipc call shellf bar toggle` switches it while running; that isn't saved. |
 | `bar.tiles` | `["clock","workspaces","windows","storage","tray","notifications","polkit","config","decor","display","audio","network","system"]` | list of tile type strings or { type, fill, pattern, patternColor, text, weight, minLength, items } objects | Ordered tiles shown along the bar. Types: clock, workspaces (alias workspace), windows (alias taskbar), storage, tray, notifications, layout, wallpaper, polkit, config, battery, audio (volume and microphone), display (brightness), network (with Bluetooth), system (battery, theme and power; its header shows CPU, memory and disk), volume, microphone, brightness, bluetooth, power, theme, and collapsible decor (alias buffer). Duplicates are allowed; decor tiles share remaining bar space and collapse first when a module expands. |

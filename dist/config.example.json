@@ -7,7 +7,8 @@
 
   // The bar: one per screen, on the left, right, top, or bottom edge.
   "bar": {
-    // The screen edge the bar sits on. Allowed: "left", "right", "top", or "bottom".
+    // The screen edge the bar sits on. One chosen in the Codex under Binding is remembered
+    // instead, until this is changed. Allowed: "left", "right", "top", or "bottom".
     "edge": "left",
     // The bar's width (left/right) or height (top/bottom); 0 uses the token default for the
     // edge. Allowed: 0 or 8–400 (px).

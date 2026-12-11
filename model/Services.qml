@@ -29,6 +29,7 @@ Scope {
     readonly property alias brightness: brightnessModel
     readonly property alias power: powerModel
     readonly property alias theme: themeModel
+    readonly property alias bar: barModel
     readonly property alias palette: paletteModel
     property string designTokensPath: ""
     signal paletteMade()
@@ -139,6 +140,13 @@ Scope {
         processMs: root.cfg.deadlines.processMs
         stateDir: root.stateDir
         stateDirReady: root.stateDirReady
+        dryRun: root.dryRun
+    }
+    BarModel {
+        id: barModel
+        configured: root.cfg.bar.edge
+        configReady: root.configReady
+        stateDir: root.stateDir
         dryRun: root.dryRun
     }
     PaletteModel {

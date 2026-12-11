@@ -111,7 +111,7 @@ ShellRoot {
     NotificationPopups {
         id: notificationPopupsHost
         contract: contractsScope.notifications
-        edge: shellRoot.cfg.bar.edge
+        edge: shellRoot.wantedEdge
         screen: shellRoot.focusScreen
         suppressed: barVariants.instances.some(i => i.bar.popoverName === "notifications")
     }
@@ -136,13 +136,17 @@ ShellRoot {
 
     // The edge the bars are on. Turning from upright to level or back makes them again: changed in
     // place, their sizes and anchors follow one after the other, and those that go first measure
-    // against the old shape and stay wrong. The old bars are gone before the edge changes.
+    // against the old shape and stay wrong. The old bars are gone before the edge changes. An open
+    // Codex is opened again on the new one: its Binding page is where the edge is chosen.
     property string barEdge: ""
     property bool turning: false
-    readonly property string wantedEdge: cfg.bar.edge
+    readonly property string wantedEdge: servicesScope.bar.edge
+    property var bookmark: null   // { output, chapter }
     onWantedEdgeChanged: {
         const level = (e) => e === "top" || e === "bottom";
         if (barEdge === "" || (!turning && level(barEdge) === level(wantedEdge))) { barEdge = wantedEdge; return; }
+        const read = barVariants.instances.find(i => i.bar.codexInfo().open);
+        if (read) bookmark = { output: read.modelData.name, chapter: read.bar.codexInfo().chapter };
         turning = true;
         turned.restart();
     }
@@ -183,6 +187,12 @@ ShellRoot {
                 transitions: transitionHooks
                 contracts: [workspaceC].concat(contractsScope.sharedForBar)
                 onPopoverOpening: shellRoot.closeOverlays("barSwitch", barWin)
+                onIntroReadyChanged: {
+                    const at = shellRoot.bookmark;
+                    if (!introReady || !at || at.output !== perScreen.modelData.name) return;
+                    shellRoot.bookmark = null;
+                    if (!shellRoot.dialogUp) barWin.openCodex(at.chapter);
+                }
             }
         }
     }
