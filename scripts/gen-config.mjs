@@ -90,7 +90,7 @@ function reference() {
     "| `audio` | volume and microphone | mute; right: the mixer; wheel: the level |",
     "| `display` | brightness | wheel: the level |",
     "| `battery`, `volume`, `microphone`, `brightness`, `bluetooth`, `power`, `theme` | one of the above on its own | the same |",
-    "| `notifications` | how many, or do not disturb | the history |",
+    "| `notifications` | how many, or do not disturb; only while there are any | the history |",
     "| `tray` | icons of background apps | all of them, to click |",
     "| `storage` | removable drives (if `storage.enabled`) | mount, open, unlock, remove |",
     "| `config`, `polkit` | only when there is something to say | what it is |",

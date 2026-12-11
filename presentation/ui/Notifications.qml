@@ -1,6 +1,6 @@
 import QtQuick
 
-// Notifications tile: bell + MSG + count/DND/OFF/ERR badge.
+// Notifications tile: bell + MSG + count/DND/ERR badge; hidden while there are none.
 // Collapses to compact (badge-only, no strip) when budgeted by bar overflow.
 Item {
     id: root
@@ -15,7 +15,9 @@ Item {
     readonly property bool expandedOverlay: true
     readonly property var expandFrom: ({ x: plate.x, y: plate.y, width: plate.width, height: plate.height })
     readonly property var d: contract.detail ?? ({})
-    readonly property bool hidden: contract.state === "absent" || contract.state === "off"
+    // Nothing to read, nothing wrong: no tile, unless its panel is open (SUPER+N), which grows out of it.
+    readonly property bool idle: ["ok", "dnd", "loading"].includes(contract.state) && contract.level === "normal" && (d.count ?? 0) === 0
+    readonly property bool hidden: contract.state === "absent" || contract.state === "off" || (idle && !expanded)
     visible: !hidden
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var sp: tk ? tk.space.notifications : null

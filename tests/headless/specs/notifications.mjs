@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { REPO, OUT, ok, same, sh, sleep, eventually, jsonLines, readJson, key, child, pointer } from "../lib/spec.mjs";
-import { panel } from "../lib/shell.mjs";
+import { bar, panel } from "../lib/shell.mjs";
 
 const NAME = "org.freedesktop.Notifications";
 const EXPIRED = 1, DISMISSED = 2, CLOSED = 3;   // NotificationClosed reasons
@@ -137,6 +137,24 @@ export default async function (t) {
         ok(d.notifications.level === "normal", "a critical one put away is no longer loud", d.notifications.level);
       }
       await clear();
+    });
+    await t.test("the tile is on the bar only while there is something to read, or its panel is open", async () => {
+      const shown = (d) => bar(d).regions.some((r) => r.name === "notifications" && !r.hidden);
+      await clear();
+      await s.want("no tile", (d) => !shown(d));
+      await c.notify({ summary: "something to read" });
+      await s.want("a tile", shown);
+      await s.open("notifications");
+      s.act("notifications", "clear");
+      await s.want("cleared, the tile stays under its panel", (d) => items(d).length === 0 && shown(d));
+      await key("Escape");
+      await s.closed();
+      await s.want("no tile again", (d) => !shown(d));
+      await s.open("notifications");
+      await s.want("the panel opens without one too", (d) => panel(d).phase === "open" && shown(d));
+      await key("Escape");
+      await s.closed();
+      await s.want("and it goes again", (d) => !shown(d));
     });
     await t.test("the history panel takes the popups' place; its first button is do not disturb", async () => {
       const id = await c.notify({ summary: "under the history", timeout: 0 });
