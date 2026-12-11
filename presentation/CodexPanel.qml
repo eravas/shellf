@@ -21,9 +21,6 @@ FocusScope {
         if (e.key === Qt.Key_Escape || e.key === Qt.Key_Q) root.host.closePopover();
         else if (e.key === Qt.Key_Up || e.key === Qt.Key_K) folio.stepChapter(-1);
         else if (e.key === Qt.Key_Down || e.key === Qt.Key_J) folio.stepChapter(1);
-        else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Right) e.accepted = folio.stepStar(1);
-        else if (e.key === Qt.Key_Backtab || e.key === Qt.Key_Left) e.accepted = folio.stepStar(-1);
-        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) e.accepted = folio.pickStar();
         else if (e.key >= Qt.Key_1 && e.key < Qt.Key_1 + folio.chapters.length) folio.chapter = folio.chapters[e.key - Qt.Key_1].id;
         else e.accepted = false;
     }
@@ -33,7 +30,7 @@ FocusScope {
         anchors.fill: parent
         contracts: root.host.byName
         barState: root.host.barState
-        barInfo: () => ({ tiles: root.host.restingTiles(), width: root.host.horizontal ? root.host.width : root.host.thickness,
+        barInfo: () => ({ tiles: root.host.restingTiles(), width: root.host.width,
             height: root.host.height, edge: root.host.edge, thickness: root.host.thickness })
         chapter: root.host.codexChapter
         onChapterChanged: root.host.codexChapter = chapter

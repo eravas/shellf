@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { encodePng } from "../../../scripts/lib/png.mjs";
 import { REPO, OUT, ok, same, readJson } from "../lib/spec.mjs";
-import { bar, stubPath } from "../lib/shell.mjs";
+import { stubPath } from "../lib/shell.mjs";
 
 const dir = join(OUT, "wallpapers");
 const picture = (name, rgb) => { const p = join(dir, name); writeFileSync(p, encodePng(64, 64, (x, y) => rgb.map((v) => Math.round(v * (0.3 + 0.7 * ((x + y) / 126)))).concat([255]))); return p; };
@@ -43,14 +43,14 @@ export default async function (t) {
       s.writeConfig(on);
       await s.want("and back", () => readFileSync(file, "utf8") === was);
     });
-    await t.test("the Codex's Illumination page switches the wallpaper, and light and dark; it has no toggle", async () => {
+    await t.test("the Codex's Illumination page switches the wallpaper, and light and dark", async () => {
       s.ipc("codex", "illumination");
       await s.opened("clock");
-      await s.click('do:setWallpaper {"name":"a-blue.png"}');
+      await s.click("word:wallpaper");
+      await s.click("word:wallpaper.a-blue");
       await s.want("the blue one, and its colours", (d) => d.wallpaper.detail.current === "a-blue.png" && d.tokens.accent === fromBlue);
-      await s.click('do:set {"scheme":"dark"}');
-      const d = await s.want("dark", (x) => x.tokens.scheme === "dark");
-      ok(!bar(d).targets.some((x) => x.role.startsWith("do:toggle")), "no toggle row");
+      await s.click("word:theme.scheme");
+      await s.want("dark", (x) => x.tokens.scheme === "dark");
       ok(s.ipc("popover", "wallpaper", "") === "refused", "and no panel of its own");
       s.ipc("theme", "light");
     });

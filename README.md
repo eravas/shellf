@@ -45,8 +45,8 @@ Without it the tile says what is missing.
 ## Use
 
 Click, scroll, or use the keyboard: after `bar focus`, arrows or Tab walk the bar, Enter opens, Esc
-leaves. In the Codex, 1–7 and J/K turn pages. The Sound page is prose:
-type an underlined word and press Enter to use it; there only Up and Down turn the page.
+leaves. The Codex is prose: type an underlined word (or Tab to it) and press Enter to use it. Up and
+Down turn the page, and so do 1–7 where no word starts with the digit and no number can be typed.
 
 `shellf ipc call shellf <what>`, for key binds and scripts:
 

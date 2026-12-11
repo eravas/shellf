@@ -2,10 +2,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "astrolabe.mjs" as Astro
+import "calendar.mjs" as Cal
 import "soundProse.mjs" as Sound
+import "codexProse.mjs" as Prose
 
-// The two-page Codex, the clock tile's expansion: on the left page the `alt` ribbon index, the chapter's words and its
-// controls; on the right its live plate. Pure QtQuick + Tokens (zero shaders).
+// The two-page Codex, the clock tile's expansion: on the left page the `alt` ribbon index, the chapter in
+// prose whose words are its controls; on the right its live plate. Pure QtQuick + Tokens (zero shaders).
 Item {
     id: root
 
@@ -16,35 +18,27 @@ Item {
 
     readonly property var tk: Tokens.ok ? Tokens.t : null
     readonly property var col: tk ? tk.color : null
-    // intro and ledger: the left page; plate: the caption of the live plate on the right one.
+    // plate: the caption of the live plate on the right page. The left one is written by `paragraphs`.
     readonly property var chapters: [
-        { id: "almanac", num: "I", name: "Almanac", head: "DAYS & MONTHS", plate: "Last month and next",
-            intro: "The month at hand; on the facing page, the one before and the one after." },
-        { id: "aether", num: "II", name: "Aether", head: "AETHER & PLANISPHERE", plate: "Live astrolabe planisphere",
-            intro: "A celestial planisphere of the networks in reach. The stronger the signal, the closer a star sits to the centre. Tab goes from star to star, Enter connects." },
-        { id: "familiars", num: "III", name: "Familiars", head: "VOLVELLE OF FAMILIARS", plate: "Live manuscript volvelle",
-            intro: "A layered volvelle of the bound devices: a fixed ring with a sector each, and a turning disc whose window shows the chosen one's charge. Tab turns the disc, Enter connects or disconnects." },
-        { id: "resonance", num: "IV", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live quadrant",
-            intro: "" },   // written as prose (soundProse.mjs)
-        { id: "illumination", num: "V", name: "Illumination", head: "INK, VELLUM & PLATES", plate: "Colour roles in use",
-            intro: "The colour roles everything here is drawn with, in the scheme now in use, and the wallpaper. Other programs follow the same palette." },
-        { id: "binding", num: "VI", name: "Binding", head: "FOLIO BINDING & EDGE", plate: "The bar, to scale",
-            intro: "How the bar is laid out on this screen now. A tile that opens takes the decor's room first, then pushes its neighbours.",
-            ledger: [
-                "Super + ,  →  This Codex, where you left it",
-                "Super + Space  →  Invoke (Rofi)",
-                "Super + /  →  Keybind cheat sheet",
-                "Bar edge  →  " + (barState ? barState.edge : "top"),
-            ] },
-        { id: "colophon", num: "VII", name: "Colophon", head: "COLOPHON & DAEMONS", plate: "Specification, from the tokens in use",
-            intro: "What this book is set in, and the programs that work without it.",
-            ledger: [
-                "Rofi (Invoke)  ·  DECOUPLED external daemon",
-                "Polkit Agent  ·  DECOUPLED external daemon",
-                "hyprlock / swayidle  ·  DECOUPLED external daemon",
-                "Foot + Neovim  ·  Synced 21-token semantic palette",
-            ] },
+        { id: "almanac", num: "I", name: "Almanac", head: "DAYS & MONTHS", plate: "Last month and next" },
+        { id: "aether", num: "II", name: "Aether", head: "AETHER & PLANISPHERE", plate: "Live astrolabe planisphere" },
+        { id: "familiars", num: "III", name: "Familiars", head: "VOLVELLE OF FAMILIARS", plate: "Live manuscript volvelle" },
+        { id: "resonance", num: "IV", name: "Resonance", head: "HARMONIC RESONANCE", plate: "Live quadrant" },
+        { id: "illumination", num: "V", name: "Illumination", head: "INK, VELLUM & PLATES", plate: "Colour roles in use" },
+        { id: "binding", num: "VI", name: "Binding", head: "FOLIO BINDING & EDGE", plate: "The bar, to scale" },
+        { id: "colophon", num: "VII", name: "Colophon", head: "COLOPHON & DAEMONS", plate: "Specification, from the tokens in use" },
     ]
+    readonly property var paragraphs: {
+        const c = contracts;
+        if (!c || !tk) return [];
+        if (chapter === "almanac") return Prose.almanacPage(isoDate, longDate);
+        if (chapter === "aether") return Prose.networkPage(c.network);
+        if (chapter === "familiars") return Prose.bluetoothPage(c.bluetooth);
+        if (chapter === "resonance") return Sound.soundPage(c.volume, c.microphone);
+        if (chapter === "illumination") return Prose.illuminationPage(c.theme, c.wallpaper);
+        if (chapter === "binding") return Prose.bindingPage(c.bar);
+        return Prose.colophonPage({ display: Tokens.family("display"), ui: tk.type.family.ui, mono: tk.type.family.mono });
+    }
     property var barInfo: null   // () => the focused screen's bar, for Liber VI (BarPlate.qml)
     readonly property var activeMeta: {
         for (let i = 0; i < chapters.length; i++) {
@@ -54,14 +48,18 @@ Item {
     }
 
     readonly property string star: plateLd.item ? plateLd.item["selected"] ?? "" : ""
-    // The round plates (chapters II and III) from the keyboard (CodexPanel.qml): false when there
-    // is no such plate, or nothing on it.
-    function stepStar(delta) { return plateLd.item && plateLd.item["step"] ? plateLd.item["step"](delta, true) : false; }
-    function pickStar() { return plateLd.item && plateLd.item["activate"] ? plateLd.item["activate"]() : false; }
+    // The chosen word's star is the one selected on the round plate (chapters II and III).
+    Binding {
+        target: plateLd.item
+        property: "selected"
+        value: prosePage.star
+        when: plateLd.round && plateLd.item !== null && root.chapter !== "resonance" && "selected" in plateLd.item
+        restoreMode: Binding.RestoreNone
+    }
 
-    // A chapter written as prose takes the keys first (letters are typing there).
-    readonly property var prose: proseLd.item ? proseLd.item["info"] : null
-    function proseKey(e) { return proseLd.item ? proseLd.item["key"](e) : false; }
+    // The page takes the keys first (letters are typing there).
+    readonly property var prose: prosePage.info
+    function proseKey(e) { return prosePage.key(e); }
 
     // Scan while the plate is shown, as the popover does: without it only known networks are listed.
     property bool scanning: false
@@ -72,7 +70,7 @@ Item {
         if (a) c.invoke(a.id, a.arg);
         scanning = on && !!a;
     }
-    onChapterChanged: scan(chapter === "aether")
+    onChapterChanged: { scan(chapter === "aether"); prosePage.restart(); verso.contentY = 0; }
     Component.onCompleted: scan(chapter === "aether")
     Component.onDestruction: scan(false)
 
@@ -233,7 +231,7 @@ Item {
                 }
             }
 
-            // VERSO (LEFT PAGE): the ribbon index, the chapter's words and its controls
+            // VERSO (LEFT PAGE): the ribbon index and the chapter's prose
             Item {
                 id: versoPage
                 anchors.left: parent.left
@@ -303,6 +301,7 @@ Item {
                 }
 
                 Flickable {
+                    id: verso
                     anchors { left: ribbon.right; right: parent.right; top: parent.top; bottom: parent.bottom; margins: 20 }   // token-lint: allow (page margin)
                     contentHeight: words.implicitHeight
                     clip: true
@@ -318,15 +317,19 @@ Item {
                             color: root.col ? root.col.ink : "transparent"
                             text: `Liber ${root.activeMeta.num} · ${root.activeMeta.name}`
                         }
-                        BText {
-                            visible: text !== ""
+                        ProsePage {
+                            id: prosePage
                             width: parent.width
-                            bottomPadding: 8   // token-lint: allow (before the controls)
-                            wrapMode: Text.Wrap
-                            role: "ui"; size: "cardSummary"; weight: "regular"
-                            lineHeight: 1.3   // token-lint: allow (reading text)
-                            color: root.col ? root.col.inkMuted : "transparent"
-                            text: root.activeMeta.intro
+                            topPadding: 8   // token-lint: allow (under the title)
+                            contracts: root.contracts
+                            paragraphs: root.paragraphs
+                            onPicked: (a) => { if (a.closes) root.closeRequested(); }
+                            // A word chosen out of sight is brought into it.
+                            onReached: (top, height) => {
+                                const at = prosePage.y + top;
+                                if (at < verso.contentY) verso.contentY = at;
+                                else if (at + height > verso.contentY + verso.height) verso.contentY = at + height - verso.height;
+                            }
                         }
 
                         Loader {
@@ -335,69 +338,13 @@ Item {
                             width: words.width
                             sourceComponent: Calendar {
                                 iso: root.isoDate
+                                showDate: false   // the prose says it
+                                topPadding: 14   // token-lint: allow (a new part of the page)
                                 colors: root.calColors
                                 rowHeight: root.tk ? root.tk.space.codex.monthRow : 0
                             }
                         }
 
-                        Loader {
-                            id: proseLd
-                            active: root.chapter === "resonance" && root.contracts !== null && root.col !== null
-                            visible: active
-                            width: words.width
-                            sourceComponent: ProsePage {
-                                topPadding: 8   // token-lint: allow (under the title)
-                                contracts: root.contracts
-                                paragraphs: Sound.soundPage(root.contracts.volume, root.contracts.microphone)
-                                onPicked: (a) => { if (a.closes) root.closeRequested(); }
-                            }
-                        }
-
-                        // The chapter's contract actions; what is on now (connected, current) is sunk.
-                        ActionRows {
-                            contract: root.chapterContract
-                            // Light and Dark are each listed: a switch between them says nothing more.
-                            actions: proseLd.active ? [] : root.rowsOf(contract).filter(a => !(root.chapter === "illumination" && a.id === "toggle"))
-                        }
-                        BText {
-                            visible: wallpapers.visible
-                            topPadding: 8   // token-lint: allow (a new part of the page)
-                            role: "mono"; size: "code"; weight: "medium"
-                            color: root.col ? root.col.inkMuted : "transparent"
-                            // With nothing to choose from, why.
-                            text: !wallpapers.contract ? "" : wallpapers.contract.state === "ok" ? "WALLPAPER"
-                                : `WALLPAPER · ${wallpapers.contract.state === "empty" ? `no pictures in ${wallpapers.contract.detail.dir}` : wallpapers.contract.detail.error || wallpapers.contract.label}`
-                            width: words.width
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                        }
-                        ActionRows {
-                            id: wallpapers
-                            visible: root.chapter === "illumination" && contract !== null
-                            contract: root.contracts ? root.contracts.wallpaper ?? null : null
-                            actions: visible ? root.rowsOf(contract) : []
-                        }
-                        // Chapters without a contract: static lines
-                        Repeater {
-                            model: root.activeMeta.ledger ?? []
-                            Rectangle {
-                                id: ledgerRow
-                                required property string modelData
-                                width: words.width
-                                height: 32   // token-lint: allow (ledger row height)
-                                radius: root.tk ? root.tk.radius.small : 0
-                                color: root.col ? root.col.recess : "transparent"
-                                border.width: root.tk ? root.tk.border.hairline : 1
-                                border.color: root.col ? root.col.line : "transparent"
-                                BText {
-                                    anchors { left: parent.left; right: parent.right; leftMargin: 10; rightMargin: 10; verticalCenter: parent.verticalCenter }   // token-lint: allow (ledger text inset)
-                                    elide: Text.ElideRight
-                                    role: "mono"; size: "code"
-                                    color: root.col ? root.col.ink : "transparent"
-                                    text: ledgerRow.modelData
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -445,47 +392,6 @@ Item {
         }
     }
 
-    function rowsOf(c) { return c && Array.isArray(c.actions) ? c.actions.filter(a => !a.hidden) : []; }
-    component ActionRows: Column {
-        id: rows
-        property var contract: null
-        property var actions: []
-        width: parent.width
-        spacing: parent.spacing
-        Repeater {
-            model: rows.actions
-            Rectangle {
-                id: actRow
-                required property var modelData
-                readonly property string hitRole: `do:${modelData.id}${modelData.arg !== undefined ? " " + JSON.stringify(modelData.arg) : ""}`
-                readonly property bool on: modelData.id === "disconnect" || modelData.reason === "current"
-                width: rows.width
-                height: 32   // token-lint: allow (inscription row height)
-                radius: root.tk ? root.tk.radius.small : 0
-                color: !root.col ? "transparent" : on ? root.col.well : root.col.recess
-                border.width: root.tk ? root.tk.border.hairline : 1
-                border.color: !root.col ? "transparent" : on ? root.col.accent : root.col.line
-                BText {
-                    anchors { left: parent.left; right: parent.right; leftMargin: 10; rightMargin: 10; verticalCenter: parent.verticalCenter }   // token-lint: allow (row text inset)
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    role: "mono"; size: "code"; weight: "bold"
-                    color: !root.col ? "transparent" : actRow.on ? root.col.wellInk : actRow.modelData.enabled ? root.col.ink : root.col.inkGhost
-                    text: actRow.modelData.label ?? actRow.modelData.id
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: !!actRow.modelData.enabled
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
-                        const a = actRow.modelData;
-                        if (rows.contract && rows.contract.invoke(a.id, a.arg ?? {}) && a.closes) root.closeRequested();
-                    }
-                }
-            }
-        }
-    }
-
     readonly property var chapterContract: {
         if (!contracts) return null;
         const c = { aether: contracts.network, familiars: contracts.bluetooth, resonance: contracts.volume, illumination: contracts.theme }[chapter];
@@ -496,6 +402,10 @@ Item {
     readonly property bool moving: !!barState && barState.motion === "full"
 
     readonly property string isoDate: contracts && contracts.clock ? contracts.clock.detail.isoDate ?? "" : ""
+    readonly property string longDate: {
+        const d = Cal.parseIso(isoDate);
+        return d ? new Date(d.year, d.month - 1, d.day).toLocaleDateString(Qt.locale(), Locale.LongFormat) : "";
+    }
     readonly property var calColors: col ? { ink: col.ink, sub: col.inkMuted, current: col.well, currentInk: col.wellInk } : null
 
     Component {

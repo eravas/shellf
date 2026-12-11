@@ -2,6 +2,7 @@
 //
 // A paragraph: { rubric, parts }, a part being plain text or a word:
 //   { id, text, kind, c, … }     c: the contract it acts on
+//   star     what it points at on the page's plate, if anything
 //   "level"   a number: hi, the most it may be       "toggle", "do"   act: { id, arg, closes }
 //   "choice"  options: [words of kind "do"], now: what it is at present (text)
 //
@@ -34,6 +35,7 @@ const leave = (s) => put(START, { at: s.inside });
 // → null when the page has no use for the key, else { s: the new state, run }, where run is null or
 //   { word, go: true } | { word, step: 1 or -1 } | { word, set: number }.
 export function press(s, key, text, words) {
+  if (words.length === 0) return null;
   const to = (o, run = null) => ({ s: put(s, o), run });
   const w = inside(s, words);
   if (w && w.kind === "level") {
@@ -64,8 +66,10 @@ export function press(s, key, text, words) {
     return { s: w ? leave(s) : to({ typed: "" }).s, run: { word: x, go: true } };
   }
   if (key !== "" || text === "") return null;
-  // A letter no word goes on with is dropped: what was typed stays right.
+  // A letter no word goes on with is dropped: what was typed stays right. A digit that starts nothing
+  // is the Codex's (its chapters), but never beside a level, where one is a number.
   const found = hits(all, s.typed + text);
+  if (found.length === 0 && !w && s.typed === "" && /^[0-9]$/.test(text) && !words.some((x) => x.kind === "level")) return null;
   return found.length > 0 ? to({ typed: s.typed + text, at: chosen(found) }) : to({});
 }
 

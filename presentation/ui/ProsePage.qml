@@ -13,6 +13,7 @@ Column {
     property var paragraphs: []
     property var contracts: null    // by name
     signal picked(var action)
+    signal reached(real top, real height)   // a word was chosen, there
 
     property var now: P.START
     readonly property var words: P.wordsOf(paragraphs)
@@ -22,6 +23,9 @@ Column {
     readonly property var col: tk ? tk.color : null
     readonly property var sp: tk ? tk.space.prose ?? null : null
     property string hovered: ""
+    // What the chosen word points at on the page's plate (a network, a device).
+    readonly property string star: words.find(w => w.id === now.at)?.star ?? ""
+    function restart() { now = P.START; hovered = ""; }
 
     function run(r) {
         const c = contracts ? contracts[r.word.c] : null;
@@ -87,6 +91,8 @@ Column {
                         readonly property bool usable: word !== null && (root.now.inside === "" || entered || !root.words.includes(word))
                         // The space after it belongs to the highlight only inside a word of several.
                         readonly property bool onward: unit.u.gapIn !== "" && unit.u.gapIn === g.word && index === unit.u.segs.length - 1 && reach > g.from + g.text.length
+                        readonly property bool chosen: g.word !== "" && g.from === 0 && root.now.at === g.word
+                        onChosenChanged: if (chosen) root.reached(mapToItem(root, 0, 0).y, height)
                         width: base.implicitWidth + (index === unit.u.segs.length - 1 && unit.u.gap ? space.advanceWidth(" ") : 0)
                         height: base.implicitHeight
 

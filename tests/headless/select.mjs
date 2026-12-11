@@ -23,6 +23,7 @@ const RULES = [
   [/[Pp]alette|[Ww]allpaper/, ["palette", "codex", "smoke"]],
   [/[Tt]heme/, ["theme", "smoke"]],
   [/[Cc]heatsheet|keybinds/, ["overlays", "smoke"]],
+  [/barEdge|BarModel|contract\/bar\.mjs/, ["codex", "config", ...LOOKS]],
   [/^config\/|TokenLoader/, ["config", ...LOOKS]],
   [/sessionenv|SessionEnv|scoped-launch/, ["degraded", "levels"]],
   [/Popover|Expan|DismissSurface|^presentation\/(Bar|common)/, ["panels", "levels", "overlays", "codex", ...LOOKS]],
