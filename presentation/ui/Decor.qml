@@ -2,7 +2,7 @@ import QtQuick
 import "ornament.mjs" as O
 
 // Collapsible buffer/decor tile. Expands into free bar space and collapses cleanly before
-// adjacent non-decor tiles shift. Shows a line of characters (ornament.mjs) when there is room,
+// adjacent non-decor tiles shift. Shows a grid of + (ornament.mjs) when there is room,
 // unless the tile or tokens.decor gives it a text or a pattern (text "": nothing, a bare spacer).
 Item {
     id: root
@@ -51,14 +51,18 @@ Item {
         patternColor: root.patCol
     }
     BText {
-        id: line
+        id: marks
+        // Two characters wide and as high: a mark and the space after it, so the grid is square.
+        readonly property real step: one.advanceWidth + one.advanceWidth
+        readonly property real inset: root.sp ? root.sp.pad + root.sp.pad : 0
         visible: root.ornate
         anchors.centerIn: parent
-        rotation: root.horizontal || !root.sp ? 0 : root.sp.rotation
         role: "mono"; size: "ornament"; weight: "regular"
         color: root.c ? root.c.ink : "transparent"
-        text: root.ornate && one.advanceWidth > 0 ? O.rule(Math.floor((root.restLength - root.sp.pad - root.sp.pad) / one.advanceWidth)) : ""
-        TextMetrics { id: one; font: line.font; text: "─" }
+        lineHeightMode: Text.FixedHeight
+        lineHeight: step > 0 ? step : 1
+        text: root.ornate ? O.grid(O.count(root.rest.width - inset, one.advanceWidth, step), O.count(root.rest.height - inset, one.advanceWidth, step)) : ""
+        TextMetrics { id: one; font: marks.font; text: "+" }
     }
     Item {
         visible: root.labelText !== "" && root.sp !== null && (root.horizontal ? root.width >= root.sp.minLength : root.height >= root.sp.minLength)

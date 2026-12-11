@@ -1,11 +1,12 @@
-// Pure: the decor tile's ornament (Decor.qml), a line of characters: ┼──•──┤ ◊ ├──•──┼
-// Only characters IBM Plex Mono has, so every one is as wide as the next and the line joins up.
-const MIDDLE = "┤ ◊ ├", ARM = "──•──┼";
+// Pure: the decor tile's ornament (Decor.qml), a grid of + as lines of text.
 
-// At most `n` characters, the same on both sides, each side ending on a mark.
-export function rule(n) {
-  const room = Math.floor((n - MIDDLE.length) / 2);
-  if (room < 0) return "";
-  const arm = ARM.repeat(Math.ceil(room / ARM.length)).slice(0, room).replace(/─+$/, "");
-  return arm.split("").reverse().join("") + MIDDLE + arm;
+// How many marks fit in `room` when each takes `mark` and the next one starts `step` further on.
+export function count(room, mark, step) {
+  return mark > 0 && step > 0 && room >= mark ? Math.floor((room - mark) / step) + 1 : 0;
+}
+
+// `rows` lines of `columns` marks, a space between two marks.
+export function grid(columns, rows) {
+  if (columns < 1 || rows < 1) return "";
+  return Array(rows).fill(Array(columns).fill("+").join(" ")).join("\n");
 }
